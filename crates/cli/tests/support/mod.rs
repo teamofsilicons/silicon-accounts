@@ -47,6 +47,9 @@ pub struct MockState {
     /// The app's sign-in setup version and redirect URIs (PATCH signin-config changes them).
     pub config_version: i64,
     pub redirect_uris: Value,
+    /// Whether the mock app accepts the signed-in account as an owner/author.
+    pub app_owner_session: bool,
+    pub public_client: bool,
     /// The app's webhook URL (`PUT /v1/apps/briefcase/webhook` sets it).
     pub app_webhook_url: Option<String>,
 }
@@ -238,7 +241,8 @@ fn app_details(state: &MockState) -> Value {
             "owner": { "uuid": CARBON_UUID, "kind": "carbon", "id": CARBON_ID, "display_name": "Saket", "pfp_url": "", "status": "active" },
             "signin_config": { "methods": { "email": true, "google": true, "apple": false, "phone": false },
                 "method_order": ["google", "apple", "email", "phone"], "redirect_uris": state.redirect_uris,
-                "required_fields": ["email"], "optional_fields": [], "allow_signup": true },
+                "required_fields": ["email"], "optional_fields": [], "allow_signup": true,
+                "public_client": state.public_client },
             "config_version": state.config_version, "webhook": { "url": null, "secret_set": false },
             "stats": { "users": 2, "active_last_30d": 1, "imported_unclaimed": 0 } })
 }
@@ -605,7 +609,17 @@ async fn handle(State(state): State<Arc<Mutex<MockState>>>, request: Request) ->
             202,
             json!({"subscription_id": "sub-1", "event_id": "ev-ping", "delivery_id": null, "type": "ping"}),
         ),
-        ("GET", "/v1/apps/briefcase") if app_auth => (200, app_details(&st)),
+        ("GET", "/v1/apps/briefcase")
+            if app_auth || (st.app_owner_session && (silicon_bearer || carbon_bearer)) =>
+        {
+            (200, app_details(&st))
+        }
+        ("GET", "/v1/apps/briefcase") if silicon_bearer || carbon_bearer => error(
+            403,
+            "not_app_owner",
+            "This account is not an owner or accepted author.",
+            "Use an authorized account.",
+        ),
         ("GET", "/v1/apps/briefcase") => error(
             401,
             "invalid_client",
@@ -735,7 +749,15 @@ async fn handle(State(state): State<Arc<Mutex<MockState>>>, request: Request) ->
             job["dry_run"] = json!(true);
             (200, json!({ "job": job }))
         }
-        ("PATCH", "/v1/apps/briefcase/signin-config") if app_auth => {
+        ("PATCH", "/v1/apps/briefcase/signin-config")
+            if app_auth || (st.app_owner_session && (silicon_bearer || carbon_bearer)) =>
+        {
+            if let Some(value) = json_body.get("public_client").and_then(Value::as_bool)
+                && value != st.public_client
+            {
+                st.public_client = value;
+                st.config_version += 1;
+            }
             // Like the service: a patch that changes nothing makes no new version.
             if let Some(uris) = json_body.get("redirect_uris")
                 && *uris != st.redirect_uris
@@ -745,6 +767,12 @@ async fn handle(State(state): State<Arc<Mutex<MockState>>>, request: Request) ->
             }
             (200, app_details(&st))
         }
+        ("PATCH", "/v1/apps/briefcase/signin-config") if silicon_bearer || carbon_bearer => error(
+            403,
+            "not_app_owner",
+            "This account is not an owner or accepted author.",
+            "Use an authorized account.",
+        ),
         ("GET", "/v1/apps/briefcase/signin-config/history") if app_auth => (
             200,
             json!({ "items": [{ "version": st.config_version, "actor": CARBON_UUID,

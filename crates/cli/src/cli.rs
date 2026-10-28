@@ -199,7 +199,7 @@ pub enum Commands {
 
     /// App mode: an app's sign-in setup, user base, imports, tokens, webhooks and proofs.
     ///
-    /// Acts with the app's credentials (--app-id/--app-secret, ACCOUNTS_APP_ID/ACCOUNTS_APP_SECRET, or `silicon-accounts app use <app_id> --secret-stdin`), or as the app's owner when you are signed in as the Carbon who owns it. Token calls, User verification proofs, proof verification and refresh need the app's own credentials; an owner can issue App verification proofs (the app's App verification page) and revoke the app's proofs by id. Apps are created in Silicon Apps (`silicon-accounts app new`).
+    /// Acts with the app's credentials (--app-id/--app-secret, ACCOUNTS_APP_ID/ACCOUNTS_APP_SECRET, or `silicon-accounts app use <app_id> --secret-stdin`), or through a signed-in Carbon or Silicon account that owns the app or is an accepted author. The server checks that authority. Token calls, User verification proofs, proof verification and refresh need the app's own credentials; an owner can issue App verification proofs (the app's App verification page) and revoke the app's proofs by id. Apps are created in Silicon Apps (`silicon-accounts app new`).
     #[command(after_long_help = APP_EXAMPLES)]
     App(AppArgs),
 
@@ -1277,7 +1277,7 @@ pub struct AppArgs {
 pub enum AppCommand {
     /// Choose the app for later `silicon-accounts app` commands and store its secret (0600).
     ///
-    /// Without a secret, later commands act as the app's owner through your session (you must be signed in as the Carbon who owns it).
+    /// Without a secret, later commands use your Carbon or Silicon session; the server requires app ownership or accepted authorship.
     #[command(
         after_long_help = "Examples:\n  printf '%s' \"$SECRET\" | silicon-accounts app use briefcase --secret-stdin\n  silicon-accounts app use briefcase          (as its owner)"
     )]
