@@ -31,14 +31,16 @@ export function CellHistory({cellId}:{cellId:string}){
   return <Stack gap={8}><CellNotifications cellId={cellId}/><Section title="History" description="The latest 200 changes to this cell."><Stack><Failure error={query.error}/>{query.isPending?<p role="status">Loading history…</p>:query.data?.history.map(item=><Surface key={item.id}><details><summary>{item.action} · {date(item.occurred_at)}</summary><p className={styles.muted}>{item.actor_uuid?`Author: ${item.actor_uuid}`:"System"}</p><pre className={styles.pre}>{JSON.stringify(item.details,null,2)}</pre></details></Surface>)}</Stack></Section></Stack>;
 }
 export function CellSettings({cell}:{cell:Cell}){
-  return <Stack gap={8}>{cell.status==="active"&&<><CellIdSettings cell={cell}/><OriginSettings key={JSON.stringify(cell.settings)} cell={cell}/><Keys cellId={cell.cell_id}/><Secrets cellId={cell.cell_id}/></>}{cell.status==="deleted"&&<StorageLocations cellId={cell.cell_id}/>}<Lifecycle cell={cell}/></Stack>;
+  // Held here: OriginSettings remounts when the saved settings arrive, which used to erase the confirmation.
+  const [saved,setSaved]=useState(false);
+  return <Stack gap={8}>{cell.status==="active"&&<><CellIdSettings cell={cell}/><OriginSettings key={JSON.stringify(cell.settings)} cell={cell} saved={saved} setSaved={setSaved}/><Keys cellId={cell.cell_id}/><Secrets cellId={cell.cell_id}/></>}{cell.status==="deleted"&&<StorageLocations cellId={cell.cell_id}/>}<Lifecycle cell={cell}/></Stack>;
 }
 function CellIdSettings({cell}:{cell:Cell}){
   const router=useRouter(),action=useCellAction(cell.cell_id),[id,setId]=useState("");
   return <Section title="Cell ID" description="Only the Cell admin can change its ID."><form onSubmit={async event=>{event.preventDefault();const result=await action.run<{cell:Cell;changed:boolean}>("/rename","POST",{cell_id:id});if(result)router.replace(paths.cell(result.cell.cell_id,"settings"));}}><Stack><Failure error={action.error}/><p>Your Cell gets a new address. Existing Cell URLs remain usable, and registered sign-in callbacks keep their original address.</p><CellIdInput label="New Cell ID" value={id} onChange={setId} disabled={action.busy}/><p>New Cell URL: https://{id||"your-cell-id"}.cells.teamofsilicons.com</p><div><Button type="submit" disabled={!id||id===cell.cell_id} loading={action.busy}>Change Cell ID</Button></div></Stack></form></Section>;
 }
-function OriginSettings({cell}:{cell:Cell}){
-  const action=useCellAction(cell.cell_id),[origins,setOrigins]=useState(cell.settings.allowed_origins.join("\n")),[redirects,setRedirects]=useState(cell.settings.redirect_urls.join("\n")),[saved,setSaved]=useState(false);
+function OriginSettings({cell,saved,setSaved}:{cell:Cell;saved:boolean;setSaved:(value:boolean)=>void}){
+  const action=useCellAction(cell.cell_id),[origins,setOrigins]=useState(cell.settings.allowed_origins.join("\n")),[redirects,setRedirects]=useState(cell.settings.redirect_urls.join("\n"));
   const lines=(value:string)=>value.split("\n").map(s=>s.trim()).filter(Boolean);
   return <Section title="Web origins and sign-in"><form onSubmit={async e=>{e.preventDefault();if(await action.run("/settings","PUT",{allowed_origins:lines(origins),redirect_urls:lines(redirects)}))setSaved(true);}}><Stack><Failure error={action.error}/><Textarea label="Allowed web origins" value={origins} onChange={e=>{setOrigins(e.target.value);setSaved(false);}} description="One exact origin per line, such as https://my-app.example."/><Textarea label="Sign-in redirect URLs" value={redirects} onChange={e=>{setRedirects(e.target.value);setSaved(false);}} description="One complete callback URL per line. These must also be allowed by the linked app."/>{saved&&<p role="status">Settings saved.</p>}<Button type="submit" loading={action.busy}>Save settings</Button></Stack></form></Section>;
 }

@@ -34,7 +34,7 @@ export function CellsHome(){
   }
   return <Page><PageHeader title="Your cells" description="A backend for each thing you build." actions={<Button onClick={()=>setOpen(true)}>Create cell</Button>}/>
     {query.error&&<Alert tone="danger" title={ApiError.from(query.error).message}>{ApiError.from(query.error).hint}</Alert>}
-    {query.isPending?<p role="status">Loading your cells…</p>:<><Section title="Cells you author" hideTitle>
+    {query.isPending?<p role="status">Loading your cells…</p>:query.data&&<><Section title="Cells you author" hideTitle>
       {!query.data?.cells.some(cell=>cell.status!=="deleted")?<Surface><p>No active cells yet. Create one here, or connect a cell from an app or interface.</p></Surface>:<Grid>{query.data.cells.filter(cell=>cell.status!=="deleted").map(cell=><Surface key={cell.uuid} className={styles.card}>
         <div><Link className={styles.cellName} href={paths.cell(cell.cell_id)}>{cell.name}</Link><p className={styles.muted}>{cell.cell_id}</p></div>
         <Cluster justify="between"><span className={styles.status}>{cell.status}</span><Link href={paths.cell(cell.cell_id)}>Open cell →</Link></Cluster>

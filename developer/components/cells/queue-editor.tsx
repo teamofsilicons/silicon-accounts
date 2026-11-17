@@ -10,7 +10,7 @@ import {useCellData,useCellsLeaveGuard,Failure} from "./shared";
 import styles from "./cells.module.css";
 
 export interface QueueConfig {consumer:string;batch_size:number;max_attempts:number;backoff_seconds:number;max_backoff_seconds:number;enabled:boolean;enqueue_policy:{mode:"closed"|"public"|"authenticated";users:string[]}}
-export const defaultQueueConfig:QueueConfig={consumer:"",batch_size:1,max_attempts:5,backoff_seconds:10,max_backoff_seconds:3600,enabled:true,enqueue_policy:{mode:"closed",users:[]}};
+const defaultQueueConfig:QueueConfig={consumer:"",batch_size:1,max_attempts:5,backoff_seconds:10,max_backoff_seconds:3600,enabled:true,enqueue_policy:{mode:"closed",users:[]}};
 export function QueueEditor({cellId,name:original,config,busy,error,onChanged,onSave}:{cellId:string;name?:string;config?:QueueConfig;busy:boolean;error:unknown;onChanged:()=>void;onSave:(name:string,config:QueueConfig)=>Promise<void>}){
   const [name,setName]=useState(original??""),[value,setValue]=useState(config??defaultQueueConfig),[users,setUsers]=useState(config?.enqueue_policy.users.join("\n")??""),[dirty,setDirty]=useState(!original),[localError,setLocalError]=useState<unknown>(null);
   const functions=useCellData<{functions:{name:string;active_version:string|null}[]}>(cellId,"/functions");

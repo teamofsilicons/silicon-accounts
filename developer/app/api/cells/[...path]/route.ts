@@ -63,7 +63,7 @@ async function handle(request: NextRequest): Promise<NextResponse> {
     }
     const init: RequestInit & {duplex?: "half"} = {
       method: request.method, headers: outgoing, body: prepared.body,
-      redirect: "manual", cache: "no-store", signal: AbortSignal.any([request.signal, AbortSignal.timeout(cellsBackupDownload(path,request.method) ? 1_800_000 : cellsFunctionInvocation(path,request.method) ? 310_000 : 120_000)]),
+      redirect: "manual", cache: "no-store", signal: AbortSignal.any([request.signal, AbortSignal.timeout(cellsBackupDownload(path,request.method) || streaming || path.includes("/storage-api/object/") ? 1_800_000 : cellsFunctionInvocation(path,request.method) ? 310_000 : 120_000)]),
     };
     if (streaming) init.duplex = "half";
     return fetch(`${cellsApiUrl()}/${path}${request.nextUrl.search}`, init);

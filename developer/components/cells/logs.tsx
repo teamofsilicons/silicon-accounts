@@ -14,7 +14,7 @@ interface Filters {source:string;category:string;status:string;error_code:string
 const empty:Filters={source:"",category:"",status:"",error_code:"",metric:"",resource:"",q:"",from:"",to:""};
 const sources=["api","functions","services","realtime","jobs","queues","webhooks","triggers","tings"];
 const sourceTabs:Record<string,string>={functions:"functions",services:"services",realtime:"realtime",jobs:"jobs",queues:"queues",webhooks:"webhooks",triggers:"triggers",tings:"tings"};
-function queryString(filters:Filters,before:string|null){const query=new URLSearchParams({limit:"50"});for(const [key,value] of Object.entries(filters)){if(value)query.set(key,key==="from"||key==="to"?new Date(value).toISOString():value);}if(before)query.set("before",before);return query.toString();}
+function queryString(filters:Filters,before:string|null){const query=new URLSearchParams({limit:"50"});for(const [key,value] of Object.entries(filters)){if(!value)continue;if(key!=="from"&&key!=="to")query.set(key,value);else if(!Number.isNaN(new Date(value).getTime()))query.set(key,new Date(value).toISOString());}if(before)query.set("before",before);return query.toString();}
 const ms=(value:number)=>`${value.toLocaleString(undefined,{maximumFractionDigits:2})} ms`;
 export function CellLogs({cellId}:{cellId:string}){
   const [draft,setDraft]=useState<Filters>(empty),[filters,setFilters]=useState<Filters>(empty),[cursors,setCursors]=useState<(string|null)[]>([null]);
