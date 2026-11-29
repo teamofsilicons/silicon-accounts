@@ -327,12 +327,20 @@ export function AccountShell({ children }: { children: ReactNode }) {
       <span className={styles.brandText}>Team of Silicons <b className={styles.brandProduct}>Accounts</b></span>
     </Link>
   );
+  // The mark alone, for the rail's head (Silicon UI 0.8.0's rail, as the Silicon UI docs site has it).
+  const brandMark = (
+    <Link href={paths.home} aria-label="Team of Silicons Accounts, home" data-sq="surface" className={styles.brand}>
+      <PrototypeMark />
+    </Link>
+  );
 
   // Silicon UI's AppShell (2026-11-28; the full-height shell of 2026-11-17 and the top-bar shell of 2026-10-30 are in
   // git before it). Every link in it is followed through `go`, so the guards ask first.
   const chrome = (content: ReactNode) => (
     <CommandShell
       brand={brand}
+      brandMark={brandMark}
+      rail
       nav={<SidebarNav activeKey={active?.key} />}
       account={place => account ? (
         <AccountRow

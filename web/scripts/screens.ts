@@ -127,6 +127,41 @@ const foundationScreens: ScreenSpec[] = [
     await expect(page.getByRole("button", { name: "Add another account" })).toBeVisible();
     await page.waitForTimeout(600);
   } },
+  // The rail (Silicon UI 0.8.0): ⌘B folds the sidebar to its icons; the account row is the photo and opens the same
+  // menu; the choice is remembered (storageKey) across a reload; ⌘B widens it back.
+  { name: "shell-rail", path: "/silicons", widths: [1440], fullPage: false, prepare: async page => {
+    const sidebar = page.getByRole("complementary", { name: "Account sidebar" });
+    await page.keyboard.press("ControlOrMeta+b");
+    await expect(page.locator("[data-rail]").first()).toBeVisible();
+    await page.waitForTimeout(700);
+    expect(await page.evaluate(() => localStorage.getItem("sa.sidebar-step:rail"))).not.toBeNull();
+    await page.reload();
+    await expect(page.locator("[data-rail]").first()).toBeVisible();
+    await expect(sidebar.getByRole("link", { name: "Team of Silicons Accounts, home" })).toBeVisible();
+    await page.waitForTimeout(700);
+  } },
+  { name: "shell-rail-account", path: "/silicons", widths: [1440], fullPage: false, prepare: async page => {
+    await page.keyboard.press("ControlOrMeta+b");
+    await page.waitForTimeout(700);
+    await page.getByRole("button", { name: /^Accounts, signed in as/ }).click();
+    await expect(page.getByRole("button", { name: "Add another account" })).toBeVisible();
+    await page.waitForTimeout(600);
+  } },
+  { name: "shell-rail-unfold", path: "/silicons", widths: [1440], fullPage: false, prepare: async page => {
+    await page.keyboard.press("ControlOrMeta+b");
+    await page.waitForTimeout(700);
+    await page.keyboard.press("ControlOrMeta+b");
+    await expect(page.getByRole("complementary", { name: "Account sidebar" }).getByText("Connected Apps")).toBeVisible();
+    await page.waitForTimeout(700);
+  } },
+  // Phones always get the whole sidebar in the sheet, even after folding on a wide screen.
+  { name: "shell-rail-phone", path: "/silicons", widths: [390], fullPage: false, prepare: async page => {
+    await page.evaluate(() => localStorage.setItem("sa.sidebar-step:rail", "1"));
+    await page.reload();
+    await page.getByRole("button", { name: "Menu" }).click();
+    await expect(page.getByRole("dialog", { name: "Menu" }).getByText("Connected Apps")).toBeVisible();
+    await page.waitForTimeout(900);
+  } },
   { name: "embed-buttons", path: `/embed/v1/buttons?${EMBED_QUERY("briefcase", "http://127.0.0.1:8593/briefcase/callback")}`, as: "signed-out", waitFor: "#silicon-accounts-embed[data-ready]", widths: [390] },
   { name: "embed-buttons-branded", path: `/embed/v1/buttons?${EMBED_QUERY("pixel-studio", "http://127.0.0.1:8593/pixel-studio/callback")}&theme=light`, as: "signed-out", waitFor: "#silicon-accounts-embed[data-ready]", widths: [390], themes: ["light"] },
   { name: "not-found", path: "/no-such-page", as: "signed-out", status: 404 },
