@@ -30142,6 +30142,658 @@
         }
       }
     },
+    "/v1/interface-accounts/me/silicons": {
+      "get": {
+        "tags": [
+          "Silicons"
+        ],
+        "operationId": "listInterfaceAccountSilicons",
+        "summary": "List the authorized user's Silicons",
+        "description": "Each Silicon as its custodian sees it, with any pending transfer. Called by an interface with its `silicon-account-management` access token; the user must have granted `silicons.manage`. Same body, answer and errors as `GET /v1/me/silicons`.",
+        "security": [
+          {
+            "appAccessToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/AccountsVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Your Silicons.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Page"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/SiliconView"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/CarbonOnly"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Silicons"
+        ],
+        "operationId": "createInterfaceAccountSilicon",
+        "summary": "Create a Silicon for the authorized user",
+        "description": "Active at once. The STK and webhook secret are shown once (a retry with the same Idempotency-Key within 10 minutes returns the same ones). Called by an interface with its `silicon-account-management` access token; the user must have granted `silicons.manage`. Same body, answer and errors as `POST /v1/me/silicons`.",
+        "security": [
+          {
+            "appAccessToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/AccountsVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiliconCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiliconCreated"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/CarbonOnly"
+          },
+          "409": {
+            "description": "Conflict.\n\n- `id_taken`: another account has it; `details.suggestions` lists free ones\n- `id_reserved`: it was changed away from recently and is held for 10 days (`details.reserved_until`)\n- `idempotency_key_reused`: the key was used for a different body on this endpoint; use a new key for a new request\n- `idempotency_in_progress`: a request with this key is still running; retry in a few seconds\n- `idempotency_result_unavailable`: the stored secret-bearing result can no longer be decrypted, so it isn't run again; check the current state (e.g. list your Silicons) before retrying with a new key",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "id_taken",
+                    "message": "c:saket is taken by another account.",
+                    "hint": "Pick another id, for example c:saket-2, c:saket-3, c:saket-4.",
+                    "details": {
+                      "suggestions": [
+                        "c:saket-2",
+                        "c:saket-3",
+                        "c:saket-4"
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "x-error-codes": [
+              "id_taken",
+              "id_reserved",
+              "idempotency_key_reused",
+              "idempotency_in_progress",
+              "idempotency_result_unavailable"
+            ]
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "description": "Validation failed.\n\n- `invalid_id`: not a valid `c:`/`si:` id, or the wrong kind; `details.reason` is `invalid` or `reserved_word`\n- `validation_failed`: fields are missing, of the wrong type, invalid, or unknown: `details.fields` maps each path (`branding.radius`, `scopes[3]`) to its problem; every problem is reported at once",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "invalid_id",
+                    "message": "Not a valid c:/si: id, or the wrong kind; details.reason is invalid or reserved_word."
+                  }
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_id",
+              "validation_failed"
+            ]
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/interface-accounts/me/silicons/{uuid}": {
+      "get": {
+        "tags": [
+          "Silicons"
+        ],
+        "operationId": "getInterfaceAccountSilicon",
+        "summary": "Read one of the authorized user's Silicons",
+        "description": "The Silicon's account plus `pending_transfer`. Other Carbons' Silicons are never revealed (404). Called by an interface with its `silicon-account-management` access token; the user must have granted `silicons.manage`. Same body, answer and errors as `GET /v1/me/silicons/{uuid}`.",
+        "security": [
+          {
+            "appAccessToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SiliconRef"
+          },
+          {
+            "$ref": "#/components/parameters/AccountsVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The Silicon.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiliconView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/CarbonOnly"
+          },
+          "404": {
+            "description": "Not found.\n\n- `silicon_not_found`: not a Silicon you are custodian of (other Carbons' Silicons are never revealed)",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "silicon_not_found",
+                    "message": "Not a Silicon you are custodian of (other Carbons' Silicons are never revealed)."
+                  }
+                }
+              }
+            },
+            "x-error-codes": [
+              "silicon_not_found"
+            ]
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Silicons"
+        ],
+        "operationId": "patchInterfaceAccountSilicon",
+        "summary": "Edit one of the authorized user's Silicons",
+        "description": "The Silicon's webhook gets `silicon.updated`; apps that see a changed field get `account.updated`. Called by an interface with its `silicon-account-management` access token; the user must have granted `silicons.manage`. Same body, answer and errors as `PATCH /v1/me/silicons/{uuid}`.",
+        "security": [
+          {
+            "appAccessToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SiliconRef"
+          },
+          {
+            "$ref": "#/components/parameters/AccountsVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiliconUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The Silicon.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiliconView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/CarbonOnly"
+          },
+          "404": {
+            "description": "Not found.\n\n- `silicon_not_found`: not a Silicon you are custodian of (other Carbons' Silicons are never revealed)",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "silicon_not_found",
+                    "message": "Not a Silicon you are custodian of (other Carbons' Silicons are never revealed)."
+                  }
+                }
+              }
+            },
+            "x-error-codes": [
+              "silicon_not_found"
+            ]
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "description": "Validation failed.\n\n- `dob_immutable`: a Silicon's date of birth is its creation day\n- `validation_failed`: fields are missing, of the wrong type, invalid, or unknown: `details.fields` maps each path (`branding.radius`, `scopes[3]`) to its problem; every problem is reported at once",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "dob_immutable",
+                    "message": "A Silicon's date of birth is its creation day."
+                  }
+                }
+              }
+            },
+            "x-error-codes": [
+              "dob_immutable",
+              "validation_failed"
+            ]
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Silicons"
+        ],
+        "operationId": "deleteInterfaceAccountSilicon",
+        "summary": "Delete one of the authorized user's Silicons",
+        "description": "Same effects as deleting an account. The Silicon's webhook is kept so events already queued still arrive. Called by an interface with its `silicon-account-management` access token; the user must have granted `silicons.manage`. Same body, answer and errors as `DELETE /v1/me/silicons/{uuid}`.",
+        "security": [
+          {
+            "appAccessToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SiliconRef"
+          },
+          {
+            "$ref": "#/components/parameters/AccountsVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteConfirmation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Deleted.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/CarbonOnly"
+          },
+          "404": {
+            "description": "Not found.\n\n- `silicon_not_found`: not a Silicon you are custodian of (other Carbons' Silicons are never revealed)",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "silicon_not_found",
+                    "message": "Not a Silicon you are custodian of (other Carbons' Silicons are never revealed)."
+                  }
+                }
+              }
+            },
+            "x-error-codes": [
+              "silicon_not_found"
+            ]
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "description": "Validation failed.\n\n- `confirmation_required`: `DELETE` needs `{\"confirm\": \"<current id>\"}`\n- `confirmation_mismatch`: `confirm` isn't the account's current id; nothing was deleted\n- `validation_failed`: fields are missing, of the wrong type, invalid, or unknown: `details.fields` maps each path (`branding.radius`, `scopes[3]`) to its problem; every problem is reported at once",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "confirmation_required",
+                    "message": "DELETE needs {\"confirm\": \"<current id>\"}."
+                  }
+                }
+              }
+            },
+            "x-error-codes": [
+              "confirmation_required",
+              "confirmation_mismatch",
+              "validation_failed"
+            ]
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/interface-accounts/me/silicons/{uuid}/stk": {
+      "post": {
+        "tags": [
+          "Silicons"
+        ],
+        "operationId": "rotateInterfaceAccountSiliconStk",
+        "summary": "Rotate the STK of one of the authorized user's Silicons",
+        "description": "`{}` generates one; `{\"stk\": \"stk-...\"}` sets yours. The old STK dies at once and every sign-in of the Silicon ends: its tokens answer 401 `token_revoked`, apps get `membership.signed_out` (`stk_rotated`), and the Silicon's webhook gets `silicon.stk_rotated`. Called by an interface with its `silicon-account-management` access token; the user must have granted `silicons.manage`. Same body, answer and errors as `POST /v1/me/silicons/{uuid}/stk`.",
+        "security": [
+          {
+            "appAccessToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SiliconRef"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/AccountsVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StkRotate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Rotated.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StkRotation"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/CarbonOnly"
+          },
+          "404": {
+            "description": "Not found.\n\n- `silicon_not_found`: not a Silicon you are custodian of (other Carbons' Silicons are never revealed)",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "silicon_not_found",
+                    "message": "Not a Silicon you are custodian of (other Carbons' Silicons are never revealed)."
+                  }
+                }
+              }
+            },
+            "x-error-codes": [
+              "silicon_not_found"
+            ]
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
     "/v1/session/accounts": {
       "get": {
         "tags": [

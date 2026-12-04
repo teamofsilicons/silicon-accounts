@@ -2929,6 +2929,7 @@ dependencies = [
  "serde_urlencoded",
  "silicon-accounts-account",
  "silicon-accounts-core",
+ "silicon-accounts-silicons",
  "sqlx",
  "thiserror",
  "time",

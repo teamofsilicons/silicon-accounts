@@ -31,6 +31,12 @@ const ICON: Record<string, ReactNode> = {
   timezone: <Clock size={16} strokeWidth={2} />,
 };
 
+/** Optional scopes that let the interface do something, rather than share a detail. */
+const ACTION: Record<string, { title: string; allow: string }> = {
+  "account_profile.write": { title: "Edit your account profile", allow: "Allow editing your account profile" },
+  "silicons.manage": { title: "Create and manage your Silicons", allow: "Allow creating and managing your Silicons" },
+};
+
 export function InterfaceAuthorize({ query }: { query: Record<string, string> }) {
   const router = useRouter();
   const { status, session } = useSession();
@@ -139,8 +145,8 @@ export function InterfaceAuthorize({ query }: { query: Record<string, string> })
                   detail={`Sees your ${app.scopes.join(", ")}`}
                 />
                 {app.optional_scopes.map(scope => (
-                  <Row key={scope} lead={<Tile>{ICON[scope] ?? <UserRound size={16} strokeWidth={2} />}</Tile>} title={scope === "account_profile.write" ? "Edit your account profile" : `Share your ${scope}`} detail={`Optional, for ${app.name}`}>
-                    <Switch checked={(selected[app.app_id] ?? []).includes(scope)} onCheckedChange={on => share(app.app_id, scope, on)} aria-label={scope === "account_profile.write" ? "Allow editing your account profile" : `Share your ${scope} with ${app.name}`} disabled={pending} />
+                  <Row key={scope} lead={<Tile>{ICON[scope] ?? <UserRound size={16} strokeWidth={2} />}</Tile>} title={ACTION[scope]?.title ?? `Share your ${scope}`} detail={`Optional, for ${app.name}`}>
+                    <Switch checked={(selected[app.app_id] ?? []).includes(scope)} onCheckedChange={on => share(app.app_id, scope, on)} aria-label={ACTION[scope]?.allow ?? `Share your ${scope} with ${app.name}`} disabled={pending} />
                   </Row>
                 ))}
               </Fragment>

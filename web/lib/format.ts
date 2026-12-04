@@ -101,6 +101,7 @@ export function splitId(id: string | null | undefined): { prefix: string; handle
 export const SCOPE_LABELS: Record<Scope, string> = {
   profile: "Name, id and profile photo",
   "account_profile.write": "Edit your account profile",
+  "silicons.manage": "Create and manage your Silicons",
   email: "Email address",
   phone: "Phone number",
   dob: "Date of birth",
@@ -120,6 +121,7 @@ export const FIELD_LABELS: Record<ContactField, string> = {
 export const SCOPE_SHORT: Record<Scope, string> = {
   profile: "Profile",
   "account_profile.write": "Edit profile",
+  "silicons.manage": "Manage Silicons",
   email: "Email",
   phone: "Phone",
   dob: "Date of birth",

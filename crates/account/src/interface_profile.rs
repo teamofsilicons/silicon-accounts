@@ -1,24 +1,23 @@
 //! Profile access delegated to an interface. Every response is an app-scoped
 //! view. The first-party account extractor and credential routes stay private.
 use accounts_core::{
-    ApiError, ApiResult, AppState, PROFILE_APP_ID,
-    http::{ClientMeta, IdempotencyKey, Json},
+    ApiResult, AppState, PROFILE_APP_ID,
+    http::{ClientMeta, IdempotencyKey, InterfaceGrant as Grant, Json},
     models::{Account, Scope},
     photo_upload,
-    repo::{idempotency, organizations, tokens},
+    repo::idempotency,
     views,
 };
 use axum::{
     Router,
     body::Body,
-    extract::{FromRequestParts, State},
-    http::{HeaderMap, StatusCode, header, request::Parts},
+    extract::State,
+    http::{HeaderMap, StatusCode},
     response::Response,
     routing::{get, post},
 };
 use serde_json::{Value, json};
 use sqlx::PgConnection;
-use uuid::Uuid;
 
 use crate::{photos, profile};
 
@@ -29,93 +28,19 @@ pub fn router() -> Router<AppState> {
         .route("/v1/interface-accounts/me/photo", post(upload))
 }
 
-struct Grant {
-    account: Account,
-    family: Uuid,
-    scopes: Vec<Scope>,
+fn operation(grant: &Grant, name: &str) -> String {
+    format!("interface-profile:{}:{name}", grant.family)
 }
 
-impl FromRequestParts<AppState> for Grant {
-    type Rejection = ApiError;
-    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> ApiResult<Self> {
-        let token = parts
-            .headers
-            .get(header::AUTHORIZATION)
-            .and_then(|h| h.to_str().ok())
-            .and_then(|h| h.strip_prefix("Bearer "))
-            .ok_or_else(|| {
-                ApiError::unauthenticated(
-                    "access_token_required",
-                    "Send the access token for the account management app.",
-                )
-            })?;
-        let mut conn = state.db.acquire().await?;
-        let v = tokens::verify_access_token(&mut conn, &state.keys, token, Some(PROFILE_APP_ID))
-            .await?;
-        let granted: Option<Vec<String>> = sqlx::query_scalar(
-            "select m.granted_scopes from interface_app_token_families f
-             join interface_sessions s on s.id=f.session_id
-             join interface_auth_clients c on c.interface_id=s.interface_id
-             join memberships m on m.account_uuid=s.account_uuid and m.app_id=f.app_id
-             join apps a on a.app_id=m.app_id
-             where f.family_id=$1 and f.app_id=$2 and s.account_uuid=$3 and m.status='active'
-             and a.status='active' and c.active and s.revoked_at is null and s.expires_at>now()
-             and f.app_id=any(s.approved_apps) and f.app_id=any(c.app_ids)",
-        )
-        .bind(v.family.id)
-        .bind(PROFILE_APP_ID)
-        .bind(&v.account.uuid)
-        .fetch_optional(&mut *conn)
-        .await?;
-        let granted = granted.filter(|_| v.account.is_active()).ok_or_else(|| {
-            ApiError::forbidden(
-                "interface_grant_required",
-                "Authorize the account management app in this interface.",
-            )
-        })?;
-        organizations::check(&mut conn, &v.account.uuid, PROFILE_APP_ID).await?;
-        let scopes = v
-            .claims
-            .scopes()
-            .into_iter()
-            .filter(|s| {
-                granted.iter().any(|g| g == s.as_str())
-                    && v.family.scopes.iter().any(|g| g == s.as_str())
-            })
-            .collect();
-        Ok(Self {
-            account: v.account,
-            family: v.family.id,
-            scopes,
-        })
-    }
-}
-
-impl Grant {
-    fn require(&self, scope: Scope) -> ApiResult<()> {
-        if self.scopes.contains(&scope) {
-            return Ok(());
-        }
-        Err(ApiError::forbidden(
-            "insufficient_scope",
-            format!("This operation requires {}.", scope.as_str()),
-        ))
-    }
-    async fn view(&self, conn: &mut PgConnection, account: &Account) -> ApiResult<Value> {
-        Ok(serde_json::to_value(
-            views::load_account_for_app(conn, account, PROFILE_APP_ID, &self.scopes).await?,
-        )?)
-    }
-    fn operation(&self, name: &str) -> String {
-        format!("interface-profile:{}:{name}", self.family)
-    }
+async fn view(grant: &Grant, conn: &mut PgConnection, account: &Account) -> ApiResult<Value> {
+    Ok(serde_json::to_value(
+        views::load_account_for_app(conn, account, PROFILE_APP_ID, &grant.scopes).await?,
+    )?)
 }
 
 async fn read(State(state): State<AppState>, grant: Grant) -> ApiResult<Json<Value>> {
     Ok(Json(
-        grant
-            .view(&mut *state.db.acquire().await?, &grant.account)
-            .await?,
+        view(&grant, &mut *state.db.acquire().await?, &grant.account).await?,
     ))
 }
 
@@ -135,7 +60,7 @@ async fn update(
     idempotency::run(
         &state,
         Some(key.as_str()),
-        &grant.operation("patch"),
+        &operation(&grant, "patch"),
         &body,
         false,
         || async {
@@ -165,7 +90,7 @@ async fn change_id(
     idempotency::run(
         &state,
         Some(key.as_str()),
-        &grant.operation("id"),
+        &operation(&grant, "id"),
         &body,
         false,
         || async {
@@ -191,7 +116,7 @@ async fn upload(
     idempotency::run(
         &state,
         Some(key.as_str()),
-        &grant.operation("photo"),
+        &operation(&grant, "photo"),
         &upload.fingerprint(),
         false,
         || async {

@@ -1582,6 +1582,152 @@ async fn interface_profile_requires_its_own_live_grant_and_explicit_write_scope(
 }
 
 #[tokio::test]
+async fn interface_manages_silicons_only_with_the_explicit_silicons_scope() {
+    let ctx = TestContext::new().await;
+    let (account, cookie, _) = fixture(&ctx, "unverified", true).await;
+    let app = accounts_core::PROFILE_APP_ID;
+    ctx.exec("update interface_auth_clients set app_ids=array['silicon-account-management']")
+        .await;
+    let route = "/v1/interface-accounts/me/silicons";
+    let silicons = accounts_silicons::router;
+    let create = |token: &str, id: &str, key: &str| {
+        Req::post(route)
+            .bearer(token)
+            .header("idempotency-key", key)
+            .json(json!({"id":id,"display_name":"Scout"}))
+    };
+
+    // A first-party token is not an interface grant, and the first-party routes still refuse
+    // the interface's token.
+    let direct = ctx.first_party_tokens(&account).await;
+    assert!(
+        !ctx.call(silicons(), Req::get(route).bearer(&direct.access_token))
+            .await
+            .status
+            .is_success()
+    );
+
+    // The scope is offered, and off unless the user turns it on.
+    let f = begin(&ctx, &cookie).await;
+    assert!(
+        f["apps"][0]["optional_scopes"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("silicons.manage"))
+    );
+    let approve = decide(&ctx, &cookie, f["flow_id"].as_str().unwrap(), true).await;
+    let plain = ctx.call(router(), exchange(&code(&approve), "plain")).await;
+    let token = plain.json["apps"][app]["access_token"].as_str().unwrap();
+    let refused = ctx.call(silicons(), Req::get(route).bearer(token)).await;
+    assert_eq!(refused.status, 403, "{}", refused.json);
+    assert_eq!(refused.json["error"]["code"], "insufficient_scope");
+    assert_eq!(
+        ctx.call(silicons(), create(token, "si:nope", "nope"))
+            .await
+            .status,
+        403
+    );
+
+    let f = begin(&ctx, &cookie).await;
+    let id = f["flow_id"].as_str().unwrap();
+    let approval = ctx
+        .call(
+            router(),
+            Req::post(&format!("/v1/interface-auth/flows/{id}/decision"))
+                .session(&ctx.state.settings, &cookie)
+                .json(json!({"approve":true,"optional_scopes":{(app):["silicons.manage"]}})),
+        )
+        .await;
+    let granted = ctx
+        .call(router(), exchange(&code(&approval.json), "manage"))
+        .await;
+    let token = granted.json["apps"][app]["access_token"].as_str().unwrap();
+
+    let made = ctx
+        .call(silicons(), create(token, "si:scout", "make"))
+        .await;
+    assert_eq!(made.status, 201, "{}", made.json);
+    assert_eq!(made.json["silicon"]["id"], "si:scout");
+    assert!(made.json["stk"].as_str().is_some_and(|s| !s.is_empty()));
+    let uuid = made.json["silicon"]["uuid"].as_str().unwrap().to_string();
+    let custodian: String = sqlx::query_scalar("select custodian_uuid from accounts where uuid=$1")
+        .bind(&uuid)
+        .fetch_one(&ctx.state.db)
+        .await
+        .unwrap();
+    assert_eq!(custodian, account.uuid);
+
+    let listed = ctx.call(silicons(), Req::get(route).bearer(token)).await;
+    assert_eq!(listed.status, 200, "{}", listed.json);
+    assert_eq!(listed.json["items"][0]["uuid"], uuid.as_str());
+    let one = format!("{route}/{uuid}");
+    let shown = ctx.call(silicons(), Req::get(&one).bearer(token)).await;
+    assert_eq!(shown.json["display_name"], "Scout");
+    let renamed = ctx
+        .call(
+            silicons(),
+            Req::patch(&one)
+                .bearer(token)
+                .json(json!({"display_name":"Scout Two"})),
+        )
+        .await;
+    assert_eq!(renamed.status, 200, "{}", renamed.json);
+    assert_eq!(renamed.json["display_name"], "Scout Two");
+    let rotated = ctx
+        .call(
+            silicons(),
+            Req::post(&format!("{one}/stk"))
+                .bearer(token)
+                .header("idempotency-key", "rotate")
+                .json(json!({})),
+        )
+        .await;
+    assert_eq!(rotated.status, 200, "{}", rotated.json);
+    assert_ne!(rotated.json["stk"], made.json["stk"]);
+
+    // The same token is still refused where a first-party token is needed.
+    assert!(
+        !ctx.call(silicons(), Req::get("/v1/me/silicons").bearer(token))
+            .await
+            .status
+            .is_success()
+    );
+
+    // Somebody else's Silicon does not exist for this grant.
+    let stranger = ctx.carbon().await;
+    let (theirs, _) = ctx.silicon(&stranger.uuid).await;
+    assert_eq!(
+        ctx.call(
+            silicons(),
+            Req::get(&format!("{route}/{}", theirs.uuid)).bearer(token)
+        )
+        .await
+        .status,
+        404
+    );
+
+    let gone = ctx
+        .call(
+            silicons(),
+            Req::delete(&one)
+                .bearer(token)
+                .json(json!({"confirm":"si:scout"})),
+        )
+        .await;
+    assert_eq!(gone.status, 204, "{}", gone.json);
+
+    // The grant ends with the interface.
+    ctx.exec("update interface_auth_clients set active=false")
+        .await;
+    assert_eq!(
+        ctx.call(silicons(), Req::get(route).bearer(token))
+            .await
+            .status,
+        403
+    );
+}
+
+#[tokio::test]
 async fn interface_consent_issues_a_separate_catalog_token() {
     let ctx = TestContext::new().await;
     let (account, cookie, _) = fixture(&ctx, "unverified", true).await;

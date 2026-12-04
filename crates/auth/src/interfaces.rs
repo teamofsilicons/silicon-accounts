@@ -248,6 +248,7 @@ async fn descriptors(
             .collect();
         if id == accounts_core::PROFILE_APP_ID {
             optional_scopes.push(Scope::ProfileWrite.as_str());
+            optional_scopes.push(Scope::SiliconsManage.as_str());
         }
         let mut descriptor = json!({"app_id":id,"name":app.name,"logo_url":app.logo_url,"description":c.app_descriptions.get(id).and_then(Value::as_str),"scopes":scopes,"optional_scopes":optional_scopes,"selected_optional_scopes":[]});
         if id == accounts_core::PROFILE_APP_ID {

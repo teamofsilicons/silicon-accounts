@@ -30,6 +30,7 @@ uuid.workspace = true
 
 [dev-dependencies]
 silicon-accounts-account.workspace = true
+silicon-accounts-silicons.workspace = true
 silicon-accounts-core = { workspace = true, features = ["test-support"] }
 tokio.workspace = true
 
