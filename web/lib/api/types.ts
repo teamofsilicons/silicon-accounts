@@ -37,7 +37,7 @@ export type SigninMethod = "google" | "apple" | "email" | "phone" | "passkey";
 /** Account details an app can require or optionally ask for. */
 export type ContactField = "email" | "phone" | "dob" | "timezone";
 /** OAuth scopes. `profile` is always granted; `openid` adds an id_token; `offline_access` is accepted and ignored. */
-export type Scope = "profile" | "account_profile.write" | "email" | "phone" | "dob" | "timezone" | "openid" | "offline_access";
+export type Scope = "profile" | "account_profile.write" | "silicons.manage" | "email" | "phone" | "dob" | "timezone" | "openid" | "offline_access";
 export type OtpChannel = "email" | "phone";
 
 /** One page of a list endpoint. Pass `next_cursor` back as `cursor` for the next page; null on the last page. */

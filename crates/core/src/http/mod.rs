@@ -5,6 +5,7 @@
 //! |---|---|---|
 //! | [`AccountAuth`] | signed-in account (session cookie, or Bearer JWT with aud=silicon-accounts; aud=developer only where [`developer_audience_allowed`] allows it) | 401 (`token_wrong_audience`, …) / 403 `origin_not_allowed` |
 //! | [`CarbonAuth`] / [`SiliconAuth`] | same, restricted by kind | 403 `carbon_only` / `silicon_only` |
+//! | [`InterfaceGrant`] | the account an interface acts for (Bearer JWT with aud=silicon-account-management and a live interface grant) and its scopes | 401 `access_token_required` / 403 `interface_grant_required` |
 //! | [`AppAuth`] | app from `Authorization: Basic` | 401 `invalid_app_credentials` / 403 `app_disabled` |
 //! | [`AppOrOwner`] | app of `{app_id}` via its credentials or its owner's session (cookie, or Bearer with aud=silicon-accounts or aud=developer) | 403 `app_mismatch` / `not_app_owner`, 404 `unknown_app` |
 //! | [`ClientMeta`] | ip, user agent, ip timezone, origin | never |
@@ -18,6 +19,7 @@ pub mod browser_profiles;
 pub mod cookies;
 pub mod extract;
 pub mod idempotency;
+pub mod interface_grant;
 pub mod meta;
 pub mod pagination;
 pub mod request_id;
@@ -29,6 +31,7 @@ pub use auth::{
 pub use cookies::{FLOW_COOKIE, SESSION_COOKIE, SIGNUP_COOKIE};
 pub use extract::{Json, Path, Query, parse_form_or_json};
 pub use idempotency::IdempotencyKey;
+pub use interface_grant::InterfaceGrant;
 pub use meta::ClientMeta;
 pub use pagination::{PageParams, decode_cursor, encode_cursor, paginate};
 pub use request_id::RequestId;

@@ -47,10 +47,29 @@ Read the primary email or phone only when the user grants `email` or `phone`. Fi
 
 For example, send `{"display_name":"Ada Lovelace","timezone":"Europe/London"}` to the PATCH endpoint. A successful update returns HTTP 204. Read the profile again to obtain the persisted values. To rename the CarbonID send `{"id":"c:ada-lovelace"}`. Organization-managed handles follow their organization's policy. Photo uploads use PNG, JPEG, WebP or GIF with a 2 MiB limit and return HTTP 201 with `pfp_url`.
 
+## Create and manage the user's Silicons
+
+An interface that sets up Silicons for its users can do it with the same access token, when the user turns on the optional permission `silicons.manage` ("Create and manage your Silicons") on the consent page. It is off unless they choose it. The user becomes the custodian of every Silicon created this way, exactly as if they had created it on the account site.
+
+Call these from your backend. They are closed to browsers on other origins, because the answers carry Silicon keys.
+
+| Method and path | Permitted operation | Required scope |
+| --- | --- | --- |
+| `GET /v1/interface-accounts/me/silicons` | List the Silicons the user is custodian of. Paginated with `limit` and `cursor` | `silicons.manage` |
+| `POST /v1/interface-accounts/me/silicons` | Create a Silicon. Send `{"id":"si:scout","display_name":"Scout"}`, with an optional `timezone` | `silicons.manage` |
+| `GET /v1/interface-accounts/me/silicons/{uuid}` | Read one Silicon. `{uuid}` also accepts its current `si:` id | `silicons.manage` |
+| `PATCH /v1/interface-accounts/me/silicons/{uuid}` | Change its display name, timezone or photo URL | `silicons.manage` |
+| `POST /v1/interface-accounts/me/silicons/{uuid}/stk` | Rotate its STK. Every sign-in of the Silicon ends | `silicons.manage` |
+| `DELETE /v1/interface-accounts/me/silicons/{uuid}` | Delete it. Send `{"confirm":"si:scout"}` | `silicons.manage` |
+
+Bodies, answers and errors are those of the matching `/v1/me/silicons` route in the [API reference](/docs/accounts/reference/api). Creating a Silicon returns HTTP 201 with `{"silicon":{…},"stk":"…"}`. The STK is the Silicon's sign-in key and is shown this once: give it to the Silicon and do not keep a copy you do not need. Send an `Idempotency-Key` when you create a Silicon or rotate an STK, so a retry returns the same answer instead of acting twice.
+
+A Silicon that belongs to someone else answers HTTP 404 `silicon_not_found`. Changing a Silicon's id, transferring it to another Carbon, and its apps and sign-ins stay on the account site. Check `GET /v1/ids/available?id=si:scout` before you offer an id.
+
 ## Errors, retries and delivery
 
 Errors have the shape `{"error":{"code":"…","message":"…"}}`. HTTP 401 requires valid credentials. On an expired app token, use the existing interface refresh flow. Respect denied or revoked access and request new authorization when needed. HTTP 403 can indicate a missing scope, a disabled interface, an organization policy, a domain restriction or sign-up being disabled. HTTP 409 covers an unavailable email or handle and conflicting retries. After HTTP 410 start a new code request. A wrong code returns HTTP 422. Respect the cooldown on HTTP 423 and the `Retry-After` header on HTTP 429. Registration permits up to 100 starts per interface per ten minutes, in addition to contact and IP limits.
 
-These endpoints operate on one account per request. They return no paginated collections. Accounts emits the usual scoped profile and ID update events for connected apps. The interface can refresh the profile with GET after a write. Report an integration problem through `POST /v1/reports` with the failed request's `X-Request-Id` and omit credentials and verification codes.
+These endpoints operate on one account per request. Only the list of Silicons is paginated. Accounts emits the usual scoped profile and ID update events for connected apps. The interface can refresh the profile with GET after a write. Report an integration problem through `POST /v1/reports` with the failed request's `X-Request-Id` and omit credentials and verification codes.
 
 Users manage sign-in methods and recovery contacts through Accounts. Existing-account authentication stays on the hosted sign-in path for ordinary interfaces. See the [API reference](/docs/accounts/reference/api) for the shared profile, error, rate-limit and event contracts.

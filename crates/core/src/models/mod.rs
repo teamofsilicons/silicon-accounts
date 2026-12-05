@@ -286,6 +286,7 @@ text_enum! {
     pub enum Scope {
         Profile = "profile",
         ProfileWrite = "account_profile.write",
+        SiliconsManage = "silicons.manage",
         Email = "email",
         Phone = "phone",
         Dob = "dob",
@@ -350,6 +351,7 @@ impl Scope {
         match self {
             Scope::Profile => "Name, id and profile photo",
             Scope::ProfileWrite => "Edit your account profile",
+            Scope::SiliconsManage => "Create and manage your Silicons",
             Scope::Email => "Email address",
             Scope::Phone => "Phone number",
             Scope::Dob => "Date of birth",

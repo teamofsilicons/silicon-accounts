@@ -67,7 +67,7 @@ struct Capability {
 const CAPABILITIES: &[Capability] = &[
     Capability {
         name: "interface_account_management",
-        description: "Register a Carbon by verifying an email or phone, or read and edit the consenting user’s profile with an interface app token.",
+        description: "Register a Carbon by verifying an email or phone, read and edit the consenting user’s profile, or create and manage their Silicons, with an interface app token.",
         endpoints: &[
             "POST /v1/interface-accounts/{interface_id}/registrations",
             "POST /v1/interface-accounts/{interface_id}/registrations/{id}/complete",
@@ -75,6 +75,12 @@ const CAPABILITIES: &[Capability] = &[
             "PATCH /v1/interface-accounts/me",
             "POST /v1/interface-accounts/me/id",
             "POST /v1/interface-accounts/me/photo",
+            "GET /v1/interface-accounts/me/silicons",
+            "POST /v1/interface-accounts/me/silicons",
+            "GET /v1/interface-accounts/me/silicons/{uuid}",
+            "PATCH /v1/interface-accounts/me/silicons/{uuid}",
+            "DELETE /v1/interface-accounts/me/silicons/{uuid}",
+            "POST /v1/interface-accounts/me/silicons/{uuid}/stk",
         ],
         docs: "start/interface-accounts",
     },

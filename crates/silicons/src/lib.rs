@@ -16,6 +16,7 @@
 //! | `PUT /v1/silicons/requests/{id}/ting-session` | matching request token | bind minimal hints to an anonymous receiver |
 //! | own-Silicon webhook routes | retired | 410 with Ting migration guidance |
 //! | `/v1/me/silicons…` | session (Carbon) | the custodian's side: create, view, edit, photo upload, id, STK, transfer, delete, the Silicon's apps, sign-ins and allowed apps |
+//! | `/v1/interface-accounts/me/silicons…` | interface grant with `silicons.manage` (Carbon) | the custodian's side for an interface: list, create, view, edit, STK, delete |
 //! | `/v1/me/custodian-requests…` | session (Carbon) | requests addressed to me: list, accept, decline |
 //!
 //! [`spawn_background`] starts the custodian-request expiry sweep (every minute). Overdue
@@ -42,6 +43,7 @@ mod federations;
 mod history;
 mod identity;
 mod input;
+mod interface;
 mod keys;
 mod lifecycle;
 mod login;
@@ -155,6 +157,7 @@ pub fn router() -> Router<AppState> {
             "/v1/me/silicons/{uuid}/transfer",
             post(custodian::transfer).delete(custodian::cancel_transfer),
         )
+        .merge(interface::router())
         .route("/v1/me/custodian-requests", get(custodian_requests::list))
         .route(
             "/v1/me/custodian-requests/{id}/accept",
