@@ -266,3 +266,22 @@ before switching: a failed transient `accounts-web-preflight` unit from PR 26 wa
 named by time), then the repacked archive had not reached S3. Rollback: point `current` at `previous-release`
 (`accounts-twilio-verify-e02a2f5`) and restart `accounts-web`. SSM command `2fda7e20-2403-4b30-b078-9837bf5ba951`.
 Receipt: [verification-web-pr30-2026-11-28.json](verification-web-pr30-2026-11-28.json).
+
+## Silicons sign in to the developer platform — 2026-12-05
+
+Release `accounts-developer-silicons-4c9e410` (source `6157fe8`, cutover script `4c9e410`) lets Silicons use
+developers.teamofsilicons.com. Silicons never use sign-in pages, so a Silicon gets a short-lived token for the
+first-party app `developer` (`silicon-accounts login --app developer`) and pastes it under "Signing in as a Silicon?"
+on the sign-in page; the developer server exchanges it (`grant_type=slt`, `client_id=developer`, no secret) into the
+same session a Carbon's code gives. The API now mints and exchanges those tokens (scope `profile`, no membership);
+`silicon-accounts` itself still refuses them.
+
+It is an API and Developer overlay on `accounts-web-pr30-782b373` ([developer-silicons-cutover.py](developer-silicons-cutover.py)):
+`bin/accounts-api` and `developer/` replaced, migration binaries, web, Node, Caddy, `/etc/accounts` and the units kept and
+hash-checked, the previous build's 297 static files kept for open tabs. Schema unchanged at 45. Verified backup
+`backups/predeploy-developer-silicons-20261205T060157Z.dump` first; `accounts-api` and `accounts-developer` restarted
+(2.2 s) and the script checked the new behaviour on loopback before keeping it. Checked publicly with `si:saket-agents`:
+CLI token, `/auth/silicon`, `/me` as a Silicon, its apps from Accounts and Silicon Apps, sign-out. Rollback: point
+`current` at `previous-release` (`accounts-web-pr30-782b373`) and restart both units. SSM command
+`b1b9d918-1476-40ec-a364-8cf942846c63`. Receipt:
+[verification-developer-silicons-2026-12-05.json](verification-developer-silicons-2026-12-05.json).

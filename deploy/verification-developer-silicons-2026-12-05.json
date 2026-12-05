@@ -1,0 +1,29 @@
+{
+  "release": "accounts-developer-silicons-4c9e410",
+  "revision": "4c9e4101e6067c87400183adb98851b65e0f384f",
+  "source_commit": "6157fe8",
+  "baseline": "accounts-web-pr30-782b373",
+  "archive": "releases/accounts-developer-silicons-4c9e410.tar.gz",
+  "archive_sha256": "e33c1dbbc71d0cc3f25eaab698b5f215a6366a88da8fd234af0b55dd9cdc90d9",
+  "api_sha256": "90314e6fba4ff72bcce4a0de52afb6f638af325848c3393d4886e24266360771",
+  "baseline_api_sha256": "0b43dc4aa698dd208aef412d2613015ad7b6fcc01b23683c91e425da3b0740c4",
+  "developer_build_id": "sqxo6UhtqujWyeMaKSO67",
+  "schema_version": 45,
+  "backup_key": "backups/predeploy-developer-silicons-20261205T060157Z.dump",
+  "backup_sha256": "68e44d825cc3a6e17b6a3d8d7b1e9ddb2a5c972b80929298f2ce407f1559f148",
+  "restarted_units": [
+    "accounts-api",
+    "accounts-developer"
+  ],
+  "cutover_seconds": 2.2,
+  "prior_static_files_kept": 297,
+  "ssm_command_id": "b1b9d918-1476-40ec-a364-8cf942846c63",
+  "verified_at": "2026-12-05T06:02:02.842468+00:00",
+  "public_checks": {
+    "sign_in_page_has_silicon_section": true,
+    "token_endpoint_developer_slt_unknown_token": "invalid_grant",
+    "accounts_readyz": 200,
+    "silicon_end_to_end": "si:saket-agents: CLI short-lived token for developer -> POST /auth/silicon 303 /apps -> /me kind silicon -> owned apps (19) from Accounts and Silicon Apps -> sign-out 204, session false"
+  },
+  "local_validation": "Rust workspace tests pass (developer_platform, oauth, silicons updated); developer typecheck, lint, build pass; developer unit tests: the 12 failures are identical on untouched main"
+}
