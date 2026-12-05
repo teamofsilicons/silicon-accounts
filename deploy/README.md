@@ -266,3 +266,19 @@ before switching: a failed transient `accounts-web-preflight` unit from PR 26 wa
 named by time), then the repacked archive had not reached S3. Rollback: point `current` at `previous-release`
 (`accounts-twilio-verify-e02a2f5`) and restart `accounts-web`. SSM command `2fda7e20-2403-4b30-b078-9837bf5ba951`.
 Receipt: [verification-web-pr30-2026-11-28.json](verification-web-pr30-2026-11-28.json).
+
+## Interfaces manage their users' Silicons (PR 32) — 2026-12-05
+
+Release `accounts-interface-silicons-c5e8bdc` (source `c5e8bdc`, main) lets an interface create and manage its user's
+Silicons under `/v1/interface-accounts/me/silicons` with the account management app's token, when the user turns on the
+optional scope `silicons.manage` on the consent screen (teamofsilicons/silicon-accounts#32). It is an API and web overlay
+on `accounts-web-pr30-782b373` ([interface-silicons-cutover.py](interface-silicons-cutover.py)): `bin/accounts-api` and
+`web/` replaced, every other file compared equal to the baseline, `/etc/accounts` and the `accounts-*` units hash-checked,
+the previous builds' 706 static files kept for open tabs. Schema unchanged at 45. Verified backup
+`backups/predeploy-interface-silicons-20261205T100700Z.dump` first; the new web server answered on loopback port 18590,
+then only `accounts-api` and `accounts-web` restarted (1.3 s). The new routes answer 401 `access_token_required` without a
+token (404 before) and refuse cross-origin preflight; the profile routes keep theirs. The developer-portal Silicon sign-in
+release staged that morning (`accounts-developer-silicons-4c9e410`) had been rolled back and is not in this release.
+Rollback: point `current` at `previous-release` (`accounts-web-pr30-782b373`) and restart `accounts-api` and
+`accounts-web`. SSM command `9f05ef11-6d6f-4cc9-ab54-e6a657d90940`. Receipt:
+[verification-interface-silicons-2026-12-05.json](verification-interface-silicons-2026-12-05.json).

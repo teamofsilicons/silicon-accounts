@@ -1,0 +1,64 @@
+{
+ "verified_at": "2026-12-05T10:07:06.118122+00:00",
+ "release": "accounts-interface-silicons-c5e8bdc",
+ "revision": "c5e8bdcb914b95cea2f22cd6645b6ad2f1d94710",
+ "baseline": "accounts-web-pr30-782b373",
+ "contents": "teamofsilicons/silicon-accounts#32 (merged as c5e8bdc): an interface manages its user's Silicons under /v1/interface-accounts/me/silicons with the account management app's token and the optional scope silicons.manage (off unless the user turns it on); the consent screen labels it. Main's 55c4c98 (a screenshot-script fix) is in the source too.",
+ "web_build_id": "gx-Qmh3FILkQYvCldl43V",
+ "previous_web_build_id": "CCVqAHfOClP_RHF_0QuUY",
+ "api_sha256": "c912851a29a7d939e900b8bd6d882c75ad289e5d7b9815d73b8426c31ae00375",
+ "baseline_api_sha256": "0b43dc4aa698dd208aef412d2613015ad7b6fcc01b23683c91e425da3b0740c4",
+ "developer_source": "bf1379c718da527399641e41390f1bd017597af8",
+ "schema_version": 45,
+ "baseline_note": "API and web overlay on the live release accounts-web-pr30-782b373 (deploy/interface-silicons-cutover.py): bin/accounts-api and web/ replaced, every other file compared equal to the baseline, /etc/accounts and the accounts-* units hash-checked unchanged. No migration. The developer-portal Silicon sign-in release staged earlier that day (accounts-developer-silicons-4c9e410) had been rolled back and is not part of this release.",
+ "artifact": {
+  "archive": "s3://silicon-accounts-production-backups-zgctnskyqqre/releases/accounts-interface-silicons-c5e8bdc.tar.gz",
+  "sha256": "86ac329e209bdffa45ac983f37d1a7b2706274db13e06ccd3a18b5ae996ed3a0",
+  "size": 71218986,
+  "overlay_files": 2844
+ },
+ "backup": {
+  "key": "backups/predeploy-interface-silicons-20261205T100700Z.dump",
+  "sha256": "38168ea9ab5fa3f5d8d53db1dcc4f250961901d099e01de07d292cacebef4938",
+  "verified": "pg_restore --list"
+ },
+ "activation_command_id": "9f05ef11-6d6f-4cc9-ab54-e6a657d90940",
+ "activation": {
+  "loopback_preflight": {
+   "port": 18590,
+   "v1_meta": 200,
+   "root": 200
+  },
+  "restarted_units": [
+   "accounts-api",
+   "accounts-web"
+  ],
+  "cutover_seconds": 1.3,
+  "prior_static_files_kept": 706,
+  "unchanged_outside_overlay": true,
+  "unchanged_configuration": true,
+  "new_behaviour": "8589 and 8590 /v1/interface-accounts/me/silicons answer 401 access_token_required (404 before); /v1/capabilities lists the six routes"
+ },
+ "previous_release": "/opt/accounts/releases/accounts-web-pr30-782b373",
+ "public_http": {
+  "https://accounts.teamofsilicons.com/": 200,
+  "https://accounts.teamofsilicons.com/readyz": 200,
+  "https://accounts.teamofsilicons.com/v1/meta": 200,
+  "https://accounts.teamofsilicons.com/personal": 200,
+  "https://accounts.teamofsilicons.com/interface-authorize": 200,
+  "https://developers.teamofsilicons.com/": 200,
+  "https://developers.teamofsilicons.com/auth/session": 200,
+  "GET /v1/interface-accounts/me/silicons (no token)": "401 access_token_required",
+  "POST /v1/interface-accounts/me/silicons (no token)": "401 access_token_required",
+  "GET /v1/me/silicons (no token)": "401 unauthenticated (unchanged)",
+  "OPTIONS /v1/interface-accounts/me/silicons from https://example.com": "405, no Access-Control-Allow-Origin (backend only)",
+  "OPTIONS /v1/interface-accounts/me from https://example.com": "204, Access-Control-Allow-Origin * (unchanged)",
+  "capabilities.interface_account_management": "lists the six Silicon routes",
+  "openapi.json": "has /v1/interface-accounts/me/silicons, /{uuid}, /{uuid}/stk",
+  "root_html_build_id": "gx-Qmh3FILkQYvCldl43V",
+  "consent_label_served": "Allow creating and managing your Silicons"
+ },
+ "local_validation": "cargo test --workspace --locked: 1096 passed, 0 failed, 3 ignored (Postgres 16), including interface_manages_silicons_only_with_the_explicit_silicons_scope; web typecheck, lint, 34 unit tests and production build pass.",
+ "not_verified": "No live interface consent and Silicon creation on production: that would create a real Silicon. The integration test covers the flow end to end.",
+ "rollback": "Point /opt/accounts/current at previous-release (accounts-web-pr30-782b373) and restart accounts-api and accounts-web."
+}
