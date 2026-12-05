@@ -118,6 +118,97 @@ async fn developer_tokens_read_the_carbon_and_manage_their_apps_only() {
     assert_eq!(r.json["id"], owner.id());
 }
 
+/// A Silicon signs in to the developer platform the way it signs into any app: a short-lived
+/// token for `developer` (`silicon-accounts login --app developer`), which the platform's public
+/// client exchanges for `aud = developer` tokens. No membership is made, as with its codes.
+#[tokio::test]
+async fn a_silicon_signs_in_to_the_developer_platform_with_a_short_lived_token() {
+    let ctx = TestContext::new().await;
+    let custodian = ctx.carbon().await;
+    let (silicon, _) = ctx.silicon(&custodian.uuid).await;
+    let (app, _) = ctx.app_owned("agentkit", Some(&silicon.uuid)).await;
+    let own = ctx
+        .tokens_for(
+            &silicon,
+            accounts_core::FIRST_PARTY_APP_ID,
+            &[Scope::Profile],
+        )
+        .await
+        .access_token;
+
+    let r = send(
+        &ctx,
+        Req::post("/v1/me/short-lived-tokens")
+            .bearer(&own)
+            .json(json!({"app_id": accounts_core::DEVELOPER_APP_ID})),
+    )
+    .await;
+    assert_eq!(r.status, 201, "{}", r.json);
+    assert_eq!(r.json["scope"], "profile");
+    let slt = r.json["slt"].as_str().expect("slt").to_string();
+
+    let exchange = |slt: String| {
+        Req::post("/v1/oauth/token").form(&[
+            ("grant_type", "urn:silicon:params:oauth:grant-type:slt"),
+            ("slt", slt.as_str()),
+            ("client_id", accounts_core::DEVELOPER_APP_ID),
+        ])
+    };
+    let r = send(&ctx, exchange(slt.clone())).await;
+    assert_eq!(r.status, 200, "{}", r.json);
+    assert_eq!(r.json["account"]["kind"], "silicon");
+    let dev = r.json["access_token"]
+        .as_str()
+        .expect("access token")
+        .to_string();
+    assert!(r.json["refresh_token"].is_string(), "{}", r.json);
+    // Single use.
+    let r = send(&ctx, exchange(slt)).await;
+    assert_eq!(r.status, 400, "{}", r.json);
+
+    let r = send(&ctx, Req::get("/v1/me").bearer(&dev)).await;
+    assert_eq!(r.status, 200, "{}", r.json);
+    assert_eq!(r.json["uuid"], silicon.uuid);
+    let r = send(&ctx, Req::get("/v1/me/owned-apps").bearer(&dev)).await;
+    assert_eq!(r.status, 200, "{}", r.json);
+    assert!(
+        r.json["items"]
+            .as_array()
+            .is_some_and(|items| items.iter().any(|i| i["app_id"] == app.app_id.as_str())),
+        "{}",
+        r.json
+    );
+    let r = send(
+        &ctx,
+        Req::get(&format!("/v1/apps/{}", app.app_id)).bearer(&dev),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{}", r.json);
+    // Still only the developer audience's routes.
+    let r = send(&ctx, Req::get("/v1/me/silicons").bearer(&dev)).await;
+    assert_eq!(r.error_code(), Some("token_wrong_audience"), "{}", r.json);
+
+    let memberships: i64 = sqlx::query_scalar(
+        "select count(*) from memberships where app_id = 'developer' and account_uuid = $1",
+    )
+    .bind(&silicon.uuid)
+    .fetch_one(&ctx.state.db)
+    .await
+    .expect("count");
+    assert_eq!(memberships, 0);
+
+    // Silicon Accounts itself still takes no short-lived tokens.
+    let r = send(
+        &ctx,
+        Req::post("/v1/me/short-lived-tokens")
+            .bearer(&own)
+            .json(json!({"app_id": accounts_core::FIRST_PARTY_APP_ID})),
+    )
+    .await;
+    assert_eq!(r.status, 422, "{}", r.json);
+    assert_eq!(r.error_code(), Some("first_party_app"));
+}
+
 #[tokio::test]
 async fn the_developer_app_records_this_deployments_callback() {
     let ctx = TestContext::new().await;

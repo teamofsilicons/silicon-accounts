@@ -238,10 +238,12 @@ async fn issue(
             // An app's own command-line or desktop tool has no server to keep a secret in, so an
             // app that turned on `public_client` may exchange with its client_id alone: the SLT
             // is the proof (single use, 120 s, bound to this app, and only the account that
-            // minted it can hand it over). Other apps still need their secret.
-            if !(client.public
-                && !accounts_core::is_first_party_app_id(&client.app.app_id)
-                && app_setting(state, client, |c| c.public_client).await?)
+            // minted it can hand it over). The developer platform signs Silicons in this way.
+            // Other apps still need their secret.
+            if client.app.app_id != DEVELOPER_APP_ID
+                && !(client.public
+                    && !accounts_core::is_first_party_app_id(&client.app.app_id)
+                    && app_setting(state, client, |c| c.public_client).await?)
             {
                 refuse_public_client(client, grant)?;
             }
@@ -331,15 +333,17 @@ async fn app_setting(
 }
 
 /// Public clients (`client_id` without a secret) may only use some grants: `silicon-accounts`
-/// refreshes and polls device codes, `developer` redeems its codes (PKCE S256) and refreshes,
+/// refreshes and polls device codes, `developer` redeems its codes (PKCE S256), short-lived
+/// tokens and refreshes,
 /// and an app's public tools do what its sign-in setup turned on (`device_flow`: poll device
 /// codes; `public_client`: redeem codes with PKCE S256 and exchange short-lived tokens), plus
 /// refresh.
 fn refuse_public_client(client: &ClientAuth, grant: Grant) -> Result<(), OAuthError> {
     if client.public {
         let allowed = if client.app.app_id == DEVELOPER_APP_ID {
-            "grant_type=authorization_code (with PKCE S256) and grant_type=refresh_token"
-                .to_string()
+            format!(
+                "grant_type=authorization_code (with PKCE S256), grant_type={SLT_GRANT_TYPE} and grant_type=refresh_token"
+            )
         } else if client.app.app_id == FIRST_PARTY_APP_ID {
             format!("grant_type=refresh_token and grant_type={DEVICE_CODE_GRANT_TYPE}")
         } else {
@@ -360,7 +364,7 @@ fn refuse_public_client(client: &ClientAuth, grant: Grant) -> Result<(), OAuthEr
 async fn require_device_client(state: &AppState, client: &ClientAuth) -> Result<(), OAuthError> {
     if client.app.app_id == DEVELOPER_APP_ID {
         return Err(OAuthError::unauthorized_client(format!(
-            "grant_type={DEVICE_CODE_GRANT_TYPE} is only for the first-party client '{FIRST_PARTY_APP_ID}' (the silicon-accounts CLI) and for apps that turn on device_flow; the developer platform signs Carbons in with authorization codes."
+            "grant_type={DEVICE_CODE_GRANT_TYPE} is only for the first-party client '{FIRST_PARTY_APP_ID}' (the silicon-accounts CLI) and for apps that turn on device_flow; the developer platform signs Carbons in with authorization codes and Silicons with short-lived tokens."
         )));
     }
     if client.app.app_id == FIRST_PARTY_APP_ID

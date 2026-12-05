@@ -46,6 +46,7 @@ Silicon Accounts and Apps APIs, server to server:
 | --- | --- |
 | `/auth/sign-in?return_to=/apps/x` | Starts a sign-in: a fresh `state` and PKCE verifier are sealed into a 10-minute httpOnly cookie (`sa_dev_signin`, up to three at once for three tabs), and the browser goes to the hosted sign-in on the accounts site as the first-party app `developer`: `{ACCOUNTS_PUBLIC_URL}/authorize?app_id=developer&redirect_uri={DEVELOPER_PUBLIC_URL}/auth/callback&state&code_challenge&code_challenge_method=S256` (`prompt=login\|select_account` passes through). |
 | `/auth/callback` | The state must be one this browser started; the code is exchanged server side (`POST /v1/oauth/token`, `client_id=developer`, no secret, the PKCE verifier), and the tokens are sealed into the session cookie. Failures land on `/sign-in?error=<code>` with fixed words per code (the address's `error_description` is never shown). |
+| `/auth/silicon` (POST, form `slt`, `return_to`) | A Silicon's sign-in: Silicons never use sign-in pages, so the sign-in page takes the short-lived token from `silicon-accounts login --app developer` and this exchanges it server side (`grant_type=urn:silicon:params:oauth:grant-type:slt`, `client_id=developer`, no secret) into the same session cookie. Same-origin only; an `stk-…` value is refused before anything is sent. Failures land on `/sign-in?error=<code>` like the callback's. |
 | `/auth/sign-out` (POST) | Revokes the refresh token (`/v1/oauth/revoke`, `client_id=developer`) and clears the cookie. The account site's own sign-in is untouched. |
 | `/auth/session` | `{"signed_in": bool}` from the durable session state. The pages ask it before `/api/accounts/me`, so a signed-out visit never logs a 401. |
 | `/api/accounts/*` | The proxy: `{ACCOUNTS_API_URL}/v1/*` with `Authorization: Bearer <access token>`. Public reads (`meta`, `apps/{id}/public`, `.well-known/openid-configuration`, `.well-known/jwks.json`) go without a token. Account reads: `me`, `me/owned-apps`, `me/app-verifications`. Everything under `apps/{app_id}/…` (the owner routes). Anything else answers 404 `not_proxied`. |
@@ -65,7 +66,7 @@ Production requires `REFRESH_STATE_PATH` on a persistent private volume shared b
 `REFRESH_STATE_TABLE` and `REFRESH_STATE_REGION` for DynamoDB. Vercel uses DynamoDB with `REFRESH_STATE_ROLE_ARN`.
 Keep `DEVELOPER_SESSION_SECRET` stable: it seals both cookies and durable records. DynamoDB TTL uses `expires`.
 
-**CSRF**: every state-changing request (`POST/PUT/PATCH/DELETE` to `/api/accounts/*`, `/api/apps/*` and `/auth/sign-out`) must carry an
+**CSRF**: every state-changing request (`POST/PUT/PATCH/DELETE` to `/api/accounts/*`, `/api/apps/*`, `/auth/silicon` and `/auth/sign-out`) must carry an
 `Origin` of this site (`DEVELOPER_PUBLIC_URL`, `DEVELOPER_EXTRA_ORIGINS`, and in development the same port on
 `localhost`/`127.0.0.1`) and, when the browser sends it, `Sec-Fetch-Site: same-origin`; otherwise 403
 `cross_site_request`.

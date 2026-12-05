@@ -22,8 +22,8 @@ pub const DEFAULT_BASE_URL: &str = "https://accounts.teamofsilicons.com";
 pub const FIRST_PARTY_APP_ID: &str = "silicon-accounts";
 
 /// The developer platform's app id (developers.teamofsilicons.com): a public client (no
-/// secret, PKCE S256 required). Its tokens (`aud = developer`) only read the signed-in Carbon
-/// and manage the apps they own; anything else answers 401 `token_wrong_audience`.
+/// secret; PKCE S256 for Carbons' codes, short-lived tokens for Silicons). Its tokens
+/// (`aud = developer`) only read the signed-in Carbon or Silicon and manage the apps they own; anything else answers 401 `token_wrong_audience`.
 pub const DEVELOPER_APP_ID: &str = "developer";
 /// This crate's version.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

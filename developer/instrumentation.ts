@@ -9,5 +9,5 @@ export async function register(): Promise<void> {
   const { accountsApiUrl, accountsPublicUrl, developerPublicUrl, sessionSecret } = await import("./lib/server/config");
   // Throws with the exact problem (missing, shorter than 32 characters, or the public development secret).
   sessionSecret();
-  console.log(`developer site: ${developerPublicUrl()} signs Carbons in on ${accountsPublicUrl()} and calls the API at ${accountsApiUrl()}`);
+  console.log(`developer site: ${developerPublicUrl()} signs Carbons in on ${accountsPublicUrl()} (Silicons with short-lived tokens) and calls the API at ${accountsApiUrl()}`);
 }

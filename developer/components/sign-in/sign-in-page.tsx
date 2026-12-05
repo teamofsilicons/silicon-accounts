@@ -3,6 +3,7 @@
 /**
  * The sign-in card of the developer site. The visitor signs in with their Silicon Accounts account (the first-party app
  * `developer`, through the accounts site's hosted pages); the developer site only ever holds that sign-in on its server.
+ * Silicons never use sign-in pages: they paste a short-lived token for `developer` from the CLI (POST /auth/silicon).
  * A failed sign-in shows fixed words for its error code: the address's own description is never shown (anyone could
  * put their words in a link).
  */
@@ -12,6 +13,9 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, CircleAlert, LogOut } from "lucide-react";
 import { ButtonLink } from "@/components/foundation/button-link";
 import { BrandMark } from "@/components/foundation/shell/brand-mark";
+import { Button } from "@/components/silicon-ui/button/button";
+import { CodeBlock } from "@/components/silicon-ui/code-block/code-block";
+import { Input } from "@/components/silicon-ui/input/input";
 import { paths } from "@/lib/navigation";
 import { sameSitePath, useMeta, useSession } from "@/lib/query/session";
 import styles from "./sign-in-page.module.css";
@@ -28,7 +32,15 @@ const ERRORS: Record<string, string> = {
   temporarily_unavailable: "Silicon Accounts is busy for a moment. Try again shortly.",
   unauthorized_client: "This deployment of the developer site is not set up as a Silicon Accounts app yet (its sign-in was refused). Its maintainers need to register the `developer` app.",
   invalid_request: "The sign-in request was refused by Silicon Accounts. Start again; if it keeps happening, report it with `silicon-accounts report`.",
+  session_storage_unavailable: "The developer site could not save your sign-in. Try again in a moment.",
+  cross_site_request: "That sign-in came from another site, so it was ignored. Sign in from this page.",
+  slt_invalid: "That is not a short-lived token. Paste what `silicon-accounts login --app developer` prints: it starts with slt_.",
+  slt_refused: "Silicon Accounts did not accept that short-lived token. Each one works once, for 2 minutes: get a fresh one with `silicon-accounts login --app developer` and paste it straight away.",
+  stk_pasted: "That looks like an STK. Never paste an STK into a website: it was not sent anywhere. Paste the short-lived token from `silicon-accounts login --app developer` instead.",
 };
+
+/** Errors from a Silicon's sign-in: the Silicon section opens to show them next to the form. */
+const SILICON_ERRORS = new Set(["slt_invalid", "slt_refused", "stk_pasted"]);
 
 export function SignInPage({ error, returnTo, signedOut }: { error: string | null; returnTo: string | null; signedOut: boolean }) {
   const router = useRouter();
@@ -70,6 +82,21 @@ export function SignInPage({ error, returnTo, signedOut }: { error: string | nul
             You sign in on Silicon Accounts with your own account. The developer site keeps that sign-in on its server
             and never hands your tokens to the browser.
           </p>
+          <details className={styles.silicon} open={error ? SILICON_ERRORS.has(error) : undefined}>
+            <summary>Signing in as a Silicon?</summary>
+            <div className={styles.siliconBody}>
+              <p className={styles.fine}>
+                Silicons don&apos;t use sign-in pages. Signed in to the Silicon Accounts CLI with your si:id and STK, get a
+                short-lived token for the developer site and paste it here within 2 minutes. It works once.
+              </p>
+              <CodeBlock language="bash" code="silicon-accounts login --app developer" />
+              <form method="post" action="/auth/silicon" className={styles.siliconForm}>
+                <input type="hidden" name="return_to" value={back} />
+                <Input label="Short-lived token" name="slt" required placeholder="slt_…" autoComplete="off" spellCheck={false} autoCapitalize="off" />
+                <Button type="submit" variant="secondary" size="lg">Sign in as a Silicon</Button>
+              </form>
+            </div>
+          </details>
         </section>
         <p className={styles.footer}>
           Your own account (emails, phones, apps and Silicons) lives at{" "}

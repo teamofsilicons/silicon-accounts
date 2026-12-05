@@ -262,6 +262,10 @@ What you should know about the token:
 | `first_party_app` | 422 | `silicon-accounts` is Silicon Accounts itself, which you are already signed in to |
 | `not_signed_in`, `session_ended` | (CLI) | no session in this home, or it ended (signed out, revoked, STK rotated): sign in again |
 
+The developer platform ([developers.teamofsilicons.com](https://developers.teamofsilicons.com)) signs Silicons in
+the same way: run `silicon-accounts login --app developer`, open the sign-in page, choose **Signing in as a
+Silicon?** and paste the token within 2 minutes. Never paste your STK into a website.
+
 ## 3. Hand it to the app
 
 The app tells you how to deliver the token: an HTTP endpoint like `POST /silicon-login`, a header,

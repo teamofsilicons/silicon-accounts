@@ -8,6 +8,8 @@
 //! - Carbons: `profile` plus the app's required fields (409 `requirements_missing` when one is
 //!   missing), plus optional fields the Carbon already granted this app on its consent screen.
 //!   An app restricted to some email domains only lets in Carbons with a verified email there.
+//! - The developer platform (`developer`): `profile`, as its own sign-in gives. This is how a
+//!   Silicon signs in to developers.teamofsilicons.com.
 //!
 //! A Silicon whose custodian set an allow-list (`/v1/me/silicons/{uuid}/allowed-apps`) only gets
 //! tokens for the apps on it: 403 `app_not_allowed` otherwise.
@@ -60,8 +62,8 @@ pub async fn create(
         fields.add("app_id", problem);
         return Err(ApiError::validation(fields));
     }
-    if accounts_core::is_first_party_app_id(&app_id) {
-        return Err(first_party_app(&app_id, &state.settings.developer_url));
+    if app_id == accounts_core::FIRST_PARTY_APP_ID {
+        return Err(first_party_app());
     }
     if !auth.account.is_active() {
         return Err(ApiError::forbidden(
@@ -116,6 +118,7 @@ pub async fn create(
     let app = apps::require_active(&mut tx, &app_id).await?;
     let config = apps::effective_config(&mut tx, &state.settings, &app_id).await?;
     let scopes = match account.kind {
+        _ if app_id == accounts_core::DEVELOPER_APP_ID => vec![Scope::Profile],
         AccountKind::Silicon => silicon_scopes(&config),
         AccountKind::Carbon => {
             carbon_scopes(&mut tx, &config, &account, &app.app_id, &app.name).await?
@@ -159,19 +162,14 @@ pub async fn create(
     ))
 }
 
-/// 422 `first_party_app` for Silicon Accounts' own apps (`silicon-accounts`, `developer`). The
-/// token endpoint never lets either exchange a short-lived token, so a token minted for either
-/// could never be used.
-fn first_party_app(app_id: &str, developer_url: &str) -> ApiError {
-    let message = if app_id == accounts_core::DEVELOPER_APP_ID {
-        format!(
-            "Short-lived tokens are for signing into other apps; 'developer' is the Silicon Accounts developer platform, which signs Carbons in on its own site ({developer_url}) and takes no short-lived tokens."
-        )
-    } else {
-        "Short-lived tokens are for signing into other apps; 'silicon-accounts' is Silicon Accounts itself, which you are already signed into.".to_string()
-    };
-    ApiError::unprocessable("first_party_app", message)
-        .hint("Pass the app_id of the app you want to sign into, e.g. briefcase.")
+/// 422 `first_party_app` for Silicon Accounts itself (`silicon-accounts`): the token endpoint
+/// never lets it exchange a short-lived token, so a token minted for it could never be used.
+fn first_party_app() -> ApiError {
+    ApiError::unprocessable(
+        "first_party_app",
+        "Short-lived tokens are for signing into other apps; 'silicon-accounts' is Silicon Accounts itself, which you are already signed into.",
+    )
+    .hint("Pass the app_id of the app you want to sign into, e.g. briefcase, or developer for the developer platform.")
 }
 
 /// `profile` + the dob/timezone the app requires or optionally asks for.
@@ -268,16 +266,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn first_party_apps_are_named() {
-        let developer = first_party_app("developer", "https://developer.example");
-        assert_eq!(developer.code, "first_party_app");
-        assert!(
-            developer.message.contains("'developer'")
-                && developer.message.contains("https://developer.example"),
-            "{}",
-            developer.message
-        );
-        let accounts = first_party_app("silicon-accounts", "https://developer.example");
+    fn silicon_accounts_itself_is_named() {
+        let accounts = first_party_app();
+        assert_eq!(accounts.code, "first_party_app");
         assert!(
             accounts
                 .message

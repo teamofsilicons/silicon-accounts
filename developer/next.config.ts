@@ -6,6 +6,7 @@
  *   /api/accounts/*  → ${ACCOUNTS_API_URL}/v1/* with Authorization: Bearer (app/api/accounts/[...path]/route.ts)
  *   /auth/sign-in    → the hosted sign-in on ${ACCOUNTS_PUBLIC_URL}/authorize (first-party app `developer`, PKCE S256)
  *   /auth/callback   → exchanges the code server side, seals the tokens into the session cookie
+ *   /auth/silicon    → exchanges a Silicon's short-lived token (`silicon-accounts login --app developer`), same cookie
  *   /auth/sign-out   → revokes the refresh token and clears the cookie
  * No rewrites: every environment value is read at request time (lib/server/config.ts), so one build serves any stack.
  *

@@ -17,8 +17,8 @@
 //!
 //! # Developer platform tokens (`aud = developer`)
 //!
-//! developers.teamofsilicons.com signs Carbons in as the first-party public client `developer`.
-//! Its access tokens act for the Carbon they belong to on exactly these routes
+//! developers.teamofsilicons.com signs Carbons (codes) and Silicons (short-lived tokens) in as the
+//! first-party public client `developer`. Its access tokens act for the account they belong to on exactly these routes
 //! ([`developer_audience_allowed`]): `GET /v1/me`, `GET /v1/session`, `GET /v1/me/owned-apps`,
 //! `GET /v1/me/app-verifications`, `GET /v1/apps/{app_id}/proofs/{proof_id}/history`,
 //! GET and POST `/v1/apps/{app_id}/account-verification-request`, and every owner route of an app ([`AppOrOwner`]: `/v1/apps/{app_id}/…` — details, sign-in

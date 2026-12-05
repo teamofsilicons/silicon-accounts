@@ -211,15 +211,16 @@ async fn the_developer_client_only_has_its_own_grants() {
     let r = exchange(&ctx, &app.app_id, &secret, &code, Some(VERIFIER)).await;
     assert_oauth_error(&r, 400, "invalid_grant", "already used");
 
-    // No short-lived tokens or device codes.
+    // Short-lived tokens are taken (Silicons sign in with them), so an unknown one is a bad
+    // grant, not a refused client. No device codes.
     let r = ctx
         .call(
             router(),
             developer_token_req(&[("grant_type", "slt"), ("slt", "slt_whatever")]),
         )
         .await;
-    assert_oauth_error(&r, 400, "unauthorized_client", "public client");
-    assert!(s(&r.json, "error_description").contains("PKCE S256"));
+    assert_eq!(r.status, 400, "{}", r.json);
+    assert_eq!(s(&r.json, "error"), "invalid_grant", "{}", r.json);
     let r = ctx
         .call(
             router(),

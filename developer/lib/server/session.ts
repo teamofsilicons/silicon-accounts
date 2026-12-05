@@ -196,10 +196,19 @@ async function tokenCall(form: Record<string, string>, headers: Record<string, s
 }
 
 /** Exchanges the code from /auth/callback (PKCE: the verifier proves this server started the sign-in). */
-export async function exchangeCode(code: string, verifier: string, headers: Record<string, string>): Promise<TokenResult> {
+export function exchangeCode(code: string, verifier: string, headers: Record<string, string>): Promise<TokenResult> {
+  return exchange({ grant_type: "authorization_code", code, redirect_uri: callbackUrl(), code_verifier: verifier, client_id: DEVELOPER_APP_ID }, headers);
+}
+
+/** Exchanges a Silicon's short-lived token from /auth/silicon (`silicon-accounts login --app developer`). */
+export function exchangeSlt(slt: string, headers: Record<string, string>): Promise<TokenResult> {
+  return exchange({ grant_type: "urn:silicon:params:oauth:grant-type:slt", slt, client_id: DEVELOPER_APP_ID }, headers);
+}
+
+async function exchange(form: Record<string, string>, headers: Record<string, string>): Promise<TokenResult> {
   try {
     await refreshStore();
-    const result = await tokenCall({ grant_type: "authorization_code", code, redirect_uri: callbackUrl(), code_verifier: verifier, client_id: DEVELOPER_APP_ID }, headers);
+    const result = await tokenCall(form, headers);
     return result.ok ? { ok: true, session: await createSession(result.session) } : result;
   } catch (error) {
     console.error("Browser session storage failed", error instanceof Error ? error.name : "UnknownError");

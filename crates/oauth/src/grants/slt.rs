@@ -4,7 +4,8 @@
 //! Single use, 120 s, bound to one app (core's `repo::tokens::consume_slt`). A successful
 //! exchange is a sign-in: the membership becomes active (source `slt` when new, scopes added to
 //! what the account granted before), the sign-in is recorded, and tokens are issued with the
-//! SLT's scopes.
+//! SLT's scopes. The developer platform (`developer`, a public client) signs Silicons in this
+//! way too; as with its authorization codes, that sign-in makes no membership.
 //!
 //! The app authenticates with its secret, or, when it turned on `public_client` (its own
 //! command-line or desktop tool, which has no server to keep a secret in), with its `client_id`
@@ -103,15 +104,18 @@ pub(crate) async fn exchange(
         }
     };
     let scopes = token.scope_list();
-    memberships::upsert_signin(
-        &mut tx,
-        app_id,
-        &account.uuid,
-        MembershipSource::Slt,
-        &scopes,
-        GrantMode::Union,
-    )
-    .await?;
+    // The developer platform is Silicon Accounts itself: no membership, as with its codes.
+    if !accounts_core::is_first_party_app_id(app_id) {
+        memberships::upsert_signin(
+            &mut tx,
+            app_id,
+            &account.uuid,
+            MembershipSource::Slt,
+            &scopes,
+            GrantMode::Union,
+        )
+        .await?;
+    }
     record_signin(
         &mut tx,
         &account.uuid,
