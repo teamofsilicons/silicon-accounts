@@ -304,3 +304,24 @@ Entra, Google Cloud and AWS are from their documentation, and the guides say so.
 `previous-release` (`accounts-interface-silicons-c5e8bdc`) and restart `accounts-api` and `accounts-developer`. SSM
 command `40a3ad51-5906-478d-a7f2-fda2e8bea64d`. Receipt:
 [verification-identity-providers-2026-12-10.json](verification-identity-providers-2026-12-10.json).
+
+## A directory app lists its users' Silicons (PR 34) — 2026-12-10
+
+Release `accounts-app-silicons-a727fc5` (source `a727fc5`, main; the binary was built from `1244900`, whose tree is the
+same) adds `GET /v1/accounts/{uuid}/silicons`: an app in `ACCOUNTS_PROFILE_DIRECTORY_APP_IDS` lists the Silicons of one
+of its own active users, each as its lookup answers (teamofsilicons/silicon-accounts#34). Any other app gets 403
+`directory_app_only`. It is an API-only overlay on `accounts-identity-providers-cf11110`
+([app-silicons-cutover.py](app-silicons-cutover.py)): `bin/accounts-api` replaced, every other file compared equal to
+the baseline, `/etc/accounts` and the `accounts-*` units hash-checked. Schema unchanged at 45. Verified backup
+`backups/predeploy-app-silicons-20261210T202638Z.dump` first, then only `accounts-api` restarted (1.2 s).
+
+The grant itself changed a few hours earlier the same day: production now enables `silicon-contacts` and
+`silicon-payments` (the service environment and the runtime secret; SSM `5d8dc163-cf8a-4ce2-bc72-9a4c6b2016ac`), so
+Silicon Payments reads names and photos and, with this release, lists a Carbon's Silicons on its Budgets page. Called
+from the Payments host with its own credentials, the list for `c:saket` answered 7 Silicons with names and photos.
+
+Not run on production: the 403 for an app outside the grant (the test covers it). The developer site was not rebuilt,
+so the public API reference page shows the route only after its next release; `openapi.json` does now. Rollback: point
+`current` at `previous-release` (`accounts-identity-providers-cf11110`) and restart `accounts-api`. SSM command
+`48b511b7-6695-4ff2-9a5a-64688f863ed3`. Receipt:
+[verification-app-silicons-2026-12-10.json](verification-app-silicons-2026-12-10.json).
