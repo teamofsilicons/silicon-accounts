@@ -282,3 +282,25 @@ release staged that morning (`accounts-developer-silicons-4c9e410`) had been rol
 Rollback: point `current` at `previous-release` (`accounts-web-pr30-782b373`) and restart `accounts-api` and
 `accounts-web`. SSM command `9f05ef11-6d6f-4cc9-ab54-e6a657d90940`. Receipt:
 [verification-interface-silicons-2026-12-05.json](verification-interface-silicons-2026-12-05.json).
+
+## Other identity providers, in both directions (PR 33) — 2026-12-10
+
+Release `accounts-identity-providers-cf11110` (source `cf11110`, main; binaries built from `bab5156`, which differs only in
+the cutover script) lets a Silicon sign in with a token from Microsoft Entra, Okta, Google Cloud or AWS, and lets other
+services accept a Silicon's identity token (teamofsilicons/silicon-accounts#33). New public answers:
+`GET /v1/federation/providers`, `/.well-known/spiffe-bundle.json` and `/.well-known/oauth-authorization-server`. It is an
+API and developer-site overlay on `accounts-interface-silicons-c5e8bdc`
+([identity-providers-cutover.py](identity-providers-cutover.py)): `bin/accounts-api` and `developer/` replaced (the docs
+live there; the account site redirects `/docs` and was not rebuilt), every other file compared equal to the baseline,
+`/etc/accounts` and the `accounts-*` units hash-checked, the previous developer builds' 287 static files kept for open
+tabs. Schema unchanged at 45. Verified backup `backups/predeploy-identity-providers-20261210T160017Z.dump` first; the new
+developer server answered both new guides on loopback port 18600, then only `accounts-api` and `accounts-developer`
+restarted (1.7 s).
+
+The first run (SSM `76f137fd-7b53-48b8-a96e-41f2e75ee433`, release `accounts-identity-providers-bab5156`) switched, failed
+the script's own check on a wrong field name and switched itself back; that unused release directory remains on the host.
+Not run on production: a sign-in with a real provider token. Okta was run against a real free org on a local server;
+Entra, Google Cloud and AWS are from their documentation, and the guides say so. Rollback: point `current` at
+`previous-release` (`accounts-interface-silicons-c5e8bdc`) and restart `accounts-api` and `accounts-developer`. SSM
+command `40a3ad51-5906-478d-a7f2-fda2e8bea64d`. Receipt:
+[verification-identity-providers-2026-12-10.json](verification-identity-providers-2026-12-10.json).

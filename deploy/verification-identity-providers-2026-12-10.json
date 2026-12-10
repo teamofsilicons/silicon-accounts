@@ -1,0 +1,78 @@
+{
+ "verified_at": "2026-12-10T16:00:24.209188+00:00",
+ "release": "accounts-identity-providers-cf11110",
+ "revision": "cf11110dc5bb1bad337274c44dbecc85d7d69bb6",
+ "built_from": "bab5156c3228942d3a604ea9ec869a4e6cd63795",
+ "baseline": "accounts-interface-silicons-c5e8bdc",
+ "contents": "teamofsilicons/silicon-accounts#33 (merged as bab5156): a Silicon signs in with a token from Microsoft Entra, Okta, Google Cloud or AWS (RFC 8693 token exchange against a per-Silicon trust, with a public list of known providers at GET /v1/federation/providers and refusals for trusts that would let a whole tenant in); identity tokens can carry a SPIFFE ID (subject_format spiffe), with the keys as a SPIFFE bundle at /.well-known/spiffe-bundle.json and RFC 8414 metadata at /.well-known/oauth-authorization-server; two new guides and the references. cf11110 differs from bab5156 only in deploy/identity-providers-cutover.py.",
+ "developer_build_id": "r97i5G23SmZTwy8deiVfL",
+ "previous_developer_build_id": "KoZtx6nRh14GFoTd4W9-E",
+ "api_sha256": "0d1d5c2bc2c3fb9826e69972be8de08f989d8068635dc5d960c5f605f918a3cf",
+ "baseline_api_sha256": "c912851a29a7d939e900b8bd6d882c75ad289e5d7b9815d73b8426c31ae00375",
+ "web_source": "c5e8bdcb914b95cea2f22cd6645b6ad2f1d94710",
+ "schema_version": 45,
+ "baseline_note": "API and developer-site overlay on the live release accounts-interface-silicons-c5e8bdc (deploy/identity-providers-cutover.py): bin/accounts-api and developer/ replaced, every other file (the account site included) compared equal to the baseline, /etc/accounts and the accounts-* units hash-checked unchanged. No migration. The account site redirects /docs to the developer site, so it was not rebuilt.",
+ "artifact": {
+  "archive": "s3://silicon-accounts-production-backups-zgctnskyqqre/releases/accounts-identity-providers-cf11110.tar.gz",
+  "sha256": "c67d8d53a0967d619782c0289e3cd31172667e0e85e3295dfa8d32eeb5ca0a7c",
+  "size": 47492992,
+  "overlay_files": 2253
+ },
+ "backup": {
+  "key": "backups/predeploy-identity-providers-20261210T160017Z.dump",
+  "sha256": "3dc38c3118fde36ad7547ef7a34ead4d7948dcd5a513bbcf9f04e05727fad870",
+  "verified": "pg_restore --list"
+ },
+ "activation_command_id": "40a3ad51-5906-478d-a7f2-fda2e8bea64d",
+ "activation": {
+  "loopback_preflight": {
+   "port": 18600,
+   "new_docs_pages": 200,
+   "existing_docs_pages": 200
+  },
+  "restarted_units": [
+   "accounts-api",
+   "accounts-developer"
+  ],
+  "cutover_seconds": 1.7,
+  "prior_static_files_kept": 287,
+  "unchanged_outside_overlay": true,
+  "unchanged_configuration": true,
+  "new_behaviour": "8589 and 8590 answer /v1/federation/providers, /.well-known/spiffe-bundle.json and /.well-known/oauth-authorization-server with 200 (404 before); 8600 serves the two new guides"
+ },
+ "first_attempt": {
+  "command_id": "76f137fd-7b53-48b8-a96e-41f2e75ee433",
+  "release": "accounts-identity-providers-bab5156",
+  "archive_sha256": "f7635aa01509f8ea7a4caac70673f35a9709d586e1fee44738e80f4334e9a697",
+  "outcome": "Switched, then the script's own check read the provider list from the wrong field (`providers`; the API answers `items`), so it switched back to the baseline and restarted both units. The same binary and developer build went live in the second run. The unused release directory and its backup (backups/predeploy-identity-providers-20261210T155652Z.dump) remain."
+ },
+ "previous_release": "/opt/accounts/releases/accounts-interface-silicons-c5e8bdc",
+ "public_http": {
+  "https://accounts.teamofsilicons.com/": 200,
+  "https://accounts.teamofsilicons.com/readyz": 200,
+  "https://accounts.teamofsilicons.com/v1/meta": 200,
+  "https://accounts.teamofsilicons.com/personal": 200,
+  "https://accounts.teamofsilicons.com/v1/capabilities": 200,
+  "https://accounts.teamofsilicons.com/.well-known/openid-configuration": 200,
+  "https://accounts.teamofsilicons.com/.well-known/jwks.json": 200,
+  "https://accounts.teamofsilicons.com/v1/federation/providers": "200: github, gitlab, entra, okta, google, google-agent, aws (404 before)",
+  "https://accounts.teamofsilicons.com/.well-known/spiffe-bundle.json": "200: one RSA key, use jwt-svid, kid CLkhuxuEYv3Co2aKn5fcywNYA35pluzJ1QzF2vET1gM (the identity-token signing key), spiffe_refresh_hint 300 (404 before)",
+  "https://accounts.teamofsilicons.com/.well-known/oauth-authorization-server": "200: issuer https://accounts.teamofsilicons.com (404 before)",
+  "openapi.json": "has /v1/federation/providers, /.well-known/spiffe-bundle.json, /.well-known/oauth-authorization-server",
+  "POST /v1/oauth/token (token exchange, not a token)": "400 invalid_grant (invalid_federated_token)",
+  "https://developers.teamofsilicons.com/": 200,
+  "https://developers.teamofsilicons.com/auth/session": 200,
+  "https://developers.teamofsilicons.com/docs/accounts": "200, links both new guides",
+  "https://developers.teamofsilicons.com/docs/apps": 200,
+  "https://developers.teamofsilicons.com/docs/accounts/start/agent-identity-providers": 200,
+  "https://developers.teamofsilicons.com/docs/accounts/start/identity-provider": 200,
+  "https://developers.teamofsilicons.com/docs/accounts/reference/cli": 200,
+  "https://developers.teamofsilicons.com/llms-full.txt": 200,
+  "sitemap.xml": "lists both new guides"
+ },
+ "host_after": "accounts-api, accounts-web, accounts-developer and accounts-caddy active; no error-level log lines from the three services since the switch (SSM read-only check).",
+ "local_validation": "cargo test --workspace --locked: 1114 passed, 0 failed, 4 ignored (Postgres 16). Developer site: docs check (69 pages, no problems), typecheck, lint, 103 unit tests and production build pass; the build served both guides on loopback with production's addresses before packaging.",
+ "provider_validation": "Okta: a real access token from an Integrator Free Plan org's default custom authorization server signed a Silicon in on a local server (the ignored test live_a_real_provider_token_signs_a_silicon_in), was refused on second use (jti) and by a trust naming another client. That token came from a person signing in through a test app; Okta's client credentials grant needs its NHI Authentication Tokens subscription, which the free plan lacks.",
+ "not_verified": "No sign-in with a real provider token on production: that needs a production Silicon with a trust. Entra, Google Cloud and AWS have not been run against real tenants; Okta's client credentials request and Okta as a consumer of our tokens (SPIFFE) have not been run. The guides say so. CLI 0.8.0 and Rust client 0.9.0 (the new flags) were not yet published when this was written.",
+ "rollback": "Point /opt/accounts/current at previous-release (accounts-interface-silicons-c5e8bdc) and restart accounts-api and accounts-developer."
+}
