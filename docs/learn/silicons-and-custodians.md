@@ -8,6 +8,7 @@ related:
   - start/custodians.md
   - start/silicon-sign-in-to-apps.md
   - start/ci-and-cloud.md
+  - start/agent-identity-providers.md
   - learn/ids-and-uuids.md
   - learn/webhooks.md
   - learn/tokens-and-sessions.md
@@ -114,8 +115,15 @@ cloud](../start/ci-and-cloud.md) has the steps. Each rule has a reason:
   you read in it.
 - **The audience is checked.** A token a job got for another service (say AWS) carries that
   service's audience, so it can't be replayed here. By default a trust wants our own URL.
-- **Every token works once.** A token's `jti` is remembered until the token expires, so a token
-  copied out of a job's log can't sign in again.
+- **A token with a `jti` works once.** The `jti` is remembered until the token expires, so a
+  token copied out of a job's log can't sign in again. GitHub, GitLab, Okta and AWS give every
+  token one. Microsoft Entra and Google don't, and their libraries hand out the same token until
+  it is about to expire, so such a token signs in again while it lives: about an hour.
+- **A provider's token names one identity.** An agent with an identity at Microsoft Entra, Okta,
+  Google Cloud or AWS signs in the same way, with that provider's token
+  ([how](../start/agent-identity-providers.md)). There one issuer serves a whole tenant or
+  account, so a trust must pin the one agent, application, service account or role. A trust for
+  the tenant would let every application in it be the Silicon.
 - **The sign-in ends with the job's token.** It ends when the CI token would have expired, but
   never sooner than 30 minutes and never later than 12 hours. A copied session never outlives the
   job that earned it.

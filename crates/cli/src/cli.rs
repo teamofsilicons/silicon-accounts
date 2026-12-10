@@ -788,11 +788,11 @@ pub enum SiliconCommand {
     )]
     Keys(SiliconKeysArgs),
 
-    /// A Silicon's trust relationships: let a CI job (GitHub Actions, GitLab, any https OIDC issuer) sign it in with the job's own token, so no secret is stored in CI.
+    /// A Silicon's trust relationships: let a CI job (GitHub Actions, GitLab) or an agent of another identity provider (Microsoft Entra, Okta, Google Cloud, AWS, any https OIDC issuer) sign it in with its own token, so no secret is stored.
     ///
-    /// A trust names the issuer, the audience the token must carry (default: the Silicon Accounts URL) and conditions: claims that must equal a value exactly, at least one (for GitHub and GitLab one must name the repository, the project or their owner). The job then runs `silicon-accounts login --silicon si:<id> --federated --github-actions`. Removing a trust ends the sign-ins it started.
+    /// A trust names the issuer, the audience the token must carry (default: the Silicon Accounts URL) and conditions: claims that must equal a value exactly, at least one. A provider known by name must be pinned to one identity: the repository or project for GitHub and GitLab, and for the others the one agent, app, service account or role, which --principal names. The workload then runs `silicon-accounts login --silicon si:<id> --federated <where its token is>`. Removing a trust ends the sign-ins it started. `silicon trust providers` lists the providers and what each needs.
     #[command(
-        after_long_help = "Examples:\n  silicon-accounts silicon trust add si:scout --github acme/scout --claim ref=refs/heads/main\n  silicon-accounts silicon trust add si:scout --gitlab acme/scout --claim ref_type=branch --claim ref=main\n  silicon-accounts silicon trust add si:scout --issuer https://ci.example.com \\\n      --audience https://accounts.teamofsilicons.com --claim sub=pipeline:deploy\n  silicon-accounts silicon trust list si:scout\n  silicon-accounts silicon trust remove si:scout 0192f0c2-…"
+        after_long_help = "Examples:\n  silicon-accounts silicon trust add si:scout --github acme/scout --claim ref=refs/heads/main\n  silicon-accounts silicon trust add si:scout --gitlab acme/scout --claim ref_type=branch --claim ref=main\n  silicon-accounts silicon trust add si:scout --entra <tenant id> \\\n      --principal <object id of the agent identity> --audience <client id of the API app registration>\n  silicon-accounts silicon trust add si:scout --okta acme.okta.com --principal <client id> --audience api://silicon-accounts\n  silicon-accounts silicon trust add si:scout --google --principal scout@my-project.iam.gserviceaccount.com\n  silicon-accounts silicon trust add si:scout --aws https://<id>.tokens.sts.global.api.aws \\\n      --principal arn:aws:iam::123456789012:role/scout\n  silicon-accounts silicon trust add si:scout --issuer https://ci.example.com \\\n      --audience https://accounts.teamofsilicons.com --claim sub=pipeline:deploy\n  silicon-accounts silicon trust providers\n  silicon-accounts silicon trust list si:scout\n  silicon-accounts silicon trust remove si:scout 0192f0c2-…"
     )]
     Trust(SiliconTrustArgs),
 
@@ -935,21 +935,41 @@ pub struct SiliconTrustArgs {
     pub command: SiliconTrustCommand,
 }
 
+// `Add` carries one flag per provider; the command line is parsed once, so its size is no cost.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Subcommand)]
 pub enum SiliconTrustCommand {
-    /// Trust tokens from an issuer whose claims match: --github, --gitlab, or --issuer with --claim.
+    /// Trust tokens from an issuer whose claims match: --github, --gitlab, --entra, --okta, --google, --aws, or --issuer.
     Add {
         /// si:id or uuid (yourself, or a Silicon you are custodian of).
         silicon: String,
         /// GitHub Actions in this repository (owner/repo): the issuer https://token.actions.githubusercontent.com and the claim repository=owner/repo.
-        #[arg(long, value_name = "OWNER/REPO", conflicts_with_all = ["gitlab", "issuer"])]
+        #[arg(long, value_name = "OWNER/REPO", group = "source")]
         github: Option<String>,
         /// GitLab.com CI in this project (group/project): the issuer https://gitlab.com and the claim project_path=group/project.
-        #[arg(long, value_name = "GROUP/PROJECT", conflicts_with = "issuer")]
+        #[arg(long, value_name = "GROUP/PROJECT", group = "source")]
         gitlab: Option<String>,
+        /// Microsoft Entra, v2.0 tokens: the issuer https://login.microsoftonline.com/<tenant id>/v2.0. Needs --principal (the object id of the agent identity or application) and --audience (the client id of the API app registration the token is asked for).
+        #[arg(long, value_name = "TENANT_ID", group = "source")]
+        entra: Option<String>,
+        /// Microsoft Entra, v1.0 tokens: the issuer https://sts.windows.net/<tenant id>/. Entra signs v1.0 tokens unless the API app registration's requestedAccessTokenVersion is 2; --audience is then its Application ID URI (api://<client id>).
+        #[arg(long, value_name = "TENANT_ID", group = "source")]
+        entra_v1: Option<String>,
+        /// Okta: a custom authorization server, as the org's domain (acme.okta.com means https://acme.okta.com/oauth2/default) or the whole issuer URL. Needs --principal (the client id of the app or AI agent) and --audience (the authorization server's Audience).
+        #[arg(long, value_name = "DOMAIN|ISSUER", group = "source")]
+        okta: Option<String>,
+        /// A Google service account: the issuer https://accounts.google.com. Needs --principal (the service account's unique id, or its email).
+        #[arg(long, group = "source")]
+        google: bool,
+        /// AWS: the account's own issuer (https://<id>.tokens.sts.global.api.aws, shown when outbound identity federation is enabled). Needs --principal (the IAM role's ARN).
+        #[arg(long, value_name = "ISSUER_URL", group = "source")]
+        aws: Option<String>,
         /// Any https OpenID Connect issuer with discovery.
-        #[arg(long, value_name = "URL")]
+        #[arg(long, value_name = "URL", group = "source")]
         issuer: Option<String>,
+        /// The one identity that may sign in, as the provider names it: the object id (oid) for --entra, the client id (cid) for --okta, the unique id (sub) or email for --google, the role ARN (sub) for --aws, sub for --issuer. The same as --claim with that name.
+        #[arg(long, value_name = "ID")]
+        principal: Option<String>,
         /// The aud the token must carry [default: the Silicon Accounts URL].
         #[arg(long, value_name = "AUDIENCE")]
         audience: Option<String>,
@@ -965,6 +985,8 @@ pub enum SiliconTrustCommand {
         /// si:id or uuid.
         silicon: String,
     },
+    /// List the identity providers known by name: the issuer of each, what a trust must pin, and how its workloads get a token. No sign-in needed.
+    Providers,
     /// Remove a trust: it stops working and the sign-ins it started end.
     Remove {
         /// si:id or uuid.
@@ -1020,14 +1042,17 @@ pub struct OutsideTokenArgs {
 pub enum OutsideTokenCommand {
     /// Print an identity token (an RS256 OIDC ID token) for an outside service, signed in as a Silicon.
     ///
-    /// The audience must be one your custodian allows. The token alone goes to stdout (--json gives its details too). Hand it to the service: `aws sts assume-role-with-web-identity --web-identity-token`, a Google Cloud credential configuration file, or Microsoft Entra's client assertion.
+    /// The audience must be one your custodian allows. The token alone goes to stdout (--json gives its details too). Hand it to the service: `aws sts assume-role-with-web-identity --web-identity-token`, a Google Cloud credential configuration file, or Microsoft Entra's client assertion. With --spiffe the token is a SPIFFE JWT-SVID (its sub is the Silicon's SPIFFE ID), which Okta takes as the credential of an AI agent or service app; the audience is then the Okta authorization server's issuer.
     #[command(
-        after_long_help = "Examples:\n  silicon-accounts token identity --audience sts.amazonaws.com\n  silicon-accounts token identity --audience api://AzureADTokenExchange --ttl 600\n  silicon-accounts token identity --audience sts.amazonaws.com --json"
+        after_long_help = "Examples:\n  silicon-accounts token identity --audience sts.amazonaws.com\n  silicon-accounts token identity --audience api://AzureADTokenExchange --ttl 600\n  silicon-accounts token identity --audience https://acme.okta.com/oauth2/default --spiffe\n  silicon-accounts token identity --audience sts.amazonaws.com --json"
     )]
     Identity {
         /// The outside service's audience (e.g. sts.amazonaws.com).
         #[arg(long, value_name = "AUDIENCE")]
         audience: String,
+        /// Name the Silicon by its SPIFFE ID (spiffe://<host of Silicon Accounts>/silicon/<uuid>) instead of its uuid: a JWT-SVID.
+        #[arg(long)]
+        spiffe: bool,
         /// Seconds the token lives, 60 to 3600.
         #[arg(long, value_name = "SECONDS", default_value_t = 300, value_parser = clap::value_parser!(u32).range(60..=3600))]
         ttl: u32,

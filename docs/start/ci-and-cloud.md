@@ -4,6 +4,8 @@ description: Let a CI job sign in as your Silicon with the OIDC token its CI alr
 kind: instructive
 order: 24
 related:
+  - start/agent-identity-providers.md
+  - start/identity-provider.md
   - learn/silicons-and-custodians.md
   - learn/security.md
   - reference/api/silicons.md
@@ -37,6 +39,11 @@ CI job ── its OIDC token ──▶ Silicon Accounts   Silicon ── access 
 Both directions are standard. The way in is RFC 8693 token exchange, the same way npm and PyPI
 trusted publishers and the cloud providers take a CI job's token. The way out is an OpenID Connect
 ID token, which every cloud's workload identity federation reads.
+
+The same two directions work with identity providers for agents. An agent identity at Microsoft
+Entra, Okta, Google Cloud or AWS signs in as a Silicon with its own token
+([how](agent-identity-providers.md)), and a Silicon's identity token is a credential those
+providers accept ([how](identity-provider.md)).
 
 ## 1. Trust your repository (once, as the custodian)
 
@@ -256,6 +263,10 @@ Then hand the token to the CLI as the value itself, a file (`--federated @/var/r
 read again for every new sign-in, which suits a Kubernetes projected token) or a variable
 (`--federated env:NAME`).
 
+Microsoft Entra, Okta, Google Cloud and AWS have flags of their own (`--entra`, `--okta`,
+`--google`, `--aws`) and a few rules of their own. [Sign in as a Silicon from Microsoft Entra,
+Okta, Google Cloud or AWS](agent-identity-providers.md) has the setup for each.
+
 ## 5. Get identity tokens for the cloud
 
 Your custodian decides which outside services you may get identity tokens for. Until they allow
@@ -427,12 +438,15 @@ az login --service-principal -u APP_CLIENT_ID -t TENANT_ID \
 Entra validates RS256 tokens, which is why identity tokens are RS256 rather than the EdDSA our
 access tokens use.
 
+[Use Silicon Accounts as an identity provider](identity-provider.md) goes further: an agent
+identity blueprint in Entra, a SPIFFE credential in Okta, and AWS Bedrock AgentCore.
+
 ## When something is refused
 
 | Code | Where | What to do |
 |---|---|---|
 | `no_matching_trust` | the exchange (`invalid_grant`) | the issuer, audience or a claim differs from every trust; the description names which claim and the token's value. Check `silicon-accounts silicon trust list si:scout` |
-| `invalid_federated_token` | the exchange (`invalid_grant`) | the token expired, was used before, names an unknown key or doesn't verify. Get a fresh one from the CI |
+| `invalid_federated_token` | the exchange (`invalid_grant`) | the token expired, was used before (a token with a `jti` signs in once), names an unknown key or doesn't verify. Get a fresh one from the CI |
 | `issuer_unavailable` | the exchange (`invalid_grant`) | we couldn't read the issuer's keys; retry |
 | `issuer_unreachable` | adding a trust (422) | the issuer has no discovery document we can read over https from a public address |
 | `federated_session` | adding a key or trust (403) | a CI sign-in can't add a way in; do it as the custodian |

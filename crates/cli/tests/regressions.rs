@@ -767,3 +767,229 @@ fn linking_with_an_empty_token_sends_nothing() {
         .code(2);
     assert_eq!(mock.count("POST", "/v1/me/linked-accounts/link"), 0);
 }
+
+/// `silicon trust add` for the identity providers known by name: each flag builds the issuer
+/// the provider writes in its tokens, and --principal pins the one identity under the claim
+/// that provider uses.
+#[test]
+fn trusts_for_other_identity_providers_are_built_from_their_flags() {
+    let mock = Mock::start();
+    let custodian = Env::new();
+    carbon_login(&custodian, &mock);
+    let add = |args: &[&str]| {
+        let output = custodian
+            .cmd()
+            .args(["silicon", "trust", "add", "si:scout"])
+            .args(args)
+            .arg("--json")
+            .output()
+            .unwrap();
+        let sent = mock
+            .requests("POST", "/v1/silicons/si:scout/federations")
+            .pop()
+            .map(|(_, body)| serde_json::from_str::<Value>(&body).unwrap())
+            .unwrap_or(Value::Null);
+        (output, sent)
+    };
+    let tenant = "72F988BF-86F1-41AF-91AB-2D7CD011DB47";
+    let api = "0a1b2c3d-1111-4222-8333-444455556666";
+    let agent = "9f8e7d6c-aaaa-4bbb-8ccc-ddddeeeeffff";
+
+    // Microsoft Entra, v2.0 and v1.0 tokens.
+    let (output, sent) = add(&["--entra", tenant, "--principal", agent, "--audience", api]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(
+        sent,
+        json!({
+            "issuer": "https://login.microsoftonline.com/72f988bf-86f1-41af-91ab-2d7cd011db47/v2.0",
+            "audience": api,
+            "conditions": {"oid": agent},
+        })
+    );
+    assert_eq!(stdout_json(&output)["provider"], "entra");
+    let app_id_uri = format!("api://{api}");
+    let (output, sent) = add(&[
+        "--entra-v1",
+        tenant,
+        "--principal",
+        agent,
+        "--audience",
+        &app_id_uri,
+        "--claim",
+        "appid=5e6f7a8b-0000-4000-8000-123456789abc",
+    ]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(
+        sent["issuer"],
+        "https://sts.windows.net/72f988bf-86f1-41af-91ab-2d7cd011db47"
+    );
+    assert_eq!(sent["audience"], app_id_uri.as_str());
+    assert_eq!(
+        sent["conditions"],
+        json!({"oid": agent, "appid": "5e6f7a8b-0000-4000-8000-123456789abc"})
+    );
+
+    // Okta: the org's domain means its default custom authorization server.
+    let (output, sent) = add(&[
+        "--okta",
+        "acme.okta.com",
+        "--principal",
+        "0oa1b2c3d4e5f6g7h8i9",
+        "--audience",
+        "api://silicon-accounts",
+    ]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(sent["issuer"], "https://acme.okta.com/oauth2/default");
+    assert_eq!(sent["conditions"], json!({"cid": "0oa1b2c3d4e5f6g7h8i9"}));
+    let (output, sent) = add(&[
+        "--okta",
+        "https://acme.okta.com/oauth2/aus9z8y7x6/",
+        "--principal",
+        "0oa1b2c3d4e5f6g7h8i9",
+    ]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(sent["issuer"], "https://acme.okta.com/oauth2/aus9z8y7x6");
+
+    // Google: an email is matched as email, anything else as sub; the audience stays ours.
+    let (output, sent) = add(&[
+        "--google",
+        "--principal",
+        "scout@my-project.iam.gserviceaccount.com",
+    ]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(
+        sent,
+        json!({
+            "issuer": "https://accounts.google.com",
+            "conditions": {"email": "scout@my-project.iam.gserviceaccount.com"},
+        })
+    );
+    let (output, sent) = add(&["--google", "--principal", "112233445566778899001"]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(sent["conditions"], json!({"sub": "112233445566778899001"}));
+
+    // AWS, and any other issuer: the principal is sub.
+    let (output, sent) = add(&[
+        "--aws",
+        "abc123-def456.tokens.sts.global.api.aws",
+        "--principal",
+        "arn:aws:iam::123456789012:role/scout",
+    ]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(
+        sent["issuer"],
+        "https://abc123-def456.tokens.sts.global.api.aws"
+    );
+    assert_eq!(
+        sent["conditions"],
+        json!({"sub": "arn:aws:iam::123456789012:role/scout"})
+    );
+    let (output, sent) = add(&[
+        "--issuer",
+        "https://idp.example.com",
+        "--principal",
+        "agent-7",
+    ]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(sent["conditions"], json!({"sub": "agent-7"}));
+    // GitHub keeps working as before.
+    let (output, sent) = add(&["--github", "acme/scout", "--claim", "ref=refs/heads/main"]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(
+        sent["conditions"],
+        json!({"repository": "acme/scout", "ref": "refs/heads/main"})
+    );
+
+    // Refused before anything is sent: a whole tenant, Entra without its audience, two
+    // sources at once, a principal where the flag already names the repository, no source.
+    let sent_so_far = mock.count("POST", "/v1/silicons/si:scout/federations");
+    for (args, needle) in [
+        (vec!["--entra", tenant, "--audience", api], "--principal"),
+        (vec!["--entra", tenant, "--principal", agent], "--audience"),
+        (
+            vec!["--entra-v1", tenant, "--principal", agent],
+            "Application ID URI",
+        ),
+        (vec!["--okta", "acme.okta.com"], "--principal"),
+        (vec!["--google"], "--principal"),
+        (vec!["--issuer", "https://idp.example.com"], "--principal"),
+        (
+            vec!["--github", "acme/scout", "--principal", "x"],
+            "--claim",
+        ),
+        (vec![], "--entra"),
+    ] {
+        let (output, _) = add(&args);
+        // With --json the error is JSON on stdout.
+        let said = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            stderr(&output)
+        );
+        assert_eq!(output.status.code(), Some(2), "{args:?}: {said}");
+        assert!(said.contains(needle), "{args:?}: {said}");
+    }
+    let (output, _) = add(&["--github", "acme/scout", "--okta", "acme.okta.com"]);
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert_eq!(
+        mock.count("POST", "/v1/silicons/si:scout/federations"),
+        sent_so_far
+    );
+
+    // The providers are listed without a sign-in.
+    let anyone = Env::new();
+    anyone
+        .cmd()
+        .args(["--url", &mock.url, "silicon", "trust", "providers"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Microsoft Entra (entra)"))
+        .stdout(predicate::str::contains("oid, sub, azp, appid"))
+        .stdout(predicate::str::contains(
+            "Any other https OpenID Connect issuer",
+        ));
+}
+
+/// `token identity --spiffe` asks for a JWT-SVID and prints it alone.
+#[test]
+fn a_silicon_gets_a_jwt_svid_with_the_spiffe_flag() {
+    let mock = Mock::start();
+    let env = Env::new();
+    let output = silicon_login(&env, &mock, STK, &[]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    let output = env
+        .cmd()
+        .args([
+            "token",
+            "identity",
+            "--audience",
+            "https://acme.okta.com/oauth2/default",
+            "--spiffe",
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).trim(),
+        "eyJ.svid.sig"
+    );
+    let (_, body) = mock
+        .requests("POST", "/v1/me/identity-tokens")
+        .pop()
+        .unwrap();
+    let sent: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(sent["subject_format"], "spiffe");
+    assert_eq!(sent["audience"], "https://acme.okta.com/oauth2/default");
+    // Without the flag nothing about the subject is sent, so older servers keep working.
+    env.cmd()
+        .args(["token", "identity", "--audience", "sts.amazonaws.com"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("eyJ.identity.sig"));
+    let (_, body) = mock
+        .requests("POST", "/v1/me/identity-tokens")
+        .pop()
+        .unwrap();
+    let sent: Value = serde_json::from_str(&body).unwrap();
+    assert!(sent.get("subject_format").is_none(), "{sent}");
+}

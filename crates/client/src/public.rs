@@ -88,6 +88,18 @@ impl AccountsClient {
         .await
     }
 
+    /// `GET /v1/federation/providers`: the identity providers whose tokens can sign a
+    /// Silicon in and that the service knows by name (GitHub Actions, GitLab CI, Microsoft
+    /// Entra, Okta, Google Cloud, AWS), each with its issuer, the claims a trust must pin and
+    /// how its workloads get a token. Any other https OIDC issuer can be trusted too.
+    pub async fn federation_providers(&self) -> Result<crate::types::FederationProviders> {
+        self.get(
+            self.endpoint(&["v1", "federation", "providers"]),
+            Auth::None,
+        )
+        .await
+    }
+
     /// `POST /v1/silicons/login`: a Silicon signs in with its si:id and STK and receives
     /// first-party tokens (`aud = silicon-accounts`).
     ///

@@ -337,3 +337,133 @@ async fn the_jwks_publishes_both_keys_and_both_verify() {
 async fn send_with(state: &accounts_core::AppState, req: Req) -> Resp {
     call(accounts_server::build_router(state.clone()), req).await
 }
+
+/// Silicon Accounts as a SPIFFE trust domain: the same identity token with the Silicon's
+/// SPIFFE ID in `sub` (a JWT-SVID), verified only with the SPIFFE bundle, the way a service
+/// that takes SPIFFE credentials does.
+#[tokio::test]
+async fn a_silicon_gets_a_jwt_svid_the_spiffe_bundle_verifies() {
+    let ctx = TestContext::new().await;
+    let custodian = ctx.carbon().await;
+    let (silicon, _stk) = ctx.silicon(&custodian.uuid).await;
+    let handle = silicon.handle.clone().expect("si:id");
+    let silicon_token = ctx.first_party_tokens(&silicon).await.access_token;
+    let custodian_token = ctx.first_party_tokens(&custodian).await.access_token;
+    let okta = "https://acme.okta.com/oauth2/default";
+
+    // The custodian's allow-list applies to a JWT-SVID like to any identity token.
+    let r = issue(
+        &ctx,
+        &silicon_token,
+        json!({"audience": okta, "subject_format": "spiffe"}),
+    )
+    .await;
+    assert_eq!(r.status, 403, "{}", r.json);
+    assert_eq!(r.error_code(), Some("audience_not_allowed"));
+    let r = allow(&ctx, &custodian_token, &handle, json!([okta])).await;
+    assert_eq!(r.status, 200, "{}", r.json);
+
+    let r = issue(
+        &ctx,
+        &silicon_token,
+        json!({"audience": okta, "subject_format": "spiffe", "ttl_seconds": 600}),
+    )
+    .await;
+    assert_eq!(r.status, 201, "{}", r.json);
+    // The trust domain is the host of the public URL (http://localhost:8590 in tests).
+    let spiffe_id = format!("spiffe://localhost/silicon/{}", silicon.uuid);
+    assert_eq!(r.json["subject"], spiffe_id.as_str());
+    assert_eq!(r.json["subject_format"], "spiffe");
+    assert_eq!(r.json["token_type"], "urn:ietf:params:oauth:token-type:jwt");
+    assert_eq!(r.json["expires_in"], 600);
+    let svid = r.json["identity_token"]
+        .as_str()
+        .expect("token")
+        .to_string();
+
+    // A JWT-SVID's header holds alg, kid and typ only.
+    let header = jsonwebtoken::decode_header(&svid).expect("header");
+    assert_eq!(header.alg, Algorithm::RS256);
+    assert_eq!(header.typ.as_deref(), Some("JWT"));
+
+    // The bundle: the same key as in the JWKS, marked as a JWT-SVID key.
+    let bundle = send(&ctx, Req::get("/.well-known/spiffe-bundle.json")).await;
+    assert_eq!(bundle.status, 200, "{}", bundle.json);
+    let keys = bundle.json["keys"].as_array().expect("keys");
+    assert_eq!(keys.len(), 1, "{}", bundle.json);
+    assert_eq!(keys[0]["use"], "jwt-svid");
+    assert_eq!(keys[0]["kty"], "RSA");
+    assert_eq!(keys[0]["kid"], r.json["kid"]);
+    assert!(
+        bundle.json["spiffe_sequence"]
+            .as_i64()
+            .is_some_and(|s| s > 0)
+    );
+    assert!(
+        bundle.json["spiffe_refresh_hint"]
+            .as_i64()
+            .is_some_and(|s| s > 0)
+    );
+    // The sequence is the same from every node: it comes from the stored key.
+    let again = send(&ctx, Req::get("/.well-known/spiffe-bundle.json")).await;
+    assert_eq!(again.json, bundle.json);
+
+    // Verified with the bundle alone: sub, the one aud and exp, as the JWT-SVID spec asks.
+    let claims = verify_with_jwks(&bundle.json, &svid, ctx.state.settings.issuer(), okta);
+    assert_eq!(claims["sub"], spiffe_id.as_str());
+    assert_eq!(claims["aud"], okta);
+    assert_eq!(claims["si_id"], handle.as_str());
+    assert_eq!(claims["token_use"], "identity");
+    assert!(claims["jti"].is_string());
+    let (iat, exp) = (
+        claims["iat"].as_i64().expect("iat"),
+        claims["exp"].as_i64().expect("exp"),
+    );
+    assert_eq!(exp - iat, 600);
+
+    // The default stays the uuid, and it can be asked for by name.
+    for body in [
+        json!({"audience": okta}),
+        json!({"audience": okta, "subject_format": "uuid"}),
+    ] {
+        let r = issue(&ctx, &silicon_token, body).await;
+        assert_eq!(r.status, 201, "{}", r.json);
+        assert_eq!(r.json["subject"], silicon.uuid.as_str());
+        assert_eq!(r.json["subject_format"], "uuid");
+        assert_eq!(
+            r.json["token_type"],
+            "urn:ietf:params:oauth:token-type:id_token"
+        );
+    }
+    let r = issue(
+        &ctx,
+        &silicon_token,
+        json!({"audience": okta, "subject_format": "x509"}),
+    )
+    .await;
+    assert_eq!(r.status, 422, "{}", r.json);
+    assert!(
+        r.json["error"]["details"]["fields"]["subject_format"].is_string(),
+        "{}",
+        r.json
+    );
+
+    // Our own API refuses a JWT-SVID as a bearer token like any identity token.
+    let r = send(&ctx, Req::get("/v1/me").bearer(&svid)).await;
+    assert_eq!(r.status, 401, "{}", r.json);
+    assert_eq!(r.error_code(), Some("identity_token_not_accepted"));
+}
+
+/// The discovery document is served under the RFC 8414 name too.
+#[tokio::test]
+async fn the_discovery_document_is_also_authorization_server_metadata() {
+    let ctx = TestContext::new().await;
+    let oidc = send(&ctx, Req::get("/.well-known/openid-configuration")).await;
+    assert_eq!(oidc.status, 200, "{}", oidc.json);
+    let rfc8414 = send(&ctx, Req::get("/.well-known/oauth-authorization-server")).await;
+    assert_eq!(rfc8414.status, 200, "{}", rfc8414.json);
+    assert_eq!(rfc8414.json, oidc.json);
+    assert_eq!(rfc8414.json["issuer"], ctx.state.settings.issuer());
+    assert!(rfc8414.json["token_endpoint"].is_string());
+    assert!(rfc8414.json["jwks_uri"].is_string());
+}

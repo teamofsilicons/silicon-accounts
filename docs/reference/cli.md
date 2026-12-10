@@ -403,11 +403,17 @@ As `silicon-accounts --help` prints it:
                                             Revoke a key: it stops working and the sign-ins it
                                             started end
     silicon trust                           A Silicon's trust relationships: let a CI job (GitHub
-                                            Actions, GitLab, any https OIDC issuer) sign it in
-                                            with the job's own token, so no secret is stored in CI
+                                            Actions, GitLab) or an agent of another identity
+                                            provider (Microsoft Entra, Okta, Google Cloud, AWS,
+                                            any https OIDC issuer) sign it in with its own token,
+                                            so no secret is stored
       silicon trust add <SILICON>           Trust tokens from an issuer whose claims match:
-                                            --github, --gitlab, or --issuer with --claim
+                                            --github, --gitlab, --entra, --okta, --google, --aws,
+                                            or --issuer
       silicon trust list <SILICON>          List a Silicon's trusts (removed ones too)
+      silicon trust providers               List the identity providers known by name: the issuer
+                                            of each, what a trust must pin, and how its workloads
+                                            get a token. No sign-in needed
       silicon trust remove <SILICON> <TRUST_ID>
                                             Remove a trust: it stops working and the sign-ins it
                                             started end
@@ -1599,9 +1605,9 @@ silicon-accounts silicon keys revoke [OPTIONS] <SILICON> <KEY_ID>
 
 #### `silicon-accounts silicon trust`
 
-A Silicon's trust relationships: let a CI job (GitHub Actions, GitLab, any https OIDC issuer) sign it in with the job's own token, so no secret is stored in CI.
+A Silicon's trust relationships: let a CI job (GitHub Actions, GitLab) or an agent of another identity provider (Microsoft Entra, Okta, Google Cloud, AWS, any https OIDC issuer) sign it in with its own token, so no secret is stored.
 
-A trust names the issuer, the audience the token must carry (default: the Silicon Accounts URL) and conditions: claims that must equal a value exactly, at least one (for GitHub and GitLab one must name the repository, the project or their owner). The job then runs `silicon-accounts login --silicon si:<id> --federated --github-actions`. Removing a trust ends the sign-ins it started.
+A trust names the issuer, the audience the token must carry (default: the Silicon Accounts URL) and conditions: claims that must equal a value exactly, at least one. A provider known by name must be pinned to one identity: the repository or project for GitHub and GitLab, and for the others the one agent, app, service account or role, which --principal names. The workload then runs `silicon-accounts login --silicon si:<id> --federated <where its token is>`. Removing a trust ends the sign-ins it started. `silicon trust providers` lists the providers and what each needs.
 
 ```text
 silicon-accounts silicon trust [OPTIONS] <COMMAND>
@@ -1609,8 +1615,9 @@ silicon-accounts silicon trust [OPTIONS] <COMMAND>
 
 | subcommand | what it does |
 |---|---|
-| [`add`](#silicon-accounts-silicon-trust-add) | Trust tokens from an issuer whose claims match: --github, --gitlab, or --issuer with --claim |
+| [`add`](#silicon-accounts-silicon-trust-add) | Trust tokens from an issuer whose claims match: --github, --gitlab, --entra, --okta, --google, --aws, or --issuer |
 | [`list`](#silicon-accounts-silicon-trust-list) | List a Silicon's trusts (removed ones too) |
+| [`providers`](#silicon-accounts-silicon-trust-providers) | List the identity providers known by name: the issuer of each, what a trust must pin, and how its workloads get a token. No sign-in needed |
 | [`remove`](#silicon-accounts-silicon-trust-remove) | Remove a trust: it stops working and the sign-ins it started end |
 
 Examples, as `--help` prints them:
@@ -1618,17 +1625,26 @@ Examples, as `--help` prints them:
 ```text
 silicon-accounts silicon trust add si:scout --github acme/scout --claim ref=refs/heads/main
 silicon-accounts silicon trust add si:scout --gitlab acme/scout --claim ref_type=branch --claim ref=main
+silicon-accounts silicon trust add si:scout --entra <tenant id> \
+    --principal <object id of the agent identity> --audience <client id of the API app registration>
+silicon-accounts silicon trust add si:scout --okta acme.okta.com --principal <client id> --audience api://silicon-accounts
+silicon-accounts silicon trust add si:scout --google --principal scout@my-project.iam.gserviceaccount.com
+silicon-accounts silicon trust add si:scout --aws https://<id>.tokens.sts.global.api.aws \
+    --principal arn:aws:iam::123456789012:role/scout
 silicon-accounts silicon trust add si:scout --issuer https://ci.example.com \
     --audience https://accounts.teamofsilicons.com --claim sub=pipeline:deploy
+silicon-accounts silicon trust providers
 silicon-accounts silicon trust list si:scout
 silicon-accounts silicon trust remove si:scout 0192f0c2-…
 ```
 
-A sign-in that itself came from a CI token can't add a trust (`federated_session`, exit `3`).
+A sign-in that itself came from an outside token can't add a trust (`federated_session`, exit `3`).
+[Sign in as a Silicon from Microsoft Entra, Okta, Google Cloud or AWS](../start/agent-identity-providers.md)
+has the setup on each provider's side.
 
 ##### `silicon-accounts silicon trust add`
 
-Trust tokens from an issuer whose claims match: --github, --gitlab, or --issuer with --claim
+Trust tokens from an issuer whose claims match: --github, --gitlab, --entra, --okta, --google, --aws, or --issuer
 
 ```text
 silicon-accounts silicon trust add [OPTIONS] <SILICON>
@@ -1639,7 +1655,13 @@ silicon-accounts silicon trust add [OPTIONS] <SILICON>
 | `<SILICON>` | si:id or uuid (yourself, or a Silicon you are custodian of) |
 | `--github <OWNER/REPO>` | GitHub Actions in this repository (owner/repo): the issuer https://token.actions.githubusercontent.com and the claim repository=owner/repo |
 | `--gitlab <GROUP/PROJECT>` | GitLab.com CI in this project (group/project): the issuer https://gitlab.com and the claim project_path=group/project |
+| `--entra <TENANT_ID>` | Microsoft Entra, v2.0 tokens: the issuer https://login.microsoftonline.com/<tenant id>/v2.0. Needs --principal (the object id of the agent identity or application) and --audience (the client id of the API app registration the token is asked for) |
+| `--entra-v1 <TENANT_ID>` | Microsoft Entra, v1.0 tokens: the issuer https://sts.windows.net/<tenant id>/. Entra signs v1.0 tokens unless the API app registration's requestedAccessTokenVersion is 2; --audience is then its Application ID URI (api://<client id>) |
+| `--okta <DOMAIN\|ISSUER>` | Okta: a custom authorization server, as the org's domain (acme.okta.com means https://acme.okta.com/oauth2/default) or the whole issuer URL. Needs --principal (the client id of the app or AI agent) and --audience (the authorization server's Audience) |
+| `--google` | A Google service account: the issuer https://accounts.google.com. Needs --principal (the service account's unique id, or its email) |
+| `--aws <ISSUER_URL>` | AWS: the account's own issuer (https://<id>.tokens.sts.global.api.aws, shown when outbound identity federation is enabled). Needs --principal (the IAM role's ARN) |
 | `--issuer <URL>` | Any https OpenID Connect issuer with discovery |
+| `--principal <ID>` | The one identity that may sign in, as the provider names it: the object id (oid) for --entra, the client id (cid) for --okta, the unique id (sub) or email for --google, the role ARN (sub) for --aws, sub for --issuer. The same as --claim with that name |
 | `--audience <AUDIENCE>` | The aud the token must carry [default: the Silicon Accounts URL] |
 | `--claim <NAME=VALUE>` | A claim that must equal a value exactly, as name=value (repeat it; every one must match) |
 | `--name <TEXT>` | A name to tell trusts apart |
@@ -1647,6 +1669,12 @@ silicon-accounts silicon trust add [OPTIONS] <SILICON>
 ```text
 si:scout now trusts tokens from https://token.actions.githubusercontent.com for the audience https://accounts.teamofsilicons.com when ref=refs/heads/main, repository=acme/scout (01a11f12-acbc-776e-bfee-b26bd64e2d7a).
 ```
+
+Give one of `--github`, `--gitlab`, `--entra`, `--entra-v1`, `--okta`, `--google`, `--aws` or
+`--issuer`. The CLI refuses, before sending anything (exit `2`): a trust with no condition at all
+(pass `--principal` or `--claim`), a Microsoft Entra trust without `--audience`, and `--principal`
+with `--github` or `--gitlab` (those flags already name the repository or project). The service
+checks the rest: a trust for a provider known by name must pin one identity.
 
 ##### `silicon-accounts silicon trust list`
 
@@ -1661,9 +1689,33 @@ silicon-accounts silicon trust list [OPTIONS] <SILICON>
 | `<SILICON>` | si:id or uuid |
 
 ```text
-TRUST                                 ISSUER                                       CONDITIONS                                 LAST USED  STATE
-01a11f12-acbc-776e-bfee-b26bd64e2d7a  https://token.actions.githubusercontent.com  ref=refs/heads/main repository=acme/scout  never      live
+TRUST                                 PROVIDER  ISSUER                                       CONDITIONS                                 LAST USED  STATE
+01a11f12-acbc-776e-bfee-b26bd64e2d7a  github    https://token.actions.githubusercontent.com  ref=refs/heads/main repository=acme/scout  never      live
 ```
+
+`PROVIDER` is `github`, `gitlab`, `entra`, `okta`, `google`, `google-agent` or `aws`, and `oidc`
+for any other issuer.
+
+##### `silicon-accounts silicon trust providers`
+
+List the identity providers known by name: the issuer of each, what a trust must pin, and how its workloads get a token. No sign-in needed.
+
+```text
+silicon-accounts silicon trust providers [OPTIONS]
+```
+
+```text
+Microsoft Entra (entra)
+  issuer    https://login.microsoftonline.com/<tenant id>/v2.0 (v2.0 tokens) or https://sts.windows.net/<tenant id>/ (v1.0 tokens)
+  pin       oid, sub, azp, appid (the one agent identity or application that may sign in)
+  audience  the API app registration the token was asked for: its client ID in v2.0 tokens; in v1.0 tokens the Application ID URI (api://<client id>) or client ID the request named
+  token     the agent identity or application asks Entra's token endpoint for `<Application ID URI>/.default` with the client credentials grant
+  trust     silicon-accounts silicon trust add <si:id> --entra <tenant id> --principal <object id of the agent identity or application> --audience <client ID of the API app registration>
+  guide     https://developers.teamofsilicons.com/docs/accounts/start/agent-identity-providers#microsoft-entra
+```
+
+It prints one such block for each provider, and `--json` gives the same as
+`GET /v1/federation/providers`.
 
 ##### `silicon-accounts silicon trust remove`
 
@@ -2094,7 +2146,7 @@ aws sts assume-role-with-web-identity --role-arn arn:aws:iam::123456789012:role/
 
 Print an identity token (an RS256 OIDC ID token) for an outside service, signed in as a Silicon.
 
-The audience must be one your custodian allows. The token alone goes to stdout (--json gives its details too). Hand it to the service: `aws sts assume-role-with-web-identity --web-identity-token`, a Google Cloud credential configuration file, or Microsoft Entra's client assertion.
+The audience must be one your custodian allows. The token alone goes to stdout (--json gives its details too). Hand it to the service: `aws sts assume-role-with-web-identity --web-identity-token`, a Google Cloud credential configuration file, or Microsoft Entra's client assertion. With --spiffe the token is a SPIFFE JWT-SVID (its sub is the Silicon's SPIFFE ID), which Okta takes as the credential of an AI agent or service app; the audience is then the Okta authorization server's issuer.
 
 ```text
 silicon-accounts token identity [OPTIONS] --audience <AUDIENCE>
@@ -2103,10 +2155,12 @@ silicon-accounts token identity [OPTIONS] --audience <AUDIENCE>
 | argument or option | meaning |
 |---|---|
 | `--audience <AUDIENCE>` | The outside service's audience (e.g. sts.amazonaws.com) |
+| `--spiffe` | Name the Silicon by its SPIFFE ID (spiffe://<host of Silicon Accounts>/silicon/<uuid>) instead of its uuid: a JWT-SVID |
 | `--ttl <SECONDS>` | Seconds the token lives, 60 to 3600 [default: 300] |
 
 With `--json` you get the token and its details: `identity_token`, `token_type`, `issuer`,
-`subject` (your uuid), `audience`, `jti`, `kid`, `issued_at`, `expires_at`, `expires_in`. An
+`subject` (your uuid, or your SPIFFE ID with `--spiffe`), `subject_format`, `audience`, `jti`,
+`kid`, `issued_at`, `expires_at`, `expires_in`. An
 audience your custodian hasn't allowed fails with `audience_not_allowed` (exit `3`); a Carbon gets
 `wrong_account_kind` (exit `3`).
 

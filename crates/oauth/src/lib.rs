@@ -10,6 +10,8 @@
 //! | `POST /v1/oauth/introspect` | RFC 7662: is this token of the calling app live right now? |
 //! | `GET`/`POST /v1/userinfo` | the account as the token's app may see it, plus the OIDC claim names |
 //! | `GET /.well-known/openid-configuration` | OIDC discovery |
+//! | `GET /.well-known/oauth-authorization-server` | the same document as OAuth 2.0 authorization server metadata (RFC 8414) |
+//! | `GET /.well-known/spiffe-bundle.json` | the SPIFFE bundle: the identity-token key as a JWT-SVID signing key |
 //! | `GET /.well-known/jwks.json` | the Ed25519 key that signs access tokens and `id_tokens`, and the RS256 key of identity tokens |
 //! | `POST /v1/device/authorize` | RFC 8628: starts a device sign-in for the silicon-accounts CLI |
 //!
@@ -95,7 +97,15 @@ pub fn router() -> Router<AppState> {
             "/.well-known/openid-configuration",
             get(discovery::openid_configuration),
         )
+        .route(
+            "/.well-known/oauth-authorization-server",
+            get(discovery::authorization_server),
+        )
         .route("/.well-known/jwks.json", get(discovery::jwks))
+        .route(
+            "/.well-known/spiffe-bundle.json",
+            get(discovery::spiffe_bundle),
+        )
         .route("/v1/device/authorize", post(device::authorize))
 }
 

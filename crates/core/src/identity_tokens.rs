@@ -15,6 +15,15 @@
 //! `si_id`, `custodian` (the custodian's uuid) and `token_use: "identity"`. Our own API never
 //! accepts one as a bearer token: it is RS256 (access tokens are EdDSA), and the `token_use`
 //! claim is refused even if that ever changed.
+//!
+//! **SPIFFE.** The same token can name the Silicon by a SPIFFE ID instead of its uuid
+//! ([`SubjectFormat::Spiffe`]): `sub` is `spiffe://{trust domain}/silicon/{uuid}`, where the
+//! trust domain is the host of the public URL ([`spiffe_id`]). That makes it a JWT-SVID
+//! (`sub`, one `aud`, `exp`; header `alg`, `kid`, `typ` only), which identity providers that
+//! take SPIFFE credentials accept as a client's credential (Okta's "SPIFFE credential
+//! (JWT-SVID)" for AI agents and service apps). They read our keys from the SPIFFE bundle
+//! ([`IdentitySigner::spiffe_bundle`], served at `/.well-known/spiffe-bundle.json`): the same
+//! RS256 key, marked `use: jwt-svid` as the SPIFFE bundle format requires.
 
 use std::sync::Arc;
 
@@ -46,6 +55,71 @@ pub const MAX_AUDIENCES: usize = 20;
 pub const MAX_AUDIENCE_CHARS: usize = 400;
 /// Size of the RSA key.
 pub const RSA_BITS: usize = 2048;
+/// The `use` of a JWT-SVID signing key in a SPIFFE bundle.
+pub const SPIFFE_KEY_USE: &str = "jwt-svid";
+/// How often a SPIFFE bundle's readers should fetch it again, in seconds
+/// (`spiffe_refresh_hint`).
+pub const SPIFFE_REFRESH_HINT_SECONDS: i64 = 300;
+/// The path of a Silicon's SPIFFE ID before its uuid.
+pub const SPIFFE_PATH_PREFIX: &str = "/silicon/";
+
+/// How an identity token names the Silicon in `sub`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SubjectFormat {
+    /// The Silicon's uuid (what AWS, Google Cloud and Microsoft Entra match on).
+    #[default]
+    Uuid,
+    /// The Silicon's SPIFFE ID, `spiffe://{trust domain}/silicon/{uuid}`: the token is a
+    /// JWT-SVID.
+    Spiffe,
+}
+
+impl SubjectFormat {
+    /// `uuid` or `spiffe`, as the API takes it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SubjectFormat::Uuid => "uuid",
+            SubjectFormat::Spiffe => "spiffe",
+        }
+    }
+
+    /// Reads `uuid` or `spiffe` (any case).
+    pub fn parse(raw: &str) -> Option<SubjectFormat> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "uuid" => Some(SubjectFormat::Uuid),
+            "spiffe" => Some(SubjectFormat::Spiffe),
+            _ => None,
+        }
+    }
+}
+
+/// The SPIFFE trust domain of this deployment: the host of its public URL, lowercase (a
+/// trust domain holds only lowercase letters, digits, dots, dashes and underscores, and no
+/// port). `None` when the host can't be one, such as an IPv6 address.
+pub fn spiffe_trust_domain(issuer: &str) -> Option<String> {
+    let url = url::Url::parse(issuer.trim()).ok()?;
+    let host = url.host_str()?.trim_end_matches('.').to_ascii_lowercase();
+    let valid = !host.is_empty()
+        && host.len() <= 255
+        && host
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '-' | '_'));
+    valid.then_some(host)
+}
+
+/// A Silicon's SPIFFE ID: `spiffe://{trust domain}/silicon/{uuid}`. The uuid never changes,
+/// so neither does the SPIFFE ID. `None` when the deployment has no trust domain
+/// ([`spiffe_trust_domain`]) or the uuid can't be a path segment.
+pub fn spiffe_id(issuer: &str, uuid: &str) -> Option<String> {
+    let domain = spiffe_trust_domain(issuer)?;
+    let segment_ok = !uuid.is_empty()
+        && uuid != "."
+        && uuid != ".."
+        && uuid
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'));
+    segment_ok.then(|| format!("spiffe://{domain}{SPIFFE_PATH_PREFIX}{uuid}"))
+}
 
 /// Claims of an identity token.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -75,6 +149,8 @@ pub struct IdentitySigner {
     encoding: EncodingKey,
     decoding: DecodingKey,
     jwk: Value,
+    /// When the key was made, in Unix seconds (from `signing_keys` once it is stored).
+    created_at: i64,
 }
 
 impl std::fmt::Debug for IdentitySigner {
@@ -128,6 +204,7 @@ impl IdentitySigner {
             kid,
             encoding: EncodingKey::from_rsa_der(pkcs1.as_bytes()),
             decoding,
+            created_at: time::OffsetDateTime::now_utc().unix_timestamp(),
         })
     }
 
@@ -151,6 +228,20 @@ impl IdentitySigner {
     /// The public key as a JWK (`kty RSA`, `alg RS256`).
     pub fn jwk(&self) -> &Value {
         &self.jwk
+    }
+
+    /// The SPIFFE bundle of this deployment's trust domain: a JWK Set holding the key as a
+    /// JWT-SVID signing key (`use: jwt-svid`, which readers of a bundle require), with
+    /// `spiffe_sequence` (the time the key was made, so it grows when the key changes) and
+    /// `spiffe_refresh_hint` (seconds).
+    pub fn spiffe_bundle(&self) -> Value {
+        let mut key = self.jwk.clone();
+        key["use"] = json!(SPIFFE_KEY_USE);
+        json!({
+            "keys": [key],
+            "spiffe_sequence": self.created_at.max(1),
+            "spiffe_refresh_hint": SPIFFE_REFRESH_HINT_SECONDS,
+        })
     }
 
     /// Signs identity claims (`alg RS256`, `typ JWT`, the `kid` header).
@@ -246,13 +337,14 @@ impl IdentityKeyCell {
 }
 
 async fn load_current(db: &PgPool, keyring: &Keyring) -> ApiResult<Option<IdentitySigner>> {
-    let row: Option<(String, Vec<u8>)> = sqlx::query_as(
-        "select kid, private_key_enc from signing_keys where purpose = $1 and retired_at is null",
+    let row: Option<(String, Vec<u8>, i64)> = sqlx::query_as(
+        "select kid, private_key_enc, extract(epoch from created_at)::bigint \
+         from signing_keys where purpose = $1 and retired_at is null",
     )
     .bind(PURPOSE)
     .fetch_optional(db)
     .await?;
-    let Some((kid, sealed)) = row else {
+    let Some((kid, sealed, created_at)) = row else {
         return Ok(None);
     };
     let der = keyring.decrypt(&sealed).map_err(|e| {
@@ -260,7 +352,9 @@ async fn load_current(db: &PgPool, keyring: &Keyring) -> ApiResult<Option<Identi
             "the identity-token key {kid} can't be opened with the encryption keyring ({e}); keep every key version that sealed it in ACCOUNTS_ENCRYPTION_KEYRING"
         ))
     })?;
-    let signer = IdentitySigner::from_pkcs8_der(&der).map_err(ApiError::internal)?;
+    let mut signer = IdentitySigner::from_pkcs8_der(&der).map_err(ApiError::internal)?;
+    // Every node reports the same creation time: the stored one.
+    signer.created_at = created_at;
     if signer.kid() != kid {
         return Err(ApiError::internal(format!(
             "the stored identity-token key {kid} doesn't match its own thumbprint {}",
@@ -300,8 +394,9 @@ pub async fn load_or_create(db: &PgPool, keyring: &Keyring) -> ApiResult<Identit
             kid = signer.kid(),
             "made the RS256 identity-token signing key"
         );
-        return Ok(signer);
     }
+    // Read it back either way: the winner of a concurrent first start, with the creation time
+    // the database gave it.
     load_current(db, keyring).await?.ok_or_else(|| {
         ApiError::internal("the identity-token key was neither stored nor found".to_string())
     })
@@ -405,6 +500,92 @@ mod tests {
         v.validate_exp = false;
         let back = jsonwebtoken::decode::<IdentityClaims>(&token, &key, &v).expect("verify");
         assert_eq!(back.claims, claims);
+    }
+
+    #[test]
+    fn a_silicon_has_a_spiffe_id_in_the_deployments_trust_domain() {
+        assert_eq!(
+            spiffe_trust_domain("https://Accounts.TeamOfSilicons.com/").as_deref(),
+            Some("accounts.teamofsilicons.com")
+        );
+        // A port is not part of a trust domain.
+        assert_eq!(
+            spiffe_trust_domain("http://localhost:8590").as_deref(),
+            Some("localhost")
+        );
+        assert_eq!(spiffe_trust_domain("http://[::1]:8590"), None);
+        assert_eq!(spiffe_trust_domain("not a url"), None);
+        assert_eq!(
+            spiffe_id("https://accounts.teamofsilicons.com", "a8K").as_deref(),
+            Some("spiffe://accounts.teamofsilicons.com/silicon/a8K")
+        );
+        assert_eq!(
+            spiffe_id(
+                "https://accounts.teamofsilicons.com",
+                "7700120d-a627-4ac8-abb2-ea7620bfa16e"
+            )
+            .as_deref(),
+            Some(
+                "spiffe://accounts.teamofsilicons.com/silicon/7700120d-a627-4ac8-abb2-ea7620bfa16e"
+            )
+        );
+        for bad in ["", "..", "a/b", "a b", "a%2Fb"] {
+            assert_eq!(spiffe_id("https://accounts.teamofsilicons.com", bad), None);
+        }
+        assert_eq!(
+            SubjectFormat::parse(" SPIFFE "),
+            Some(SubjectFormat::Spiffe)
+        );
+        assert_eq!(SubjectFormat::parse("uuid"), Some(SubjectFormat::Uuid));
+        assert_eq!(SubjectFormat::parse("x509"), None);
+    }
+
+    #[test]
+    fn the_spiffe_bundle_holds_the_key_as_a_jwt_svid_key() {
+        let (signer, _) = IdentitySigner::generate().expect("generate");
+        let bundle = signer.spiffe_bundle();
+        let keys = bundle["keys"].as_array().expect("keys");
+        assert_eq!(keys.len(), 1);
+        assert_eq!(keys[0]["use"], "jwt-svid");
+        assert_eq!(keys[0]["kty"], "RSA");
+        assert_eq!(keys[0]["kid"], signer.kid());
+        assert_eq!(keys[0]["n"], signer.jwk()["n"]);
+        assert!(bundle["spiffe_sequence"].as_i64().is_some_and(|s| s > 0));
+        assert_eq!(bundle["spiffe_refresh_hint"], SPIFFE_REFRESH_HINT_SECONDS);
+        // The OIDC key set keeps `use: sig`.
+        assert_eq!(signer.jwk()["use"], "sig");
+        // A JWT-SVID carries only alg, kid and typ in its header.
+        let now = 1_900_000_000;
+        let claims = IdentityClaims {
+            iss: "https://accounts.example".into(),
+            sub: spiffe_id("https://accounts.example", "a8K").expect("spiffe id"),
+            aud: "https://acme.okta.com/oauth2/default".into(),
+            iat: now,
+            nbf: now,
+            exp: now + 300,
+            jti: "j1".into(),
+            kind: "silicon".into(),
+            si_id: "si:scout".into(),
+            custodian: "zQo".into(),
+            token_use: TOKEN_USE_IDENTITY.into(),
+        };
+        let token = signer.sign(&claims).expect("sign");
+        use base64::Engine as _;
+        let header: Value = serde_json::from_slice(
+            &base64::engine::general_purpose::URL_SAFE_NO_PAD
+                .decode(token.split('.').next().expect("header"))
+                .expect("base64url"),
+        )
+        .expect("json");
+        let mut names: Vec<&str> = header
+            .as_object()
+            .expect("object")
+            .keys()
+            .map(String::as_str)
+            .collect();
+        names.sort_unstable();
+        assert_eq!(names, ["alg", "kid", "typ"]);
+        assert_eq!(header["typ"], "JWT");
     }
 
     #[test]

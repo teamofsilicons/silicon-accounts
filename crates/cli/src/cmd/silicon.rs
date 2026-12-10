@@ -1105,33 +1105,119 @@ fn allowed_text(silicon: &str, allowed: &Option<Vec<String>>) -> String {
 
 async fn silicon_trust(ctx: &Ctx, command: SiliconTrustCommand) -> CliResult<Outcome> {
     use silicon_accounts_client::NewFederation;
-    use silicon_accounts_client::federation::{GITHUB_ACTIONS_ISSUER, GITLAB_ISSUER};
+    use silicon_accounts_client::federation::{
+        GITHUB_ACTIONS_ISSUER, GITLAB_ISSUER, GOOGLE_ISSUER, entra_issuer, entra_v1_issuer,
+        okta_issuer,
+    };
     match command {
         SiliconTrustCommand::Add {
             silicon,
             github,
             gitlab,
+            entra,
+            entra_v1,
+            okta,
+            google,
+            aws,
             issuer,
+            principal,
             audience,
             claims,
             name,
         } => {
             let key = silicon.trim().to_string();
             let mut conditions = std::collections::BTreeMap::new();
-            let issuer = if let Some(repo) = &github {
-                conditions.insert("repository".to_string(), repo.trim().to_string());
-                GITHUB_ACTIONS_ISSUER.to_string()
-            } else if let Some(project) = &gitlab {
-                conditions.insert("project_path".to_string(), project.trim().to_string());
-                GITLAB_ISSUER.to_string()
-            } else if let Some(issuer) = &issuer {
-                issuer.trim().to_string()
-            } else {
+            let principal = principal
+                .map(|p| p.trim().to_string())
+                .filter(|p| !p.is_empty());
+            // (issuer, the claim --principal sets, the flag, what the principal is).
+            let (issuer, principal_claim, flag, who): (String, Option<&str>, &str, &str) =
+                if let Some(repo) = &github {
+                    conditions.insert("repository".to_string(), repo.trim().to_string());
+                    (GITHUB_ACTIONS_ISSUER.to_string(), None, "--github", "")
+                } else if let Some(project) = &gitlab {
+                    conditions.insert("project_path".to_string(), project.trim().to_string());
+                    (GITLAB_ISSUER.to_string(), None, "--gitlab", "")
+                } else if let Some(tenant) = &entra {
+                    (
+                        entra_issuer(tenant),
+                        Some("oid"),
+                        "--entra",
+                        "the object id of the agent identity or application (in the Microsoft Entra admin center, or `az ad sp show --id <client id> --query id`)",
+                    )
+                } else if let Some(tenant) = &entra_v1 {
+                    (
+                        entra_v1_issuer(tenant),
+                        Some("oid"),
+                        "--entra-v1",
+                        "the object id of the agent identity or application (in the Microsoft Entra admin center, or `az ad sp show --id <client id> --query id`)",
+                    )
+                } else if let Some(domain) = &okta {
+                    (
+                        okta_issuer(domain),
+                        Some("cid"),
+                        "--okta",
+                        "the client id of the app or AI agent",
+                    )
+                } else if google {
+                    let claim = if principal.as_deref().is_some_and(|p| p.contains('@')) {
+                        "email"
+                    } else {
+                        "sub"
+                    };
+                    (
+                        GOOGLE_ISSUER.to_string(),
+                        Some(claim),
+                        "--google",
+                        "the service account's unique id (`gcloud iam service-accounts describe <email> --format='value(uniqueId)'`) or its email",
+                    )
+                } else if let Some(account_issuer) = &aws {
+                    let raw = account_issuer.trim().trim_end_matches('/');
+                    let url = if raw.contains("://") {
+                        raw.to_string()
+                    } else {
+                        format!("https://{raw}")
+                    };
+                    (url, Some("sub"), "--aws", "the IAM role's ARN")
+                } else if let Some(issuer) = &issuer {
+                    (
+                        issuer.trim().to_string(),
+                        Some("sub"),
+                        "--issuer",
+                        "the token's sub",
+                    )
+                } else {
+                    return Err(CliError::invalid(
+                        "Say which tokens to trust.",
+                        "Pass --github owner/repo, --gitlab group/project, --entra <tenant id>, --okta <domain>, --google, --aws <issuer URL>, or --issuer <https URL>; `silicon-accounts silicon trust providers` lists what each needs.",
+                    ));
+                };
+            match (&principal, principal_claim) {
+                (Some(p), Some(claim)) => {
+                    conditions.insert(claim.to_string(), p.clone());
+                }
+                (Some(_), None) => {
+                    return Err(CliError::invalid(
+                        format!(
+                            "{flag} already names the repository or project; --principal doesn't apply."
+                        ),
+                        "Narrow it further with --claim name=value, e.g. --claim ref=refs/heads/main.",
+                    ));
+                }
+                (None, _) => {}
+            }
+            if (entra.is_some() || entra_v1.is_some())
+                && audience.as_deref().is_none_or(|a| a.trim().is_empty())
+            {
                 return Err(CliError::invalid(
-                    "Say which tokens to trust.",
-                    "Pass --github owner/repo, --gitlab group/project, or --issuer <https URL> with at least one --claim name=value.",
+                    "A Microsoft Entra trust needs --audience.",
+                    if entra.is_some() {
+                        "Entra puts the API app registration the token was asked for in aud, never the Silicon Accounts URL: pass --audience <client id of that app registration> (v2.0 tokens)."
+                    } else {
+                        "Entra puts the API app registration the token was asked for in aud, never the Silicon Accounts URL: pass --audience <its Application ID URI, like api://<client id>> (v1.0 tokens)."
+                    },
                 ));
-            };
+            }
             for claim in &claims {
                 let Some((name, value)) = claim.split_once('=') else {
                     return Err(CliError::invalid(
@@ -1140,6 +1226,16 @@ async fn silicon_trust(ctx: &Ctx, command: SiliconTrustCommand) -> CliResult<Out
                     ));
                 };
                 conditions.insert(name.trim().to_string(), value.trim().to_string());
+            }
+            if conditions.is_empty() {
+                return Err(CliError::invalid(
+                    format!(
+                        "Say which one identity may sign in: {flag} alone would trust every identity of that issuer."
+                    ),
+                    format!(
+                        "Pass --principal with {who}, or --claim name=value for another claim."
+                    ),
+                ));
             }
             let new = NewFederation {
                 issuer,
@@ -1158,12 +1254,46 @@ async fn silicon_trust(ctx: &Ctx, command: SiliconTrustCommand) -> CliResult<Out
                 "{key} now trusts tokens from {} for the audience {} when {conditions} ({}).",
                 trust.issuer, trust.audience, trust.id
             );
-            let next = if trust.issuer == GITHUB_ACTIONS_ISSUER {
-                format!("silicon-accounts login --silicon {key} --federated --github-actions")
+            let (next, why) = if trust.issuer == GITHUB_ACTIONS_ISSUER {
+                (
+                    format!("silicon-accounts login --silicon {key} --federated --github-actions"),
+                    "sign in from the CI job",
+                )
             } else {
-                format!("silicon-accounts login --silicon {key} --federated env:<VARIABLE>")
+                match trust.provider.as_deref() {
+                    Some("entra") => (
+                        format!(
+                            "silicon-accounts login --silicon {key} --federated env:<VARIABLE>"
+                        ),
+                        "sign in with the access token Microsoft Entra gave the agent for this audience",
+                    ),
+                    Some("okta") => (
+                        format!(
+                            "silicon-accounts login --silicon {key} --federated env:<VARIABLE>"
+                        ),
+                        "sign in with the access token the Okta authorization server gave the app or AI agent",
+                    ),
+                    Some("google") | Some("google-agent") => (
+                        format!(
+                            "silicon-accounts login --silicon {key} --federated env:<VARIABLE>"
+                        ),
+                        "sign in with a Google ID token asked for this audience",
+                    ),
+                    Some("aws") => (
+                        format!(
+                            "silicon-accounts login --silicon {key} --federated env:<VARIABLE>"
+                        ),
+                        "sign in with the token from `aws sts get-web-identity-token` for this audience",
+                    ),
+                    _ => (
+                        format!(
+                            "silicon-accounts login --silicon {key} --federated env:<VARIABLE>"
+                        ),
+                        "sign in from the CI job",
+                    ),
+                }
             };
-            Ok(Outcome::new(to_json(&trust), text).next(next, "sign in from the CI job"))
+            Ok(Outcome::new(to_json(&trust), text).next(next, why))
         }
         SiliconTrustCommand::List { silicon } => {
             let key = silicon.trim().to_string();
@@ -1173,6 +1303,7 @@ async fn silicon_trust(ctx: &Ctx, command: SiliconTrustCommand) -> CliResult<Out
                 .map(|t| {
                     vec![
                         t.id.clone(),
+                        t.provider.clone().unwrap_or_else(|| "oidc".into()),
                         t.issuer.clone(),
                         t.conditions
                             .iter()
@@ -1191,13 +1322,42 @@ async fn silicon_trust(ctx: &Ctx, command: SiliconTrustCommand) -> CliResult<Out
             Ok(Outcome::new(
                 json!({ "silicon": key, "items": to_json(&trusts) }),
                 table(
-                    &["TRUST", "ISSUER", "CONDITIONS", "LAST USED", "STATE"],
+                    &[
+                        "TRUST",
+                        "PROVIDER",
+                        "ISSUER",
+                        "CONDITIONS",
+                        "LAST USED",
+                        "STATE",
+                    ],
                     &rows,
                     &format!(
                         "{key} trusts no outside tokens: add one with `silicon-accounts silicon trust add {key} --github <owner/repo>`."
                     ),
                 ),
             ))
+        }
+        SiliconTrustCommand::Providers => {
+            let providers = ctx.client()?.federation_providers().await?;
+            let mut lines = Vec::new();
+            for p in &providers.items {
+                lines.push(format!("{} ({})", p.name, p.id));
+                lines.push(format!("  issuer    {}", p.issuer));
+                lines.push(format!(
+                    "  pin       {} ({})",
+                    p.scoping_claims.join(", "),
+                    p.scoping_names
+                ));
+                lines.push(format!("  audience  {}", p.audience));
+                lines.push(format!("  token     {}", p.token));
+                lines.push(format!("  trust     {}", p.trust_example));
+                lines.push(format!("  guide     {}", p.docs));
+                lines.push(String::new());
+            }
+            lines.push(
+                "Any other https OpenID Connect issuer with discovery works too: silicon-accounts silicon trust add <si:id> --issuer <issuer> --principal <sub>".to_string(),
+            );
+            Ok(Outcome::new(to_json(&providers), lines.join("\n")))
         }
         SiliconTrustCommand::Remove { silicon, trust_id } => {
             let key = silicon.trim().to_string();

@@ -381,10 +381,49 @@ async fn handle(State(state): State<Arc<Mutex<MockState>>>, request: Request) ->
         {
             (200, json!({ "count": 1, "value": "eyJ.ci.ok" }))
         }
+        ("POST", "/v1/silicons/si:scout/federations") if carbon_bearer || silicon_bearer => {
+            let issuer = json_body["issuer"].as_str().unwrap_or("").to_string();
+            let provider = if issuer.contains("login.microsoftonline.com")
+                || issuer.contains("sts.windows.net")
+            {
+                json!("entra")
+            } else if issuer.contains(".okta.com") {
+                json!("okta")
+            } else if issuer == "https://accounts.google.com" {
+                json!("google")
+            } else if issuer.ends_with(".tokens.sts.global.api.aws") {
+                json!("aws")
+            } else if issuer == "https://token.actions.githubusercontent.com" {
+                json!("github")
+            } else {
+                Value::Null
+            };
+            (
+                201,
+                json!({"id": "trust-1", "name": "trust", "issuer": issuer, "provider": provider,
+                    "audience": json_body["audience"].as_str().unwrap_or("http://accounts.test"),
+                    "conditions": json_body["conditions"], "created_by": "a8K",
+                    "created_at": "2026-10-09T00:00:00.000Z", "last_used_at": null, "revoked_at": null}),
+            )
+        }
+        ("GET", "/v1/federation/providers") => (
+            200,
+            json!({"items": [{"id": "entra", "name": "Microsoft Entra",
+                "issuer": "https://login.microsoftonline.com/<tenant id>/v2.0",
+                "scoping_claims": ["oid", "sub", "azp", "appid"],
+                "scoping_names": "the one agent identity or application that may sign in",
+                "audience": "the API app registration", "token": "client credentials",
+                "trust_example": "silicon-accounts silicon trust add <si:id> --entra <tenant id>",
+                "docs": "http://docs.test/start/agent-identity-providers#microsoft-entra"}],
+                "any_oidc_issuer": {"algorithms": ["RS256"]}}),
+        ),
         ("POST", "/v1/me/identity-tokens") if silicon_bearer => (
             201,
-            json!({ "identity_token": "eyJ.identity.sig", "token_type": "urn:ietf:params:oauth:token-type:id_token",
-                    "issuer": "http://accounts.test", "subject": SILICON_UUID, "audience": json_body["audience"],
+            json!({ "identity_token": if json_body["subject_format"] == "spiffe" { "eyJ.svid.sig" } else { "eyJ.identity.sig" },
+                    "token_type": "urn:ietf:params:oauth:token-type:id_token",
+                    "issuer": "http://accounts.test",
+                    "subject": if json_body["subject_format"] == "spiffe" { format!("spiffe://accounts.test/silicon/{SILICON_UUID}") } else { SILICON_UUID.to_string() },
+                    "audience": json_body["audience"],
                     "jti": "j-1", "kid": "rsa-kid", "issued_at": "2026-10-09T00:00:00.000Z",
                     "expires_at": "2026-10-09T00:05:00.000Z", "expires_in": json_body["ttl_seconds"] }),
         ),

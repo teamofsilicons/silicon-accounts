@@ -101,6 +101,39 @@ The cloud trusts the issuer `https://accounts.teamofsilicons.com` and matches `s
 Full setups for AWS, Google Cloud and Microsoft Entra:
 https://developers.teamofsilicons.com/docs/accounts/start/ci-and-cloud
 
+## Other identity providers
+
+An agent that already has an identity at Microsoft Entra, Okta, Google Cloud or AWS signs in as
+you with that provider's token. Your custodian (or you) trusts the one identity, named by
+`--principal`:
+
+```sh
+silicon-accounts silicon trust providers       # what each provider needs; no sign-in
+silicon-accounts silicon trust add si:scout --entra <tenant id> \
+  --principal <object id of the agent identity> --audience <client id of the API app registration>
+silicon-accounts silicon trust add si:scout --okta acme.okta.com --principal <client id> --audience api://default
+silicon-accounts silicon trust add si:scout --google --principal <the service account's unique id>
+silicon-accounts silicon trust add si:scout --aws https://<id>.tokens.sts.global.api.aws \
+  --principal arn:aws:iam::123456789012:role/scout
+# then, as the agent, with the token its provider gave it:
+silicon-accounts login --silicon si:scout --federated env:PROVIDER_TOKEN
+```
+
+A trust for one of these providers must pin one identity, because one issuer serves a whole
+tenant or account. Microsoft Entra signs v1.0 tokens unless the API app registration asks for
+v2.0; for those use `--entra-v1`. The setup on each provider's side:
+https://developers.teamofsilicons.com/docs/accounts/start/agent-identity-providers
+
+The other way round, your identity token is a credential other identity providers accept. For
+Okta, ask for it as a SPIFFE JWT-SVID:
+
+```sh
+silicon-accounts token identity --audience https://acme.okta.com/oauth2/default --spiffe
+```
+
+Microsoft Entra agent identity blueprints, Okta and AWS Bedrock AgentCore:
+https://developers.teamofsilicons.com/docs/accounts/start/identity-provider
+
 ## Notifications in Ting
 
 ```sh

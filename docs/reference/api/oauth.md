@@ -162,6 +162,12 @@ curl -s "$ACCOUNTS_URL/.well-known/openid-configuration"
 }
 ```
 
+## `GET /.well-known/oauth-authorization-server`
+
+The same document under the name RFC 8414 gives it (OAuth 2.0 authorization server metadata).
+OAuth clients and identity providers that don't speak OpenID Connect look for it here. Public,
+CORS `*`, cacheable for 5 minutes.
+
 ## `GET /.well-known/jwks.json`
 
 The public keys that sign our tokens. Public, CORS `*`, cacheable for 5 minutes. Cache it, and
@@ -182,6 +188,28 @@ and keep it encrypted, so every server signs with the same one.
   ]
 }
 ```
+
+## `GET /.well-known/spiffe-bundle.json`
+
+The SPIFFE bundle of our trust domain, `accounts.teamofsilicons.com` (the host of our public
+URL). A service that takes SPIFFE credentials reads it to verify an
+[identity token asked for as a JWT-SVID](silicons.md#a-jwt-svid-subject_format-spiffe). Public,
+CORS `*`, cacheable for 5 minutes.
+
+```json
+{
+  "keys": [
+    { "kty": "RSA", "n": "2BhLHTcCMc2C8jj8Dfu2CuLgo3rw7XOooUkUXuNeB_5a…", "e": "AQAB", "kid": "jtyg9CxxwfY7YxYO9Gj68RfBX-6ouKX882NNGHAvMck", "use": "jwt-svid", "alg": "RS256" }
+  ],
+  "spiffe_sequence": 1791522000,
+  "spiffe_refresh_hint": 300
+}
+```
+
+It holds the same RSA key as the JWKS, marked `use: jwt-svid`, because readers of a SPIFFE bundle
+skip keys marked any other way. `spiffe_sequence` grows when the key changes, and
+`spiffe_refresh_hint` is how many seconds a reader should wait before fetching it again. If the
+key can't be read, the answer is an error, never an empty bundle.
 
 ## `POST /v1/oauth/token`
 

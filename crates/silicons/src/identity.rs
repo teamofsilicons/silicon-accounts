@@ -6,7 +6,13 @@
 //! |---|---|---|
 //! | `GET /v1/silicons/{id}/identity-audiences` | the Silicon, or its custodian | `{"silicon", "audiences"}` |
 //! | `PUT /v1/silicons/{id}/identity-audiences` | its custodian | `{"audiences": [..]}` replaces the list (`[]` = none) |
-//! | `POST /v1/me/identity-tokens` | a signed-in Silicon | `{"audience", "ttl_seconds"?}` → 201 `{"identity_token", …}` |
+//! | `POST /v1/me/identity-tokens` | a signed-in Silicon | `{"audience", "ttl_seconds"?, "subject_format"?}` → 201 `{"identity_token", …}` |
+//!
+//! `subject_format` is `uuid` (the default: `sub` is the Silicon's uuid, what AWS, Google
+//! Cloud and Microsoft Entra match on) or `spiffe` (`sub` is its SPIFFE ID,
+//! `spiffe://{host of the public URL}/silicon/{uuid}`, which makes the token a JWT-SVID for
+//! services that take SPIFFE credentials, such as Okta; they read our keys from
+//! `/.well-known/spiffe-bundle.json`). The audience rules are the same for both.
 //!
 //! The custodian decides which audiences a Silicon may get tokens for, and a new Silicon may
 //! get none (403 `audience_not_allowed`), so nothing changes for a Silicon until its custodian
@@ -18,7 +24,7 @@ use accounts_core::events;
 use accounts_core::http::{AccountAuth, ClientMeta, Json, Path};
 use accounts_core::identity_tokens::{
     self, DEFAULT_TTL_SECONDS, IdentityClaims, MAX_AUDIENCES, MAX_TTL_SECONDS, MIN_TTL_SECONDS,
-    TOKEN_USE_IDENTITY,
+    SubjectFormat, TOKEN_USE_IDENTITY,
 };
 use accounts_core::models::{Account, AccountKind};
 use accounts_core::repo::{accounts, rate_limit};
@@ -155,6 +161,9 @@ pub(crate) struct IdentityTokenBody {
     audience: String,
     #[serde(default)]
     ttl_seconds: Option<i64>,
+    /// `uuid` (default) or `spiffe`: how `sub` names the Silicon.
+    #[serde(default)]
+    subject_format: Option<String>,
 }
 
 /// `POST /v1/me/identity-tokens`.
@@ -189,6 +198,20 @@ pub(crate) async fn issue(
         );
         return Err(ApiError::validation(f));
     }
+    let subject_format = match body.subject_format.as_deref().map(str::trim) {
+        None | Some("") => SubjectFormat::Uuid,
+        Some(raw) => SubjectFormat::parse(raw).ok_or_else(|| {
+            let mut f = FieldErrors::new();
+            f.add(
+                "subject_format",
+                format!(
+                    "'{}' is not a subject format: send uuid (the default: sub is the Silicon's uuid) or spiffe (sub is its SPIFFE ID, which makes the token a JWT-SVID)",
+                    raw.chars().take(40).collect::<String>()
+                ),
+            );
+            ApiError::validation(f)
+        })?,
+    };
     let signer = state.identity_signer().await?;
     let mut tx = state.db.begin().await?;
     let silicon = lock_live_session(&mut tx, &me, "get an identity token").await?;
@@ -220,9 +243,25 @@ pub(crate) async fn issue(
     .await?;
     let custodian = silicon.custodian_uuid.clone().unwrap_or_default();
     let now = OffsetDateTime::now_utc().unix_timestamp();
+    let subject = match subject_format {
+        SubjectFormat::Uuid => silicon.uuid.clone(),
+        SubjectFormat::Spiffe => {
+            identity_tokens::spiffe_id(state.settings.issuer(), &silicon.uuid).ok_or_else(|| {
+                let mut f = FieldErrors::new();
+                f.add(
+                    "subject_format",
+                    format!(
+                        "this deployment's public URL ({}) has no host that can be a SPIFFE trust domain, so it can't name a Silicon by a SPIFFE ID; ask for uuid",
+                        state.settings.issuer()
+                    ),
+                );
+                ApiError::validation(f)
+            })?
+        }
+    };
     let claims = IdentityClaims {
         iss: state.settings.issuer().to_string(),
-        sub: silicon.uuid.clone(),
+        sub: subject,
         aud: audience.clone(),
         iat: now,
         nbf: now,
@@ -248,7 +287,7 @@ pub(crate) async fn issue(
             &silicon.uuid,
             json!({
                 "audience": audience, "jti": claims.jti, "ttl_seconds": ttl,
-                "expires_at": expires_at,
+                "expires_at": expires_at, "subject_format": subject_format.as_str(),
             }),
         )
         .await?;
@@ -257,9 +296,13 @@ pub(crate) async fn issue(
         StatusCode::CREATED,
         Json(json!({
             "identity_token": token,
-            "token_type": "urn:ietf:params:oauth:token-type:id_token",
+            "token_type": match subject_format {
+                SubjectFormat::Uuid => "urn:ietf:params:oauth:token-type:id_token",
+                SubjectFormat::Spiffe => "urn:ietf:params:oauth:token-type:jwt",
+            },
             "issuer": claims.iss,
             "subject": claims.sub,
+            "subject_format": subject_format.as_str(),
             "audience": claims.aud,
             "jti": claims.jti,
             "kid": signer.kid(),

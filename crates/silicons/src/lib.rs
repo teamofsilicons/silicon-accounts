@@ -10,7 +10,8 @@
 //! | `GET`/`POST /v1/silicons/{id}/keys`, `DELETE …/keys/{key_id}` | the Silicon or its custodian | the Silicon's Ed25519 keys |
 //! | `GET`/`POST /v1/silicons/{id}/federations`, `DELETE …/federations/{federation_id}` | the Silicon or its custodian | trust relationships: which outside OIDC tokens (CI jobs) sign the Silicon in |
 //! | `GET`/`PUT /v1/silicons/{id}/identity-audiences` | the Silicon or its custodian (`PUT`: the custodian) | the outside services the Silicon may get identity tokens for |
-//! | `POST /v1/me/identity-tokens` | session (Silicon) | an OIDC identity token for one allowed outside audience (AWS, Google Cloud, Microsoft Entra) |
+//! | `GET /v1/federation/providers` | public | the identity providers known by name (GitHub, GitLab, Microsoft Entra, Okta, Google Cloud, AWS) and what a trust for each must pin |
+//! | `POST /v1/me/identity-tokens` | session (Silicon) | an OIDC identity token for one allowed outside audience (AWS, Google Cloud, Microsoft Entra), or the same as a SPIFFE JWT-SVID (Okta) |
 //! | `POST /v1/me/short-lived-tokens` | session | a 2-minute single-use token to sign into one app |
 //! | `POST /v1/me/notifications/ting` | Silicon bearer session | explicitly enable Accounts notifications in Ting |
 //! | `PUT /v1/silicons/requests/{id}/ting-session` | matching request token | bind minimal hints to an anonymous receiver |
@@ -85,6 +86,7 @@ pub fn router() -> Router<AppState> {
             "/v1/silicons/{id}/keys/{key_id}",
             axum::routing::delete(keys::revoke),
         )
+        .route("/v1/federation/providers", get(federations::providers))
         .route(
             "/v1/silicons/{id}/federations",
             get(federations::list).post(federations::add),
