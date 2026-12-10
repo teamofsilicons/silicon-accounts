@@ -289,7 +289,8 @@ pub struct Settings {
     /// ACCOUNTS_EXTRA_ALLOWED_ORIGINS, normalized to origins.
     pub extra_allowed_origins: Vec<String>,
     /// ACCOUNTS_PROFILE_DIRECTORY_APP_IDS. Explicitly trusted apps allowed to read the
-    /// display name/photo of active, registered Accounts identities. Empty by default.
+    /// display name/photo of active, registered Accounts identities, and to list the Silicons
+    /// of their own active users. Empty by default.
     pub profile_directory_app_ids: Vec<String>,
     /// ACCOUNTS_DATABASE_URL.
     pub database_url: SecretString,

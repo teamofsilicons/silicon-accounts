@@ -672,3 +672,83 @@ async fn lookups_are_rate_limited_per_caller() {
     .await;
     assert_status(&r, 200);
 }
+
+#[tokio::test]
+async fn a_trusted_directory_app_lists_the_silicons_of_its_own_users() {
+    let mut ctx = TestContext::new().await;
+    let carbon = ctx.carbon().await;
+    let (first, _) = ctx.silicon(&carbon.uuid).await;
+    let (second, _) = ctx.silicon(&carbon.uuid).await;
+    let stranger = ctx.carbon().await;
+    let (other, _) = ctx.silicon(&stranger.uuid).await;
+    let (directory, secret) = ctx.app("directory").await;
+    let path = format!("/v1/accounts/{}/silicons", carbon.uuid);
+    let list = |path: &str| Req::get(path).basic(&directory.app_id, &secret);
+
+    // App credentials only, and only with the operator's grant.
+    let r = call(&ctx, Req::get(&path)).await;
+    assert_status(&r, 401);
+    let r = call(&ctx, list(&path)).await;
+    assert_error(&r, 403, "directory_app_only");
+    std::sync::Arc::make_mut(&mut ctx.state.settings)
+        .profile_directory_app_ids
+        .push(directory.app_id.clone());
+
+    // Only for accounts that are active users of the app.
+    let r = call(&ctx, list(&path)).await;
+    assert_error(&r, 404, "user_not_found");
+    ctx.membership(
+        &directory.app_id,
+        &carbon.uuid,
+        &[accounts_core::models::Scope::Profile],
+    )
+    .await;
+
+    let r = call(&ctx, list(&path)).await;
+    assert_status(&r, 200);
+    assert_eq!(r.json["next_cursor"], Value::Null);
+    let items = r.json["items"].as_array().expect("items");
+    assert_eq!(items.len(), 2, "{}", r.json);
+    for (item, silicon) in items.iter().zip([&first, &second]) {
+        let lookup = call(&ctx, list(&format!("/v1/accounts/{}", silicon.uuid))).await;
+        assert_eq!(
+            item, &lookup.json,
+            "an item is the app's lookup of that Silicon"
+        );
+        assert_eq!(item["display_name"], silicon.display_name);
+        assert_eq!(
+            item["custodian"],
+            json!({"uuid": carbon.uuid, "id": carbon.handle})
+        );
+    }
+    assert!(
+        items.iter().all(|item| item["uuid"] != other.uuid),
+        "another custodian's Silicon is not listed"
+    );
+
+    // Pages, oldest first.
+    let r = call(&ctx, list(&format!("{path}?limit=1"))).await;
+    assert_eq!(r.json["items"][0]["uuid"], first.uuid);
+    let cursor = r.json["next_cursor"].as_str().expect("next_cursor");
+    let r = call(&ctx, list(&format!("{path}?limit=1&cursor={cursor}"))).await;
+    assert_eq!(r.json["items"][0]["uuid"], second.uuid);
+    assert_eq!(r.json["next_cursor"], Value::Null);
+
+    // A deleted Silicon leaves the list; an account that removed the app's access has none to list.
+    sqlx::query("update accounts set status='deleted',handle=null where uuid=$1")
+        .bind(&second.uuid)
+        .execute(&ctx.state.db)
+        .await
+        .unwrap();
+    let r = call(&ctx, list(&path)).await;
+    assert_eq!(r.json["items"].as_array().map(Vec::len), Some(1));
+    sqlx::query(
+        "update memberships set status='access_removed',granted_scopes='{}' where app_id=$1",
+    )
+    .bind(&directory.app_id)
+    .execute(&ctx.state.db)
+    .await
+    .unwrap();
+    let r = call(&ctx, list(&path)).await;
+    assert_error(&r, 404, "user_not_found");
+}

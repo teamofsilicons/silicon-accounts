@@ -159,7 +159,8 @@ curl -s "$ACCOUNTS_URL/v1/accounts/8559a06f-4c3b-4480-ade8-fde4f7428bba" -u "$AP
 ```
 
 An operator can explicitly authorize a trusted directory app with
-`ACCOUNTS_PROFILE_DIRECTORY_APP_IDS` (empty by default; production enables `silicon-contacts`).
+`ACCOUNTS_PROFILE_DIRECTORY_APP_IDS` (empty by default; production enables `silicon-contacts` and
+`silicon-payments`).
 Its authenticated app lookup also includes `display_name` and `pfp_url` for active accounts
 with an active `silicon-accounts` registration and `profile` scope. The target need not have
 signed into the directory app. This directory permission is separate from an app sign-in
@@ -173,6 +174,38 @@ both views.
 Errors: 400 `invalid_uuid` (an id was given; the hint points to `by-id`), 400 `invalid_id`, 404
 `account_not_found` (for `by-id`, the hint says when the id was released recently), 404
 `account_deleted` (with when), 401 `unauthenticated`, 429 `rate_limited`.
+
+## `GET /v1/accounts/{uuid}/silicons`
+
+The Silicons one of your users is custodian of. **app**, and only an app the operator trusts as
+a directory (`ACCOUNTS_PROFILE_DIRECTORY_APP_IDS`; production enables `silicon-contacts` and
+`silicon-payments`). An account's Silicons are not part of its public identity, so the list is
+answered only for an active account with an active membership at your app: it signed in to your
+app and has not removed its access.
+
+The list is the custodian's own (`GET /v1/me/silicons`), oldest first, in pages (`limit`,
+`cursor`). Each item is what your lookup of that Silicon answers. One call counts as one lookup.
+
+```sh
+curl -s "$ACCOUNTS_URL/v1/accounts/4143123f-b494-481c-adbf-c14b14cfccc0/silicons" -u "$APP_ID:$APP_SECRET"
+```
+
+```json
+{
+  "items": [
+    {
+      "uuid": "8559a06f-4c3b-4480-ade8-fde4f7428bba", "kind": "silicon", "id": "si:scout", "status": "active",
+      "display_name": "Scout", "pfp_url": "https://iris.teamofsilicons.com/pfp/silicon?id=8559a06f-4c3b-4480-ade8-fde4f7428bba",
+      "custodian": { "uuid": "4143123f-b494-481c-adbf-c14b14cfccc0", "id": "c:ada" }
+    }
+  ],
+  "next_cursor": null
+}
+```
+
+Errors: 403 `directory_app_only` (your app is not a trusted directory), 404 `user_not_found` (no
+active account with that uuid is an active user of your app), 400 `invalid_cursor`, 401
+`app_credentials_required` or `invalid_app_credentials`, 429 `rate_limited`.
 
 ## `GET /v1/me`
 

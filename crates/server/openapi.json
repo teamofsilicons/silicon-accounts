@@ -8770,6 +8770,209 @@
         }
       }
     },
+    "/v1/accounts/{uuid}/silicons": {
+      "get": {
+        "tags": [
+          "Accounts"
+        ],
+        "operationId": "listAccountSilicons",
+        "summary": "List the Silicons of one of your users",
+        "description": "For an app the operator trusts as a directory (ACCOUNTS_PROFILE_DIRECTORY_APP_IDS): the Silicons an account is custodian of, oldest first, when the account is active and has an active membership at your app. Each item is what your lookup of that Silicon answers. One call counts as one lookup against the 600 per minute of the lookup routes.",
+        "security": [
+          {
+            "appBasic": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "description": "The uuid of the custodian: an account that is an active user of your app (case-sensitive).",
+            "schema": {
+              "$ref": "#/components/schemas/AccountUuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/AccountsVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The account's Silicons.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Page"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "uuid",
+                              "kind",
+                              "id",
+                              "status",
+                              "custodian"
+                            ],
+                            "properties": {
+                              "uuid": {
+                                "$ref": "#/components/schemas/AccountUuid"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "silicon"
+                                ]
+                              },
+                              "id": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "The Silicon's current si:id."
+                              },
+                              "status": {
+                                "type": "string"
+                              },
+                              "display_name": {
+                                "type": "string",
+                                "description": "Only for an active Silicon with an active Silicon Accounts registration."
+                              },
+                              "pfp_url": {
+                                "type": "string",
+                                "description": "Only for an active Silicon with an active Silicon Accounts registration."
+                              },
+                              "custodian": {
+                                "$ref": "#/components/schemas/CustodianRef"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request.\n\n- `invalid_cursor`: the cursor is not one this list returned\n- `unsupported_version`: the `Accounts-Version` header names a version this server doesn't serve; `details.supported` lists the versions it does",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "invalid_cursor",
+                    "message": "The cursor is not one this list returned."
+                  }
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_cursor",
+              "unsupported_version"
+            ]
+          },
+          "401": {
+            "$ref": "#/components/responses/AppUnauthorized"
+          },
+          "403": {
+            "description": "Forbidden.\n\n- `directory_app_only`: only an app the operator trusts as a directory lists an account's Silicons",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "directory_app_only",
+                    "message": "Only an app the operator trusts as a directory lists an account's Silicons."
+                  }
+                }
+              }
+            },
+            "x-error-codes": [
+              "directory_app_only"
+            ]
+          },
+          "404": {
+            "description": "Not found.\n\n- `user_not_found`: no active account with this uuid is an active user of your app (uuids are case-sensitive)",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "user_not_found",
+                    "message": "No active account with this uuid is an active user of your app (uuids are case-sensitive)."
+                  }
+                }
+              }
+            },
+            "x-error-codes": [
+              "user_not_found"
+            ]
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
     "/v1/me": {
       "get": {
         "tags": [

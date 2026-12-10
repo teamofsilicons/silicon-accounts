@@ -411,6 +411,7 @@ Every endpoint, grouped like the pages that describe it. **Idem.** marks the one
 | `GET /v1/ids/available` | public (account optional) | | 200 availability |
 | `GET /v1/accounts/{uuid}` | app or account | | 200 account summary |
 | `GET /v1/accounts/by-id/{id}` | app or account | | 200 account summary |
+| `GET /v1/accounts/{uuid}/silicons` | a trusted directory app | | 200 page of the Silicons of one of the app's active users |
 | `GET /v1/me` | account | | 200 me |
 | `PATCH /v1/me` | account | yes | 200 me |
 | `DELETE /v1/me` | account (Carbon) | | 204 |

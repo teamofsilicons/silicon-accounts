@@ -1,11 +1,13 @@
 //! Public lookups: id availability, account by uuid, account by current id.
 
-use accounts_core::http::{AccountAuth, ClientMeta, Json, Path, Query};
+use accounts_core::http::{
+    AccountAuth, AppAuth, ClientMeta, Json, PageParams, Path, Query, paginate,
+};
 use accounts_core::ids::{self, AccountId};
 use accounts_core::models::{Account, AccountKind, AccountStatus};
 use accounts_core::repo::accounts::{self, IdAvailability};
 use accounts_core::repo::rate_limit::{self, Limit};
-use accounts_core::views::{AccountSummary, CustodianRef};
+use accounts_core::views::{AccountSummary, CustodianRef, Page};
 use accounts_core::{ApiError, ApiResult, AppState};
 use axum::extract::State;
 use serde::{Deserialize, Serialize};
@@ -391,4 +393,67 @@ pub(crate) async fn by_id(
     Ok(Json(
         lookup_view(&mut conn, &state.settings, &caller, &account).await?,
     ))
+}
+
+/// `GET /v1/accounts/{uuid}/silicons` — an app the operator trusts as a directory
+/// (ACCOUNTS_PROFILE_DIRECTORY_APP_IDS) lists the Silicons of one of its own users: an active
+/// account with an active membership at the app. An account's Silicons are not part of its public
+/// identity, so no other app gets the list, and a trusted one only for accounts that signed in
+/// to it and have not removed its access. The items are the custodian's own list
+/// (`GET /v1/me/silicons`), oldest first, each as the app's lookup of that Silicon answers it.
+/// One call counts as one lookup ([`LOOKUPS_PER_MINUTE`]).
+pub(crate) async fn silicons(
+    State(state): State<AppState>,
+    app: AppAuth,
+    Path(uuid): Path<String>,
+    Query(page): Query<PageParams>,
+) -> ApiResult<Json<Page<LookupView>>> {
+    let app_id = app.app.app_id.clone();
+    let caller = Caller::App(Box::new(app.app));
+    count_lookup(&state, &caller).await?;
+    if !state.settings.profile_directory_app_ids.contains(&app_id) {
+        return Err(ApiError::forbidden(
+            "directory_app_only",
+            format!("'{app_id}' can't list an account's Silicons: only an app the operator trusts as a directory can."),
+        )
+        .hint("Look a Silicon up with GET /v1/accounts/by-id/{id}: the answer names its custodian."));
+    }
+    let uuid = uuid.trim();
+    let limit = page.limit();
+    let after: Option<i64> = page.cursor()?;
+    let mut conn = state.db.acquire().await?;
+    let member = sqlx::query_scalar::<_, bool>(
+        "select exists(select 1 from memberships m join accounts a on a.uuid = m.account_uuid \
+         where m.app_id = $1 and m.account_uuid = $2 and m.status = 'active' and a.status = 'active')",
+    )
+    .bind(&app_id)
+    .bind(uuid)
+    .fetch_one(&mut *conn)
+    .await?;
+    if !member {
+        return Err(ApiError::not_found(
+            "user_not_found",
+            format!("No active account with the uuid '{}' is an active user of '{app_id}'.", clip(uuid, 40)),
+        )
+        .hint("An app lists the Silicons of the accounts signed in to it; one that removed its access, was only imported or was deleted has none to list. uuids are case-sensitive."));
+    }
+    let rows = sqlx::query_as::<_, Account>(concat!(
+        "select ",
+        accounts_core::account_columns!(),
+        " from accounts where custodian_uuid = $1 and kind = 'silicon' and status <> 'deleted' \
+          and ($2::bigint is null or number > $2) order by number limit $3"
+    ))
+    .bind(uuid)
+    .bind(after)
+    .bind(limit + 1)
+    .fetch_all(&mut *conn)
+    .await?;
+    let page = paginate(rows, limit, |a| a.number);
+    let mut items = Vec::with_capacity(page.items.len());
+    for silicon in &page.items {
+        // shortcut: two small queries per Silicon; join them into the list query when custodians hold hundreds.
+        items.push(lookup_view(&mut conn, &state.settings, &caller, silicon).await?);
+    }
+    tracing::debug!(caller = %caller.describe(), uuid, "silicons of an account");
+    Ok(Json(Page::new(items, page.next_cursor)))
 }

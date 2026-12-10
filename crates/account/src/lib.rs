@@ -7,6 +7,7 @@
 //! | `GET /v1/ids/available?id=` | public (120/min per IP) | can this `c:`/`si:` id be taken (or reclaimed by me)? |
 //! | `GET /v1/accounts/{uuid}` | app or session (600/min per caller) | session: AccountSummary (+ `custodian` for Silicons); app: the public identity only (uuid, kind, id, status, custodian ref) |
 //! | `GET /v1/accounts/by-id/{id}` | app or session (600/min per caller) | the same, for the current owner of an id |
+//! | `GET /v1/accounts/{uuid}/silicons` | a trusted directory app (counts as a lookup) | the Silicons of one of the app's own active users, each as its lookup answers |
 //! | `GET` / `PATCH` / `DELETE /v1/me` | session | the Me view; profile changes; account deletion (Carbons: archived, then deleted after 10 days) |
 //! | `POST /v1/me/id` | session | change my id (old id reserved 10 days, reclaimable; 5 changes per 24 h) |
 //! | `POST` / `DELETE /v1/me/photo`, `GET /v1/photos/{id}` | session / public | profile photos |
@@ -58,6 +59,7 @@ pub fn router() -> Router<AppState> {
         .route("/v1/ids/available", get(lookup::id_available))
         .route("/v1/accounts/by-id/{id}", get(lookup::by_id))
         .route("/v1/accounts/{uuid}", get(lookup::by_uuid))
+        .route("/v1/accounts/{uuid}/silicons", get(lookup::silicons))
         .route(
             "/v1/me",
             get(profile::get_me)
