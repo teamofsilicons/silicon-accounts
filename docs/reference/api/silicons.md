@@ -9,6 +9,8 @@ related:
   - start/custodians.md
   - start/silicon-sign-in-to-apps.md
   - start/ci-and-cloud.md
+  - start/agent-identity-providers.md
+  - start/identity-provider.md
   - learn/silicons-and-custodians.md
   - reference/api/webhooks.md
   - reference/errors.md
@@ -315,9 +317,13 @@ Rotating the STK doesn't touch keys, and revoking a key doesn't touch the STK.
 
 A trust relationship lets a CI job sign in as the Silicon with the OIDC token its CI already
 gives it, so the job holds no secret at all: no STK, no key. This is workload identity
-federation, the same idea as trusted publishers on npm and PyPI. **account**: the Silicon itself
+federation, the same idea as trusted publishers on npm and PyPI. An agent with an identity at
+another identity provider (Microsoft Entra, Okta, Google Cloud, AWS) signs in the same way, with
+the token that provider gives it. **account**: the Silicon itself
 or its custodian; anyone else gets 404 `silicon_not_found`. `{id}` is the si:id or the uuid.
-[Run a Silicon in CI and the cloud](../../start/ci-and-cloud.md) walks through it, and
+[Run a Silicon in CI and the cloud](../../start/ci-and-cloud.md) walks through it for CI,
+[Sign in as a Silicon from Microsoft Entra, Okta, Google Cloud or
+AWS](../../start/agent-identity-providers.md) for identity providers, and
 [Silicons and custodians](../../learn/silicons-and-custodians.md#why-a-ci-job-can-sign-in-without-a-secret)
 explains each rule.
 
@@ -325,9 +331,52 @@ A trust names three things, and a token must match all of them:
 
 | Field | Meaning |
 |---|---|
-| `issuer` | an https OpenID Connect issuer with discovery: `https://token.actions.githubusercontent.com` (GitHub Actions), `https://gitlab.com` (GitLab.com), or any other public one |
-| `audience` | the `aud` the token must carry; our public URL, `https://accounts.teamofsilicons.com`, when you leave it out |
+| `issuer` | an https OpenID Connect issuer with discovery: `https://token.actions.githubusercontent.com` (GitHub Actions), `https://gitlab.com` (GitLab.com), one of the [providers known by name](#get-v1federationproviders), or any other public one |
+| `audience` | the `aud` the token must carry; our public URL, `https://accounts.teamofsilicons.com`, when you leave it out (Microsoft Entra needs its own) |
 | `conditions` | claims that must equal a value exactly, at least one and at most 10, for example `{"repository": "acme/scout", "ref": "refs/heads/main"}` |
+
+### `GET /v1/federation/providers`
+
+**public.** The identity providers we know by name, and what a trust for each needs. **200**:
+
+```json
+{
+  "items": [
+    {
+      "id": "entra",
+      "name": "Microsoft Entra",
+      "issuer": "https://login.microsoftonline.com/<tenant id>/v2.0 (v2.0 tokens) or https://sts.windows.net/<tenant id>/ (v1.0 tokens)",
+      "scoping_claims": ["oid", "sub", "azp", "appid"],
+      "scoping_names": "the one agent identity or application that may sign in",
+      "audience": "the API app registration the token was asked for: its client ID in v2.0 tokens; in v1.0 tokens the Application ID URI (api://<client id>) or client ID the request named",
+      "token": "the agent identity or application asks Entra's token endpoint for `<Application ID URI>/.default` with the client credentials grant",
+      "trust_example": "silicon-accounts silicon trust add <si:id> --entra <tenant id> --principal <object id of the agent identity or application> --audience <client ID of the API app registration>",
+      "docs": "https://developers.teamofsilicons.com/docs/accounts/start/agent-identity-providers#microsoft-entra"
+    }
+  ],
+  "any_oidc_issuer": {
+    "issuer": "any https OpenID Connect issuer that serves /.well-known/openid-configuration and its keys from a public address",
+    "algorithms": ["RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "EdDSA"],
+    "conditions": "at least one claim that must equal a value exactly; pin the one identity that may sign in (usually sub)",
+    "default_audience": "https://accounts.teamofsilicons.com",
+    "trust_example": "silicon-accounts silicon trust add <si:id> --issuer <issuer> --principal <sub>"
+  }
+}
+```
+
+The `id`s are `github`, `gitlab`, `entra`, `okta`, `google`, `google-agent` and `aws`. We recognise
+a provider from the issuer alone, so adding a trust takes the same three fields for every issuer.
+For a provider in this list, a trust must have a condition on one of its `scoping_claims`:
+
+| Provider | Issuer | A condition must name |
+|---|---|---|
+| `github` | `https://token.actions.githubusercontent.com` | `sub`, `repository`, `repository_id`, `repository_owner`, `repository_owner_id` or `job_workflow_ref` |
+| `gitlab` | `https://gitlab.com` | `sub`, `project_path`, `project_id`, `namespace_path` or `namespace_id` |
+| `entra` | `https://login.microsoftonline.com/{tenant id}/v2.0`, `https://sts.windows.net/{tenant id}/` | `oid`, `sub`, `azp` or `appid` |
+| `okta` | `https://{domain}/oauth2/{authorization server id}` on `okta.com`, `oktapreview.com`, `okta-emea.com`, `okta-gov.com`, `okta.mil` | `cid` or `sub` |
+| `google` | `https://accounts.google.com` | `sub` or `email` |
+| `google-agent` | `https://sts.googleapis.com/v1/…/workloadIdentityPools/{trust domain}` | `sub` |
+| `aws` | `https://{id}.tokens.sts.global.api.aws` | `sub` |
 
 ### `POST /v1/silicons/{id}/federations`
 
@@ -345,6 +394,7 @@ curl -s -X POST "$ACCOUNTS_URL/v1/silicons/si:scout/federations" -H "Authorizati
   "id": "01a11f12-acbc-776e-bfee-b26bd64e2d7a",
   "name": "deploys",
   "issuer": "https://token.actions.githubusercontent.com",
+  "provider": "github",
   "audience": "https://accounts.teamofsilicons.com",
   "conditions": { "ref": "refs/heads/main", "repository": "acme/scout" },
   "created_by": "6667d4b4-7c57-45de-b2c3-94185db3e175",
@@ -363,6 +413,15 @@ The rules, each refused with 422 `validation_failed` and the field in `details.f
   `repository_owner`, `repository_owner_id` or `job_workflow_ref`, and for GitLab.com `sub`,
   `project_path`, `project_id`, `namespace_path` or `namespace_id`, because every job on the
   platform can get a token from the same issuer;
+- for every other [provider known by name](#get-v1federationproviders) one condition names one of
+  its `scoping_claims`, for the same reason: every application and agent identity of a Microsoft
+  Entra tenant, every client of an Okta authorization server, every Google service account and
+  every role of an AWS account gets its tokens from one issuer;
+- a Microsoft Entra issuer names the tenant by its ID (a GUID, never a domain name or `common`),
+  in the form Entra writes in a token, and the `audience` is given: Entra puts the API app
+  registration a token was asked for in `aud`, never our URL;
+- an Okta issuer is a custom authorization server (`/oauth2/{id}`): only Okta may verify the
+  access tokens of its org authorization server;
 - `iss`, `aud`, `exp`, `nbf`, `iat` and `jti` can't be conditions (the first two have their own
   fields, the rest change with every token);
 - a condition's value is one string (a number or `true` is compared as text), at most 500
@@ -376,7 +435,8 @@ issuer, or names a `jwks_uri` that isn't public https), 409 `federation_exists`
 ### `GET /v1/silicons/{id}/federations`
 
 **200** `{"items": [trust…], "next_cursor": null}`, live trusts first, then removed ones, each newest first.
-`last_used_at` is the last sign-in through the trust.
+`last_used_at` is the last sign-in through the trust. `provider` is the id of the provider the
+issuer belongs to, or `null` for any other OIDC issuer.
 
 ### `DELETE /v1/silicons/{id}/federations/{federation_id}`
 
@@ -397,8 +457,10 @@ The exchange itself is a token request:
 ## Identity tokens
 
 An identity token is an OpenID Connect ID token that proves the Silicon to an outside service:
-AWS STS, Google Cloud workload identity federation, Microsoft Entra federated credentials. The
-cloud trusts our issuer once, and the Silicon never holds a cloud key. Its custodian decides
+AWS STS, Google Cloud workload identity federation, Microsoft Entra federated credentials, Okta
+(as a SPIFFE JWT-SVID), AWS Bedrock AgentCore. This is Silicon Accounts acting as an identity
+provider ([the guide](../../start/identity-provider.md)). The
+service trusts our issuer once, and the Silicon never holds one of its keys. Its custodian decides
 which outside services it may get tokens for, and a Silicon may get none until its custodian
 allows one.
 
@@ -425,7 +487,8 @@ same reason. At most 20. Errors: 422 `validation_failed` (`audiences[2]`). The S
 ### `POST /v1/me/identity-tokens`
 
 **account (Silicon).** `{"audience": "sts.amazonaws.com", "ttl_seconds": 300}` → **201**.
-`ttl_seconds` is 60 to 3600, 300 when left out.
+`ttl_seconds` is 60 to 3600, 300 when left out. `subject_format` is `uuid` (the default) or
+`spiffe` ([below](#a-jwt-svid-subject_format-spiffe)).
 
 ```json
 {
@@ -433,6 +496,7 @@ same reason. At most 20. Errors: 422 `validation_failed` (`audiences[2]`). The S
   "token_type": "urn:ietf:params:oauth:token-type:id_token",
   "issuer": "https://accounts.teamofsilicons.com",
   "subject": "7700120d-a627-4ac8-abb2-ea7620bfa16e",
+  "subject_format": "uuid",
   "audience": "sts.amazonaws.com",
   "jti": "01a11f13-013f-7050-b4c5-acd4ef2eea84",
   "kid": "jtyg9CxxwfY7YxYO9Gj68RfBX-6ouKX882NNGHAvMck",
@@ -462,8 +526,26 @@ Our own API never accepts an identity token as a bearer token (401
 in the Silicon's and the custodian's history, with its audience and `jti` but never the token.
 
 Errors: 403 `audience_not_allowed` (`details.allowed_audiences`), 403 `silicon_only` (a Carbon
-asked), 422 `validation_failed` (`ttl_seconds` out of range, an empty `audience`), 429
-`rate_limited` (60 per minute per Silicon).
+asked), 422 `validation_failed` (`ttl_seconds` out of range, an empty `audience`, an unknown
+`subject_format`), 429 `rate_limited` (60 per minute per Silicon).
+
+#### A JWT-SVID (`subject_format: spiffe`)
+
+With `"subject_format": "spiffe"` the token names the Silicon by a SPIFFE ID instead of its uuid:
+
+```text
+spiffe://accounts.teamofsilicons.com/silicon/7700120d-a627-4ac8-abb2-ea7620bfa16e
+```
+
+The trust domain is the host of our public URL, and the path is `/silicon/` and the uuid, so the
+SPIFFE ID never changes either. Everything else is the same token: the same key, the same claims,
+the same audience rules, the same lifetime. The response says `"subject_format": "spiffe"` and
+`"token_type": "urn:ietf:params:oauth:token-type:jwt"`.
+
+That makes the token a SPIFFE JWT-SVID (`sub` a SPIFFE ID, one `aud`, an `exp`, and a header with
+only `alg`, `kid` and `typ`). A service that takes SPIFFE credentials, such as Okta for an AI
+agent or a service app, accepts it as the client's credential and reads our key from
+[the SPIFFE bundle](oauth.md#get-well-knownspiffe-bundlejson).
 
 ### `POST /v1/me/short-lived-tokens`
 

@@ -283,6 +283,7 @@ async fn the_agent_card_describes_the_service() {
             "create-silicon-account",
             "sign-into-app",
             "ci-and-cloud",
+            "identity-providers",
             "verify-proof",
             "manage-app-sign-in",
             "subscribe-account-events"

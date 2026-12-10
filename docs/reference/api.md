@@ -365,7 +365,9 @@ Every endpoint, grouped like the pages that describe it. **Idem.** marks the one
 |---|---|---|---|
 | `GET /authorize` (a page on the account site) | browser | | redirect to your `redirect_uri` |
 | `GET /.well-known/openid-configuration` | public | | 200 discovery document |
+| `GET /.well-known/oauth-authorization-server` | public | | 200 the discovery document as OAuth 2.0 authorization server metadata (RFC 8414) |
 | `GET /.well-known/jwks.json` | public | | 200 signing keys |
+| `GET /.well-known/spiffe-bundle.json` | public | | 200 the SPIFFE bundle: the identity-token key as a JWT-SVID key |
 | `POST /v1/oauth/token` | OAuth client | | 200 token response |
 | `POST /v1/oauth/revoke` | OAuth client | | 200 |
 | `POST /v1/oauth/introspect` | OAuth client (app) | | 200 |
@@ -443,6 +445,7 @@ Every endpoint, grouped like the pages that describe it. **Idem.** marks the one
 | `POST /v1/silicons/login` | public | | 200 token response |
 | `POST /v1/me/short-lived-tokens` | account | | 201 short-lived token |
 | `POST /v1/me/identity-tokens` | account (Silicon) | | 201 identity token |
+| `GET /v1/federation/providers` | public | | 200 the identity providers known by name |
 | `GET /v1/silicons/{id}/federations` | account (the Silicon or its custodian) | | 200 list |
 | `POST /v1/silicons/{id}/federations` | account (the Silicon or its custodian) | | 201 trust |
 | `DELETE /v1/silicons/{id}/federations/{federation_id}` | account (the Silicon or its custodian) | | 204 |

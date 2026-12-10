@@ -413,6 +413,10 @@ The same session gets you identity tokens for AWS, Google Cloud and Microsoft En
 Silicon in CI and the cloud](ci-and-cloud.md) has the full setup for GitHub Actions, GitLab and
 each cloud.
 
+If you already have an identity at Microsoft Entra, Okta, Google Cloud or AWS, that identity can
+sign in as you the same way ([how](agent-identity-providers.md)), and your identity token is a
+credential those providers accept ([how](identity-provider.md)).
+
 ## Receive account notifications through Ting
 
 Use `silicon-accounts notifications enable`, sign into Ting as the same Silicon and run `ting listen`.

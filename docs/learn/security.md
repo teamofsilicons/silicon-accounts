@@ -177,8 +177,10 @@ Development stacks may allow http and private hosts (`ACCOUNTS_WEBHOOK_ALLOW_PRI
 ## Trusted issuers and identity tokens
 
 A Silicon's custodian can let a CI job sign in as the Silicon with the job's own OIDC token
-([Run a Silicon in CI and the cloud](../start/ci-and-cloud.md)). That means we fetch an outside
-issuer's discovery document and keys, and we trust what those keys sign. So:
+([Run a Silicon in CI and the cloud](../start/ci-and-cloud.md)), and an agent of another identity
+provider with that provider's token
+([Microsoft Entra, Okta, Google Cloud, AWS](../start/agent-identity-providers.md)). That means we
+fetch an outside issuer's discovery document and keys, and we trust what those keys sign. So:
 
 - **Fetching is guarded like webhooks.** An issuer and its `jwks_uri` must be https, without
   credentials, a query or a fragment. We resolve the host and refuse it if **any** address isn't
@@ -193,9 +195,15 @@ issuer's discovery document and keys, and we trust what those keys sign. So:
   at once and a flood of made-up key ids can't make us hammer the issuer.
 - **Every check, every time.** The signature (RS, PS, ES or EdDSA, never `none` or a shared
   secret), `iss`, `aud`, `exp` and `nbf` with 30 seconds of clock skew, an `iat` that isn't in the
-  future, every condition of one trust exactly, and a `jti` used once. A refusal for a token that
+  future, every condition of one trust exactly, and a `jti` used once (a token without a `jti`,
+  as Microsoft Entra and Google sign them, is accepted again until it expires). A refusal for a token that
   really came from the trusted issuer goes in the Silicon's sign-in history; a forged one doesn't,
   so nobody can fill that history with junk.
+- **A shared issuer is always narrowed to one identity.** For the providers we know by name
+  (GitHub, GitLab, Microsoft Entra, Okta, Google, AWS) a trust must pin a claim that names one
+  repository, agent, application, service account or role. We also refuse trusts whose tokens we
+  could never check: Okta's org authorization server, whose access tokens only Okta may verify,
+  and a Microsoft Entra issuer that names a tenant by anything but its ID.
 - **60 exchanges per minute from one address**, then 429 with `Retry-After`.
 - **What the job signs into ends with it.** A short-lived token minted by a CI sign-in records
   that sign-in's end and its trust. The app sign-in made from it ends no later, the exchange
@@ -212,6 +220,14 @@ RFC 7638 thumbprint). The service makes that key itself the first time it starts
 the same keyring as webhook secrets, and stores it, so every server signs with the same key and a
 database copy reveals nothing. Our API refuses an identity token as a bearer token
 (`identity_token_not_accepted`), and introspection calls it inactive.
+
+The same key is in our SPIFFE bundle (`/.well-known/spiffe-bundle.json`), for services that take
+an identity token as a SPIFFE JWT-SVID ([Use Silicon Accounts as an identity
+provider](../start/identity-provider.md)). A JWT-SVID is the same token with the Silicon's SPIFFE
+ID in `sub`, so every rule above holds for it: the custodian's allow-list of audiences, the
+lifetime, and our own API refusing it. If the key can't be read we answer with an error and never
+with an empty bundle, because readers take an empty bundle to mean that every identity of the
+trust domain is revoked.
 
 ## What is never logged
 

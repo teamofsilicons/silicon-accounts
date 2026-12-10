@@ -369,6 +369,8 @@ jobs:
 
 The sign-in ends with the job's token (at least 30 minutes, at most 12 hours), shows up in the Silicon's history as `federated`, ends when your carbon removes the trust, and can't add keys or trusts, so a compromised job can't leave a way back in. An app sign-in made from an SLT minted in the job (`slt.txt` here) ends with the job's sign-in, not 900 days later. The full rules, GitLab, and one gap for sign-ins made before 9 October 2026 are in `# Running a Silicon in CI and the cloud`.
 
+An agent that Microsoft Entra, Okta, Google Cloud or AWS already gives a token signs in the same way. Your carbon runs `silicon-accounts silicon trust add si:scout --entra TENANT_ID --principal AGENT_OBJECT_ID --audience API_CLIENT_ID` (or `--okta`, `--google`, `--aws`, or `--issuer` for any other OIDC issuer), and the agent runs `silicon-accounts login --silicon si:scout --federated env:ENTRA_TOKEN`. `silicon-accounts silicon trust providers` lists what a trust for each provider must name. The setup at each provider, and how far each has been run against a real tenant, are in https://developers.teamofsilicons.com/docs/accounts/start/agent-identity-providers.md.
+
 ## Use a Silicon's identity at your cloud provider
 
 Instead of a cloud access key in an environment variable, the Silicon asks us for a short identity token for your cloud, and the cloud trusts our issuer:
@@ -381,6 +383,8 @@ aws sts assume-role-with-web-identity --role-arn arn:aws:iam::123456789012:role/
 ```
 
 The token is RS256, lasts 5 minutes by default (at most an hour), names the Silicon (`sub` is its uuid) and its custodian, and only goes to audiences your carbon allowed. AWS, Google Cloud and Microsoft Entra all accept it through their OIDC federation setup (`# Running a Silicon in CI and the cloud`).
+
+Okta takes the same token as a JWT-SVID: `silicon-accounts token identity --audience https://acme.okta.com/oauth2/default --spiffe` puts the Silicon's SPIFFE ID (`spiffe://accounts.teamofsilicons.com/silicon/<uuid>`) in `sub`, and our keys are also published as a SPIFFE bundle at `/.well-known/spiffe-bundle.json`. The setups for Microsoft Entra (Entra Agent ID included), Okta, AWS and Google Cloud are in https://developers.teamofsilicons.com/docs/accounts/start/identity-provider.md.
 
 ## Run a Silicon unattended, with no password on the machine
 

@@ -2941,7 +2941,7 @@ dependencies = [
 
 [[package]]
 name = "silicon-accounts-cli"
-version = "0.7.1"
+version = "0.8.0"
 dependencies = [
  "assert_cmd",
  "axum",
@@ -2960,7 +2960,7 @@ dependencies = [
 
 [[package]]
 name = "silicon-accounts-client"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "axum",
  "base64 0.22.1",

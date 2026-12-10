@@ -4,6 +4,12 @@
 //! reads its token ([`TokenSource`], [`github_actions_id_token`]) and exchanges it
 //! ([`crate::AccountsClient::exchange_federated_token`]) for a sign-in that ends with that
 //! token (at least 30 minutes, at most 12 hours).
+//!
+//! The same exchange signs a Silicon in from another identity provider: an agent identity or
+//! application of Microsoft Entra ([`entra_issuer`], [`entra_v1_issuer`]), an app or AI agent
+//! of Okta ([`okta_issuer`]), a Google service account ([`GOOGLE_ISSUER`]) or an IAM role of
+//! AWS. [`crate::AccountsClient::federation_providers`] lists what the service knows about
+//! each.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -21,6 +27,54 @@ pub const JWT_TOKEN_TYPE: &str = "urn:ietf:params:oauth:token-type:jwt";
 pub const GITHUB_ACTIONS_ISSUER: &str = "https://token.actions.githubusercontent.com";
 /// GitLab.com's OIDC issuer.
 pub const GITLAB_ISSUER: &str = "https://gitlab.com";
+/// The issuer of Google service-account ID tokens.
+pub const GOOGLE_ISSUER: &str = "https://accounts.google.com";
+
+/// The issuer of a Microsoft Entra tenant's v2.0 tokens:
+/// `https://login.microsoftonline.com/{tenant id}/v2.0`. Entra signs v2.0 tokens for an API
+/// app registration whose `requestedAccessTokenVersion` is 2; otherwise use
+/// [`entra_v1_issuer`]. A full `https://` URL is returned as it is (other clouds).
+pub fn entra_issuer(tenant_id: &str) -> String {
+    let t = tenant_id.trim().trim_end_matches('/');
+    if t.starts_with("https://") {
+        return t.to_owned();
+    }
+    format!(
+        "https://login.microsoftonline.com/{}/v2.0",
+        t.to_ascii_lowercase()
+    )
+}
+
+/// The issuer of a Microsoft Entra tenant's v1.0 tokens: `https://sts.windows.net/{tenant id}`
+/// (Entra writes it with a trailing slash; the service compares issuers without it). A full
+/// `https://` URL is returned as it is.
+pub fn entra_v1_issuer(tenant_id: &str) -> String {
+    let t = tenant_id.trim().trim_end_matches('/');
+    if t.starts_with("https://") {
+        return t.to_owned();
+    }
+    format!("https://sts.windows.net/{}", t.to_ascii_lowercase())
+}
+
+/// The issuer of an Okta custom authorization server, from the org's domain
+/// (`acme.okta.com` → `https://acme.okta.com/oauth2/default`), a domain with the server
+/// (`acme.okta.com/oauth2/aus1abc`) or the whole issuer URL. Tokens of the org authorization
+/// server (`https://acme.okta.com` alone) can only be verified by Okta, so the default custom
+/// server is assumed when none is named.
+pub fn okta_issuer(domain_or_issuer: &str) -> String {
+    let raw = domain_or_issuer.trim().trim_end_matches('/');
+    let rest = raw
+        .strip_prefix("https://")
+        .or_else(|| raw.strip_prefix("http://"))
+        .unwrap_or(raw);
+    if rest.contains("/oauth2/") {
+        format!("https://{rest}")
+    } else {
+        let host = rest.split('/').next().unwrap_or(rest);
+        format!("https://{host}/oauth2/default")
+    }
+}
+
 /// The variables GitHub Actions sets in a job with `permissions: id-token: write`.
 pub const GITHUB_REQUEST_URL_VAR: &str = "ACTIONS_ID_TOKEN_REQUEST_URL";
 /// See [`GITHUB_REQUEST_URL_VAR`].
@@ -193,6 +247,43 @@ pub async fn github_actions_id_token(audience: &str) -> Result<Secret> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn provider_issuers_are_built_the_way_the_providers_write_them() {
+        let tenant = "72F988BF-86F1-41AF-91AB-2D7CD011DB47";
+        assert_eq!(
+            entra_issuer(tenant),
+            "https://login.microsoftonline.com/72f988bf-86f1-41af-91ab-2d7cd011db47/v2.0"
+        );
+        assert_eq!(
+            entra_v1_issuer(&format!(" {tenant} ")),
+            "https://sts.windows.net/72f988bf-86f1-41af-91ab-2d7cd011db47"
+        );
+        assert_eq!(
+            entra_issuer("https://login.microsoftonline.us/t/v2.0/"),
+            "https://login.microsoftonline.us/t/v2.0"
+        );
+        assert_eq!(
+            okta_issuer("acme.okta.com"),
+            "https://acme.okta.com/oauth2/default"
+        );
+        assert_eq!(
+            okta_issuer("https://acme.okta.com/"),
+            "https://acme.okta.com/oauth2/default"
+        );
+        assert_eq!(
+            okta_issuer("acme.okta.com/oauth2/aus1abc"),
+            "https://acme.okta.com/oauth2/aus1abc"
+        );
+        assert_eq!(
+            okta_issuer("https://acme.okta.com/oauth2/aus1abc/"),
+            "https://acme.okta.com/oauth2/aus1abc"
+        );
+        assert_eq!(
+            okta_issuer("acme.okta.com/admin"),
+            "https://acme.okta.com/oauth2/default"
+        );
+    }
 
     #[test]
     fn sources_parse() {

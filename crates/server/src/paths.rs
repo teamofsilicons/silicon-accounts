@@ -37,9 +37,14 @@ pub fn is_health_path(path: &str) -> bool {
     path == "/healthz" || path == "/readyz"
 }
 
-/// Public discovery documents outside `/.well-known`: the OpenAPI document (both paths) and
-/// the capabilities.
-pub const DISCOVERY_PATHS: [&str; 3] = ["/openapi.json", "/v1/openapi.json", "/v1/capabilities"];
+/// Public discovery documents outside `/.well-known`: the OpenAPI document (both paths), the
+/// capabilities and the identity providers known by name.
+pub const DISCOVERY_PATHS: [&str; 4] = [
+    "/openapi.json",
+    "/v1/openapi.json",
+    "/v1/capabilities",
+    "/v1/federation/providers",
+];
 
 /// Resources any origin may read (`Access-Control-Allow-Origin: *`): an app's public sign-in
 /// config, Interface public-client token operations, the SDK and discovery documents.
@@ -268,6 +273,11 @@ mod tests {
         assert!(is_public_cors_path("/openapi.json"));
         assert!(is_public_cors_path("/v1/openapi.json"));
         assert!(is_public_cors_path("/v1/capabilities"));
+        assert!(is_public_cors_path("/v1/federation/providers"));
+        assert!(is_public_cors_path("/.well-known/spiffe-bundle.json"));
+        assert!(is_public_cors_path(
+            "/.well-known/oauth-authorization-server"
+        ));
         assert!(is_public_cors_path("/v1/interface-auth/token"));
         assert!(is_public_cors_path("/v1/interface-auth/revoke"));
         assert!(is_public_cors_path("/v1/interface-auth/introspect"));

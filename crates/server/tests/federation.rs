@@ -1134,3 +1134,506 @@ async fn access_tokens_never_outlive_an_app_sign_in_from_a_ci_job() {
         (1800, Some(1800))
     );
 }
+
+/// Tokens shaped like the ones other identity providers sign (their documented claims), from
+/// the mock issuer: what a trust pins, and that a token without a `jti` (Microsoft Entra,
+/// Google) signs in again while it lives.
+#[tokio::test]
+async fn agents_of_other_identity_providers_sign_in_with_their_own_tokens() {
+    let ctx = context().await;
+    let issuer = MockIssuer::start().await;
+    let key = rsa_key("idp-1");
+    issuer.publish(&key);
+    let custodian = ctx.carbon().await;
+    let token = ctx.first_party_tokens(&custodian).await.access_token;
+    let silicon_for = |name: &'static str| {
+        let ctx = &ctx;
+        let custodian = &custodian;
+        async move {
+            let (silicon, _stk) = ctx.silicon(&custodian.uuid).await;
+            let handle = silicon.handle.clone().expect("si:id");
+            (silicon, handle, name)
+        }
+    };
+
+    // Microsoft Entra: an app-only access token for an API app registration. aud is that
+    // app's client ID, oid the agent identity's object ID; there is no jti (uti instead).
+    let (_, entra_silicon, _) = silicon_for("entra").await;
+    let api = "0a1b2c3d-1111-4222-8333-444455556666";
+    let agent = "9f8e7d6c-aaaa-4bbb-8ccc-ddddeeeeffff";
+    let r = trust(
+        &ctx,
+        &token,
+        &entra_silicon,
+        json!({"issuer": issuer.url, "audience": api, "conditions": {"oid": agent}}),
+    )
+    .await;
+    assert_eq!(r.status, 201, "{}", r.json);
+    // The mock issuer is no provider known by name.
+    assert_eq!(r.json["provider"], Value::Null);
+    let entra = |oid: &str| {
+        issuer.token(
+            &key,
+            json!({
+                "aud": api, "sub": oid, "oid": oid,
+                "tid": "72f988bf-86f1-41af-91ab-2d7cd011db47",
+                "azp": "5e6f7a8b-0000-4000-8000-123456789abc", "azpacr": "2",
+                "idtyp": "app", "ver": "2.0", "uti": "AbCdEf123", "rh": "0.AAAA.",
+                "roles": ["Silicon.SignIn"], "xms_idrel": "7", "xms_act_fct": "3 11",
+                "jti": null, "repository": null, "ref": null,
+            }),
+        )
+    };
+    let entra_token = entra(agent);
+    let r = exchange(&ctx, &entra_silicon, &entra_token).await;
+    assert_eq!(r.status, 200, "{}", r.json);
+    assert!(r.json["access_token"].is_string());
+    // MSAL hands the same cached token out until it expires, so it signs in again.
+    let r = exchange(&ctx, &entra_silicon, &entra_token).await;
+    assert_eq!(r.status, 200, "{}", r.json);
+    // Another agent identity of the same tenant, with a token for the same API, is refused.
+    let r = exchange(
+        &ctx,
+        &entra_silicon,
+        &entra("11111111-2222-4333-8444-555555555555"),
+    )
+    .await;
+    assert_eq!(r.status, 400, "{}", r.json);
+    assert!(description(&r).contains("'oid'"), "{}", r.json);
+    // A token the same agent got for another API (v1.0 audience form) is refused too.
+    let r = exchange(
+        &ctx,
+        &entra_silicon,
+        &issuer.token(
+            &key,
+            json!({"aud": format!("api://{api}"), "oid": agent, "sub": agent, "jti": null}),
+        ),
+    )
+    .await;
+    assert_eq!(r.status, 400, "{}", r.json);
+    assert!(description(&r).contains("aud"), "{}", r.json);
+
+    // Okta: an access token of a custom authorization server. cid is the client, aud the
+    // server's Audience, scp a list; it has a jti, so it signs in once.
+    let (_, okta_silicon, _) = silicon_for("okta").await;
+    let r = trust(
+        &ctx,
+        &token,
+        &okta_silicon,
+        json!({"issuer": issuer.url, "audience": "api://silicon-accounts",
+               "conditions": {"cid": "0oa1b2c3d4e5f6g7h8i9"}}),
+    )
+    .await;
+    assert_eq!(r.status, 201, "{}", r.json);
+    let okta = |cid: &str| {
+        issuer.token(
+            &key,
+            json!({
+                "ver": 1, "aud": "api://silicon-accounts", "cid": cid, "sub": cid,
+                "scp": ["silicon.signin"], "repository": null, "ref": null,
+            }),
+        )
+    };
+    let okta_token = okta("0oa1b2c3d4e5f6g7h8i9");
+    let r = exchange(&ctx, &okta_silicon, &okta_token).await;
+    assert_eq!(r.status, 200, "{}", r.json);
+    let r = exchange(&ctx, &okta_silicon, &okta_token).await;
+    assert_eq!(r.status, 400, "{}", r.json);
+    assert!(description(&r).contains("exchanged before"), "{}", r.json);
+    let r = exchange(&ctx, &okta_silicon, &okta("0oaOTHERclient000000")).await;
+    assert_eq!(r.status, 400, "{}", r.json);
+    assert!(description(&r).contains("'cid'"), "{}", r.json);
+    // The Entra agent's token doesn't sign the Okta Silicon in, nor the other way round.
+    let r = exchange(&ctx, &okta_silicon, &entra(agent)).await;
+    assert_eq!(r.status, 400, "{}", r.json);
+    let r = exchange(&ctx, &entra_silicon, &okta("0oa1b2c3d4e5f6g7h8i9")).await;
+    assert_eq!(r.status, 400, "{}", r.json);
+
+    // Google: a service account's ID token for the default audience (our URL), pinned by
+    // email; no jti, email_verified is a boolean.
+    let (_, google_silicon, _) = silicon_for("google").await;
+    let r = trust(
+        &ctx,
+        &token,
+        &google_silicon,
+        json!({"issuer": issuer.url,
+               "conditions": {"email": "scout@my-project.iam.gserviceaccount.com", "email_verified": "true"}}),
+    )
+    .await;
+    assert_eq!(r.status, 201, "{}", r.json);
+    assert_eq!(r.json["audience"], "http://localhost:8590");
+    let google = |email: &str| {
+        issuer.token(
+            &key,
+            json!({
+                "sub": "112233445566778899001", "azp": "112233445566778899001",
+                "email": email, "email_verified": true,
+                "jti": null, "nbf": null, "repository": null, "ref": null,
+            }),
+        )
+    };
+    let r = exchange(
+        &ctx,
+        &google_silicon,
+        &google("scout@my-project.iam.gserviceaccount.com"),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{}", r.json);
+    let r = exchange(
+        &ctx,
+        &google_silicon,
+        &google("other@my-project.iam.gserviceaccount.com"),
+    )
+    .await;
+    assert_eq!(r.status, 400, "{}", r.json);
+    assert!(description(&r).contains("'email'"), "{}", r.json);
+
+    // AWS: a token from sts:GetWebIdentityToken. sub is the IAM role's ARN, and the
+    // provider's own claims sit in one object.
+    let (_, aws_silicon, _) = silicon_for("aws").await;
+    let role = "arn:aws:iam::123456789012:role/scout";
+    let r = trust(
+        &ctx,
+        &token,
+        &aws_silicon,
+        json!({"issuer": issuer.url, "conditions": {"sub": role}}),
+    )
+    .await;
+    assert_eq!(r.status, 201, "{}", r.json);
+    let aws = |sub: &str| {
+        issuer.token(
+            &key,
+            json!({
+                "sub": sub, "repository": null, "ref": null, "nbf": null,
+                "https://sts.amazonaws.com/": {
+                    "aws_account": "123456789012", "source_region": "us-east-1",
+                    "principal_id": sub,
+                },
+            }),
+        )
+    };
+    let r = exchange(&ctx, &aws_silicon, &aws(role)).await;
+    assert_eq!(r.status, 200, "{}", r.json);
+    let r = exchange(
+        &ctx,
+        &aws_silicon,
+        &aws("arn:aws:iam::123456789012:role/other"),
+    )
+    .await;
+    assert_eq!(r.status, 400, "{}", r.json);
+    assert!(description(&r).contains("'sub'"), "{}", r.json);
+}
+
+/// What the service knows about the providers it names: the list, the checks when a trust
+/// for one is added (all before anything is fetched), and the explanation when a Microsoft
+/// Entra token is the other version than the trust's.
+#[tokio::test]
+async fn known_identity_providers_are_listed_and_pinned_to_one_identity() {
+    let ctx = context().await;
+    let custodian = ctx.carbon().await;
+    let (silicon, _stk) = ctx.silicon(&custodian.uuid).await;
+    let handle = silicon.handle.clone().expect("si:id");
+    let token = ctx.first_party_tokens(&custodian).await.access_token;
+
+    // The list is public.
+    let r = send(&ctx, Req::get("/v1/federation/providers")).await;
+    assert_eq!(r.status, 200, "{}", r.json);
+    let ids: Vec<&str> = r.json["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .filter_map(|p| p["id"].as_str())
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            "github",
+            "gitlab",
+            "entra",
+            "okta",
+            "google",
+            "google-agent",
+            "aws"
+        ]
+    );
+    for p in r.json["items"].as_array().expect("items") {
+        assert!(
+            p["scoping_claims"]
+                .as_array()
+                .is_some_and(|c| !c.is_empty()),
+            "{p}"
+        );
+        assert!(
+            p["trust_example"]
+                .as_str()
+                .is_some_and(|t| t.starts_with("silicon-accounts silicon trust add <si:id> --")),
+            "{p}"
+        );
+        assert!(
+            p["docs"].as_str().is_some_and(|d| d.starts_with("http")),
+            "{p}"
+        );
+    }
+    assert_eq!(
+        r.json["any_oidc_issuer"]["default_audience"],
+        "http://localhost:8590"
+    );
+    assert!(
+        r.json["any_oidc_issuer"]["algorithms"]
+            .as_array()
+            .is_some_and(|a| a.contains(&json!("RS256")) && a.contains(&json!("ES384")))
+    );
+
+    let check = |r: &Resp, field: &str, needle: &str| {
+        assert_eq!(r.status, 422, "{}", r.json);
+        assert_eq!(r.error_code(), Some("validation_failed"), "{}", r.json);
+        let text = r.json["error"]["details"]["fields"][field]
+            .as_str()
+            .unwrap_or_default();
+        assert!(
+            text.contains(needle),
+            "{field}: expected '{needle}' in {}",
+            r.json
+        );
+    };
+    let tenant = "72f988bf-86f1-41af-91ab-2d7cd011db47";
+    let v2 = format!("https://login.microsoftonline.com/{tenant}/v2.0");
+    let api = "0a1b2c3d-1111-4222-8333-444455556666";
+    // Microsoft Entra: one agent identity or application, never the whole tenant.
+    let r = trust(
+        &ctx,
+        &token,
+        &handle,
+        json!({"issuer": v2, "audience": api, "conditions": {"tid": tenant}}),
+    )
+    .await;
+    check(&r, "conditions", "oid");
+    let r = trust(
+        &ctx,
+        &token,
+        &handle,
+        json!({"issuer": v2, "audience": api, "conditions": {"roles": "Silicon.SignIn"}}),
+    )
+    .await;
+    check(&r, "conditions", "agent identity");
+    // Its audience is the API app registration, never our URL (the default).
+    let r = trust(
+        &ctx,
+        &token,
+        &handle,
+        json!({"issuer": v2, "conditions": {"oid": "9f8e7d6c-aaaa-4bbb-8ccc-ddddeeeeffff"}}),
+    )
+    .await;
+    check(&r, "audience", "app registration");
+    // The tenant is named by its ID, in the shape Entra writes in a token.
+    for bad in [
+        "https://login.microsoftonline.com/contoso.onmicrosoft.com/v2.0".to_string(),
+        "https://login.microsoftonline.com/common/v2.0".to_string(),
+        format!("https://login.microsoftonline.com/{tenant}"),
+        format!("https://sts.windows.net/{tenant}/v2.0"),
+    ] {
+        let r = trust(
+            &ctx,
+            &token,
+            &handle,
+            json!({"issuer": bad, "audience": api,
+                   "conditions": {"oid": "9f8e7d6c-aaaa-4bbb-8ccc-ddddeeeeffff"}}),
+        )
+        .await;
+        assert_eq!(r.status, 422, "{bad}: {}", r.json);
+        assert!(
+            r.json["error"]["details"]["fields"]["issuer"].is_string(),
+            "{bad}: {}",
+            r.json
+        );
+    }
+    // Okta: a custom authorization server (only Okta can verify the org server's tokens),
+    // pinned to one client.
+    let r = trust(
+        &ctx,
+        &token,
+        &handle,
+        json!({"issuer": "https://acme.okta.com", "audience": "api://silicon-accounts",
+               "conditions": {"cid": "0oa1b2c3d4e5f6g7h8i9"}}),
+    )
+    .await;
+    check(&r, "issuer", "/oauth2/default");
+    let r = trust(
+        &ctx,
+        &token,
+        &handle,
+        json!({"issuer": "https://acme.okta.com/oauth2/default", "audience": "api://silicon-accounts",
+               "conditions": {"scp": "silicon.signin"}}),
+    )
+    .await;
+    check(&r, "conditions", "cid");
+    // Google and AWS: one service account, one role.
+    let r = trust(
+        &ctx,
+        &token,
+        &handle,
+        json!({"issuer": "https://accounts.google.com", "conditions": {"email_verified": "true"}}),
+    )
+    .await;
+    check(&r, "conditions", "service account");
+    let r = trust(
+        &ctx,
+        &token,
+        &handle,
+        json!({"issuer": "https://abc123-def456.tokens.sts.global.api.aws",
+               "conditions": {"https://sts.amazonaws.com/": "x"}}),
+    )
+    .await;
+    check(&r, "conditions", "IAM role");
+    // Nothing was stored by any of these.
+    let r = send(
+        &ctx,
+        Req::get(&format!("/v1/silicons/{handle}/federations")).bearer(&token),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{}", r.json);
+    assert_eq!(r.json["items"], json!([]));
+
+    // A trust says which provider it is (stored directly: adding one reads Entra's discovery
+    // document, which a test never does).
+    sqlx::query(
+        "insert into silicon_federations (id, silicon_uuid, name, issuer, audience, conditions, created_by) \
+         values ($1, $2, 'Microsoft Entra', $3, $4, '{\"oid\": \"9f8e7d6c-aaaa-4bbb-8ccc-ddddeeeeffff\"}', $5)",
+    )
+    .bind(uuid::Uuid::now_v7())
+    .bind(&silicon.uuid)
+    .bind(&v2)
+    .bind(api)
+    .bind(&custodian.uuid)
+    .execute(&ctx.state.db)
+    .await
+    .expect("insert");
+    let r = send(
+        &ctx,
+        Req::get(&format!("/v1/silicons/{handle}/federations")).bearer(&token),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{}", r.json);
+    assert_eq!(r.json["items"][0]["provider"], "entra");
+
+    // Entra signed a v1.0 token (the API app registration's default) and the trust names the
+    // v2.0 issuer: the refusal says so and how to fix it, before anything is fetched.
+    let e = |v: &Value| b64(v.to_string().as_bytes());
+    let v1_token = format!(
+        "{}.{}.{}",
+        e(&json!({"alg": "RS256", "kid": "k", "typ": "JWT"})),
+        e(
+            &json!({"iss": format!("https://sts.windows.net/{tenant}/"), "aud": format!("api://{api}"),
+                  "oid": "9f8e7d6c-aaaa-4bbb-8ccc-ddddeeeeffff", "ver": "1.0",
+                  "iat": now(), "exp": now() + 300})
+        ),
+        b64(b"sig")
+    );
+    let r = exchange(&ctx, &handle, &v1_token).await;
+    assert_eq!(r.status, 400, "{}", r.json);
+    let text = r.json.to_string();
+    assert!(text.contains("v1.0"), "{text}");
+    assert!(text.contains("requestedAccessTokenVersion"), "{text}");
+    // A token from a tenant the Silicon doesn't trust gets the plain answer.
+    let other = format!(
+        "{}.{}.{}",
+        e(&json!({"alg": "RS256", "kid": "k"})),
+        e(
+            &json!({"iss": "https://sts.windows.net/11111111-2222-4333-8444-555555555555/",
+                  "iat": now(), "exp": now() + 300})
+        ),
+        b64(b"sig")
+    );
+    let r = exchange(&ctx, &handle, &other).await;
+    assert_eq!(r.status, 400, "{}", r.json);
+    assert!(
+        !r.json.to_string().contains("requestedAccessTokenVersion"),
+        "{}",
+        r.json
+    );
+}
+
+/// A real token of a real identity provider, checked against the provider itself: its
+/// discovery document and keys are fetched over the internet, with no mock and no loopback
+/// exception. Ignored by default because it needs a token you got from the provider minutes ago.
+///
+/// ```sh
+/// LIVE_FEDERATION_TOKEN_FILE=/path/to/token.jwt \
+/// LIVE_FEDERATION_ISSUER=https://acme.okta.com/oauth2/default \
+/// LIVE_FEDERATION_AUDIENCE=api://default \
+/// LIVE_FEDERATION_CLAIM=cid=0oa1b2c3d4e5f6g7h8i9 \
+/// LIVE_FEDERATION_PROVIDER=okta \
+/// cargo test -p silicon-accounts-server --test federation live_ -- --ignored --nocapture
+/// ```
+#[tokio::test]
+#[ignore = "needs a fresh token from a real identity provider; see the comment above"]
+async fn live_a_real_provider_token_signs_a_silicon_in() {
+    let var = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("set {name}"));
+    let token = std::fs::read_to_string(var("LIVE_FEDERATION_TOKEN_FILE")).expect("token file");
+    let token = token.trim();
+    let issuer = var("LIVE_FEDERATION_ISSUER");
+    let audience = var("LIVE_FEDERATION_AUDIENCE");
+    let claim = var("LIVE_FEDERATION_CLAIM");
+    let (claim_name, claim_value) = claim
+        .split_once('=')
+        .expect("LIVE_FEDERATION_CLAIM=name=value");
+
+    // The settings every deployment runs with: public https issuers only.
+    let ctx = TestContext::with_settings(test_settings()).await;
+    let custodian = ctx.carbon().await;
+    let access = ctx.first_party_tokens(&custodian).await.access_token;
+    let (silicon, _stk) = ctx.silicon(&custodian.uuid).await;
+    let handle = silicon.handle.clone().expect("si:id");
+
+    let r = trust(
+        &ctx,
+        &access,
+        &handle,
+        json!({"issuer": issuer, "audience": audience, "conditions": {claim_name: claim_value}}),
+    )
+    .await;
+    assert_eq!(r.status, 201, "the trust was refused: {}", r.json);
+    println!(
+        "trust: provider {}, issuer {}",
+        r.json["provider"], r.json["issuer"]
+    );
+    if let Ok(provider) = std::env::var("LIVE_FEDERATION_PROVIDER") {
+        assert_eq!(r.json["provider"], provider, "{}", r.json);
+    }
+
+    let r = exchange(&ctx, &handle, token).await;
+    assert_eq!(r.status, 200, "the real token was refused: {}", r.json);
+    assert!(r.json["access_token"].is_string(), "{}", r.json);
+    println!("sign-in: 200, expires_in {}", r.json["expires_in"]);
+    let me = send(
+        &ctx,
+        Req::get("/v1/me").bearer(r.json["access_token"].as_str().expect("access token")),
+    )
+    .await;
+    assert_eq!(me.status, 200, "{}", me.json);
+    assert_eq!(me.json["uuid"], silicon.uuid.to_string(), "{}", me.json);
+
+    // A second use: refused when the token has a jti, accepted when it has none.
+    let again = exchange(&ctx, &handle, token).await;
+    println!(
+        "second use of the same token: {} {}",
+        again.status,
+        description(&again)
+    );
+    assert!(again.status == 200 || again.status == 400, "{}", again.json);
+
+    // Another Silicon that trusts the same issuer for a different identity stays closed.
+    let (other, _stk) = ctx.silicon(&custodian.uuid).await;
+    let other_handle = other.handle.clone().expect("si:id");
+    let r = trust(
+        &ctx,
+        &access,
+        &other_handle,
+        json!({"issuer": issuer, "audience": audience, "conditions": {claim_name: format!("{claim_value}-someone-else")}}),
+    )
+    .await;
+    assert_eq!(r.status, 201, "{}", r.json);
+    let r = exchange(&ctx, &other_handle, token).await;
+    assert_eq!(r.status, 400, "{}", r.json);
+    println!("another identity's trust: 400 {}", description(&r));
+}

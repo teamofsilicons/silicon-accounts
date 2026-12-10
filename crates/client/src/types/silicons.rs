@@ -512,6 +512,14 @@ pub struct Federation {
     /// The OIDC issuer (`https://token.actions.githubusercontent.com` for GitHub Actions).
     #[serde(default, deserialize_with = "lenient_string")]
     pub issuer: String,
+    /// The identity provider the issuer belongs to, when the service knows it by name:
+    /// `github`, `gitlab`, `entra`, `okta`, `google`, `google-agent` or `aws`.
+    #[serde(
+        default,
+        deserialize_with = "lenient_opt_string",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub provider: Option<String>,
     /// The `aud` the token must carry.
     #[serde(default, deserialize_with = "lenient_string")]
     pub audience: String,
@@ -555,6 +563,53 @@ pub struct NewFederation {
     pub name: Option<String>,
 }
 
+/// An identity provider the service knows by name (`GET /v1/federation/providers`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct FederationProvider {
+    /// `github`, `gitlab`, `entra`, `okta`, `google`, `google-agent` or `aws`.
+    #[serde(default, deserialize_with = "lenient_string")]
+    pub id: String,
+    /// Its name.
+    #[serde(default, deserialize_with = "lenient_string")]
+    pub name: String,
+    /// What its issuer looks like.
+    #[serde(default, deserialize_with = "lenient_string")]
+    pub issuer: String,
+    /// A trust for it must have a condition on at least one of these claims.
+    #[serde(default)]
+    pub scoping_claims: Vec<String>,
+    /// What those claims name.
+    #[serde(default, deserialize_with = "lenient_string")]
+    pub scoping_names: String,
+    /// What the `aud` of its tokens is.
+    #[serde(default, deserialize_with = "lenient_string")]
+    pub audience: String,
+    /// How a workload gets a token to exchange.
+    #[serde(default, deserialize_with = "lenient_string")]
+    pub token: String,
+    /// The CLI command that adds a trust for it.
+    #[serde(default, deserialize_with = "lenient_string")]
+    pub trust_example: String,
+    /// The guide that sets it up.
+    #[serde(default, deserialize_with = "lenient_string")]
+    pub docs: String,
+}
+
+/// The identity providers the service knows by name, and what a trust for any other OIDC
+/// issuer needs (`GET /v1/federation/providers`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct FederationProviders {
+    /// The providers.
+    #[serde(default)]
+    pub items: Vec<FederationProvider>,
+    /// What a trust for an issuer that isn't listed needs (`issuer`, `algorithms`,
+    /// `conditions`, `default_audience`, `trust_example`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub any_oidc_issuer: Option<Value>,
+}
+
 /// The outside services a Silicon may get identity tokens for
 /// (`/v1/silicons/{id}/identity-audiences`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -575,15 +630,22 @@ pub struct IdentityAudiences {
 pub struct IdentityToken {
     /// The JWT to hand the outside service (e.g. `aws sts assume-role-with-web-identity`).
     pub identity_token: Secret,
-    /// `urn:ietf:params:oauth:token-type:id_token`.
+    /// `urn:ietf:params:oauth:token-type:id_token`, or `…:jwt` for a JWT-SVID.
     #[serde(default, deserialize_with = "lenient_string")]
     pub token_type: String,
     /// `iss`: the Silicon Accounts public URL.
     #[serde(default, deserialize_with = "lenient_string")]
     pub issuer: String,
-    /// `sub`: the Silicon's uuid.
+    /// `sub`: the Silicon's uuid, or its SPIFFE ID in a JWT-SVID.
     #[serde(default, deserialize_with = "lenient_string")]
     pub subject: String,
+    /// `uuid` or `spiffe`: how `sub` names the Silicon.
+    #[serde(
+        default,
+        deserialize_with = "lenient_opt_string",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub subject_format: Option<String>,
     /// `aud`.
     #[serde(default, deserialize_with = "lenient_string")]
     pub audience: String,

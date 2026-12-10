@@ -10,10 +10,18 @@ use crate::with_session;
 
 pub async fn token(ctx: &Ctx, args: OutsideTokenArgs) -> CliResult<Outcome> {
     match args.command {
-        OutsideTokenCommand::Identity { audience, ttl } => {
+        OutsideTokenCommand::Identity {
+            audience,
+            spiffe,
+            ttl,
+        } => {
             ctx.session_of(AccountKind::Silicon, "An identity token")
                 .await?;
-            let issued = with_session!(ctx, |s| s.identity_token(&audience, Some(ttl)))?;
+            let issued = if spiffe {
+                with_session!(ctx, |s| s.spiffe_identity_token(&audience, Some(ttl)))?
+            } else {
+                with_session!(ctx, |s| s.identity_token(&audience, Some(ttl)))?
+            };
             // The token alone on stdout, so `$(silicon-accounts token identity …)` is the JWT.
             let text = issued.identity_token.expose().to_owned();
             Ok(Outcome::new(to_json(&issued), text))

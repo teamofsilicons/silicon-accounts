@@ -402,6 +402,57 @@
         }
       }
     },
+    "/.well-known/oauth-authorization-server": {
+      "get": {
+        "tags": [
+          "OAuth and OIDC"
+        ],
+        "operationId": "getAuthorizationServerMetadata",
+        "summary": "OAuth 2.0 authorization server metadata",
+        "description": "The same document as `/.well-known/openid-configuration`, under the name RFC 8414 gives it: OAuth clients and identity providers that don't speak OpenID Connect read it here. CORS `*`, cacheable for 5 minutes.",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AccountsVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The metadata document.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              },
+              "Cache-Control": {
+                "description": "`public, max-age=300`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenIdConfiguration"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
     "/.well-known/jwks.json": {
       "get": {
         "tags": [
@@ -437,6 +488,57 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Jwks"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/.well-known/spiffe-bundle.json": {
+      "get": {
+        "tags": [
+          "OAuth and OIDC"
+        ],
+        "operationId": "getSpiffeBundle",
+        "summary": "SPIFFE bundle",
+        "description": "The SPIFFE bundle of this service's trust domain (the host of its public URL): the RS256 identity-token key as a JWT-SVID signing key (`use: jwt-svid`), with `spiffe_sequence` and `spiffe_refresh_hint`. A service that takes SPIFFE credentials, such as Okta's SPIFFE trust domains, reads it to verify an identity token whose `subject_format` is `spiffe`. Give it this URL as the bundle URL and the host of the public URL as the trust domain. CORS `*`, cacheable for 5 minutes.",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AccountsVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The bundle.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              },
+              "Cache-Control": {
+                "description": "`public, max-age=300`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpiffeBundle"
                 }
               }
             }
@@ -14557,6 +14659,51 @@
         }
       }
     },
+    "/v1/federation/providers": {
+      "get": {
+        "tags": [
+          "Silicons"
+        ],
+        "operationId": "listFederationProviders",
+        "summary": "Identity providers known by name",
+        "description": "The identity providers whose tokens can sign a Silicon in and that this service knows by name: GitHub Actions, GitLab CI, Microsoft Entra, Okta, Google Cloud (service accounts and agent identities) and AWS. Each entry says what its issuer looks like, which claims a trust must pin (`scoping_claims`, at least one), what the `aud` of its tokens is, how a workload gets a token, and the `silicon-accounts silicon trust add` arguments that trust it. Any other https OpenID Connect issuer with discovery works too (`any_oidc_issuer`). Public, CORS `*`.",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AccountsVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The providers.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FederationProviders"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
     "/v1/silicons/{id}/federations": {
       "get": {
         "tags": [
@@ -14564,7 +14711,7 @@
         ],
         "operationId": "listSiliconFederations",
         "summary": "A Silicon's trust relationships",
-        "description": "For the Silicon itself or its custodian. Which outside OIDC tokens (CI jobs on GitHub Actions, GitLab or any https issuer) sign the Silicon in. Live trusts first, then removed ones, each newest first.",
+        "description": "For the Silicon itself or its custodian. Which outside OIDC tokens sign the Silicon in: CI jobs on GitHub Actions or GitLab, agents and applications of Microsoft Entra, Okta, Google Cloud or AWS, or any https issuer. Live trusts first, then removed ones, each newest first.",
         "security": [
           {
             "bearerAuth": []
@@ -14668,7 +14815,7 @@
         ],
         "operationId": "addSiliconFederation",
         "summary": "Trust outside OIDC tokens for a Silicon",
-        "description": "For the Silicon itself or its custodian (workload identity federation, like trusted publishers). Tokens from `issuer`, carrying `audience` (default: this service's public URL), whose claims equal every condition exactly sign the Silicon in at `POST /v1/oauth/token` with `grant_type=urn:ietf:params:oauth:grant-type:token-exchange`. At least one condition is required, so a whole issuer is never trusted; for GitHub Actions (`https://token.actions.githubusercontent.com`) and GitLab.com (`https://gitlab.com`) one must name the repository, the project or their owner. The issuer must serve OIDC discovery over https from a public address (it is fetched now). A session that itself came from an outside token can't add a trust. At most 20 live trusts. The Silicon's webhook and stream get `silicon.federation.added`.",
+        "description": "For the Silicon itself or its custodian (workload identity federation, like trusted publishers). Tokens from `issuer`, carrying `audience` (default: this service's public URL), whose claims equal every condition exactly sign the Silicon in at `POST /v1/oauth/token` with `grant_type=urn:ietf:params:oauth:grant-type:token-exchange`. At least one condition is required, so a whole issuer is never trusted; for GitHub Actions (`https://token.actions.githubusercontent.com`) and GitLab.com (`https://gitlab.com`) one must name the repository, the project or their owner. The same holds for every identity provider known by name (`GET /v1/federation/providers`): a Microsoft Entra trust must pin the agent identity or application (`oid`, `sub`, `azp` or `appid`), name the tenant by its ID and carry the API app registration's audience; an Okta trust must name a custom authorization server (`/oauth2/{id}`) and pin the client (`cid` or `sub`); a Google trust must pin the service account (`sub` or `email`) and an AWS trust the IAM role (`sub`). The issuer must serve OIDC discovery over https from a public address (it is fetched now). A session that itself came from an outside token can't add a trust. At most 20 live trusts. The Silicon's webhook and stream get `silicon.federation.added`.",
         "security": [
           {
             "bearerAuth": []
@@ -14814,7 +14961,7 @@
             "$ref": "#/components/responses/PayloadTooLarge"
           },
           "422": {
-            "description": "Validation failed.\n\n- `validation_failed`: `details.fields` names each problem: an issuer that isn't public https, no condition, a reserved claim (iss, aud, exp, nbf, iat, jti) as a condition, or a GitHub or GitLab trust without a repository or project condition\n- `issuer_unreachable`: the issuer's `/.well-known/openid-configuration` couldn't be read, doesn't name the same issuer, or names a `jwks_uri` that isn't public https",
+            "description": "Validation failed.\n\n- `validation_failed`: `details.fields` names each problem: an issuer that isn't public https, no condition, a reserved claim (iss, aud, exp, nbf, iat, jti) as a condition, a GitHub or GitLab trust without a repository or project condition, or a Microsoft Entra, Okta, Google or AWS trust that doesn't pin one identity or names an issuer or audience its tokens never carry\n- `issuer_unreachable`: the issuer's `/.well-known/openid-configuration` couldn't be read, doesn't name the same issuer, or names a `jwks_uri` that isn't public https",
             "headers": {
               "X-Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -14831,7 +14978,7 @@
                 "example": {
                   "error": {
                     "code": "validation_failed",
-                    "message": "`details.fields` names each problem: an issuer that isn't public https, no condition, a reserved claim (iss, aud, exp, nbf, iat, jti) as a condition, or a GitHub or GitLab trust without a repository or project condition."
+                    "message": "`details.fields` names each problem: an issuer that isn't public https, no condition, a reserved claim (iss, aud, exp, nbf, iat, jti) as a condition, a GitHub or GitLab trust without a repository or project condition, or a Microsoft Entra, Okta, Google or AWS trust that doesn't pin one identity or names an issuer or audience its tokens never carry."
                   }
                 }
               }
@@ -15365,7 +15512,7 @@
         ],
         "operationId": "issueIdentityToken",
         "summary": "Get an identity token for an outside service",
-        "description": "A signed-in Silicon gets an OpenID Connect ID token for one audience its custodian allows: AWS STS (`sts.amazonaws.com`), a Google Cloud workload identity provider, Microsoft Entra (`api://AzureADTokenExchange`). It is an RS256 JWT signed with this service's identity-token key (in `/.well-known/jwks.json` with its own `kid`), with `iss` (the public URL), `sub` (the Silicon's uuid), `aud`, `iat`, `nbf`, `exp`, `jti`, `kind: silicon`, `si_id`, `custodian` (the custodian's uuid) and `token_use: identity`. This API never accepts it as a bearer token (401 `identity_token_not_accepted`). Lives 60 to 3600 seconds (default 300). Each one is recorded in the Silicon's and the custodian's history (never the token). 60 per minute per Silicon.",
+        "description": "A signed-in Silicon gets an OpenID Connect ID token for one audience its custodian allows: AWS STS (`sts.amazonaws.com`), a Google Cloud workload identity provider, Microsoft Entra (`api://AzureADTokenExchange`). It is an RS256 JWT signed with this service's identity-token key (in `/.well-known/jwks.json` with its own `kid`), with `iss` (the public URL), `sub` (the Silicon's uuid), `aud`, `iat`, `nbf`, `exp`, `jti`, `kind: silicon`, `si_id`, `custodian` (the custodian's uuid) and `token_use: identity`. With `subject_format: spiffe`, `sub` is the Silicon's SPIFFE ID (`spiffe://{host of the public URL}/silicon/{uuid}`) and the token is a JWT-SVID, which Okta takes as the credential of an AI agent or service app registered with a SPIFFE credential; such services read the key from `/.well-known/spiffe-bundle.json`. This API never accepts it as a bearer token (401 `identity_token_not_accepted`). Lives 60 to 3600 seconds (default 300). Each one is recorded in the Silicon's and the custodian's history (never the token). 60 per minute per Silicon.",
         "security": [
           {
             "bearerAuth": []
@@ -32509,7 +32656,7 @@
       },
       "Jwks": {
         "type": "object",
-        "description": "The keys that sign our tokens, each found by its `kid`: the Ed25519 key (`kty OKP`, `alg EdDSA`) of access tokens and id_tokens, then the RSA key (`kty RSA`, `alg RS256`) of identity tokens, which cloud providers verify. Fetch again when a token names a `kid` you don't have.",
+        "description": "The keys that sign our tokens, each found by its `kid`: the Ed25519 key (`kty OKP`, `alg EdDSA`) of access tokens and id_tokens, then the RSA key (`kty RSA`, `alg RS256`) of identity tokens, which cloud providers verify. Fetch again when a token names a `kid` you don't have. The same RSA key is in `/.well-known/spiffe-bundle.json` as a JWT-SVID signing key.",
         "required": [
           "keys"
         ],
@@ -33682,6 +33829,7 @@
           "id",
           "name",
           "issuer",
+          "provider",
           "audience",
           "conditions",
           "created_by",
@@ -33701,6 +33849,13 @@
             "type": "string",
             "format": "uri",
             "description": "The OIDC issuer, without a trailing slash."
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The identity provider this issuer belongs to, when it is one known by name (`GET /v1/federation/providers`): `github`, `gitlab`, `entra`, `okta`, `google`, `google-agent` or `aws`. `null` for any other OIDC issuer."
           },
           "audience": {
             "type": "string",
@@ -33747,11 +33902,11 @@
           "issuer": {
             "type": "string",
             "format": "uri",
-            "description": "An https OIDC issuer with discovery: `https://token.actions.githubusercontent.com` (GitHub Actions), `https://gitlab.com` (GitLab.com), or any other public one."
+            "description": "An https OIDC issuer with discovery: `https://token.actions.githubusercontent.com` (GitHub Actions), `https://gitlab.com` (GitLab.com), `https://login.microsoftonline.com/{tenant id}/v2.0` or `https://sts.windows.net/{tenant id}/` (Microsoft Entra, v2.0 and v1.0 tokens), `https://{your Okta domain}/oauth2/{authorization server id}` (Okta), `https://accounts.google.com` (Google service accounts), an AWS account's `https://{id}.tokens.sts.global.api.aws`, or any other public one. `GET /v1/federation/providers` lists the ones known by name."
           },
           "audience": {
             "type": "string",
-            "description": "The `aud` the token must carry; this service's public URL (`https://accounts.teamofsilicons.com`) when left out."
+            "description": "The `aud` the token must carry; this service's public URL (`https://accounts.teamofsilicons.com`) when left out. Required for Microsoft Entra, whose tokens carry the client ID (v2.0) or Application ID URI (v1.0) of the API app registration they were asked for, never our URL."
           },
           "conditions": {
             "type": "object",
@@ -33760,7 +33915,7 @@
             "additionalProperties": {
               "type": "string"
             },
-            "description": "Claim name to exact value, for example `{\"repository\": \"acme/scout\", \"ref\": \"refs/heads/main\"}`. Not `iss`, `aud`, `exp`, `nbf`, `iat` or `jti`."
+            "description": "Claim name to exact value, for example `{\"repository\": \"acme/scout\", \"ref\": \"refs/heads/main\"}` or `{\"oid\": \"<object id of an Entra agent identity>\"}`. Not `iss`, `aud`, `exp`, `nbf`, `iat` or `jti`. For a provider known by name, one condition must be on one of its `scoping_claims`."
           },
           "name": {
             "type": "string",
@@ -33834,6 +33989,15 @@
             "minimum": 60,
             "maximum": 3600,
             "default": 300
+          },
+          "subject_format": {
+            "type": "string",
+            "enum": [
+              "uuid",
+              "spiffe"
+            ],
+            "default": "uuid",
+            "description": "How `sub` names the Silicon: `uuid` (its uuid, what AWS, Google Cloud and Microsoft Entra match on) or `spiffe` (its SPIFFE ID, `spiffe://{host of the public URL}/silicon/{uuid}`, which makes the token a JWT-SVID for services that take SPIFFE credentials, such as Okta)."
           }
         },
         "additionalProperties": false
@@ -33845,6 +34009,7 @@
           "token_type",
           "issuer",
           "subject",
+          "subject_format",
           "audience",
           "jti",
           "kid",
@@ -33860,8 +34025,10 @@
           "token_type": {
             "type": "string",
             "enum": [
-              "urn:ietf:params:oauth:token-type:id_token"
-            ]
+              "urn:ietf:params:oauth:token-type:id_token",
+              "urn:ietf:params:oauth:token-type:jwt"
+            ],
+            "description": "`…:id_token` for the default subject format, `…:jwt` for a JWT-SVID (`subject_format: spiffe`)."
           },
           "issuer": {
             "type": "string",
@@ -33869,7 +34036,14 @@
           },
           "subject": {
             "type": "string",
-            "description": "The Silicon's uuid (`sub`)."
+            "description": "`sub`: the Silicon's uuid, or its SPIFFE ID when `subject_format` is `spiffe`."
+          },
+          "subject_format": {
+            "type": "string",
+            "enum": [
+              "uuid",
+              "spiffe"
+            ]
           },
           "audience": {
             "type": "string"
@@ -37508,6 +37682,172 @@
         "type": "object",
         "description": "`PublicKeyCredential.toJSON()` from the browser: `id`, `rawId`, `type` (`public-key`) and `response` (base64url fields).",
         "additionalProperties": true
+      },
+      "SpiffeBundle": {
+        "type": "object",
+        "description": "A SPIFFE bundle (a JWK Set): the keys that sign this trust domain's JWT-SVIDs.",
+        "required": [
+          "keys",
+          "spiffe_sequence",
+          "spiffe_refresh_hint"
+        ],
+        "properties": {
+          "keys": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "kty",
+                "kid",
+                "use",
+                "n",
+                "e"
+              ],
+              "properties": {
+                "kty": {
+                  "type": "string",
+                  "enum": [
+                    "RSA"
+                  ]
+                },
+                "kid": {
+                  "type": "string"
+                },
+                "use": {
+                  "type": "string",
+                  "enum": [
+                    "jwt-svid"
+                  ]
+                },
+                "alg": {
+                  "type": "string",
+                  "enum": [
+                    "RS256"
+                  ]
+                },
+                "n": {
+                  "type": "string",
+                  "description": "RSA modulus, base64url."
+                },
+                "e": {
+                  "type": "string",
+                  "description": "RSA exponent, base64url."
+                }
+              }
+            }
+          },
+          "spiffe_sequence": {
+            "type": "integer",
+            "description": "Grows when the keys change (the Unix time the current key was made)."
+          },
+          "spiffe_refresh_hint": {
+            "type": "integer",
+            "description": "Seconds after which a reader should fetch the bundle again."
+          }
+        }
+      },
+      "FederationProvider": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "issuer",
+          "scoping_claims",
+          "scoping_names",
+          "audience",
+          "token",
+          "trust_example",
+          "docs"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "`github`, `gitlab`, `entra`, `okta`, `google`, `google-agent` or `aws`; a trust's `provider`."
+          },
+          "name": {
+            "type": "string"
+          },
+          "issuer": {
+            "type": "string",
+            "description": "What the provider's issuer looks like."
+          },
+          "scoping_claims": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "A trust for this provider must have a condition on at least one of these claims."
+          },
+          "scoping_names": {
+            "type": "string",
+            "description": "What those claims name."
+          },
+          "audience": {
+            "type": "string",
+            "description": "What the `aud` of its tokens is."
+          },
+          "token": {
+            "type": "string",
+            "description": "How a workload gets a token to exchange."
+          },
+          "trust_example": {
+            "type": "string",
+            "description": "The CLI command that adds a trust for it."
+          },
+          "docs": {
+            "type": "string",
+            "format": "uri",
+            "description": "The guide that sets it up."
+          }
+        }
+      },
+      "FederationProviders": {
+        "type": "object",
+        "required": [
+          "items",
+          "any_oidc_issuer"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FederationProvider"
+            }
+          },
+          "any_oidc_issuer": {
+            "type": "object",
+            "description": "What a trust for an issuer that isn't listed needs.",
+            "required": [
+              "issuer",
+              "algorithms",
+              "conditions",
+              "default_audience",
+              "trust_example"
+            ],
+            "properties": {
+              "issuer": {
+                "type": "string"
+              },
+              "algorithms": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The signing algorithms an outside token may use."
+              },
+              "conditions": {
+                "type": "string"
+              },
+              "default_audience": {
+                "type": "string",
+                "description": "The audience a trust has when none is given: this service's public URL."
+              },
+              "trust_example": {
+                "type": "string"
+              }
+            }
+          }
+        }
       }
     },
     "responses": {

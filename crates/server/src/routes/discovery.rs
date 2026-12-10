@@ -183,8 +183,9 @@ const CAPABILITIES: &[Capability] = &[
     },
     Capability {
         name: "workload_identity_federation",
-        description: "A Silicon signs in from CI with no stored secret: its custodian trusts an outside OIDC issuer (GitHub Actions, GitLab, any https issuer) for tokens whose claims match exactly, and the job exchanges its token for the Silicon's session (RFC 8693 token exchange), which ends when that token expires.",
+        description: "A Silicon signs in with no stored secret, from CI or as an agent of another identity provider: its custodian trusts an outside OIDC issuer (GitHub Actions, GitLab, Microsoft Entra, Okta, Google Cloud, AWS, any https issuer) for tokens whose claims match exactly, and the workload exchanges its token for the Silicon's session (RFC 8693 token exchange), which ends when that token expires.",
         endpoints: &[
+            "GET /v1/federation/providers",
             "POST /v1/silicons/{id}/federations",
             "GET /v1/silicons/{id}/federations",
             "DELETE /v1/silicons/{id}/federations/{federation_id}",
@@ -194,12 +195,15 @@ const CAPABILITIES: &[Capability] = &[
     },
     Capability {
         name: "identity_tokens",
-        description: "A signed-in Silicon gets an RS256 OpenID Connect ID token for an outside audience its custodian allows (AWS STS, Google Cloud workload identity federation, Microsoft Entra federated credentials), so the cloud trusts the Silicon and no cloud key is stored.",
+        description: "Silicon Accounts as an identity provider: a signed-in Silicon gets an RS256 OpenID Connect ID token for an outside audience its custodian allows (AWS STS, Google Cloud workload identity federation, Microsoft Entra federated credentials and agent identity blueprints, AWS Bedrock AgentCore), or the same token as a SPIFFE JWT-SVID (Okta's SPIFFE credential), so the outside service trusts the Silicon and no key is stored.",
         endpoints: &[
             "POST /v1/me/identity-tokens",
             "GET /v1/silicons/{id}/identity-audiences",
             "PUT /v1/silicons/{id}/identity-audiences",
+            "GET /.well-known/openid-configuration",
+            "GET /.well-known/oauth-authorization-server",
             "GET /.well-known/jwks.json",
+            "GET /.well-known/spiffe-bundle.json",
         ],
         docs: "start/ci-and-cloud",
     },
@@ -306,7 +310,12 @@ const ALIASES: &[(&str, &str)] = &[
     ("trusted_publishing", "workload_identity_federation"),
     ("oidc_federation", "workload_identity_federation"),
     ("federation", "workload_identity_federation"),
+    ("identity_providers", "workload_identity_federation"),
+    ("agent_identity_providers", "workload_identity_federation"),
     ("cloud_federation", "identity_tokens"),
+    ("identity_provider", "identity_tokens"),
+    ("spiffe", "identity_tokens"),
+    ("jwt_svid", "identity_tokens"),
     ("id_tokens_for_clouds", "identity_tokens"),
 ];
 
@@ -393,7 +402,7 @@ pub async fn capabilities(
             {"name": "stk", "description": "A Silicon's STK, exchanged once for a bearer token at POST /v1/silicons/login; never sent on other requests."},
             {"name": "request_token", "description": "Authorization: Bearer sarq_..., the token a self-created Silicon got from POST /v1/silicons, for its request status while it waits for its custodian.", "header": "Authorization"},
             {"name": "oauth2_authorization_code", "description": "Hosted sign-in for apps: authorization code with PKCE S256 at /authorize and POST /v1/oauth/token."},
-            {"name": "federated_token", "description": "A Silicon trusted for an outside OIDC issuer (a CI job's token from GitHub Actions or GitLab) exchanges that token at POST /v1/oauth/token (grant_type urn:ietf:params:oauth:grant-type:token-exchange) for the Silicon's tokens; the sign-in ends when the outside token expires (at least 30 minutes, at most 12 hours). No stored secret."},
+            {"name": "federated_token", "description": "A Silicon trusted for an outside OIDC issuer (a CI job's token from GitHub Actions or GitLab, or an agent's token from Microsoft Entra, Okta, Google Cloud or AWS; GET /v1/federation/providers lists them) exchanges that token at POST /v1/oauth/token (grant_type urn:ietf:params:oauth:grant-type:token-exchange) for the Silicon's tokens; the sign-in ends when the outside token expires (at least 30 minutes, at most 12 hours). No stored secret."},
             {"name": "session_cookie", "description": "The account site's session cookie (browsers only)."}
         ],
         "limits": {
@@ -525,6 +534,13 @@ pub async fn agent_card(State(state): State<AppState>) -> Response {
                 "description": "A CI job signs in as a Silicon with its own OIDC token (POST /v1/oauth/token, token exchange) once the custodian trusts the repository (POST /v1/silicons/{id}/federations), and the Silicon gets OIDC identity tokens for AWS, Google Cloud and Microsoft Entra (POST /v1/me/identity-tokens). No stored secret anywhere.",
                 "tags": ["ci", "federation", "oidc", "cloud"],
                 "examples": ["Let GitHub Actions in acme/scout sign in as si:scout.", "Give me a token for sts.amazonaws.com."]
+            },
+            {
+                "id": "identity-providers",
+                "name": "Work with other identity providers",
+                "description": "An agent that already has an identity at Microsoft Entra, Okta, Google Cloud or AWS signs in as a Silicon with that provider's token (GET /v1/federation/providers, POST /v1/silicons/{id}/federations, then POST /v1/oauth/token, token exchange). The other way round, Silicon Accounts is the identity provider: a Silicon's identity token is a federated credential of a Microsoft Entra agent identity blueprint, a SPIFFE JWT-SVID for Okta, or a bearer token for an AWS Bedrock AgentCore authorizer (POST /v1/me/identity-tokens).",
+                "tags": ["federation", "oidc", "entra", "okta", "spiffe", "identity-provider"],
+                "examples": ["Let my Entra agent identity sign in as si:scout.", "Give me a JWT-SVID for my Okta authorization server."]
             },
             {
                 "id": "verify-proof",

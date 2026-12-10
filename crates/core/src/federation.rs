@@ -49,6 +49,7 @@ use uuid::Uuid;
 
 use crate::error::{ApiError, ApiResult};
 use crate::http::{AccountAuth, AuthVia, ClientMeta};
+use crate::identity_providers;
 use crate::models::{AccountKind, AccountStatus, Scope, TokenOrigin};
 use crate::normalize::is_public_ip;
 use crate::repo::audit::{self, SigninRecord};
@@ -57,10 +58,7 @@ use crate::state::AppState;
 use crate::timefmt::format_rfc3339_ms;
 use crate::views::TokenExchangeResponse;
 
-/// GitHub Actions' issuer.
-pub const GITHUB_ACTIONS_ISSUER: &str = "https://token.actions.githubusercontent.com";
-/// GitLab.com's issuer (self-managed GitLab uses its own URL).
-pub const GITLAB_ISSUER: &str = "https://gitlab.com";
+pub use crate::identity_providers::{GITHUB_ACTIONS_ISSUER, GITLAB_ISSUER};
 /// `subject_token_type` values the exchange accepts.
 pub const TOKEN_TYPE_JWT: &str = "urn:ietf:params:oauth:token-type:jwt";
 pub const TOKEN_TYPE_ID_TOKEN: &str = "urn:ietf:params:oauth:token-type:id_token";
@@ -101,24 +99,6 @@ pub const ALGORITHMS: &[&str] = &[
 /// times and token id change with every token.
 pub const RESERVED_CLAIMS: &[&str] = &["iss", "aud", "exp", "nbf", "iat", "jti"];
 
-/// The claims of which a GitHub Actions trust must name at least one.
-pub const GITHUB_SCOPING_CLAIMS: &[&str] = &[
-    "sub",
-    "repository",
-    "repository_id",
-    "repository_owner",
-    "repository_owner_id",
-    "job_workflow_ref",
-];
-/// The claims of which a GitLab trust must name at least one.
-pub const GITLAB_SCOPING_CLAIMS: &[&str] = &[
-    "sub",
-    "project_path",
-    "project_id",
-    "namespace_path",
-    "namespace_id",
-];
-
 // ---- trusts ---------------------------------------------------------------------------------
 
 /// One trust relationship.
@@ -146,6 +126,7 @@ impl Federation {
             "id": self.id,
             "name": self.name,
             "issuer": self.issuer,
+            "provider": identity_providers::detect(&self.issuer).map(|p| p.id),
             "audience": self.audience,
             "conditions": self.conditions.0,
             "created_by": self.created_by,
@@ -191,10 +172,9 @@ pub fn default_audience(settings: &crate::Settings) -> String {
 
 /// A readable default name for a trust of `issuer`.
 fn default_name(issuer: &str) -> String {
-    match issuer {
-        GITHUB_ACTIONS_ISSUER => "GitHub Actions".into(),
-        GITLAB_ISSUER => "GitLab CI".into(),
-        other => Url::parse(other)
+    match identity_providers::detect(issuer) {
+        Some(provider) => provider.name.into(),
+        None => Url::parse(issuer)
             .ok()
             .and_then(|u| u.host_str().map(str::to_string))
             .unwrap_or_else(|| "OIDC issuer".into()),
@@ -301,22 +281,21 @@ pub fn validate(
         }
         conditions.insert(claim.to_string(), value);
     }
-    let scoping = match issuer.as_str() {
-        GITHUB_ACTIONS_ISSUER => Some(("GitHub Actions", GITHUB_SCOPING_CLAIMS)),
-        GITLAB_ISSUER => Some(("GitLab", GITLAB_SCOPING_CLAIMS)),
-        _ => None,
-    };
-    if let Some((platform, claims)) = scoping
-        && !conditions.is_empty()
-        && !conditions.keys().any(|k| claims.contains(&k.as_str()))
-    {
-        f.add(
-            "conditions",
-            format!(
-                "every {platform} job can get a token from this issuer, so one condition must name the repository, the project or their owner: one of {}",
-                claims.join(", ")
-            ),
-        );
+    // A provider we know by name: its issuer must be one its tokens really carry, and the trust
+    // must pin one identity (see `identity_providers`).
+    if let Some(provider) = identity_providers::detect(&issuer) {
+        for (field, why) in identity_providers::problems(
+            provider,
+            &issuer,
+            &audience,
+            &default_audience(settings),
+            &conditions,
+        ) {
+            // One message per field: an earlier, more basic problem with it stands.
+            if f.get(field).is_none() {
+                f.add(field, why);
+            }
+        }
     }
     let name: String = input
         .name
@@ -681,6 +660,34 @@ fn invalid(message: impl Into<String>) -> ApiError {
     )
 }
 
+/// The identity provider behind `issuer` when it isn't a CI system: its tokens come from a
+/// token endpoint or a metadata server, not from a job, so the advice differs.
+fn agent_provider(issuer: &str) -> Option<&'static identity_providers::Provider> {
+    identity_providers::detect(issuer).filter(|p| !matches!(p.id, "github" | "gitlab"))
+}
+
+/// Where a fresh token of `issuer` comes from, for a message.
+fn token_source(issuer: &str) -> &'static str {
+    match agent_provider(issuer) {
+        Some(provider) => provider.name,
+        None => "your CI",
+    }
+}
+
+/// [`invalid`] for a token whose issuer is known: the hint says how that provider's
+/// workloads get a token.
+fn invalid_from(issuer: &str, message: impl Into<String>) -> ApiError {
+    match agent_provider(issuer) {
+        Some(provider) => ApiError::unauthenticated("invalid_federated_token", message).hint(
+            format!(
+                "Ask {} for a new token and exchange it right away: {}. Its aud must be the trust's audience, and it must be the identity the trust's conditions name.",
+                provider.name, provider.token
+            ),
+        ),
+        None => invalid(message),
+    }
+}
+
 #[derive(Debug, Deserialize)]
 struct RawHeader {
     alg: Option<String>,
@@ -934,11 +941,11 @@ pub async fn verify(
         }
     }
     use jsonwebtoken::errors::ErrorKind;
-    Err(invalid(match last.as_ref().map(|e| e.kind()) {
-        Some(ErrorKind::ExpiredSignature) => {
-            "The token expired; get a fresh one from your CI and exchange it right away."
-                .to_string()
-        }
+    let problem = match last.as_ref().map(|e| e.kind()) {
+        Some(ErrorKind::ExpiredSignature) => format!(
+            "The token expired; get a fresh one from {} and exchange it right away.",
+            token_source(&peeked.issuer)
+        ),
         Some(ErrorKind::ImmatureSignature) => {
             "The token isn't valid yet (its nbf is in the future); check the clocks.".to_string()
         }
@@ -948,7 +955,8 @@ pub async fn verify(
         ),
         Some(ErrorKind::MissingRequiredClaim(c)) => format!("The token has no {c} claim."),
         _ => "The token couldn't be verified.".to_string(),
-    }))
+    };
+    Err(invalid_from(&peeked.issuer, problem))
 }
 
 // ---- the exchange ---------------------------------------------------------------------------
@@ -962,12 +970,29 @@ pub struct ExchangeRequest<'a> {
     pub subject_token: &'a str,
 }
 
-fn no_trust(silicon: &str, issuer: &str) -> ApiError {
+/// 401 `no_matching_trust`: the Silicon has no trust for the token's issuer. `trusted` are the
+/// issuers it does trust: a Microsoft Entra token of the other version (v1.0 where the trust is
+/// for v2.0, or the reverse) is the same tenant under another issuer, and the error says so.
+fn no_trust(silicon: &str, issuer: &str, trusted: &[String]) -> ApiError {
+    if let Some((what, hint)) = identity_providers::entra_version_mismatch(issuer, trusted) {
+        return ApiError::unauthenticated(
+            "no_matching_trust",
+            format!("{silicon} doesn't trust tokens from {issuer}: {what}."),
+        )
+        .hint(hint)
+        .detail("issuer", issuer.to_string());
+    }
+    let example = match identity_providers::detect(issuer) {
+        Some(provider) => provider.trust_example,
+        None => "--issuer <issuer> --claim repository=<owner/repo>",
+    };
     ApiError::unauthenticated(
         "no_matching_trust",
         format!("{silicon} doesn't trust tokens from {issuer}."),
     )
-    .hint("Its custodian (or the Silicon) adds a trust first: `silicon-accounts silicon trust add <si:id> --issuer <issuer> --claim repository=<owner/repo>`.")
+    .hint(format!(
+        "Its custodian (or the Silicon) adds a trust first: `silicon-accounts silicon trust add <si:id> {example}`."
+    ))
     .detail("issuer", issuer.to_string())
 }
 
@@ -1041,14 +1066,15 @@ pub async fn sign_in(
         )
         .hint("Send the Silicon's si:id (e.g. si:scout) or uuid in the silicon parameter."));
     };
-    let trusts: Vec<Federation> = live_federations(&mut conn, &silicon.uuid)
-        .await?
+    let live = live_federations(&mut conn, &silicon.uuid).await?;
+    drop(conn);
+    let trusted: Vec<String> = live.iter().map(|t| normalize_issuer(&t.issuer)).collect();
+    let trusts: Vec<Federation> = live
         .into_iter()
         .filter(|t| normalize_issuer(&t.issuer) == peeked.issuer)
         .collect();
-    drop(conn);
     if trusts.is_empty() {
-        return Err(no_trust(&silicon.display_id(), &peeked.issuer));
+        return Err(no_trust(&silicon.display_id(), &peeked.issuer, &trusted));
     }
     let now = OffsetDateTime::now_utc().unix_timestamp();
     let verified = verify(&state.federation, token, &peeked, now).await?;
@@ -1076,7 +1102,13 @@ pub async fn sign_in(
                 reasons.join("; ")
             ),
         )
-        .hint("Run the job from the repository, branch or environment the trust names, and ask for the audience it expects (`silicon-accounts silicon trust list <si:id>` shows the trusts)."));
+        .hint(match agent_provider(&peeked.issuer) {
+            Some(provider) => format!(
+                "Ask {0} for a token whose aud is the trust's audience, as the identity the trust's conditions name (`silicon-accounts silicon trust list <si:id>` shows the trusts). With {0}, a token's aud is {1}.",
+                provider.name, provider.audience
+            ),
+            None => "Run the job from the repository, branch or environment the trust names, and ask for the audience it expects (`silicon-accounts silicon trust list <si:id>` shows the trusts).".to_string(),
+        }));
     };
     if let Some(jti) = &verified.jti {
         let fresh = sqlx::query(
@@ -1094,13 +1126,17 @@ pub async fn sign_in(
         if !fresh {
             record(&mut tx, &silicon.uuid, meta, audit::outcome::FAILED).await?;
             tx.commit().await?;
-            return Err(invalid(
-                "This token was exchanged before (its jti); each outside token signs in once. Get a fresh one from your CI.",
+            return Err(invalid_from(
+                &peeked.issuer,
+                format!(
+                    "This token was exchanged before (its jti); each outside token signs in once. Get a fresh one from {}.",
+                    token_source(&peeked.issuer)
+                ),
             ));
         }
     }
     let Some(account) = accounts::lock(&mut tx, &silicon.uuid).await? else {
-        return Err(no_trust(wanted, &peeked.issuer));
+        return Err(no_trust(wanted, &peeked.issuer, &[]));
     };
     if account.status != AccountStatus::Active {
         record(&mut tx, &account.uuid, meta, audit::outcome::FAILED).await?;
@@ -1123,7 +1159,7 @@ pub async fn sign_in(
     .await?
     .unwrap_or(false);
     if !still_live {
-        return Err(no_trust(&account.display_id(), &peeked.issuer));
+        return Err(no_trust(&account.display_id(), &peeked.issuer, &[]));
     }
     let label = format!("{} (trusted outside token)", trust.name);
     let (issued, family) = tokens::issue_tokens_for(
@@ -1296,6 +1332,195 @@ mod tests {
         assert!(e.get("conditions.x").is_some());
         let e = validate(&input("http://ci.example.com", json!({"x": "1"})), &s).expect_err("http");
         assert!(e.get("issuer").is_some_and(|m| m.contains("https")));
+    }
+
+    #[test]
+    fn known_identity_providers_get_their_own_checks() {
+        let s = settings();
+        let tenant = "72f988bf-86f1-41af-91ab-2d7cd011db47";
+        let api = "11111111-2222-3333-4444-555555555555";
+        let entra = |issuer: String, audience: Option<&str>, conditions: Value| {
+            validate(
+                &NewFederation {
+                    audience: audience.map(str::to_string),
+                    ..input(&issuer, conditions)
+                },
+                &s,
+            )
+        };
+        // Both token versions of a tenant are Entra issuers; the v1.0 issuer ends in '/'.
+        let ok = entra(
+            format!("https://login.microsoftonline.com/{tenant}/v2.0"),
+            Some(api),
+            json!({"oid": "aaaaaaaa-0000-0000-0000-000000000000"}),
+        )
+        .expect("v2");
+        assert_eq!(ok.name, "Microsoft Entra");
+        assert_eq!(ok.audience, api);
+        let ok = entra(
+            format!("https://sts.windows.net/{tenant}/"),
+            Some("api://11111111-2222-3333-4444-555555555555"),
+            json!({"appid": "bbbbbbbb-0000-0000-0000-000000000000"}),
+        )
+        .expect("v1");
+        assert_eq!(ok.issuer, format!("https://sts.windows.net/{tenant}"));
+        // Without an audience the trust would wait for a token Entra never signs.
+        let e = entra(
+            format!("https://login.microsoftonline.com/{tenant}/v2.0"),
+            None,
+            json!({"oid": "aaaaaaaa-0000-0000-0000-000000000000"}),
+        )
+        .expect_err("default audience");
+        assert!(e.get("audience").is_some_and(|m| m.contains("client ID")));
+        // The tenant by name can never match a token, and the tenant alone trusts everyone in it.
+        let e = entra(
+            "https://login.microsoftonline.com/contoso.onmicrosoft.com/v2.0".into(),
+            Some(api),
+            json!({"tid": tenant}),
+        )
+        .expect_err("domain and tenant-wide");
+        assert!(e.get("issuer").is_some_and(|m| m.contains("tenant ID")));
+        assert!(e.get("conditions").is_some_and(|m| m.contains("oid")));
+
+        let okta = validate(
+            &input(
+                "https://acme.okta.com/oauth2/default",
+                json!({"cid": "0oa1abcd"}),
+            ),
+            &s,
+        )
+        .expect("okta");
+        assert_eq!(okta.name, "Okta");
+        let e = validate(
+            &input("https://acme.okta.com", json!({"cid": "0oa1abcd"})),
+            &s,
+        )
+        .expect_err("org authorization server");
+        assert!(
+            e.get("issuer")
+                .is_some_and(|m| m.contains("/oauth2/default"))
+        );
+
+        // Google's issuer is shared by every service account, an AWS account's by every role.
+        let e = validate(
+            &input("https://accounts.google.com", json!({"azp": "1075"})),
+            &s,
+        )
+        .expect_err("google");
+        assert!(
+            e.get("conditions")
+                .is_some_and(|m| m.contains("sub, email"))
+        );
+        assert!(
+            validate(
+                &input(
+                    "https://accounts.google.com",
+                    json!({"sub": "107517467455664443765"})
+                ),
+                &s
+            )
+            .is_ok()
+        );
+        let aws = "https://abc123-def456-ghi789-jkl012.tokens.sts.global.api.aws";
+        assert!(
+            validate(&input(aws, json!({"scope": "deploy"})), &s)
+                .expect_err("aws")
+                .get("conditions")
+                .is_some()
+        );
+        let ok = validate(
+            &input(
+                aws,
+                json!({"sub": "arn:aws:iam::123456789012:role/DataProcessingRole"}),
+            ),
+            &s,
+        )
+        .expect("aws role");
+        assert_eq!(ok.name, "AWS");
+        // A trust says which provider it is.
+        let row = Federation {
+            id: Uuid::nil(),
+            silicon_uuid: "a8K".into(),
+            name: ok.name,
+            issuer: ok.issuer,
+            audience: ok.audience,
+            conditions: sqlx::types::Json(ok.conditions),
+            created_by: "a8K".into(),
+            created_at: OffsetDateTime::UNIX_EPOCH,
+            last_used_at: None,
+            revoked_at: None,
+        };
+        assert_eq!(row.view()["provider"], "aws");
+    }
+
+    /// The key sets of Microsoft Entra, Google and AWS as they publish them (public keys read
+    /// from their JWKS endpoints; AWS's is a P-384 key of the documented shape). Entra's keys
+    /// carry no `alg` and add `x5t`, `x5c`, `issuer` and `cloud_instance_name`; AWS may sign
+    /// with ES384.
+    #[test]
+    fn the_key_sets_of_entra_google_and_aws_are_read() {
+        let entra = json!({
+            "kty": "RSA", "use": "sig", "kid": "Xqtg30yHerhLh5UO88-4NMblzWA",
+            "x5t": "Xqtg30yHerhLh5UO88-4NMblzWA",
+            "n": "xflocHUZsXw2AtYn8c9p13rdWAI2xNmy_RuUc_fxd-mWO_U5ApmDsW4qmtLHNQloHWL77UMi8o5qfilwBYOjRT4DrUqTk_4yWgCZwfIJZOT2UIF2QJwYG-QcwWkFTPCKSR83DSUXDMjPhItsbX8O2fD1wYKws3u8Sy97Tj-BdezTGOen5OF9XRmp6EUffDHd22r0PBACrgLnj7gYLL5j-aLKOhXBX6wfJyCeF_G6vnrXh3vueUiNL_eVgxu88uoxEvngdn779bbUoIZAh8cAKIyKXZ4KrmSO_pyrTXDP6w1ygejgWb0ZKnhO7oshxr0C6oYw3Qm1WDtmFrEumXZOyw",
+            "e": "AQAB", "x5c": ["MIIC/jCCAeagAwIB"],
+            "cloud_instance_name": "microsoftonline.com",
+            "issuer": "https://login.microsoftonline.com/72f988bf-86f1-41af-91ab-2d7cd011db47/v2.0",
+        });
+        let google = json!({
+            "e": "AQAB", "kid": "943a3a5d7d919625a454e489b75c29adab57acba", "alg": "RS256",
+            "kty": "RSA", "use": "sig",
+            "n": "pIpnzA2ezyEERJSxiqpLBmMeIqATH-V6iuBtKIibXEyYovujrx8niqTeO6RIyXT6uDUUv0V2kJ8V_iWYFxzXY1BqK9IfcAmjg0XUDoyTVkoyLsF0gj299LH-zw5vCvy8jmamFIZKAbKcQ5hpHvSittM1vl-6vVL-i2GxyGbMA9aY6Hq15NylS1t7ELTYfQimlnvxcb7_DM0cuS5U1SfbCZMCpKhh0nrSlYds240oxpCJOV2rBahs_Ea5c7tezS1nwVC9W_E-bR9TF6BHkC_fv-E8DcWfkI_6geaJzBhINNxBfjx-w1-WUp2Jz3YYFWEfeQjxMqu-Fg6cGxwk7V16uQ",
+        });
+        let aws = json!({
+            "kty": "EC", "crv": "P-384", "kid": "aws-es384", "alg": "ES384",
+            "x": "MFDpOiJEY-9mX9NGV6dykWKpDja18tfQK3bnd3Ujql8mfMgqQh_Slaz89P4GZfd6",
+            "y": "ZgbiVEWfIF8h1bcjZNlMmdsHZNTvk14ACjPWT2XsqJTq3azBJ8KWRojDypaap_9R",
+        });
+        let keys = [entra, google, aws];
+        assert_eq!(
+            decoding_keys(&keys, Algorithm::RS256, Some("Xqtg30yHerhLh5UO88-4NMblzWA")).len(),
+            1
+        );
+        assert_eq!(
+            decoding_keys(
+                &keys,
+                Algorithm::RS256,
+                Some("943a3a5d7d919625a454e489b75c29adab57acba")
+            )
+            .len(),
+            1
+        );
+        // An AWS token (sts:GetWebIdentityToken) signed with ES384 verifies with that key, and
+        // its namespaced claim object doesn't get in the way of the conditions.
+        let token = "eyJhbGciOiJFUzM4NCIsImtpZCI6ImF3cy1lczM4NCIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwczovL2FiYzEyMy1kZWY0NTYtZ2hpNzg5LWprbDAxMi50b2tlbnMuc3RzLmdsb2JhbC5hcGkuYXdzIiwiYXVkIjoiaHR0cHM6Ly9hY2NvdW50cy50ZWFtb2ZzaWxpY29ucy5jb20iLCJzdWIiOiJhcm46YXdzOmlhbTo6MTIzNDU2Nzg5MDEyOnJvbGUvRGF0YVByb2Nlc3NpbmdSb2xlIiwiaWF0IjoxNzY1MDAwMDAwLCJleHAiOjQxMDI0NDQ4MDAsImp0aSI6IjRmNWU2ZDdjLThiOWEtNGMzZC05ZTJmLTFhMGI5YzhkN2U2ZiIsImh0dHBzOi8vc3RzLmFtYXpvbmF3cy5jb20vIjp7ImF3c19hY2NvdW50IjoiMTIzNDU2Nzg5MDEyIiwic291cmNlX3JlZ2lvbiI6InVzLWVhc3QtMSJ9fQ._eR7hrQnoTtV3GxD97p_oZcvMWIs4-dZnOYBBZR66-rdR8TL9lou4_apjc2KeOdy0NLwXa5bmkyHKSVXoh4NbZrdCKqLpnU5vj5-OXcGlBvVjsneoPxQ0LZ-FIvfVf7d";
+        let peeked = peek(token).expect("peek");
+        assert_eq!(peeked.alg, Algorithm::ES384);
+        assert_eq!(
+            peeked.issuer,
+            "https://abc123-def456-ghi789-jkl012.tokens.sts.global.api.aws"
+        );
+        let candidates = decoding_keys(&keys, peeked.alg, peeked.kid.as_deref());
+        assert_eq!(candidates.len(), 1);
+        let mut validation = Validation::new(Algorithm::ES384);
+        validation.validate_aud = false;
+        let claims = jsonwebtoken::decode::<Map<String, Value>>(token, &candidates[0], &validation)
+            .expect("an ES384 token verifies")
+            .claims;
+        let verified = VerifiedToken {
+            issuer: peeked.issuer,
+            exp: claims["exp"].as_i64().expect("exp"),
+            jti: None,
+            claims,
+        };
+        assert_eq!(
+            verified.claim_text("sub").as_deref(),
+            Some("arn:aws:iam::123456789012:role/DataProcessingRole")
+        );
+        assert_eq!(
+            verified.audiences(),
+            ["https://accounts.teamofsilicons.com"]
+        );
     }
 
     #[test]

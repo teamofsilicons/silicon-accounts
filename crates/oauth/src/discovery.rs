@@ -1,4 +1,6 @@
-//! OIDC discovery (`/.well-known/openid-configuration`) and the JWKS (`/.well-known/jwks.json`).
+//! OIDC discovery (`/.well-known/openid-configuration`), the same document as OAuth 2.0
+//! authorization server metadata (`/.well-known/oauth-authorization-server`, RFC 8414), the
+//! JWKS (`/.well-known/jwks.json`) and the SPIFFE bundle (`/.well-known/spiffe-bundle.json`).
 //!
 //! The issuer is `ACCOUNTS_PUBLIC_URL`; every endpoint is absolute on it. Access tokens and
 //! `id_tokens` are `EdDSA` (Ed25519) JWTs whose `kid` names the key in the JWKS. Identity tokens
@@ -10,7 +12,7 @@
 use accounts_core::AppState;
 use accounts_core::models::Scope;
 use axum::extract::State;
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
 use serde_json::{Value, json};
 
 use crate::respond::cacheable;
@@ -39,6 +41,29 @@ pub(crate) async fn jwks(State(state): State<AppState>) -> Response {
         }
     }
     cacheable(&json!({ "keys": keys }), CACHE_SECONDS)
+}
+
+/// `GET /.well-known/oauth-authorization-server` (RFC 8414): the discovery document under the
+/// name OAuth clients and identity providers that don't speak OpenID Connect look for.
+pub(crate) async fn authorization_server(State(state): State<AppState>) -> Response {
+    cacheable(&document(&state), CACHE_SECONDS)
+}
+
+/// `GET /.well-known/spiffe-bundle.json`: the SPIFFE bundle of this deployment's trust domain
+/// (the host of its public URL), for services that take a Silicon's identity token as a
+/// JWT-SVID. It holds the identity-token key marked `use: jwt-svid`; readers of a bundle
+/// ignore keys marked any other way, which is why the JWKS itself won't do. When the key
+/// can't be read the answer is that error (503 `database_unavailable` when the database is
+/// down), never an empty bundle: an empty bundle tells readers every SVID of the trust domain
+/// is revoked.
+pub(crate) async fn spiffe_bundle(State(state): State<AppState>) -> Response {
+    match state.identity_signer().await {
+        Ok(signer) => cacheable(&signer.spiffe_bundle(), CACHE_SECONDS),
+        Err(e) => {
+            tracing::error!(error = %e.message, "the identity-token key could not be loaded for the SPIFFE bundle");
+            e.into_response()
+        }
+    }
 }
 
 /// The discovery document.

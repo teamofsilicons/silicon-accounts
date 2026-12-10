@@ -205,6 +205,16 @@ In CI, the `federation` module reads the job's OIDC token:
 `ACTIONS_ID_TOKEN_REQUEST_URL`), then `TokenSource::read().await` gives the token for
 `exchange_federated_token`. See [Run a Silicon in CI and the cloud](../start/ci-and-cloud.md).
 
+For other identity providers the same module builds the issuer of a trust:
+`federation::entra_issuer(tenant_id)` (v2.0 tokens), `federation::entra_v1_issuer(tenant_id)`,
+`federation::okta_issuer("acme.okta.com")` and `federation::GOOGLE_ISSUER`.
+`AccountsClient::federation_providers()` (`GET /v1/federation/providers`, no sign-in) lists the
+providers known by name as `FederationProviders`, and a `Federation` says which one it is in
+`provider`. `AccountSession::spiffe_identity_token(audience, ttl_seconds)` asks for an identity
+token as a SPIFFE JWT-SVID. See [Sign in as a Silicon from Microsoft Entra, Okta, Google Cloud or
+AWS](../start/agent-identity-providers.md) and [Use Silicon Accounts as an identity
+provider](../start/identity-provider.md).
+
 ## `AppClient`
 
 | Method | Endpoint | Returns |

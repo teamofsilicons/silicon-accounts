@@ -33,6 +33,7 @@ pub mod error;
 pub mod events;
 pub mod federation;
 pub mod http;
+pub mod identity_providers;
 pub mod identity_tokens;
 pub mod ids;
 pub mod image;

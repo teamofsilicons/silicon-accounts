@@ -1012,6 +1012,26 @@ impl<'a> AccountSession<'a> {
             .json()
     }
 
+    /// `POST /v1/me/identity-tokens` with `subject_format: spiffe`: the same token as a SPIFFE
+    /// JWT-SVID, whose `sub` is the Silicon's SPIFFE ID
+    /// (`spiffe://{host of the service}/silicon/{uuid}`). Services that take SPIFFE
+    /// credentials (Okta's SPIFFE credential for AI agents and service apps) accept it as the
+    /// client's credential; `audience` is then that service's own issuer, and its SPIFFE trust
+    /// domain reads the keys from `{service}/.well-known/spiffe-bundle.json`.
+    pub async fn spiffe_identity_token(
+        &self,
+        audience: &str,
+        ttl_seconds: Option<u32>,
+    ) -> Result<crate::types::IdentityToken> {
+        let mut body = json!({ "audience": audience.trim(), "subject_format": "spiffe" });
+        if let Some(ttl) = ttl_seconds {
+            body["ttl_seconds"] = json!(ttl);
+        }
+        self.send(Method::POST, &["v1", "me", "identity-tokens"], Some(&body))
+            .await?
+            .json()
+    }
+
     /// `DELETE /v1/me/silicons/{uuid}/transfer`: cancel a pending transfer.
     pub async fn cancel_transfer(&self, uuid: &str) -> Result<()> {
         self.send(
