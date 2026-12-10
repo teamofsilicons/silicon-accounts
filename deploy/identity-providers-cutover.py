@@ -77,7 +77,7 @@ def new_behaviour():
     for base in ('http://127.0.0.1:8589', 'http://127.0.0.1:8590'):
         status, body = get(base + '/v1/federation/providers')
         assert status == 200, (base, 'providers', status, body[:300])
-        ids = {provider['id'] for provider in json.loads(body)['providers']}
+        ids = {provider['id'] for provider in json.loads(body)['items']}
         assert {'github', 'gitlab', 'entra', 'okta', 'google', 'aws'} <= ids, (base, sorted(ids))
         status, body = get(base + '/.well-known/spiffe-bundle.json')
         assert status == 200 and json.loads(body)['keys'], (base, 'spiffe bundle', status, body[:300])
