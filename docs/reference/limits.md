@@ -56,7 +56,7 @@ sign in once per job and reuse the session, not sign in once per command.
 | Transfer requests | 30 per hour | custodian |
 | Silicon webhook test pings | 10 per hour | Silicon |
 | Id availability checks (`GET /v1/ids/available`) | 120 per minute | IP |
-| Account lookups (`/v1/accounts/{uuid}` and `/by-id/{id}` together) | 600 per minute | app or account |
+| Account lookups (`/v1/accounts/{uuid}`, `/by-id/{id}` and `/{uuid}/silicons` together) | 600 per minute | app or account |
 | Id changes (own, or a custodian's for its Silicon; reclaims included) | 5 per rolling 24 hours | account |
 | Photo uploads | 20 per hour; 20 per hour | account; sign-up |
 | Imports | 60 requests per hour (dry runs and refused files count); 2,000,000 rows per 24 hours | app |
