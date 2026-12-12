@@ -16,7 +16,7 @@ Last updated: 2026-11-28
 2. Clear the remaining tolerated exceptions (eslint-suppressions.json, CSS baseline) as each screen is rebuilt.
 3. Identity screens: `pnpm screens --only account-identity` fails while a real API runs on 8589; run with it stopped.
 
-Done 2026-11-28: the shell on Silicon UI 0.7's AppShell, the account row on AccountMenu (Switcher), tokens.css without what 0.7.0 ships.
+Done 2026-11-28: the shell on Silicon UI 0.7's AppShell, the account row on AccountMenu (Switcher), tokens.css without what 0.7.0 ships. Then Silicon UI 0.8.0 (Badge as Chip).
 
 Done since 2026-11-10 (ab05095 and after): Home without Your apps (2026-11-12), Silicons, Connected apps and Permissions, Security (Unlink dialog, row links,
 Change key on the page), Personal info, Data & privacy with the delete page, sign-in and sign-up, /goodbye.

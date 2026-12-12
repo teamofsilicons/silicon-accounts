@@ -625,6 +625,21 @@ Create Account; "Not You?" kept. After deleting an account: /goodbye, "Your acco
 - Menu and list option rows are 32 px (Silicon UI 0.7 draws them at `--control-height-sm`; 0.6 had a fixed 36), in the
   account menu and every dropdown, select and combobox. Why: Anil, "32px it is" (2026-11-28).
 
+## Silicon UI 0.8.0 (2026-11-28)
+
+- The site is on Silicon UI 0.8.0. Badges are drawn as Silicon UI's Chip (its tint, measures and squircle corner; `sm`
+  20 px, `md` 24 px, were 22 / 26); the site's tones (success, info, warning, danger) keep their meaning. Focus rings
+  are whole (drawn inside), AppShell's page box isolates its own stacking, and `silicon-ui-check` now fails overflow or
+  a vh height on html, body or :root (the site has none: the page box is the one scroller). The AppShell rail (icons
+  only) came the next day (below). Why: Anil asked every app to move onto 0.8.0
+  (relayed by the Silicon UI AppShell session, 2026-11-28).
+- The sidebar can fold into Silicon UI 0.8.0's rail (`rail`, with `brandMark` the Accounts mark alone linking home),
+  as the Silicon UI docs site does: dragging narrower than the first width or ⌘B folds it to its icons and widens it
+  back; the choice is remembered under `sa.sidebar-step:rail`; the account row becomes the photo and opens the same
+  AccountMenu; phones keep the whole sheet. The site's sections are flat, so there are no flyouts. It starts wide (no
+  `defaultRail`). Folded, the Silicons count badge is not shown. Why: Anil, "ask accounts and apps to use the new
+  sidebar design" (relayed by the starting session, 2026-11-29).
+
 ## 2026-11-14: A deleted account is archived for 10 days, then deleted
 
 Saket: "make it so that it's archived, send them an mail, and after 10 days if they dont log back in it would

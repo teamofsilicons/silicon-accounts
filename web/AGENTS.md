@@ -40,7 +40,13 @@ Build every screen with `@teamofsilicons/silicon-ui`. Rules: https://github.com/
 - Import components from `@teamofsilicons/silicon-ui/<name>`. Never write a raw <button>, <input>, <select>,
   <textarea> or <dialog>; never copy, patch or restyle a component; never import its .module.css.
 - In CSS, spacing, radius, colour and font-size come from tokens: var(--space-*), var(--radius-*), var(--…colour…),
-  var(--text-*). No raw px, rem, hex, rgb() or oklch() for those.
+  var(--text-*). No raw px, rem, hex, rgb() or oklch() for those. A z-index of 10 or more is a var(--layer-*) token;
+  the app's own header, sidebar and toolbars stay below var(--layer-overlay).
+- The frame holds still: the app is wrapped in AppShell (`@teamofsilicons/silicon-ui/app-shell`,
+  `components/foundation/shell/account-shell.tsx`). The page's content goes in its page box (its children), the one
+  thing that scrolls content; long sidebar lists go in its `nav` slot, which scrolls while the brand, search and
+  account stay put. Never put overflow or a vh height on html, body, :root or a wrapper of your own; for a scroller
+  inside a page, use ScrollArea.
 - The product's look is set only in `styles/tokens.css`. Do not change it to make a screen work.
 - If a component, variant or behaviour is missing: STOP and tell the Carbon what is missing. Do not build a workaround.
 - A hook (`.claude/settings.json` at the repository root) checks every file you edit. When it reports problems, fix
