@@ -1,0 +1,59 @@
+{
+ "verified_at": "2026-12-10T20:26:42.726862+00:00",
+ "release": "accounts-app-silicons-a727fc5",
+ "revision": "a727fc5fc503b9957ec9f1129d0ee2799d62c1cd",
+ "built_from": "124490026d504f437dcd7274d3e82b29c51555e8",
+ "baseline": "accounts-identity-providers-cf11110",
+ "contents": "teamofsilicons/silicon-accounts#34 (merged as a727fc5; the binary was built from 1244900, whose tree is the same): GET /v1/accounts/{uuid}/silicons lets an app the operator trusts as a directory (ACCOUNTS_PROFILE_DIRECTORY_APP_IDS) list the Silicons of one of its own active users, each as its lookup answers; 403 directory_app_only for any other app, 404 user_not_found for an account that is not an active user of the app.",
+ "api_sha256": "bc6e2f7a817a588601aaa9954fbe9b7bb1b5380b1e0c7b4c706e41558f25e553",
+ "baseline_api_sha256": "0d1d5c2bc2c3fb9826e69972be8de08f989d8068635dc5d960c5f605f918a3cf",
+ "schema_version": 45,
+ "baseline_note": "API-only overlay on the live release accounts-identity-providers-cf11110 (deploy/app-silicons-cutover.py): bin/accounts-api replaced, every other file (the account site and the developer site included) compared equal to the baseline, /etc/accounts and the accounts-* units hash-checked unchanged. No migration.",
+ "artifact": {
+  "archive": "s3://silicon-accounts-production-backups-zgctnskyqqre/releases/accounts-app-silicons-a727fc5.tar.gz",
+  "sha256": "365ce3ea063c5e172d487b78cf0de0a6928179715d16f4ab588469a93223b0a8",
+  "size": 13690665,
+  "overlay_files": 1
+ },
+ "backup": {
+  "key": "backups/predeploy-app-silicons-20261210T202638Z.dump",
+  "sha256": "a74ae65bd9bfbd95d6e3c1511a36da86b531e67f775807810d4f63e30e4b9065",
+  "verified": "pg_restore --list"
+ },
+ "activation_command_id": "48b511b7-6695-4ff2-9a5a-64688f863ed3",
+ "activation": {
+  "restarted_units": [
+   "accounts-api"
+  ],
+  "cutover_seconds": 1.2,
+  "unchanged_outside_overlay": true,
+  "unchanged_configuration": true,
+  "new_behaviour": "8589 and 8590 answer GET /v1/accounts/{uuid}/silicons with 401 app_credentials_required (404 before) and list it in /v1/openapi.json; the lookups, discovery documents and /v1/federation/providers answer as before"
+ },
+ "directory_grant": {
+  "value": "silicon-contacts,silicon-payments",
+  "changed": "2026-12-10, a few hours before this release: silicon-payments added beside silicon-contacts in /etc/accounts/api.env (the previous file kept as /etc/accounts/api.env.before-payments-directory) and in the runtime secret silicon-accounts/production/runtime (version 5206b64b-265f-4a4d-a8af-a7c0ef775b53, the other keys unchanged), then accounts-api restarted",
+  "command_id": "5d8dc163-cf8a-4ce2-bc72-9a4c6b2016ac"
+ },
+ "previous_release": "/opt/accounts/releases/accounts-identity-providers-cf11110",
+ "public_http": {
+  "https://accounts.teamofsilicons.com/": 200,
+  "https://accounts.teamofsilicons.com/readyz": 200,
+  "https://accounts.teamofsilicons.com/v1/meta": 200,
+  "https://accounts.teamofsilicons.com/personal": 200,
+  "https://accounts.teamofsilicons.com/v1/capabilities": 200,
+  "https://accounts.teamofsilicons.com/.well-known/openid-configuration": 200,
+  "https://accounts.teamofsilicons.com/.well-known/jwks.json": 200,
+  "https://accounts.teamofsilicons.com/v1/federation/providers": 200,
+  "https://accounts.teamofsilicons.com/v1/accounts/{uuid}/silicons (no credentials)": "401 app_credentials_required (404 before)",
+  "https://accounts.teamofsilicons.com/v1/openapi.json": "lists /v1/accounts/{uuid}/silicons",
+  "https://developers.teamofsilicons.com/": 200,
+  "https://developers.teamofsilicons.com/auth/session": 200,
+  "https://developers.teamofsilicons.com/docs/accounts": 200
+ },
+ "with_app_credentials": "From the Silicon Payments host with silicon-payments' own credentials (SSM 18b20e66-d090-44b9-8242-80716a71a2ca; the secret stayed on the host): the list for c:saket answered 200 with 7 Silicons, each with a name, a photo and the custodian c:saket; limit=1 answered one item and a next_cursor; an account that is not a user of the app answered 404 user_not_found. Silicon Payments' Budgets page then listed the same 7.",
+ "host_after": "accounts-api, accounts-web, accounts-developer and accounts-caddy active; no error-level log lines from the three services since the switch (SSM read-only check 3f8bdbd4-0fa0-4da2-9054-efe026f2553d).",
+ "local_validation": "cargo test --workspace --locked passes (Postgres 16), with the new test a_trusted_directory_app_lists_the_silicons_of_its_own_users and the test that openapi.json lists exactly the routes served. Run locally with Silicon Payments: its Budgets page offered a Silicon that never signed in to Payments and dropped one its custodian deleted.",
+ "not_verified": "403 directory_app_only was not called on production (it needs the credentials of an app outside the grant); the test covers it. The developer site was not rebuilt, so the public API reference page does not show the route until its next release; openapi.json does. No Rust client or CLI method yet.",
+ "rollback": "Point /opt/accounts/current at previous-release (accounts-identity-providers-cf11110) and restart accounts-api."
+}
