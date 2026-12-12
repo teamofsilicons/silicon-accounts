@@ -1,0 +1,82 @@
+{
+ "verified_at": "2026-12-12T17:46:22Z",
+ "native_cli": {
+  "version": "0.8.0",
+  "source": "cf11110dc5bb1bad337274c44dbecc85d7d69bb6",
+  "workflow": "https://github.com/teamofsilicons/silicon-accounts/actions/runs/48587619330",
+  "development_id": "b0026d2e-4a76-4203-af4f-d006578eff58",
+  "production_id": "1dcbd98d-6266-427a-8a62-d4bef6e7ebca",
+  "promoted_at": "2026-12-12T17:44:38.713195511+00:00",
+  "published_by": "si:tos (author since 2026-12-12)",
+  "notes": "Sign in from Microsoft Entra, Okta, Google Cloud and AWS: silicon trust add --entra, --okta, --google, --aws with --principal; silicon trust providers; a PROVIDER column in trust list; token identity --spiffe.",
+  "targets": {
+   "linux-aarch64": {
+    "package_id": "05740c8e-03fc-4dd4-8d9f-65bb9e560ba3",
+    "sha256": "6cea0f880942368de54807ea8766971b6186d33d5afa487616a8d64e39952b4a"
+   },
+   "linux-armv7hf": {
+    "package_id": "07b3655f-0502-448a-a861-58c95e518745",
+    "sha256": "71a6d55cbc99522586742648320ffb962c8aee28fcf1a221291b3df2c3d34183"
+   },
+   "linux-i686": {
+    "package_id": "ee4ddfe7-f941-4f32-aada-1bbce9d21221",
+    "sha256": "fd7aa87fb9368d937e53fd519652f5b6af4ff2f9359a1b2096812bbd11b123ef"
+   },
+   "linux-x86_64": {
+    "package_id": "e8e48e8e-d3d5-4e7f-9ffb-435faef24af3",
+    "sha256": "f504184dd6efde82c5a9a8a80a10e51d2b681c85652f6ecef29a3782cad44760"
+   },
+   "macos-aarch64": {
+    "package_id": "b4fe4c1e-241f-403a-b7d1-08882995e088",
+    "sha256": "e4df88b375b3d43183326405a75cb16cc40b62469abd92743a352ddff1c4aade"
+   },
+   "macos-x86_64": {
+    "package_id": "04f6774b-b8c6-4354-bece-4fd1b02ed5b2",
+    "sha256": "dc9049261c0a380b1c7d13644daeea1c968adc4ab0ec73221d90f6ac887e3bba"
+   },
+   "windows-aarch64": {
+    "package_id": "9cd63912-952e-40d1-b4e5-c75dd8eb5bdc",
+    "sha256": "cc91852c3647f964b2a6eaa5b3c5f0aa964f3529b25fedf8493ccd2a3b40a2a8"
+   },
+   "windows-i686": {
+    "package_id": "3fcdae32-d97b-4cd9-a0f9-85f3e3dd12cd",
+    "sha256": "5c4987ce53443bb79eb153748d3f8ac7013da7853d08ca4e5f4632de0d31c996"
+   },
+   "windows-x86_64": {
+    "package_id": "1f0f0212-d9e0-4237-b466-d0c0faf716ae",
+    "sha256": "8b219fe882391eb864e4ea6d6ee1ecc69bf627e64b4dd9995dae446ad1cbae26"
+   }
+  },
+  "all_nine_passed_native_checks": true,
+  "archives_match_their_checksum_files": true,
+  "platform_checks_confirmed_from": "the workflow run, which ran --help, accounts --json and login status --json natively on every target",
+  "development_install_mac_arm64": "silicon-accounts 0.8.0",
+  "public_install_mac_arm64": "silicon-accounts 0.8.0 (production channel, fresh home, no sign-in); binary identical to the verified package; silicon trust add has --okta, token identity has --spiffe",
+  "not_checked": "A public install on Linux or Windows. Those packages passed the workflow on their own platforms and Linux passed the catalog's server validation at upload."
+ },
+ "rust_registry": {
+  "source": "cf11110dc5bb1bad337274c44dbecc85d7d69bb6",
+  "crates": {
+   "silicon-accounts-client": {
+    "version": "0.9.0",
+    "registry_url": "https://crates.io/api/v1/crates/silicon-accounts-client/0.9.0",
+    "sha256": "a2e988b4c999db2b8fff9e911c20fae3d6a33f796a0291b6b5ef71b4c081b861",
+    "created_at": "2026-12-12T17:45:46.447012Z",
+    "yanked": false,
+    "published_by": "unlikefraction"
+   },
+   "silicon-accounts-cli": {
+    "version": "0.8.0",
+    "registry_url": "https://crates.io/api/v1/crates/silicon-accounts-cli/0.8.0",
+    "sha256": "bbf58cc42ab1d26c5a105dd74e0aa70d4c22e5da99f259d54c3d2ad0bfa055c8",
+    "created_at": "2026-12-12T17:46:22.714601Z",
+    "yanked": false,
+    "client_dependency": "0.9.0",
+    "published_by": "unlikefraction"
+   }
+  },
+  "cargo_publish": "--locked, from a clean checkout of cf11110; cargo verified each package by building it",
+  "not_checked": "cargo install silicon-accounts-cli from the registry."
+ },
+ "service": "Unchanged by this release. The API and docs these commands use went live on 2026-12-10 (verification-identity-providers-2026-12-10.json)."
+}

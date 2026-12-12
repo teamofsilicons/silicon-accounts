@@ -304,3 +304,14 @@ Entra, Google Cloud and AWS are from their documentation, and the guides say so.
 `previous-release` (`accounts-interface-silicons-c5e8bdc`) and restart `accounts-api` and `accounts-developer`. SSM
 command `40a3ad51-5906-478d-a7f2-fda2e8bea64d`. Receipt:
 [verification-identity-providers-2026-12-10.json](verification-identity-providers-2026-12-10.json).
+
+## Accounts CLI 0.8.0 and Rust client 0.9.0 — 2026-12-12
+
+CLI 0.8.0 (source `cf11110`) is published on all nine targets as production release
+`1dcbd98d-6266-427a-8a62-d4bef6e7ebca`, promoted from development release `b0026d2e-4a76-4203-af4f-d006578eff58`. It has
+the commands the 2026-12-10 guides use: `silicon trust add --entra | --entra-v1 | --okta | --google | --aws` with
+`--principal`, `silicon trust providers`, the PROVIDER column in `trust list`, and `token identity --spiffe`. The
+packages passed native verification in workflow run 48587619330 and matched their checksum files; a fresh public install
+on macOS ARM64 gave `silicon-accounts 0.8.0`. `silicon-accounts-client` 0.9.0 and `silicon-accounts-cli` 0.8.0 are on
+crates.io from the same commit. The service was not touched. Receipt:
+[verification-cli-0.8.0-2026-12-12.json](verification-cli-0.8.0-2026-12-12.json).
