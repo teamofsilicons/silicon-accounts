@@ -123,4 +123,5 @@ methods there today); a deploy; a passkey's name is cut short beside Rename and 
 - 2026-12-14 · Reviewed the five-second sign-in animation from individual details to a locked confirmation,
   including reduced motion and the largest selection of seven fields.
 - 2026-12-15 · Applied the One line motion and Team of Silicons header mark to hosted sign-in.
-- 2026-12-15 · Added a staggered entrance and a pause before the approved details gather.
+- 2026-12-15 · Added a staggered entrance, a pause before the approved details gather and a 1.5-second
+  hold once the last lock closes.

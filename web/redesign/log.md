@@ -528,5 +528,6 @@ API journeys passed, including terminal metadata, cancellation and a handoff lim
 ## 2026-12-15 · Give the approved details time to register
 
 Added a staggered fade to the One line opening. All the cards are visible by 700 ms and hold until
-1.1 seconds. The lock settles by 4.57 seconds. The countdown, redirect and reduced-motion timing stay
-the same. Checked the fan with one through seven cards and reviewed desktop and mobile in both themes.
+1.1 seconds. The countdown and automatic return now follow the last lock. It closes around 4.2 seconds
+and stays closed for 1.5 seconds. Without cards, the opening is skipped. Checked one through seven
+cards, one through four receiving apps, the countdown and the single callback. Reduced motion is unchanged.

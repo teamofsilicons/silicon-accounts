@@ -5,7 +5,7 @@ import { brandLogo } from "@/lib/branding/apply";
 import { usePaint, useWarmLogo } from "../flow/hosted-frame";
 import type { FrameApp } from "../flow/model";
 import { TeamMark } from "../flow/team-mark";
-import { FORK, handoffPainter, logoWidth, MOTION_MS, SENDER, targetsFor } from "./handoff-motion";
+import { FORK, handoffPainter, handoffTiming, logoWidth, MOTION_MS, SENDER, targetsFor } from "./handoff-motion";
 import styles from "./handoff.module.css";
 
 const fields = [
@@ -19,21 +19,26 @@ const outline = "M0-44C40-44 44-40 44 0S40 44 0 44S-44 40-44 0S-40-44 0-44Z";
 const bow = "M-18 0V-1a6 6 0 0 1 6-6h1.5v-5a10.5 10.5 0 0 1 21 0v5h1.5a6 6 0 0 1 6 6V0";
 const base = "M-18 0v11a7 7 0 0 0 7 7h22a7 7 0 0 0 7-7V0";
 
+export function prepareHandoff(scopes: readonly string[], appCount = 1) {
+  const cards = fields.filter(([field]) => scopes.includes(field));
+  const targets = targetsFor(appCount);
+  return { cards, targets, ...handoffTiming(cards.length, targets.length) };
+}
+
 interface HandoffProps {
   app: FrameApp;
   recipients?: readonly FrameApp[];
-  scopes: readonly string[];
+  timeline: ReturnType<typeof prepareHandoff>;
   reduce: boolean;
 }
 
-export function Handoff({ app, recipients, scopes, reduce }: HandoffProps) {
+export function Handoff({ app, recipients, timeline, reduce }: HandoffProps) {
   const id = useId();
   const scene = useRef<HTMLDivElement>(null);
   const warmLogo = useWarmLogo();
   const paint = usePaint(app, false);
-  const cards = fields.filter(([field]) => scopes.includes(field));
+  const { cards, targets, startAt } = timeline;
   const apps = recipients?.length ? recipients : [app];
-  const targets = targetsFor(apps.length);
   const count = targets.length;
   const top = count === 3 ? 118 : 124;
   const signature = JSON.stringify([cards.map(([key]) => key), apps.map(item => item.app_id)]);
@@ -48,13 +53,13 @@ export function Handoff({ app, recipients, scopes, reduce }: HandoffProps) {
     const start = performance.now();
     let request = 0;
     const tick = (now: number) => {
-      const time = Math.max(0, now - start);
+      const time = startAt + Math.max(0, now - start);
       draw(time);
       if (time < MOTION_MS) request = requestAnimationFrame(tick);
     };
     tick(start);
     return () => cancelAnimationFrame(request);
-  }, [reduce, signature, total]);
+  }, [reduce, signature, total, startAt]);
 
   return (
     <div className={styles.scene} aria-hidden="true" ref={scene}>

@@ -651,7 +651,7 @@ Each work row in Your Accounts leads with that work profile’s picture. Its org
 - Show personal values first. Preserve the full checkbox touch target with a small visual gap and inset dividers.
 - On explicit app reviews, optional sharing starts off. Interface reviews start with every app and field selected.
   Keep profile management actions visible on collapsed rows and let the user choose all globally or per app.
-- Use a five-second local SVG handoff after approval. Include only the fields granted and retain a direct Continue link.
+- Use a local SVG handoff after approval. Include only the fields granted and retain a direct Continue link.
   Keep the default image until the active logo or artwork decodes, then reveal it with a short blur.
 - Reserve three lines in each compact Interface app header. Use a 44px logo, center short text, truncate
   long text and keep the full permissions in the disclosure. (2026-12-14)
@@ -662,10 +662,12 @@ Each work row in Your Accounts leads with that work profile’s picture. Its org
 
 ## Hosted sign-in · 2026-12-15
 
-- Use the approved One line study. Separate collection, transfer and receipt by 140 ms each. Hold the locked
-  state through the end of the five-second redirect. The top bar and sender use the supplied Team of Silicons SVG.
+- Use the approved One line study. Separate collection, transfer and receipt by 140 ms each.
+  The top bar and sender use the supplied Team of Silicons SVG.
 - Split the line between two or three recipients. Group four in a single tile and show a count in the fourth
   slot for larger selections. Draw only the permissions and apps covered by the completed decision.
 - Let people see what they approved before collection starts. Fade the cards in from left to right,
   hold the complete fan for at least 400 ms, then gather at 1.1 seconds. Skip the opening when there
-  are no cards. Keep the five-second return and the static reduced-motion confirmation.
+  are no cards.
+- Return automatically 1.5 seconds after the last lock clicks shut. Use that same deadline for the
+  countdown. Keep Continue immediate and show the static reduced-motion confirmation for 600 ms.

@@ -1,10 +1,11 @@
 /** One line. All three beats use the same elapsed clock, including on a missed frame. */
-export const HANDOFF_MS = 5000;
 // Let the page settle, reveal the cards left to right, then hold the whole fan still.
 const FIRST_CARD = 140, FADE = 260, MAX_STAGGER = 300, HOLD = 400;
 const GATHER = FIRST_CARD + FADE + MAX_STAGGER + HOLD;
 const COLLECT = 870, SEND = GATHER + COLLECT + 140, RECEIVE = SEND + 1000 + 140;
-export const MOTION_MS = RECEIVE + 1320;
+const SEAL_MS = 1320, SEAL_STAGGER = 50, SEAL_TICKS = 1600, LATCH_TICK = 1130;
+const LOCK_HOLD_MS = 1500;
+export const MOTION_MS = RECEIVE + SEAL_MS;
 export const SENDER = 113, FORK = 280;
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const progress = (t: number, a: number, b: number) => Math.max(0, Math.min(1, (t - a) / (b - a)));
@@ -26,6 +27,14 @@ export function targetsFor(count: number): Target[] {
   if (count === 3) return [-58, 0, 58].map(y => ({ x: y ? 366 : 347, y, size: 24.5 }));
   if (count >= 4) return [{ x: 359, y: 0, size: 52, grouped: true }];
   return [{ x: 351, y: 0, size: 44 }];
+}
+
+/** Start the final hold at contact, even when several locks close in sequence. */
+export function handoffTiming(cards: number, targets: number) {
+  const startAt = cards ? 0 : GATHER;
+  const lastDelay = (targets - 1) * SEAL_STAGGER;
+  const closedAt = RECEIVE + lastDelay + (SEAL_MS - lastDelay) * LATCH_TICK / SEAL_TICKS;
+  return { startAt, redirectAfter: Math.ceil(closedAt) - startAt + LOCK_HOLD_MS };
 }
 
 /** The outside cards move first. Narrow the fan for six or seven permissions. */
@@ -67,9 +76,8 @@ const check = [-17, 0, -11, 6, -8, 9, -6, 11, -4.8, 10, -2, 7, 2, 3, 7, -2, 17, 
 const shackle = [-10, 2, -10, -13, -10, -19, -5.4, -23, 0, -23, 5.4, -23, 10, -19, 10, -13, 10, -9];
 
 export function sealAt(ms: number, index = 0, count = 1) {
-  // Stagger the confirmation by 50 ms but seat every lock before the final hold.
-  const local = progress(ms - RECEIVE - index * 50, 0, 1320 - (count - 1) * 50);
-  const t = 1600 * local;
+  const local = progress(ms - RECEIVE - index * SEAL_STAGGER, 0, SEAL_MS - (count - 1) * SEAL_STAGGER);
+  const t = SEAL_TICKS * local;
   const lift = pulse(t, 553, 746, 982), press = pulse(t, 474, 571, 734);
   const b = progress(t, 597, 900), bend = b ** 3 * (b * (b * 6 - 15) + 10);
   const body = ease(t, 690, 924);
@@ -80,7 +88,7 @@ export function sealAt(ms: number, index = 0, count = 1) {
   p[8] -= 2 * lift;
   return {
     stroke: 'M' + p.slice(0, 2).join(' ') + 'L' + p.slice(2, 4).join(' ') + 'C' + p.slice(4, 16).join(' ') + 'L' + p.slice(16).join(' '),
-    latch: 9 * progress(t, 1030, 1130) ** 2 - .68 * bounce,
+    latch: 9 * progress(t, 1030, LATCH_TICK) ** 2 - .68 * bounce,
     body, bodyX: mix(p[0], 0, body), bodyY: mix(p[1], 7, body),
     reveal, draw: ease(t, 91, 310), width: mix(6.5, 5.1, bend), blur: (1 - reveal) * 3 + .85 * lift,
     scale: (.74 + .26 * reveal + .057 * pulse(t, 178, 305, 443)) * (1 - .112 * lift),
@@ -159,9 +167,7 @@ export function handoffPainter(root: HTMLElement, targets: Target[]) {
   const fork = targets.length > 1;
   const receivers = targets.map((node, i) => bindTarget(root, node, i, targets.length));
 
-  return (elapsed: number) => {
-    // A completion with no displayable permissions has no fan to read.
-    const ms = cards.length ? elapsed : elapsed + GATHER;
+  return (ms: number) => {
     let press = 0;
     cards.forEach((el, i) => {
       const card = cardAt(ms, i, cards.length);

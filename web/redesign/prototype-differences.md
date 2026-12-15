@@ -236,4 +236,5 @@ The requested Your Accounts layout gives the person and organization distinct pl
 - Category 6, approved on 2026-12-15. One line supersedes the liquid version. Use the supplied Team of
   Silicons logo on the header and sender and the selected apps on the receiving side.
 - Category 6, requested on 2026-12-15. On sign-in completion the cards fade into place one by one
-  and stay still together before folding into the Team of Silicons logo.
+  and stay still together before folding into the Team of Silicons logo. The app or Interface opens
+  1.5 seconds after the last lock closes.

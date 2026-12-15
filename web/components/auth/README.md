@@ -73,9 +73,10 @@ opening PhoneField. "Not You?" stays on the sign-up: the verified address is som
   Silicons mark, a stroke draws the lock, and the destination marks dissolve into checks that
   close into locks. One to three recipients get individual marks. Four share a tile. Larger sets show the
   first three and a count. The header and sender share `flow/team-mark.tsx`. The standalone provider error
-  embeds the same SVG in the API. The motion in `steps/handoff-motion.ts` ends at 4.57 seconds. The last three
-  seconds show a countdown. Continue skips the animation. Silent requests, failures and intermediate interface proofs leave
-  immediately. Reduced motion shows a static confirmation and returns after a short pause.
+  embeds the same SVG in the API. The countdown and return use the same timing as the animation
+  in `steps/handoff-motion.ts`. The last lock closes around 4.2 seconds and the browser returns 1.5 seconds
+  later. Without cards, skip the first 1.1 seconds. Continue leaves immediately, as do silent requests, failures
+  and intermediate interface proofs. Reduced motion shows a static confirmation for 600 ms.
 - **Direct buttons** (`FlowView.method_hint`). `email`/`phone` open on that method's empty field (nothing is ever
   prefilled; there is no login_hint), with "Other ways to sign in". `google`/`apple` first show the **Opening page**
   (`steps/opening.tsx`): "Opening Google to sign you in to Briefcase…" (or `copy.opening_title` with `{provider}` and

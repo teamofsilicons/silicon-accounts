@@ -3,7 +3,7 @@
 /**
  * complete (and failed): the flow is done and `redirect_to` says where the browser goes: back to the app with a code,
  * or with `error=access_denied` after Cancel, or with `error=login_required` for a `prompt=none` that could not sign
- * in silently. A five-second handoff, then the browser leaves.
+ * in silently. A successful handoff holds for 1.5 seconds after the last lock closes.
  *
  * A code works once, so the page goes there once: coming back to a finished flow (the back button) shows a link to
  * the app instead of sending the spent code again. Only addresses that are safe to open (http(s), or a native app's
@@ -12,8 +12,7 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { useReducedMotion } from "motion/react";
 import { ArrowRight } from "lucide-react";
-import { Handoff } from "./handoff";
-import { HANDOFF_MS } from "./handoff-motion";
+import { Handoff, prepareHandoff } from "./handoff";
 import { ButtonLink } from "@/components/foundation/button-link";
 import { appHome, destinationName, type FrameApp, markRedirected, redirectError, safeRedirect, wasRedirected, type HostedFlow } from "../flow/model";
 import { StepHeading } from "../flow/parts";
@@ -55,18 +54,20 @@ export function Complete({ flow }: CompleteProps) {
 
   const [count, setCount] = useState(0);
   const instant = silent || !!failure;
+  const timeline = prepareHandoff(flow.shared_scopes ?? [], flow.recipients?.length);
+  const { redirectAfter } = timeline;
   useEffect(() => {
     if (spent || !redirectTo) return;
     const countdown = instant || reduce ? [] : [3, 2, 1].map(n =>
-      window.setTimeout(() => setCount(n), HANDOFF_MS - n * 1000));
+      window.setTimeout(() => setCount(n), redirectAfter - n * 1000));
     redirectTimer.current = window.setTimeout(() => {
       if (claimRedirect()) window.location.replace(redirectTo);
-    }, instant ? 0 : reduce ? 600 : HANDOFF_MS);
+    }, instant ? 0 : reduce ? 600 : redirectAfter);
     return () => {
       countdown.forEach(timer => window.clearTimeout(timer));
       if (redirectTimer.current !== null) window.clearTimeout(redirectTimer.current);
     };
-  }, [spent, redirectTo, instant, reduce, claimRedirect]);
+  }, [spent, redirectTo, instant, reduce, redirectAfter, claimRedirect]);
 
   if (!redirectTo) {
     return <StepHeading title="Can’t return to the app" description="Check the sign-in link with the app’s support team." />;
@@ -103,7 +104,7 @@ export function Complete({ flow }: CompleteProps) {
   if (silent) return <p className={styles.description} role="status">Continuing…</p>;
   return (
     <div className={styles.complete}>
-      <Handoff reduce={reduce} app={flow.app} recipients={flow.recipients} scopes={flow.shared_scopes ?? []} />
+      <Handoff reduce={reduce} app={flow.app} recipients={flow.recipients} timeline={timeline} />
       <StepHeading
         title={`Securely signed into ${flow.app.name}`}
         description={<>Taking you to {appName}{count ? ` in ${count}` : ""}</>}

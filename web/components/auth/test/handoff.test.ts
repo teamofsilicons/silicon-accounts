@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cardAt, HANDOFF_MS, MOTION_MS, sealAt, targetsFor, transferAt } from "../steps/handoff-motion";
+import { cardAt, handoffTiming, MOTION_MS, sealAt, targetsFor, transferAt } from "../steps/handoff-motion";
 
 test("the cards fade in from left to right and the full fan holds for at least 400 ms", () => {
   for (let count = 1; count <= 7; count++) {
@@ -42,10 +42,24 @@ test("one, two, three and grouped receivers stay within the same stage", () => {
     targets.forEach(({ y, size }, i) => {
       assert.ok(Math.abs(y) + size < 90);
       if (i) assert.ok(y - targets[i - 1].y > size * 2);
-      assert.deepEqual(sealAt(MOTION_MS, i, expected), sealAt(HANDOFF_MS));
+      assert.deepEqual(sealAt(MOTION_MS, i, expected), sealAt(MOTION_MS));
     });
   }
   assert.ok(sealAt(3360, 0, 3).fade > sealAt(3360, 2, 3).fade);
+});
+
+test("automatic return is 1.5 seconds after the last lock clicks, including grouped apps and no cards", () => {
+  for (const apps of [1, 2, 3, 4, 12]) {
+    const count = targetsFor(apps).length;
+    for (const cards of [0, 1, 7]) {
+      const { startAt, redirectAfter } = handoffTiming(cards, count);
+      const contact = startAt + redirectAfter - 1500;
+      assert.equal(startAt, cards ? 0 : 1100);
+      assert.ok(sealAt(contact - 1, count - 1, count).latch < 9);
+      assert.equal(sealAt(contact, count - 1, count).latch, 9);
+      assert.ok(startAt + redirectAfter > MOTION_MS);
+    }
+  }
 });
 
 test("the check bends into an open shackle, latches and holds until redirect", () => {
@@ -59,6 +73,5 @@ test("the check bends into an open shackle, latches and holds until redirect", (
   assert.equal(open.stroke, locked.stroke);
   assert.equal(locked.latch, 9);
   assert.equal(locked.blur, 0);
-  assert.ok(HANDOFF_MS - MOTION_MS >= 400);
-  assert.deepEqual(locked, sealAt(HANDOFF_MS + 1000));
+  assert.deepEqual(locked, sealAt(handoffTiming(2, 1).redirectAfter + 1000));
 });
