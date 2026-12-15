@@ -68,11 +68,12 @@ opening PhoneField. "Not You?" stays on the sign-up: the verified address is som
 
 - **Methods and intents.** The heading, tab and split hero use “Sign in to {app}” or “Sign up to {app}”.
   The embedded method buttons and the SDK give each method equal visual weight.
-- **Completion.** The One line SVG shows only approved scope names and selected apps. Cards fold into
-  the Team of Silicons mark, a stroke draws the lock, and the destination marks dissolve into checks that
+- **Completion.** The One line SVG shows only approved scope names and selected apps. Cards fade in
+  from left to right and hold together for at least 400 ms. At 1.1 seconds they fold into the Team of
+  Silicons mark, a stroke draws the lock, and the destination marks dissolve into checks that
   close into locks. One to three recipients get individual marks. Four share a tile. Larger sets show the
   first three and a count. The header and sender share `flow/team-mark.tsx`. The standalone provider error
-  embeds the same SVG in the API. The motion in `steps/handoff-motion.ts` ends at 3.47 seconds. The last three
+  embeds the same SVG in the API. The motion in `steps/handoff-motion.ts` ends at 4.57 seconds. The last three
   seconds show a countdown. Continue skips the animation. Silent requests, failures and intermediate interface proofs leave
   immediately. Reduced motion shows a static confirmation and returns after a short pause.
 - **Direct buttons** (`FlowView.method_hint`). `email`/`phone` open on that method's empty field (nothing is ever

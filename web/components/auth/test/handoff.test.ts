@@ -2,22 +2,36 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { cardAt, HANDOFF_MS, MOTION_MS, sealAt, targetsFor, transferAt } from "../steps/handoff-motion";
 
-test("one through seven approved cards fit the fan and finish before the transfer", () => {
+test("the cards fade in from left to right and the full fan holds for at least 400 ms", () => {
   for (let count = 1; count <= 7; count++) {
     for (let i = 0; i < count; i++) {
       const start = cardAt(0, i, count);
-      assert.ok(start.x > 32 && start.y > -86 && !start.hidden);
-      assert.ok(cardAt(870, i, count).hidden);
+      assert.equal(start.opacity, 0);
+      assert.ok(start.x > 32 && start.y > -86);
+      const shown = { ...start, opacity: 1 };
+      assert.deepEqual(cardAt(700, i, count), shown);
+      assert.deepEqual(cardAt(1100, i, count), shown);
+      const midway = cardAt(270 + 50 * i, i, count);
+      assert.ok(midway.opacity > 0 && midway.opacity < 1);
+      assert.deepEqual(midway, { ...start, opacity: midway.opacity });
+      if (i) assert.ok(cardAt(270 + 50 * i, i - 1, count).opacity > midway.opacity);
     }
   }
-  assert.ok(cardAt(690, 2, 5).y < cardAt(690, 0, 5).y);
-  assert.equal(transferAt(970, false).s, 0);
-  const lock = transferAt(1510, false);
+  assert.equal(transferAt(1100, true).visible, 0);
+});
+
+test("outside cards gather first and the lock travels after the fan disappears", () => {
+  for (let count = 1; count <= 7; count++) {
+    for (let i = 0; i < count; i++) assert.equal(cardAt(1970, i, count).opacity, 0);
+  }
+  assert.ok(cardAt(1790, 2, 5).y < cardAt(1790, 0, 5).y);
+  assert.equal(transferAt(2070, false).s, 0);
+  const lock = transferAt(2610, false);
   assert.equal(lock.enter, 1);
   assert.equal(lock.exit, 0);
   assert.equal(lock.slot, 1);
-  assert.equal(transferAt(2010, true).exit, 1);
-  assert.equal(sealAt(2150).fade, 0);
+  assert.equal(transferAt(3110, true).exit, 1);
+  assert.equal(sealAt(3250).fade, 0);
 });
 
 test("one, two, three and grouped receivers stay within the same stage", () => {
@@ -31,11 +45,11 @@ test("one, two, three and grouped receivers stay within the same stage", () => {
       assert.deepEqual(sealAt(MOTION_MS, i, expected), sealAt(HANDOFF_MS));
     });
   }
-  assert.ok(sealAt(2260, 0, 3).fade > sealAt(2260, 2, 3).fade);
+  assert.ok(sealAt(3360, 0, 3).fade > sealAt(3360, 2, 3).fade);
 });
 
 test("the check bends into an open shackle, latches and holds until redirect", () => {
-  const check = sealAt(2520), open = sealAt(2985), locked = sealAt(MOTION_MS);
+  const check = sealAt(3620), open = sealAt(4085), locked = sealAt(MOTION_MS);
   assert.equal(check.fade, 1);
   assert.equal(check.reveal, 1);
   assert.equal(check.body, 0);
@@ -45,6 +59,6 @@ test("the check bends into an open shackle, latches and holds until redirect", (
   assert.equal(open.stroke, locked.stroke);
   assert.equal(locked.latch, 9);
   assert.equal(locked.blur, 0);
-  assert.ok(MOTION_MS < HANDOFF_MS);
+  assert.ok(HANDOFF_MS - MOTION_MS >= 400);
   assert.deepEqual(locked, sealAt(HANDOFF_MS + 1000));
 });

@@ -524,3 +524,9 @@ standalone provider error header. Checked the transfer with one through five app
 Released `3aa3398` after preflight. Checked the public header at 390 and 1440 px, the provider error page and
 one to five receiving apps on the public build with simulated approvals. All 61 mock browser checks and 25 local
 API journeys passed, including terminal metadata, cancellation and a handoff limited to approved fields.
+
+## 2026-12-15 · Give the approved details time to register
+
+Added a staggered fade to the One line opening. All the cards are visible by 700 ms and hold until
+1.1 seconds. The lock settles by 4.57 seconds. The countdown, redirect and reduced-motion timing stay
+the same. Checked the fan with one through seven cards and reviewed desktop and mobile in both themes.

@@ -666,3 +666,6 @@ Each work row in Your Accounts leads with that work profile’s picture. Its org
   state through the end of the five-second redirect. The top bar and sender use the supplied Team of Silicons SVG.
 - Split the line between two or three recipients. Group four in a single tile and show a count in the fourth
   slot for larger selections. Draw only the permissions and apps covered by the completed decision.
+- Let people see what they approved before collection starts. Fade the cards in from left to right,
+  hold the complete fan for at least 400 ms, then gather at 1.1 seconds. Skip the opening when there
+  are no cards. Keep the five-second return and the static reduced-motion confirmation.

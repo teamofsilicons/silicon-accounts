@@ -235,3 +235,5 @@ The requested Your Accounts layout gives the person and organization distinct pl
   that becomes a lock. Allo replaces the remaining system and monospace defaults in sign-in.
 - Category 6, approved on 2026-12-15. One line supersedes the liquid version. Use the supplied Team of
   Silicons logo on the header and sender and the selected apps on the receiving side.
+- Category 6, requested on 2026-12-15. On sign-in completion the cards fade into place one by one
+  and stay still together before folding into the Team of Silicons logo.

@@ -67,7 +67,7 @@ export function Handoff({ app, recipients, scopes, reduce }: HandoffProps) {
           </linearGradient>
         </defs>
         {cards.map(([field, Icon, tone]) => (
-          <g key={field} data-scope={field} color={tone} className={styles.card}>
+          <g key={field} data-scope={field} opacity={0} color={tone} className={styles.card}>
             <rect x="-18.5" y="-25" width="37" height="50" rx="5.6" strokeWidth=".9" />
             <path d="M8.4-24.45l9.5 9.5h-7.1q-2.4 0-2.4-2.4Z" fill="currentColor" opacity=".24" />
             <Icon x="-10" y="-17.2" size={20} strokeWidth={2.2} />

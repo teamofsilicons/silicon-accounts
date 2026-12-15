@@ -1,6 +1,9 @@
 /** One line. All three beats use the same elapsed clock, including on a missed frame. */
 export const HANDOFF_MS = 5000;
-const COLLECT = 870, SEND = COLLECT + 140, RECEIVE = SEND + 1000 + 140;
+// Let the page settle, reveal the cards left to right, then hold the whole fan still.
+const FIRST_CARD = 140, FADE = 260, MAX_STAGGER = 300, HOLD = 400;
+const GATHER = FIRST_CARD + FADE + MAX_STAGGER + HOLD;
+const COLLECT = 870, SEND = GATHER + COLLECT + 140, RECEIVE = SEND + 1000 + 140;
 export const MOTION_MS = RECEIVE + 1320;
 export const SENDER = 113, FORK = 280;
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -10,6 +13,7 @@ function ease(t: number, a: number, b: number) {
   return x * x * (3 - 2 * x);
 }
 const pulse = (t: number, a: number, peak: number, b: number) => ease(t, a, peak) - ease(t, peak, b);
+const collectionAt = (ms: number) => progress(ms, GATHER, GATHER + COLLECT);
 
 export interface Target { x: number; y: number; size: number; grouped?: boolean }
 
@@ -26,9 +30,11 @@ export function targetsFor(count: number): Target[] {
 
 /** The outside cards move first. Narrow the fan for six or seven permissions. */
 export function cardAt(ms: number, i: number, count: number) {
+  const stagger = Math.min(90, MAX_STAGGER / Math.max(1, count - 1));
+  const start = FIRST_CARD + i * stagger;
   const middle = (count - 1) / 2;
   const order = 2 * Math.min(i, count - 1 - i) + Number(i > middle);
-  const t = progress(ms, 0, COLLECT) - .056 * order;
+  const t = collectionAt(ms) - .056 * order;
   const f = progress(t, .12, .67 + .049 * (5 - count));
   const shift = pulse(t, .018, .176, .365);
   const gather = ease(f, .014, .62), sink = ease(f, .37, 1);
@@ -37,7 +43,8 @@ export function cardAt(ms: number, i: number, count: number) {
   const scale = (1 - .19 * gather - .35 * sink) * (count > 5 ? .84 : 1);
   return {
     x: SENDER + Math.sin(angle) * distance, y: -Math.cos(angle) * distance,
-    angle: angle * 180 / Math.PI, scale, hit: pulse(f, .46, .78, 1), hidden: f === 1,
+    angle: angle * 180 / Math.PI, scale, hit: pulse(f, .46, .78, 1),
+    opacity: f === 1 ? 0 : ease(ms, start, start + FADE),
   };
 }
 
@@ -51,7 +58,7 @@ export function transferAt(ms: number, fork: boolean) {
     slot: ease(s, .349, .478) - ease(s, .57, .701),
     shine: ease(s, .176, .312) - ease(s, .327, .487),
     pop: pulse(s, .411, .483, .565),
-    visible: ease(ms, COLLECT * .735, COLLECT * .972) * (1 - ease(ms, RECEIVE, RECEIVE + 180)),
+    visible: ease(collectionAt(ms), .735, .972) * (1 - ease(ms, RECEIVE, RECEIVE + 180)),
   };
 }
 
@@ -152,18 +159,20 @@ export function handoffPainter(root: HTMLElement, targets: Target[]) {
   const fork = targets.length > 1;
   const receivers = targets.map((node, i) => bindTarget(root, node, i, targets.length));
 
-  return (ms: number) => {
+  return (elapsed: number) => {
+    // A completion with no displayable permissions has no fan to read.
+    const ms = cards.length ? elapsed : elapsed + GATHER;
     let press = 0;
     cards.forEach((el, i) => {
       const card = cardAt(ms, i, cards.length);
-      set(el, "opacity", card.hidden ? 0 : 1);
+      set(el, "opacity", card.opacity);
       set(el, "transform", "translate(" + card.x + " " + card.y + ") rotate(" + card.angle + ") scale(" + card.scale + ")");
       press += card.hit;
     });
     press = Math.min(1, press * .65);
     const f = transferAt(ms, fork);
     const { s, center, visible } = f;
-    const release = pulse(s, 0, .105, .288), pack = pulse(ms / COLLECT, .72, .842, .984);
+    const release = pulse(s, 0, .105, .288), pack = pulse(collectionAt(ms), .72, .842, .984);
     const scale = 1 + .83 * (.032 * press - .054 * release + .031 * pack);
     move(sender, SENDER, 0, scale);
     team.style.transform = "scale(" + scale * (1 - .037 * press) + ")";
