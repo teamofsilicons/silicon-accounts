@@ -137,7 +137,7 @@ const prompts: Journey = {
     const consentStep = await b.act(consent.flow.id, "continue");
     const shared = consentStep.body.flow?.details?.fields.find(f => f.field === "email");
     results.check("prompt=consent: continue as lands on the details page", consentStep.status === 200 && consentStep.body.flow.step === "details", brief(consentStep));
-    results.check("…its optional email previously granted and ticked (shared before)", shared?.previously_granted === true && shared.shared === true && shared.mode === "optional", JSON.stringify(shared));
+    results.check("…its optional email previously granted and now unchecked", shared?.previously_granted === true && shared.shared === false && shared.mode === "optional", JSON.stringify(shared));
     const consentDone = await drive(b, consentStep.body.flow);
     results.check("…continuing as it is completes with a code", consentDone.step === "complete" && !!redirectParams(consentDone).get("code"), consentDone.redirect_to ?? "");
 

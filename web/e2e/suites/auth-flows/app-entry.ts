@@ -6,7 +6,7 @@
  *   the app's link is ignored entirely: not prefilled, not stored, not echoed, nothing sent; the code goes out only when
  *   the Carbon presses Continue on our page, and the app's own page cannot call the code endpoints.
  * - Intents: an app can have "Sign in" and "Sign up" buttons (intent=signin|signup): the hosted pages show the sign-in
- *   or the sign-up version ("Sign in to Briefcase" / "Create your Briefcase account"), the account logic is the same.
+ *   or the sign-up version ("Sign in to Briefcase" / "Sign up to Briefcase"), the account logic is the same.
  * - Direct method buttons (method=email|phone|google|apple): email/phone open on that empty field with "Other ways to
  *   sign in"; a method the app does not offer is a mistake of the app's link.
  */
@@ -94,7 +94,7 @@ const hinted: Journey = {
 
 const intents: Journey = {
   name: "auth-flows-intents",
-  title: "intent=signup shows the sign-up version (\"Create your Briefcase account\", app copy or the default) and intent=signin the sign-in one; a first time is a sign-up either way and an existing Carbon simply signs in; a bad intent or a method the app lacks is a mistake of the app's link (400, back to the app); method=email|phone open on that field",
+  title: "intent=signup shows the sign-up version (\"Sign up to Briefcase\", app copy or the default) and intent=signin the sign-in one; a first time is a sign-up either way and an existing Carbon simply signs in; a bad intent or a method the app lacks is a mistake of the app's link (400, back to the app); method=email|phone open on that field",
   async run(ctx) {
     const { env, results, browser } = ctx;
     const t = tag();
@@ -110,7 +110,7 @@ const intents: Journey = {
     await shot(env, page, "auth-flows-intents-01-signup");
     const signupTitle = await hostedTitle(page);
     results.check("briefcase's \"Create an account\" link carries intent=signup", href.searchParams.get("intent") === "signup", href.search.slice(0, 160));
-    results.check("intent=signup: \"Create your Briefcase account\" (briefcase's copy.signup_title)", signupTitle === "Create your Briefcase account", signupTitle);
+    results.check("intent=signup: \"Sign up to Briefcase\"", signupTitle === "Sign up to Briefcase", signupTitle);
     results.check("…and the flow says intent signup", (await readFlow(page))?.intent === "signup", JSON.stringify((await readFlow(page))?.intent));
     // An existing Carbon pressing "Sign up" just signs in (the account logic does not change).
     const existing = `intent.existing.${t}@example.test`;
@@ -122,7 +122,7 @@ const intents: Journey = {
     await page.getByRole("textbox", { name: /^(Email or phone|Email)$/ }).fill(existing);
     await page.getByRole("button", { name: "Send Me a Code", exact: true }).click();
     const code = await codeFor(env, existing, after);
-    await page.getByRole("group", { name: /Code from the email/ }).waitFor({ timeout: 15_000 });
+    await page.getByRole("group", { name: /Enter 6-digit code/ }).waitFor({ timeout: 15_000 });
     await page.keyboard.type(code, { delay: 25 });
     const walk = await completeDetails(env, page, "briefcase");
     results.check("an existing Carbon on the sign-up version simply signs in: no sign-up form, no page (already shared), back at briefcase", walk.pages.length === 0 && /\/briefcase\/callback/.test(page.url()), page.url());
@@ -145,7 +145,7 @@ const intents: Journey = {
     await p2.getByRole("textbox", { name: /^(Email or phone|Email)$/ }).fill(newcomer);
     await p2.getByRole("button", { name: "Send Me a Code", exact: true }).click();
     const newCode = await codeFor(env, newcomer, mark);
-    await p2.getByRole("group", { name: /Code from the email/ }).waitFor({ timeout: 15_000 });
+    await p2.getByRole("group", { name: /Enter 6-digit code/ }).waitFor({ timeout: 15_000 });
     await p2.keyboard.type(newCode, { delay: 25 });
     const create = p2.getByRole("button", { name: /^Create account$/i });
     results.check("a first time on the sign-in version is a sign-up all the same (Create account)", await create.waitFor({ timeout: 20_000 }).then(() => true, () => false));

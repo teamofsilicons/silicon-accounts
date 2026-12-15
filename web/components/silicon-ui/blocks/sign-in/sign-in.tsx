@@ -201,6 +201,7 @@ export function SignIn({ demoCode = "123456", onSignIn }: SignInProps) {
     emailRef.current?.focus();
   }
 
+  const destination = account.email.replace(/^(.).*@/, "$1***@");
   function verify(value: string) {
     if (busy) return;
     if (value.length < 6) { setCodeError("Enter all 6 digits."); focusCode(); return; }
@@ -210,7 +211,7 @@ export function SignIn({ demoCode = "123456", onSignIn }: SignInProps) {
       if (value === demoCode) { complete(account, "Email code"); return; }
       setBusy(null);
       setCode("");
-      setCodeError("That code didn't match. Check the latest email and try again.");
+      setCodeError(`Incorrect code. Please check ${destination} for the latest code.`);
       setStatus("Code didn't match");
       focusCode();
     }, 700);
@@ -284,14 +285,14 @@ export function SignIn({ demoCode = "123456", onSignIn }: SignInProps) {
               </motion.div>}
 
               {step === "code" && <motion.div key="code" className={styles.step} custom={custom} variants={stepMotion} initial="enter" animate="center" exit="exit">
-                <div className={styles.heading}><h2>Check your email</h2><p>Enter the 6 digit code we sent. It expires in 10 minutes.</p></div>
+                <div className={styles.heading}><h2>Check your email</h2><p>We sent a 6 digit code to {destination}. Valid for 10 mins</p></div>
                 <div className={styles.identity}>
                   <motion.span layoutId="account-avatar" className={`${styles.avatarMover} ${styles.avatarSmall}`} transition={avatarTransition}><Avatar name={account.name} src={account.photo} size="xl" className={styles.avatarFill} /></motion.span>
                   <span className={styles.identityEmail}>{account.email}</span>
                   <Button type="button" variant="ghost" size="sm" aria-label="Change email" onClick={changeEmail}>Change</Button>
                 </div>
                 <form className={styles.form} onSubmit={event => { event.preventDefault(); verify(code); }} noValidate>
-                  <div ref={codeRef}><OtpInput label="Verification code" description={`For this demo, the code is ${demoCode}.`} value={code} onChange={changeCode} error={codeError} autoFocus /></div>
+                  <div ref={codeRef}><OtpInput label="Enter 6-digit code" description={`For this demo, the code is ${demoCode}.`} value={code} onChange={changeCode} error={codeError} autoFocus /></div>
                   <Button type="submit" className={styles.wide} loading={busy === "code"}>Verify</Button>
                 </form>
                 <button type="button" className={styles.resend} aria-disabled={resendIn > 0 || undefined} aria-label={resendIn > 0 ? `Resend code, available in ${resendIn} seconds` : "Resend code"} onClick={resend}>

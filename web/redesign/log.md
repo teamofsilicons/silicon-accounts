@@ -505,3 +505,19 @@ Your Accounts now uses the same profile pictures as the top-right picker. Work r
 - 2026-11-28 decision: menu and list option rows stay at Silicon UI 0.7's 32 px (were 36 on 0.6); Anil: "32px it is" (redesign/{decisions,prototype-differences,priorities}.md)
 - 2026-11-28 wip page bar: every page's bar is Silicon UI 0.7.2's PageBar (parent link via Breadcrumb includesCurrent={false}); parts/page-bar.tsx and its CSS, with the li:last-child hack, are gone. Typecheck and lint pass; /__apps-empty checked at 1440.
 - 2026-11-28 release: PRs 29 and 30 (AppShell, AccountMenu, PageBar) merged into main and live as accounts-web-pr30-782b373 (deploy/README.md); compact's 2834cf6 not released. Account screens wait for a visible dialog (`[role='dialog']:visible`): the closed account menu is a role=dialog popover, which timed out the 1440 dialog screens (components/account/screens.ts)
+
+## 2026-12-14 · OAuth journeys
+
+Updated app, interface, terminal, verification and recovery screens, including the SDK and embeds. Added
+server-side app selection, approved scope names for the handoff and optional terminal metadata. Reviewed Chrome
+screens at 390 and 1440 in both theme settings and checked narrow rows at 320. Tested the one-use redirect,
+late logos, permission changes, and server grants across exchange and refresh.
+- 2026-12-14 wip · Interface approval now uses equal-height headers and larger uncropped logos. Checked real
+  Briefcase and DM artwork at 320, 390 and 1440px and tested height through selection and expansion.
+- 2026-12-14 wip · Hosted completion uses a shared liquid outline, spreading color and a centered check-to-lock
+  morph. Default hosted and embedded sign-in uses Allo, with a small font subset for the SDK and callback.
+
+## 2026-12-15 · One line
+
+Replaced the liquid study with the approved SVG animation. The header and sender use the same mark, including the
+standalone provider error header. Checked the transfer with one through five apps and up to seven fields in Chrome.

@@ -34,13 +34,13 @@ const redirects: Journey = {
     await shot(env, page, "auth-flows-redirect-uri-01-unregistered");
     const text = (await problem.innerText()).replace(/\s+/g, " ");
     const hrefs = await page.locator("a[href]").evaluateAll(anchors => anchors.map(anchor => (anchor as HTMLAnchorElement).href));
-    results.check("unregistered redirect_uri → \"This sign-in link is not set up right\" (code redirect_uri_not_registered)", (await problem.getAttribute("data-problem")) === "redirect_uri_not_registered" && /This sign-in link is not set up right/.test(text), text.slice(0, 240));
+    results.check("unregistered redirect_uri → \"Can’t verify the return address\" (code redirect_uri_not_registered)", (await problem.getAttribute("data-problem")) === "redirect_uri_not_registered" && /Can’t verify the return address/.test(text), text.slice(0, 240));
     results.check("…the page stays on /authorize (no redirect), offers only \"Go to your account\"", new URL(page.url()).pathname === "/authorize" && (await page.getByRole("link", { name: "Back to the app" }).count()) === 0 && (await page.getByRole("link", { name: "Go to your account" }).count()) === 1, page.url());
     results.check("…and nothing on it links to, or loaded from, the unregistered address", !hrefs.some(href => href.includes("evil.example")) && evilHosts.size === 0, `${hrefs.filter(h => !h.startsWith(env.site)).join(", ")} | ${[...evilHosts].join(", ")}`);
 
     await page.goto(`${env.site}/authorize?app_id=no-such-app-${t}&redirect_uri=${encodeURIComponent(registered)}&state=x`);
     await problem.waitFor({ timeout: 30_000 });
-    results.check("an unknown app → \"This app is not on Silicon Accounts\", no way back to the given address", (await problem.getAttribute("data-problem")) === "unknown_app" && (await page.getByRole("link", { name: "Back to the app" }).count()) === 0, (await problem.innerText()).replace(/\s+/g, " ").slice(0, 200));
+    results.check("an unknown app → \"App not recognized\", no way back to the given address", (await problem.getAttribute("data-problem")) === "unknown_app" && (await page.getByRole("link", { name: "Back to the app" }).count()) === 0, (await problem.innerText()).replace(/\s+/g, " ").slice(0, 200));
 
     await page.goto(`${env.site}/authorize?app_id=briefcase&redirect_uri=${encodeURIComponent(registered)}&state=back-${t}&scope=${encodeURIComponent("email superpowers")}`);
     await problem.waitFor({ timeout: 30_000 });

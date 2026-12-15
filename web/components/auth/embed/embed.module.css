@@ -76,7 +76,7 @@
 .problem strong { color: var(--danger); font-weight: 500; }
 .problem p { margin: 0; text-wrap: pretty; }
 .problem .hint { color: var(--text-secondary); }
-.problem code { justify-self: start; margin-top: 4px; color: var(--text-muted); font-family: var(--font-mono); font-size: var(--text-xs); }
+.problem code { justify-self: start; margin-top: 4px; color: var(--text-muted); font-family: inherit; font-size: var(--text-xs); }
 
 /* Opened on its own: a configuration note, not an error (the buttons above still work here). */
 .note { --sq-stroke: color-mix(in oklab, var(--warning) 40%, var(--border)); }
@@ -104,7 +104,7 @@
   border-radius: 999px !important;
   background: #FFFFFF !important;
   color: #4C5260 !important;
-  font: 400 12px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "BDO Grotesk", system-ui, sans-serif !important;
+  font: var(--weight-regular) var(--text-xs)/var(--leading-body) var(--font-allo, "Allo"), system-ui, sans-serif !important;
   letter-spacing: -.01em;
   white-space: nowrap;
   visibility: visible !important;

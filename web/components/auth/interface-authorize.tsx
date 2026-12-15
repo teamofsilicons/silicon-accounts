@@ -1,18 +1,13 @@
 "use client";
 
-/**
- * /interface-authorize: an Interface asks to sign you in to its apps. On the hosted steps' parts, as the consent step
- * draws it (steps/consent-aligned.tsx): the heading, your AccountRow with Switch Account, one list of the apps (each with
- * what it always sees), a Switch for each detail you may choose to share, then Continue and Deny. A signed-out visitor,
- * or one the Interface sends with a provider, signs in first and comes back here.
- */
-import { Fragment, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Cake, Clock, Mail, Phone, UserRound } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { Button } from "@teamofsilicons/silicon-ui/button";
-import { Switch } from "@teamofsilicons/silicon-ui/switch";
+import { Checkbox } from "@teamofsilicons/silicon-ui/checkbox";
 import { AppMark } from "@/components/account/parts/app-mark";
-import { Row, Section, Tile } from "@/components/account/parts/rows";
+import { DecodedImageProvider } from "@/components/foundation/ready-image";
+import { Complete, type Completion } from "./steps/complete";
 import { ApiError } from "@/lib/api/errors";
 import { useSession } from "@/lib/query/session";
 import { useInterfaceAuth, type InterfaceFlow } from "@/lib/query/interface-auth";
@@ -23,19 +18,74 @@ import flowStyles from "./flow/flow.module.css";
 
 const REQUIRED = ["interface_id", "redirect_uri", "state", "code_challenge", "code_challenge_method"] as const;
 
-/** The icons Connected Apps and the consent step use for each detail. */
-const ICON: Record<string, ReactNode> = {
-  email: <Mail size={16} strokeWidth={2} />,
-  phone: <Phone size={16} strokeWidth={2} />,
-  dob: <Cake size={16} strokeWidth={2} />,
-  timezone: <Clock size={16} strokeWidth={2} />,
+type App = InterfaceFlow["apps"][number];
+// A missing key excludes an app. An empty array grants its required fields only.
+type Selection = Record<string, string[]>;
+const selectAll = (apps: App[]): Selection => Object.fromEntries(apps.map(app => [app.app_id, app.optional_scopes]));
+const ACTION: Record<string, string> = {
+  "account_profile.write": "Edit your account profile",
+  "silicons.manage": "Create and manage your Silicons",
+};
+const FIELD: Record<string, string> = {
+  profile: "Name, Carbon ID and photo", dob: "Date of birth", email: "Email", phone: "Phone number", timezone: "Time zone",
 };
 
-/** Optional scopes that let the interface do something, rather than share a detail. */
-const ACTION: Record<string, { title: string; allow: string }> = {
-  "account_profile.write": { title: "Edit your account profile", allow: "Allow editing your account profile" },
-  "silicons.manage": { title: "Create and manage your Silicons", allow: "Allow creating and managing your Silicons" },
-};
+function AppPermissions({ app, selected, change, pending }: {
+  app: App; selected?: string[]; change: (values?: string[]) => void; pending: boolean;
+}) {
+  const checkId = useId();
+  const [open, setOpen] = useState(false);
+  const enabled = selected !== undefined;
+  const all = selected?.length === app.optional_scopes.length;
+  const scopes = [...app.scopes, ...app.optional_scopes];
+  const description = app.description?.trim();
+  const summary = enabled ? [...app.scopes, ...selected]
+    .filter(key => !ACTION[key])
+    .map(key => key === "profile" ? "Name, ID, photo" : key === "phone" ? "phone" : FIELD[key]?.toLowerCase() ?? key)
+    .join(", ") : "";
+  const permission = (scope: string) => {
+    const locked = app.scopes.includes(scope);
+    const label = ACTION[scope] ?? FIELD[scope] ?? scope;
+    return (
+      <label className={flowStyles.permission} key={scope}>
+        <Checkbox checked={enabled && (locked || selected.includes(scope))} disabled={pending || locked}
+          aria-label={label + " · " + app.name} onCheckedChange={on => change(on ? [...(selected ?? []), scope] : selected?.filter(item => item !== scope))} />
+        <span>{label}</span>
+      </label>
+    );
+  };
+  return (
+    <li className={flowStyles.appItem}>
+      <div className={flowStyles.shareRow}>
+        <Checkbox id={checkId} checked={!enabled ? false : all ? true : "indeterminate"} aria-label={app.name} disabled={pending}
+          onCheckedChange={() => change(enabled ? undefined : app.optional_scopes)} />
+        <label className={flowStyles.appIdentity} htmlFor={checkId}>
+          <AppMark app={app} size={44} decorative />
+          <span className={flowStyles.shareText}>
+            <span className={flowStyles.shareLabel} title={app.name}>{app.name}</span>
+            {description && description !== app.name ? <span className={flowStyles.shareValue} title={description}>{description}</span> : null}
+            {summary ? <span className={flowStyles.shareValue} title={summary}>{summary}</span> : null}
+          </span>
+        </label>
+        <Button variant="ghost" size="sm" aria-expanded={open} aria-label={"Permissions for " + app.name} onClick={() => setOpen(!open)}>
+          <ChevronDown size={16} className={flowStyles.chevron} />
+        </Button>
+      </div>
+      {open || scopes.some(scope => ACTION[scope]) ? (
+        <div className={flowStyles.permissions}>
+          {open && app.optional_scopes.length ? (
+            <label className={flowStyles.permission}>
+              <Checkbox aria-label={"Select all for " + app.name} checked={all ? true : selected?.length ? "indeterminate" : false}
+                disabled={pending} onCheckedChange={on => change(on ? app.optional_scopes : [])} />
+              <span>Select all</span>
+            </label>
+          ) : null}
+          {scopes.filter(scope => open || ACTION[scope]).map(permission)}
+        </div>
+      ) : null}
+    </li>
+  );
+}
 
 export function InterfaceAuthorize({ query }: { query: Record<string, string> }) {
   const router = useRouter();
@@ -44,14 +94,15 @@ export function InterfaceAuthorize({ query }: { query: Record<string, string> })
   const [flow, setFlow] = useState<InterfaceFlow | null>(null);
   const [actionError, setError] = useState<ApiError | null>(null);
   const initialError = query.proof_error === "storage"
-    ? new ApiError({ status: 0, code: "storage_unavailable", message: "This browser could not store the sign-in proof. Enable session storage and start again." })
+    ? new ApiError({ status: 0, code: "storage_unavailable", message: "Allow site storage in your browser and try again." })
     : status === "error"
-    ? new ApiError({ status: 0, code: "session_error", message: "Silicon Accounts could not read your sign-in. Reload this page to try again." })
+    ? new ApiError({ status: 0, code: "session_error", message: "Reload this page to try again." })
     : REQUIRED.some(key => !query[key]) || (!!query.method && !["google", "apple"].includes(query.method))
-      ? new ApiError({ status: 400, code: "invalid_request", message: "This sign-in link is missing information. Return to the Interface and try again." })
+      ? new ApiError({ status: 400, code: "invalid_request", message: "This link is incomplete. Start again from the app." })
       : null;
   const error = actionError ?? initialError;
-  const [selected, setSelected] = useState<Record<string, string[]>>({});
+  const [selected, setSelected] = useState<Selection>({});
+  const [completion, setCompletion] = useState<Completion | null>(null);
   const [pending, setPending] = useState(false);
   const started = useRef(false);
   const target = query.redirect_uri ?? "";
@@ -67,11 +118,24 @@ export function InterfaceAuthorize({ query }: { query: Record<string, string> })
 
   const finish = async (current: InterfaceFlow, approve: boolean) => {
     try {
-      const result = await decide.mutateAsync({ id: current.flow_id, approve, optional_scopes: approve ? selected : {} });
+      const manual = approve && current.consent_required;
+      const result = await decide.mutateAsync({
+        id: current.flow_id, approve, approved_app_ids: manual ? Object.keys(selected) : undefined,
+        optional_scopes: manual ? selected : {},
+      });
       const registered = new URL(target);
       const redirect = new URL(result.redirect_to);
       if (registered.origin !== redirect.origin || registered.pathname !== redirect.pathname || registered.protocol !== redirect.protocol) throw new Error("The return address did not match this sign-in.");
-      window.location.replace(redirect.toString());
+      if (!approve) { window.location.replace(redirect.toString()); return; }
+      const apps = current.apps.filter(app => !manual || Object.hasOwn(selected, app.app_id));
+      const scopes = apps.flatMap(app => [...app.scopes, ...(manual ? selected[app.app_id] ?? [] : [])]);
+      setCompletion({
+        id: current.flow_id, step: "complete", prompt: null, redirect_to: redirect.toString(),
+        app: { ...current.interface, app_id: current.interface.interface_id },
+        recipients: apps,
+        shared_scopes: [...new Set([...(current.interface_scopes ?? []), ...scopes])],
+      });
+      setPending(false);
     } catch (reason) {
       setError(ApiError.from(reason));
       setPending(false);
@@ -91,7 +155,8 @@ export function InterfaceAuthorize({ query }: { query: Record<string, string> })
       const current = await start.mutateAsync(body);
       if (proof) sessionStorage.removeItem(proofKey);
       setFlow(current);
-      if (!current.consent_required) await finish(current, true);
+      if (current.consent_required) setSelected(selectAll(current.apps));
+      else { setPending(true); await finish(current, true); }
     } catch (reason) {
       const failure = ApiError.from(reason);
       if (failure.code === "interface_signin_required") { router.replace(signInPath(true)); return; }
@@ -112,52 +177,58 @@ export function InterfaceAuthorize({ query }: { query: Record<string, string> })
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { arrive(); }, [status]);
 
-  const share = (appId: string, scope: string, on: boolean) => setSelected(previous => {
-    const current = previous[appId] ?? [];
-    return { ...previous, [appId]: on ? [...current, scope] : current.filter(item => item !== scope) };
-  });
+  const count = Object.keys(selected).length;
+  const all = flow?.apps.every(app => Object.hasOwn(selected, app.app_id) && selected[app.app_id]?.length === app.optional_scopes.length);
   const frame = flow ? { app_id: flow.interface.interface_id, name: flow.interface.name, logo_url: flow.interface.logo_url, branding: flow.interface.branding } : null;
   const title = flow ? `Sign in to ${flow.interface.name}` : "Sign in to an Interface";
   return (
     <HostedFrame app={frame} title={title} busy={pending || (!flow && !error)}>
-      {!flow && !error ? <LoadingCard /> : error ? (
-        <div className={flowStyles.step} role="alert">
-          <StepHeading title="This sign-in could not continue" description={error.message} noFocus />
-          <div className={flowStyles.actions}>
-            {error.code === "required_detail_missing" ? (
-              <Button className={flowStyles.wide} onClick={() => router.push(`/sign-in-methods?${new URLSearchParams({ return_to: returnTo }).toString()}`)}>Add the Required Detail</Button>
-            ) : error.code === "invalid_signin_proof" ? (
-              <Button className={flowStyles.wide} onClick={() => { sessionStorage.removeItem(proofKey); router.replace(signInPath(true)); }}>Start Sign-In Again</Button>
+      <DecodedImageProvider>
+        {completion ? <Complete flow={completion} /> : !error && !flow?.consent_required ? <LoadingCard shape="interface" /> : error ? (
+          <div className={flowStyles.step} role="alert">
+            <StepHeading title="Couldn’t sign in" description={error.code === "invalid_signin_proof" ? "Please sign in again." : error.message} noFocus />
+            <div className={flowStyles.actions}>
+              {error.code === "required_detail_missing" ? (
+                <Button className={flowStyles.wide} onClick={() => router.push(`/sign-in-methods?${new URLSearchParams({ return_to: returnTo }).toString()}`)}>Add the Required Detail</Button>
+              ) : error.code === "invalid_signin_proof" ? (
+                <Button className={flowStyles.wide} onClick={() => { sessionStorage.removeItem(proofKey); router.replace(signInPath(true)); }}>Start Sign-In Again</Button>
+              ) : (
+                <Button variant="secondary" className={flowStyles.wide} onClick={() => window.location.reload()}>Try Again</Button>
+              )}
+            </div>
+          </div>
+        ) : flow ? (
+          <div className={flowStyles.step}>
+            <StepHeading title={`Continue to ${flow.interface.name}`} />
+            {session ? <AccountRow account={session.account} action={<Button variant="link" size="sm" disabled={pending} onClick={() => router.push(signInPath(true))}>Switch Account</Button>} /> : null}
+            {flow.apps.length ? (
+              <div className={flowStyles.appList}>
+                <label className={flowStyles.permission}>
+                  <Checkbox aria-label="Select all apps" checked={all ? true : count ? "indeterminate" : false}
+                    disabled={pending} onCheckedChange={on => setSelected(on ? selectAll(flow.apps) : {})} />
+                  <span>Select all apps</span>
+                </label>
+                <ul data-sq="surface" className={flowStyles.shareList} aria-label="Apps">
+                  {flow.apps.map(app => (
+                    <AppPermissions key={app.app_id} app={app} pending={pending}
+                      selected={Object.hasOwn(selected, app.app_id) ? selected[app.app_id] : undefined}
+                      change={values => setSelected(previous => {
+                        const next = { ...previous };
+                        if (values) next[app.app_id] = values;
+                        else delete next[app.app_id];
+                        return next;
+                      })} />
+                  ))}
+                </ul>
+              </div>
             ) : null}
-            <Button variant="secondary" className={flowStyles.wide} onClick={() => window.location.reload()}>Try Again</Button>
+            <div className={flowStyles.actions}>
+              <Button className={flowStyles.wide} loading={pending} disabled={!count && !!flow.apps.length} onClick={() => choose(true)}>Continue</Button>
+              <Button variant="ghost" className={flowStyles.wide} disabled={pending} onClick={() => choose(false)}>Deny</Button>
+            </div>
           </div>
-        </div>
-      ) : flow ? (
-        <div className={flowStyles.step}>
-          <StepHeading title={`Continue to ${flow.interface.name}`} description={`${flow.interface.name} will sign you in to these apps.`} />
-          {session ? <AccountRow account={session.account} action={<Button variant="link" size="sm" disabled={pending} onClick={() => router.push(signInPath(true))}>Switch Account</Button>} /> : null}
-          <Section id="interface-apps" label={`Apps ${flow.interface.name} signs you in to`}>
-            {flow.apps.map(app => (
-              <Fragment key={app.app_id}>
-                <Row
-                  lead={<AppMark app={{ app_id: app.app_id, name: app.name, logo_url: app.logo_url }} size={28} decorative />}
-                  title={app.name}
-                  detail={`Sees your ${app.scopes.join(", ")}`}
-                />
-                {app.optional_scopes.map(scope => (
-                  <Row key={scope} lead={<Tile>{ICON[scope] ?? <UserRound size={16} strokeWidth={2} />}</Tile>} title={ACTION[scope]?.title ?? `Share your ${scope}`} detail={`Optional, for ${app.name}`}>
-                    <Switch checked={(selected[app.app_id] ?? []).includes(scope)} onCheckedChange={on => share(app.app_id, scope, on)} aria-label={ACTION[scope]?.allow ?? `Share your ${scope} with ${app.name}`} disabled={pending} />
-                  </Row>
-                ))}
-              </Fragment>
-            ))}
-          </Section>
-          <div className={flowStyles.actions}>
-            <Button className={flowStyles.wide} loading={pending} onClick={() => choose(true)}>Continue</Button>
-            <Button variant="ghost" className={flowStyles.wide} disabled={pending} onClick={() => choose(false)}>Deny</Button>
-          </div>
-        </div>
-      ) : null}
+        ) : null}
+      </DecodedImageProvider>
     </HostedFrame>
   );
 }

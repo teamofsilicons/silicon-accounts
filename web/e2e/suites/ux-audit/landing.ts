@@ -50,7 +50,7 @@ export const journeys: Journey[] = [
       await page.getByRole("textbox", { name: "Email" }).fill(email);
       await page.getByRole("button", { name: "Continue", exact: true }).click();
       const code = await codeFor(env, email, after);
-      await page.getByRole("group", { name: /Code from the email/ }).waitFor({ timeout: 20_000 });
+      await page.getByRole("group", { name: /Enter 6-digit code/ }).waitFor({ timeout: 20_000 });
       await stepReady(page);
       await auditVariants(ctx, page, findings, "signin-code", VARIANTS);
       const wrong = code === "000000" ? "111111" : "000000";

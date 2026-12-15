@@ -1,0 +1,29 @@
+.scene {
+  --green: oklch(from var(--success) .66 .155 158);
+  position: relative;
+  width: min(100%, 24rem);
+  aspect-ratio: 464 / 214;
+  color: var(--foreground);
+  pointer-events: none;
+}
+.scene > svg { display: block; width: 100%; }
+.badge {
+  fill: color-mix(in srgb, var(--surface) 52%, color-mix(in srgb, var(--surface-muted) 91%, var(--sky-noon)));
+  stroke: var(--border);
+}
+.card > rect {
+  fill: color-mix(in srgb, currentColor 12%, var(--surface));
+  stroke: color-mix(in srgb, currentColor 36%, var(--surface));
+}
+.mark {
+  position: absolute;
+  display: grid;
+  aspect-ratio: 1;
+  place-items: center;
+  translate: -50% -50%;
+  font: var(--h1);
+  line-height: 1;
+}
+.mark[data-small] { font: var(--label); line-height: 1; }
+.mark[data-target] { --sq-r: 28%; overflow: hidden; }
+.mark svg, .mark > span > span { width: 100%; }

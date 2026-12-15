@@ -644,3 +644,25 @@ Each work row in Your Accounts leads with that work profile’s picture. Its org
 ## 2026-11-19: Team of Silicons' default sign-in card ships
 - An app that kept the default look signs in on Team of Silicons' card: vertical (one column, 30rem), the bar "Sign in with Team of Silicons" across its top, over the cloud painting (Painted; Anil confirms the licence), Help, Privacy and Terms under it, Powered by at the foot. Why: Anil chose /__accounts-signin's Default style ("let's ship the default"; vertical, but the playground keeps horizontal). (2026-11-19)
 - Companies keep their own design: an app with its own branding keeps its colours, fonts, logo, layout and background (UNDERSTANDING.md "Making the pages your own"); /__accounts-signin's "App's own" style shows Acme Notes' split, dark page as the example. Why: the contract; Anil, 2026-11-19. (2026-11-19)
+
+## Hosted sign-in · 2026-12-14
+
+- Use the destination in headings, concise recovery copy and the same card across app, terminal and error pages.
+- Show personal values first. Preserve the full checkbox touch target with a small visual gap and inset dividers.
+- On explicit app reviews, optional sharing starts off. Interface reviews start with every app and field selected.
+  Keep profile management actions visible on collapsed rows and let the user choose all globally or per app.
+- Use a five-second local SVG handoff after approval. Include only the fields granted and retain a direct Continue link.
+  Keep the default image until the active logo or artwork decodes, then reveal it with a short blur.
+- Reserve three lines in each compact Interface app header. Use a 44px logo, center short text, truncate
+  long text and keep the full permissions in the disclosure. (2026-12-14)
+- Keep the destination mark stationary. Dissolve it into the check, bend that stroke into an open shackle,
+  then close the lock after the lift settles. (2026-12-14)
+- Use Allo for the default sign-in, including Carbon IDs, the footer and comparison codes. Preserve an
+  app's custom typography and use tabular digits for terminal codes and the countdown. (2026-12-14)
+
+## Hosted sign-in · 2026-12-15
+
+- Use the approved One line study. Separate collection, transfer and receipt by 140 ms each. Hold the locked
+  state through the end of the five-second redirect. The top bar and sender use the supplied Team of Silicons SVG.
+- Split the line between two or three recipients. Group four in a single tile and show a count in the fourth
+  slot for larger selections. Draw only the permissions and apps covered by the completed decision.

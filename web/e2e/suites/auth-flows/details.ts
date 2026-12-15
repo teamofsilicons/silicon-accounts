@@ -85,8 +85,8 @@ const whatsShared: Journey = {
     const rows = await rowsOf(page, "Briefcase");
     const row = (field: string) => rows.find(r => r.field === field);
     results.check(
-      "rows: the profile and the email required (locked, no checkbox), the timezone optional",
-      !!row("profile")?.required && !!row("email")?.required && row("email")?.ticked === null && !!row("timezone")?.optional && rows.length === 3,
+      "rows: the profile and the email required (checked and locked), the timezone optional",
+      !!row("profile")?.required && !!row("email")?.required && row("email")?.ticked === true && !!row("timezone")?.optional && rows.length === 3,
       JSON.stringify(rows),
     );
     results.check("the optional timezone starts unticked (UNDERSTANDING: \"It's unticked until they do\")", row("timezone")?.ticked === false, JSON.stringify(row("timezone")));
@@ -108,10 +108,10 @@ const whatsShared: Journey = {
     await list.waitFor({ timeout: 20_000 });
     await sleep(300);
     const again = await rowsOf(page, "Briefcase");
-    results.check("prompt=consent shows the page again with the timezone ticked (shared before)", again.find(r => r.field === "timezone")?.ticked === true, JSON.stringify(again));
-    await completeDetails(env, page, "briefcase", { untick: ["timezone"] });
+    results.check("prompt=consent shows the page again with the timezone unchecked despite the previous grant", again.find(r => r.field === "timezone")?.ticked === false, JSON.stringify(again));
+    await completeDetails(env, page, "briefcase");
     const narrowed = await appAccount(page);
-    results.check("unticking it takes it back: briefcase no longer gets the timezone (scope email profile)", narrowed !== null && !("timezone" in narrowed) && (await shownScope(page)) === "email profile", `${await shownScope(page)} ${JSON.stringify(narrowed).slice(0, 200)}`);
+    results.check("leaving it unchecked takes it back: briefcase no longer gets the timezone (scope email profile)", narrowed !== null && !("timezone" in narrowed) && (await shownScope(page)) === "email profile", `${await shownScope(page)} ${JSON.stringify(narrowed).slice(0, 200)}`);
     results.check("…and the membership's grant was replaced (email profile)", (await grantOf(env, "briefcase", carbon.uuid)) === "email profile", String(await grantOf(env, "briefcase", carbon.uuid)));
 
     // Cancel: back at the app with access_denied, nothing new granted.
@@ -475,7 +475,7 @@ const flowPages: Journey = {
     await field.fill(email);
     await page.getByRole("button", { name: "Send Me a Code", exact: true }).click();
     const code = await codeFor(env, email, after);
-    await page.getByRole("group", { name: /Code from the email/ }).waitFor({ timeout: 15_000 });
+    await page.getByRole("group", { name: /Enter 6-digit code/ }).waitFor({ timeout: 15_000 });
     await page.keyboard.type(code, { delay: 25 });
     await page.getByRole("button", { name: /^Create account$/i }).click({ timeout: 25_000 });
     const walk = await completeDetails(env, page, "ledgerly", { add: { phone: randomPhone() }, tick: ["timezone"], stopAtReview: true, shotName: "auth-flows-flow-pages" });

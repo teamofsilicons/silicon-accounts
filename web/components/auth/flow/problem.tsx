@@ -35,7 +35,7 @@ export interface ProblemProps {
   /** What to do next. */
   hint?: string | null;
   error?: ApiError | null;
-  /** Developer details (shown small, in mono). */
+  /** Developer details (inside the disclosure). */
   details?: Array<[string, string | null | undefined]>;
   actions?: ProblemAction[];
   /** Paint the app's look when it is known and trustworthy; null for the Silicon Accounts look. */
@@ -73,14 +73,17 @@ export function Problem({ title, message, hint, error, details, actions, app }: 
           </div>
         ) : null}
         {rows.length ? (
-          <dl className={styles.details} aria-label="Details for the app's developers">
-            {rows.map(([label, value]) => (
-              <div key={label}>
-                <dt>{label}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
+          <details className={styles.technical}>
+            <summary>Technical details</summary>
+            <dl className={styles.details} aria-label="Details for the app's developers">
+              {rows.map(([label, value]) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </details>
         ) : null}
       </div>
     </HostedFrame>
@@ -88,18 +91,32 @@ export function Problem({ title, message, hint, error, details, actions, app }: 
 }
 
 /** "Opening sign-in" while /authorize creates the flow or a flow loads: the card's shape, quietly. */
-export function LoadingCard({ label = "Opening sign-in" }: { label?: string }) {
+export function LoadingCard({ label = "Opening sign-in", shape = "methods" }: { label?: string; shape?: "methods" | "device" | "interface" }) {
   return (
-    <div className={styles.skeleton} aria-busy="true">
+    <div className={styles.skeleton} data-shape={shape} aria-busy="true">
       <p className="sr-only" role="status">{label}</p>
       {/* The steps run in the browser (the flow's cookies prove it is this browser's): say so when script is off. */}
       <noscript>
         <p className={styles.noscript}>Signing in needs JavaScript. Turn it on for this site, then reload the page.</p>
       </noscript>
-      <SkeletonBlock width="72%" height="30px" index={0} />
-      <SkeletonBlock width="48%" height="14px" index={1} />
-      <SkeletonBlock width="100%" height="var(--control-height-md)" index={2} />
-      <SkeletonBlock width="100%" height="var(--control-height-md)" index={3} />
+      <SkeletonBlock width="68%" height="var(--space-8)" index={0} />
+      {shape === "methods" ? (
+        <>
+          <SkeletonBlock width="100%" height="var(--control-height-md)" index={1} />
+          <SkeletonBlock width="100%" height="var(--control-height-md)" index={2} />
+          <SkeletonBlock width="30%" height="var(--space-4)" index={3} />
+          <SkeletonBlock width="36%" height="var(--space-4)" index={4} />
+          <SkeletonBlock width="100%" height="var(--control-height-md)" index={4} />
+        </>
+      ) : (
+        <>
+          <SkeletonBlock width="100%" height={shape === "device" ? "6rem" : "4rem"} index={1} />
+          <SkeletonBlock width="100%" height={shape === "device" ? "8rem" : "10rem"} index={2} />
+        </>
+      )}
+      <SkeletonBlock width="100%" height="var(--control-height-md)" index={5} />
+      <SkeletonBlock width="72%" height="var(--space-4)" index={6} />
+      <SkeletonBlock width="42%" height="var(--space-4)" index={7} />
     </div>
   );
 }

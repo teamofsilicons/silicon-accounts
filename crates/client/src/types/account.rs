@@ -671,6 +671,12 @@ pub struct DeviceRequest {
     /// The label the CLI sent, e.g. `silicon-accounts CLI on build-box (linux)`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client_label: Option<String>,
+    /// Terminal-reported operating system.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device_os: Option<String>,
+    /// Terminal-reported IANA time zone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device_timezone: Option<String>,
     /// When the sign-in was started.
     #[serde(
         default,

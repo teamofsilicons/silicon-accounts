@@ -11,7 +11,7 @@
 .card { --sq-r: var(--radius-surface); --sq-fill: var(--surface); width: min(100%, 52.5rem); overflow: hidden; background: var(--sq-fill); box-shadow: 0 0 0 1px var(--border-subtle); }
 .bar { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4) var(--space-6); border-bottom: 1px solid var(--border-subtle); font: var(--label); letter-spacing: var(--label-tracking); }
 .glyph { display: grid; place-items: center; color: var(--foreground); }
-.glyph svg { width: auto; height: 10px; }
+.glyph svg { width: var(--space-5); height: var(--space-5); }
 .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--space-16); padding: var(--space-12); }
 .left { display: grid; align-content: start; justify-items: start; gap: var(--space-3); }
 .right { display: grid; align-content: start; gap: var(--space-6); }

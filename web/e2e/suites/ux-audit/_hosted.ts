@@ -269,10 +269,10 @@ export async function walkDetails(ctx: Ctx, page: Page, findings: Findings, plan
       }
       await adder.getByRole("button", { name: "Send code" }).click();
       const code = await codeFor(env, field === "email" ? value.toLowerCase() : value, after);
-      await page.getByRole("group", { name: /^Code from the/ }).first().waitFor({ timeout: 15_000 });
+      await page.getByRole("group", { name: /^Enter 6-digit code/ }).first().waitFor({ timeout: 15_000 });
       await stepReady(page);
       await auditStep(ctx, page, findings, `${label}-add-${field}-code`, states, { forced: plan.forced, fullPage: true });
-      await page.getByRole("group", { name: /^Code from the/ }).first().getByRole("textbox").first().click();
+      await page.getByRole("group", { name: /^Enter 6-digit code/ }).first().getByRole("textbox").first().click();
       await page.keyboard.type(code, { delay: 25 });
       await live(page, `${DETAILS_LIST} > li[data-field="${field}"]:not([data-missing])`).first().waitFor({ timeout: 15_000 });
       await stepReady(page);

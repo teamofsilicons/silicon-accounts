@@ -6,7 +6,7 @@
  * the last details page with its choices; Cancel ends the sign-in and the app gets nothing.
  */
 import { useState } from "react";
-import { Check, Lock } from "lucide-react";
+import { Checkbox } from "@teamofsilicons/silicon-ui/checkbox";
 import { Button } from "@teamofsilicons/silicon-ui/button";
 import type { ApiError } from "@/lib/api/errors";
 import type { ActionResult, FlowController } from "../flow/controller";
@@ -47,29 +47,16 @@ export function Review({ flow, ctl, notice }: ReviewProps) {
 
   return (
     <>
-      <StepHeading
-        title={`Check what ${app} sees`}
-        description={`${app} sees these now and whenever they change. You can remove its access at any time in your account.`}
-      />
+      <StepHeading title={`Check what ${app} sees`} />
       <FlowAlert error={errors.current} app={app} onSwitch={() => ctl.switchAccount()} />
       <ul data-sq="surface" className={styles.shareList} aria-label={`Shared with ${app}`}>
         {shared.map(field => (
           <li key={field.field} className={styles.shareRow} data-field={field.field} data-shared="">
+            <Checkbox checked disabled aria-label={label(field.field, field.label)} />
             <span className={styles.shareText}>
-              <span className={styles.shareLabel}>{label(field.field, field.label)}</span>
-              <span className={styles.shareValue}>{detailValue(field.field, field.value) ?? "Not added"}</span>
+              <span className={styles.shareLabel}>{detailValue(field.field, field.value) ?? "Not added"}</span>
+              <span className={styles.shareValue}>{label(field.field, field.label)}</span>
             </span>
-            {field.field === "profile" || field.mode === "required" ? (
-              <span className={styles.shareLock} title="Always shared">
-                <Lock size={14} strokeWidth={2} aria-hidden="true" />
-                <span>{field.field === "profile" ? "Always" : "Required"}</span>
-              </span>
-            ) : (
-              <span className={styles.shareLock}>
-                <Check size={14} strokeWidth={2} aria-hidden="true" />
-                <span>You chose</span>
-              </span>
-            )}
           </li>
         ))}
       </ul>
@@ -81,7 +68,6 @@ export function Review({ flow, ctl, notice }: ReviewProps) {
               <li key={field.field} className={styles.shareRow} data-field={field.field} data-kept="">
                 <span className={styles.shareText}>
                   <span className={styles.shareLabel}>{label(field.field, field.label)}</span>
-                  <span className={styles.shareValue}>{field.value === null ? "You have not added one" : "You left it unticked. Go back to share it."}</span>
                 </span>
               </li>
             ))}
@@ -96,9 +82,9 @@ export function Review({ flow, ctl, notice }: ReviewProps) {
         <Button variant="secondary" className={styles.wide} loading={pending === "back"} disabled={!!pending && pending !== "back"} onClick={() => void act("back", () => ctl.detailsBack())}>
           Back
         </Button>
-        <button type="button" className={styles.textButton} disabled={!!pending} onClick={() => void act("cancel", () => ctl.review(false))}>
-          {pending === "cancel" ? "Cancelling…" : "Cancel signing in"}
-        </button>
+        <Button variant="ghost" disabled={!!pending} onClick={() => void act("cancel", () => ctl.review(false))}>
+          Cancel signing in
+        </Button>
       </div>
     </>
   );

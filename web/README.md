@@ -199,6 +199,11 @@ development only: production answers 404 unless the server runs with `ACCOUNTS_K
 - **Danger buttons** (`styles/tokens.css`, 2026-11-21): hovered and pressed, every enabled `Button variant="danger"`
   fills a faint red (8% `--danger` over `--surface`) under its red border instead of Silicon UI's grey, by setting
   `--surface-muted` on `[data-variant="danger"]`. Only Button has a danger variant; a disabled one keeps the grey.
+- **Allo for sign-in** (2026-12-14). The default brand, its iframe, terminal approval and the Powered by
+  attribution use Allo. Branded pages keep their chosen fonts. `pnpm build:sdk` also serves the small
+  Latin subset and its OFL licence from `/sdk/` for the standalone provider error and Shadow DOM buttons.
+  The SDK starts that font in parallel with the app request. Hosts that block it with `font-src` still
+  get working buttons in their local fallback. See `assets/fonts/allo/README.md` for the subset recipe.
 - **Allo on trial** (2026-11-18): `--font-body` (and so `--font-display`) is Allo, self-hosted from
   `assets/fonts/allo` as `--font-allo` in `app/fonts.ts`, with the system font behind it. The note below is the shipped type.
 - **Typography** (`styles/tokens.css`, `app/fonts.ts`, 2026-11-09): Silicon UI's typography as it ships, in Hanken
@@ -929,3 +934,13 @@ and migration behavior. App webhook management remains on the developer site.
 ## Browser profile switching
 
 The header and Your Accounts load the browser’s independently authenticated profiles and their linked work accounts from `GET /v1/session/accounts`. Switching through `POST /v1/session/accounts/switch` opens Home with a fresh page cache. Account-page requests include the UUID rendered by the tab in `X-Accounts-Profile` so an old tab cannot apply a change to a different active account. App logos come from the app record. An empty account keeps the Home introduction visible.
+
+## Hosted sign-in artwork
+
+`components/foundation/ready-image.tsx` keeps an image fallback in place until decoding finishes. The hosted
+frame warms the active logo and desktop artwork. The Interface review and confirmation share a
+`DecodedImageProvider` so approved logos already on screen stay sharp through the transition.
+The handoff uses inline vectors and CSS, with a static final state for reduced motion.
+Use `CHROME_CHANNEL=chrome` for the hosted checks and redirect test with a local Chrome installation.
+Deploy `0046_terminal_details.sql` before the API changes. Deploy the API before the web client so interface
+decisions can include `approved_app_ids`.

@@ -221,3 +221,17 @@ Silicon's activity, automation, cloud services, per-field sharing.
 The profile menu adds independent personal accounts and their linked work accounts. Home shows one pending item at a time with the full count, and keeps the introduction visible while both Apps and Silicons are empty. Personal info shows both contact editors even before an address has been added. These changes follow the requested behavior.
 
 The requested Your Accounts layout gives the person and organization distinct places in each work row. The account picture leads the row and the organization logo accompanies its name.
+
+## Hosted OAuth · 2026-12-14
+
+- Category 6, requested in session. The painted sign-in card extends to terminal, problem and loading states.
+  The centered mascot, shorter verification and migration text, equal method buttons, compact value-first lists,
+  app-level sharing and animated return supersede the earlier layouts.
+- Category 2, components adapted to the flow. Silicon UI checkboxes retain their touch areas. Inset separators
+  follow the labels. Reduced motion uses a static confirmation and delayed artwork keeps its fallback.
+- Kept by request (2026-12-14). Compact Interface app headers reserve three lines and use 44px logos.
+  The permission list expands separately, so the header stays in place when selections change.
+- Category 6, requested on 2026-12-14. The completion enters in place, with a liquid transfer and a check
+  that becomes a lock. Allo replaces the remaining system and monospace defaults in sign-in.
+- Category 6, approved on 2026-12-15. One line supersedes the liquid version. Use the supplied Team of
+  Silicons logo on the header and sender and the selected apps on the receiving side.

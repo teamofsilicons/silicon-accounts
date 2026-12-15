@@ -129,7 +129,7 @@ export const journeys: Journey[] = [
         await field.fill(email);
         await page.getByRole("button", { name: "Send Me a Code", exact: true }).click();
         const code = await codeFor(env, email, after);
-        await page.getByRole("group", { name: /Code from the email/ }).waitFor({ timeout: 20_000 });
+        await page.getByRole("group", { name: /Enter 6-digit code/ }).waitFor({ timeout: 20_000 });
         await stepReady(page);
         await reflow(ctx, page, findings, "hosted-briefcase-code");
         await page.getByRole("textbox", { name: /digit 1 of 6/ }).first().click();

@@ -40,6 +40,8 @@ async fn view(
     let mut out = json!({
         "user_code": d.user_code,
         "client_label": d.client_label,
+        "device_os": d.device_os,
+        "device_timezone": d.device_timezone,
         "created_at": format_rfc3339_ms(d.created_at),
         "expires_at": format_rfc3339_ms(d.expires_at),
         // pending | approved | denied | consumed | expired (a pending code past its 10 minutes)

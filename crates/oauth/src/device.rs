@@ -53,6 +53,8 @@ const MAX_LABEL_CHARS: usize = 100;
 #[derive(Default, Deserialize)]
 struct AuthorizeParams {
     client_label: Option<String>,
+    device_os: Option<String>,
+    device_timezone: Option<String>,
     client_id: Option<String>,
     scope: Option<String>,
 }
@@ -110,7 +112,7 @@ pub(crate) async fn authorize(
     )
     .await?;
     let label = clean_label(params.client_label.as_deref());
-    let start = match &client {
+    let (app_id, scopes) = match &client {
         DeviceClient::FirstParty => {
             if let Some(scope) = opt(params.scope.as_deref()) {
                 // First-party tokens always carry `profile`; the scope is only checked for typos.
@@ -120,8 +122,7 @@ pub(crate) async fn authorize(
                     )
                 })?;
             }
-            let mut conn = state.db.acquire().await?;
-            tokens::create_device(&mut conn, &state.keys.pepper, label.as_deref()).await?
+            (FIRST_PARTY_APP_ID, None)
         }
         DeviceClient::App(app, scopes) => {
             rate_limit::enforce_pool(
@@ -131,17 +132,25 @@ pub(crate) async fn authorize(
                 &format!("device sign-ins started for {}", app.name),
             )
             .await?;
-            let mut conn = state.db.acquire().await?;
-            tokens::create_app_device(
-                &mut conn,
-                &state.keys.pepper,
-                &app.app_id,
-                label.as_deref(),
-                Some(scopes),
-            )
-            .await?
+            (app.app_id.as_str(), Some(scopes.as_slice()))
         }
     };
+    let timezone = params
+        .device_timezone
+        .as_deref()
+        .and_then(|tz| accounts_core::normalize::normalize_timezone(tz).ok());
+    let os = clean_label(params.device_os.as_deref());
+    let mut conn = state.db.acquire().await?;
+    let start = tokens::create_device_request(
+        &mut conn,
+        &state.keys.pepper,
+        app_id,
+        label.as_deref(),
+        scopes,
+        os.as_deref(),
+        timezone.as_deref(),
+    )
+    .await?;
     let verification_uri = state.settings.url("/device");
     let verification_uri_complete = format!("{verification_uri}?code={}", start.user_code);
     Ok(no_store(

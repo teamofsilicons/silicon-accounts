@@ -1240,16 +1240,28 @@ fn error_page(settings: &Settings, headers: &HeaderMap, error: ApiError) -> Resp
     let status = error.status;
     let hint = error.hint.clone().unwrap_or_default();
     let html = format!(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
-         <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
-         <title>Sign-in can't continue · Silicon Accounts</title></head>\
-         <body style=\"margin:0;padding:24px;background:#F7F8FA;color:#292929;font-family:system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif\">\
-         <main id=\"callback-error\" data-error=\"{code}\" style=\"max-width:480px;margin:10vh auto\">\
-         <h1 style=\"font-weight:500;font-size:24px\">This sign-in can't continue</h1>\
-         <p>{message}</p><p style=\"color:#5C6370\">{hint}</p>\
-         <p><a href=\"{site}\" style=\"color:#1F5FB8\">Go to Silicon Accounts</a></p></main>\
-         <footer style=\"text-align:center;font-size:13px;color:#5C6370\">Powered by \
-         <a href=\"{product}\" style=\"color:#1F5FB8\">Silicon Accounts</a></footer></body></html>",
+        r#"<!doctype html><html lang="en"><head><meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Couldn’t finish signing in · Silicon Accounts</title>
+        <link rel="preload" href="/sdk/signin-v1.woff2" as="font" type="font/woff2" crossorigin>
+        <style>
+        @font-face{{font-family:Allo;src:url('/sdk/signin-v1.woff2') format('woff2');font-weight:400 700;font-display:swap}}
+        *{{box-sizing:border-box}}body{{margin:0;padding:24px;min-height:100vh;display:grid;place-content:center;background:#f4f4f4 url('/banner/bg-110.webp') center/cover;color:#191919;font:14px/1.5 Allo,system-ui,sans-serif}}
+        main{{max-width:480px;background:white;border-radius:18px;box-shadow:0 8px 40px #0001}}
+        header{{display:flex;align-items:center;gap:12px;padding:16px 24px;border-bottom:1px solid #eee;font-weight:500}}
+        section{{padding:48px;text-align:center}}h1{{margin:0;font-size:24px;line-height:1.2;letter-spacing:-.04em}}
+        p,details{{color:#555}}details{{margin-top:20px;overflow-wrap:anywhere;font-size:13px}}summary{{cursor:pointer}}
+        section>a{{display:block;margin-top:24px;padding:12px;background:#191919;color:white;text-decoration:none;border-radius:8px}}
+        footer{{text-align:center;margin-top:24px;font-size:13px}}footer a{{color:inherit}}
+        @media(max-width:640px){{body{{display:block;padding:0;background:white}}section{{padding:32px 24px}}main{{max-width:none;box-shadow:none}}}}
+        </style></head><body>
+        <main id="callback-error" data-error="{code}">
+        <header>{mark}Sign in with Team of Silicons</header>
+        <section><h1>Couldn’t finish signing in</h1><p>Start again from the app in the same browser.</p>
+        <a href="{site}">Go to Silicon Accounts</a>
+        <details><summary>Technical details</summary>{message} {hint}</details></section></main>
+        <footer>Powered by <a href="{product}">Silicon Accounts</a></footer></body></html>"#,
+        mark = include_str!("team-mark.svg"),
         code = escape(&error.code),
         message = escape(&error.message),
         hint = escape(&hint),

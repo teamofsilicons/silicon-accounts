@@ -1737,13 +1737,80 @@ async fn interface_consent_issues_a_separate_catalog_token() {
     assert_eq!(flow["consent_required"], true);
     assert_eq!(flow["apps"][0]["app_id"], "silicon-apps-catalog");
     let approved = decide(&ctx, &cookie, flow["flow_id"].as_str().unwrap(), true).await;
-    let issued = ctx.call(router(), exchange(&code(&approved), "catalog-signin")).await;
+    let issued = ctx
+        .call(router(), exchange(&code(&approved), "catalog-signin"))
+        .await;
     assert_eq!(issued.status, 200, "{}", issued.json);
     assert!(issued.json["apps"].get("silicon-apps").is_none());
-    let token = issued.json["apps"]["silicon-apps-catalog"]["access_token"].as_str().unwrap();
+    let token = issued.json["apps"]["silicon-apps-catalog"]["access_token"]
+        .as_str()
+        .unwrap();
     let mut conn = ctx.conn().await;
     use accounts_core::repo::tokens::verify_access_token;
-    let verified = verify_access_token(&mut conn, &ctx.state.keys, token, Some("silicon-apps-catalog")).await.unwrap();
+    let verified = verify_access_token(
+        &mut conn,
+        &ctx.state.keys,
+        token,
+        Some("silicon-apps-catalog"),
+    )
+    .await
+    .unwrap();
     assert_eq!(verified.family.account_uuid, account.uuid);
-    assert!(verify_access_token(&mut conn, &ctx.state.keys, token, Some("silicon-apps")).await.is_err());
+    assert!(
+        verify_access_token(&mut conn, &ctx.state.keys, token, Some("silicon-apps"))
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
+async fn selected_apps_limit_both_exchange_and_refresh() {
+    let ctx = TestContext::new().await;
+    let (account, cookie, app) = fixture(&ctx, "unverified", true).await;
+    let (other, _) = ctx.app_owned("other", Some(&account.uuid)).await;
+    sqlx::query("update interface_auth_clients set app_ids=$1 where interface_id='potato'")
+        .bind(vec![app.clone(), other.app_id.clone()])
+        .execute(&ctx.state.db)
+        .await
+        .unwrap();
+    let flow = begin(&ctx, &cookie).await;
+    let id = flow["flow_id"].as_str().unwrap();
+    let request = |ids: Value, scopes: Value| {
+        Req::post(&format!("/v1/interface-auth/flows/{id}/decision"))
+            .session(&ctx.state.settings, &cookie)
+            .json(json!({"approve":true,"approved_app_ids":ids,"optional_scopes":scopes}))
+    };
+    for ids in [json!([]), json!([app, app]), json!(["unknown"])] {
+        assert_eq!(
+            ctx.call(router(), request(ids, json!({}))).await.status,
+            400
+        );
+    }
+    assert_eq!(
+        ctx.call(
+            router(),
+            request(json!([app]), json!({(other.app_id.clone()):["email"]}))
+        )
+        .await
+        .status,
+        400
+    );
+    let approve = || request(json!([app]), json!({(app.clone()):[]}));
+    let approved = ctx.call(router(), approve()).await;
+    assert_eq!(approved.status, 200, "{}", approved.json);
+    assert_eq!(ctx.call(router(), approve()).await.json, approved.json);
+    let issued = ctx
+        .call(router(), exchange(&code(&approved.json), "first"))
+        .await;
+    assert_eq!(issued.status, 200, "{}", issued.json);
+    let renewed = ctx
+        .call(
+            router(),
+            refresh(issued.json["refresh_token"].as_str().unwrap(), "refresh"),
+        )
+        .await;
+    for tokens in [issued, renewed] {
+        assert_eq!(tokens.json["apps"].as_object().unwrap().len(), 1);
+        assert!(tokens.json["apps"][&app]["access_token"].is_string());
+    }
 }

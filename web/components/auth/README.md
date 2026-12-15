@@ -15,7 +15,8 @@ branding runtime); the product contract is `understanding/UNDERSTANDING.md`.
 | `/authorize/flow/[id]` | `flow-page.tsx` | One sign-in, driven by `FlowView.step`: the Opening page (`method=google\|apple`), `choose_method` (Continue as / Use another account, Google and Apple, email or phone; the sign-in or sign-up version by `intent`), `verify_code`, `signup`, `details` (each page of the app's flow), `review`, `complete`, `failed`. Google and Apple come back here. |
 | `/sign-in` | `sign-in.tsx` | Both ends of the account site's own sign-in (first-party app `silicon-accounts`, redirect `{origin}/sign-in`): starts it with `return_to` remembered against the state, and finishes it (`?code&state`, or `?error&state` with a way to try again). A code or error counts only when this browser saved its state; the page never shows the address's `error` or `error_description` (fixed words per error code), so nobody can put their own text on it with a link. |
 | `/goodbye` | `goodbye.tsx` | After an account is deleted (the prototype's "gone" screen): "Your account is deleted", every app told, the CarbonID held for 10 days (named from this tab's session storage, `lib/deleted-account.ts`, never the address), Start Again. |
-| `/device` | `device.tsx` | Approving a terminal sign-in: enter (or arrive with) the code, review it (the whole client label, who approves, when it expires), approve or deny, and every status after. The silicon-accounts CLI's sign-in is shown in the Silicon Accounts look; an app's own command-line tool (`GET /v1/device/{user_code}` names its `app` and `scopes`) in the app's look, with "Sign in to {app}?", what the app will see and "Powered by"; a code that runs out while the page is open turns into "This code expired" by the clock. Signed out, it signs in and comes back with the code. |
+| `/device` | `device.tsx` | Compare the terminal code and check the reported name, OS, time zone, destination and permissions. Approval still expires on the original clock. |
+| `/interface-authorize` | `interface-authorize.tsx` | Select apps and details, then send the approved IDs and per-app choices. Critical actions remain visible when collapsed. Trusted redirects keep the server defaults. |
 | `/embed/v1/buttons` | `embed/embed-buttons.tsx` | The buttons apps frame: a button per method ("Continue with Google", "Continue with email", "Continue with phone number"…, `method=` keeps one), or with `buttons=intents` "Sign in" and "Sign up" (`intent=` keeps one), each opening our pages (`intent=signup` the sign-up version). No email or phone is ever passed on. The page declares the frame's color scheme from `theme` on the first byte. A config read the browser cut off is tried twice more (after 0.5 s and 1.5 s) before a problem is reported: Safari cancels a frame's requests when the page around it starts leaving, before the answer (`network_error`) or after its 200 headers while the body is still on its way (`http_200`). |
 
 ## The prototype's pages (2026-11-12)
@@ -42,7 +43,7 @@ opening PhoneField. "Not You?" stays on the sign-up: the verified address is som
   and name, and "Powered by Silicon Accounts" outside the branded subtree (in the split layout, in the form's column).
 - `flow/morph.tsx`: the card morph between steps (Arc's sign-in block motion); the leaving step is inert.
 - `flow/parts.tsx`: headings, field notes, alerts, rows, provider buttons, the code entry (submits on the sixth digit,
-  shakes, tries left, a live lockout, expiry, resend), and the email/phone form. The account and destination rows never
+  warnings for the last three attempts, expiry and resend), and the email/phone form. The account and destination rows never
   cut a name, c:id or address short: the action moves under the text when it needs the room, and an address breaks after
   "@" or before a ".". "Resend code in 0:27" is named by exactly those words (a visually hidden copy; the rolling digits
   are aria-hidden) and shows keyboard focus while it waits.
@@ -65,17 +66,15 @@ opening PhoneField. "Not You?" stays on the sign-up: the verified address is som
 
 ## The v2 pages (UNDERSTANDING.md "What's shared with the app", "Flows", "Adding sign-in to an app")
 
-- **The methods page in sections** (2026-11-19, Anil, /__signin D): the app (its icon as the account site's AppMark, its
-  name, its `copy.subtitle` in the muted grey; in the split layout the side beside the form shows it, and the frame's own
-  header steps aside on this page), then "Sign in with your Team of Silicons account" over the ways in: soft Google and
-  Apple buttons, "or get a code", "Email or phone", Send Me a Code; or, for a browser already signed in, the account,
-  Continue as and Use Another Account. 40 between the sections, 16 inside the sign-in, 32 to the small print. The app's
-  `copy.title` / `copy.signup_title` is the browser tab's title and the split layout's large text. No "No passwords"
-  note.
-- **Intents.** `FlowView.intent` (`signin` default, `signup`) picks the sign-in or the sign-up version of the methods page:
-  "Sign in with your Team of Silicons account" / "Sign up with your Team of Silicons account" (the app's `copy.title` /
-  `copy.signup_title` in the tab), "Other ways to sign in/up", the split layout's "Sign in"/"Sign up" label.
-  The account logic does not change: a first visit is a sign-up either way.
+- **Methods and intents.** The heading, tab and split hero use “Sign in to {app}” or “Sign up to {app}”.
+  The embedded method buttons and the SDK give each method equal visual weight.
+- **Completion.** The One line SVG shows only approved scope names and selected apps. Cards fold into
+  the Team of Silicons mark, a stroke draws the lock, and the destination marks dissolve into checks that
+  close into locks. One to three recipients get individual marks. Four share a tile. Larger sets show the
+  first three and a count. The header and sender share `flow/team-mark.tsx`. The standalone provider error
+  embeds the same SVG in the API. The motion in `steps/handoff-motion.ts` ends at 3.47 seconds. The last three
+  seconds show a countdown. Continue skips the animation. Silent requests, failures and intermediate interface proofs leave
+  immediately. Reduced motion shows a static confirmation and returns after a short pause.
 - **Direct buttons** (`FlowView.method_hint`). `email`/`phone` open on that method's empty field (nothing is ever
   prefilled; there is no login_hint), with "Other ways to sign in". `google`/`apple` first show the **Opening page**
   (`steps/opening.tsx`): "Opening Google to sign you in to Briefcase…" (or `copy.opening_title` with `{provider}` and
@@ -86,11 +85,11 @@ opening PhoneField. "Not You?" stays on the sign-up: the verified address is som
   back with an error (a cancelled Google sign-in) shows the methods page with the error instead.
 - **Details** (`steps/details.tsx`, `FlowView.details`): one page of the app's flow, with the step's own title,
   subtitle, continue label and layout (`HostedFrame`'s `layout` overrides the branding's for that page), "Step 1 of 2"
-  when the sign-in shows several pages. Required details are locked ("Required"); a required email or phone the
+  when the sign-in shows several pages. Required details use checked, disabled controls; a required email or phone the
   account lacks is added right there (`details/add` → the code → `details/verify`), and Continue says what is still
-  missing instead of asking the server. Optional details are checkboxes, unticked until the Carbon ticks them (the
-  server's `shared` starts them: ticked when shared before, or when the Carbon just added that email or phone on the
-  page). The first page shows the account (with "Switch account") and the profile every app sees. Continue sends the
+  missing before submitting. Optional details start unchecked on a fresh review, even when previously granted.
+  The server skips pages with no new requests unless review is forced. Back restores choices from this flow.
+  The first page includes Switch Account and the profile. Continue sends the
   ticked optional details of the page (`details/continue {share}`), Back returns with the choices kept
   (`details/back`), Cancel ends the sign-in (`review {approve:false}`, the app gets error=access_denied). Without a flow
   of its own an app gets one page: the what's-shared screen ("Share and continue").
@@ -99,10 +98,9 @@ opening PhoneField. "Not You?" stays on the sign-up: the verified address is som
 - Every page, the Opening page and the details and review pages included, keeps "Powered by Silicon Accounts" linking
   to https://accounts.teamofsilicons.com (HostedFrame renders it outside the branded subtree).
 
-The sign-up photo uploads to the sign-up itself as soon as it is picked (`POST /v1/flows/{id}/signup/photo`); the
-account takes it when it is created. Finishing an imported account names the app that imported it
-(`signup.imported_by`), which may be another app than the one being signed into ("Legacy CRM added you to Silicon
-Accounts. Check the details it gave us, then continue to Briefcase."), and names no app when the server does not say. "Not you?" calls `POST /v1/flows/{id}/switch`, which ends that sign-up in this
+The sign-up mascot renders locally. On submit the chosen PNG is attached via `POST /v1/flows/{id}/signup/photo`.
+Existing photos stay in place until changed. Imported accounts receive the same short migration message.
+"Not you?" calls `POST /v1/flows/{id}/switch`, which ends that sign-up in this
 browser (the server clears its cookie).
 
 The hosted content renders after hydration: the flow is read in the browser (its cookies prove it is this browser's)

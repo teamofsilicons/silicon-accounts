@@ -67,8 +67,8 @@ export const journeys: Journey[] = [
       results.check("…prefilled with what legacy-crm imported (not Google's name)", seen.id === `gina_${t}` && seen.name === "Gina Imported", JSON.stringify(seen));
       results.check("…and it doesn't say Briefcase added them: legacy-crm did", !/Briefcase added you/.test(text) && !/CarbonID Briefcase set up for you/.test(text), text.match(/[^.]*added you[^.]*\.|This is the (?:CarbonID|id)[^.]*\./g)?.join(" | ") ?? text.slice(0, 200));
       results.check(
-        "…it names legacy-crm and where they are going: \"Legacy CRM added you to Silicon Accounts. Check the details it gave us, then continue to Briefcase.\" and \"This is the CarbonID Legacy CRM set up for you.\"",
-        text.includes("Legacy CRM added you to Silicon Accounts. Check the details it gave us, then continue to Briefcase.") && text.includes("This is the CarbonID Legacy CRM set up for you."),
+        "The setup page confirms the migration and identifies the public Carbon ID",
+        text.includes("Your account was securely migrated to Silicon Accounts. Confirm your details to continue.") && text.includes("This is your public carbon id"),
         text.match(/[^.]*added you[^.]*\.[^.]*\.|This is the (?:CarbonID|id)[^.]*\./g)?.join(" | ") ?? text.slice(0, 200),
       );
       const flow = await flowView(page);
@@ -121,7 +121,7 @@ export const journeys: Journey[] = [
         await field.fill(email);
         await page.getByRole("button", { name: "Send Me a Code", exact: true }).click();
         const code = await codeFor(env, email, after);
-        await page.getByRole("group", { name: /Code from the email/ }).waitFor({ timeout: 15_000 });
+        await page.getByRole("group", { name: /Enter 6-digit code/ }).waitFor({ timeout: 15_000 });
         await page.keyboard.type(code, { delay: 30 });
         await page.getByRole("button", { name: /^Finish setup$/i }).waitFor({ timeout: 20_000 });
       };
@@ -191,7 +191,7 @@ export const journeys: Journey[] = [
       await field.fill(email);
       await page.getByRole("button", { name: "Send Me a Code", exact: true }).click();
       const code = await codeFor(env, email, after);
-      await page.getByRole("group", { name: /Code from the email/ }).waitFor({ timeout: 15_000 });
+      await page.getByRole("group", { name: /Enter 6-digit code/ }).waitFor({ timeout: 15_000 });
       await page.keyboard.type(code, { delay: 30 });
       const idField = page.getByRole("textbox", { name: "Your CarbonID" });
       await idField.waitFor({ timeout: 30_000 });
@@ -201,8 +201,8 @@ export const journeys: Journey[] = [
       const flow = await flowView(page);
       results.check("at pixel-studio, the email code leads to \"Finish setting up your account\" prefilled with the account's details (legacy-crm's import)", /Finish setting up your account/.test(text) && (await idField.inputValue()) === `xena_${t}` && (await page.getByRole("textbox", { name: "Your name" }).inputValue()) === "Xena From The CRM", text.slice(0, 300));
       results.check(
-        "…and names the app whose import created the account: \"Legacy CRM added you to Silicon Accounts. Check the details it gave us, then continue to Pixel Studio.\" (flow imported_by legacy-crm)",
-        text.includes("Legacy CRM added you to Silicon Accounts. Check the details it gave us, then continue to Pixel Studio.") && text.includes("This is the CarbonID Legacy CRM set up for you.") && !/Pixel Studio added you/.test(text) && flow?.signup?.imported_by?.app_id === "legacy-crm",
+        "The setup page confirms the migration and identifies the public Carbon ID",
+        text.includes("Your account was securely migrated to Silicon Accounts. Confirm your details to continue.") && text.includes("This is your public carbon id") && !/Pixel Studio added you/.test(text) && flow?.signup?.imported_by?.app_id === "legacy-crm",
         `${text.match(/[^.]*added you[^.]*\.[^.]*\.|This is the (?:CarbonID|id)[^.]*\./g)?.join(" | ") ?? text.slice(0, 200)}; imported_by ${JSON.stringify(flow?.signup?.imported_by)}`,
       );
       await page.getByRole("button", { name: /^Finish setup$/i }).click();

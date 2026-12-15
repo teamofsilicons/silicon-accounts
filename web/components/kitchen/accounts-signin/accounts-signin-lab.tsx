@@ -23,7 +23,7 @@ import { Input } from "@teamofsilicons/silicon-ui/input";
 import SegmentedControl from "@teamofsilicons/silicon-ui/segmented-control";
 import { LinkItem, Row, Section, Tile } from "@/components/account/parts/rows";
 import { AppleMark, GoogleMark, OrDivider } from "@/components/auth/flow/parts";
-import { AccountsGlyph } from "@/components/foundation/shell/brand-mark";
+import { TeamMark } from "@/components/auth/flow/team-mark";
 import { AppMark } from "@/components/account/parts/app-mark";
 import { BrandingScope, PoweredBy } from "@/components/foundation/branding/branding";
 import type { Branding } from "@/lib/api/types";
@@ -149,7 +149,7 @@ function Screen({ left, children }: { left: ReactNode; children: ReactNode }) {
       <div className={styles.card} data-sq="surface">
         <div className={styles.bar}>
           {look === "app" ? <span className={styles.pairMark} aria-hidden="true"><AppMark app={APP_ICON} size={20} decorative /><span className={styles.pairSep}>·</span></span> : null}
-              <span className={styles.glyph} aria-hidden="true"><AccountsGlyph /></span>
+              <span className={styles.glyph} aria-hidden="true"><TeamMark /></span>
           Sign in with Team of Silicons
         </div>
         <div className={styles.cols}>
@@ -175,9 +175,10 @@ function ToApp() {
 }
 
 function SignIn() {
+  const APP = useAppName();
   const go = useContext(GoContext);
   return (
-    <Screen left={<><h1 className={styles.title}>Sign in</h1><ToApp /></>}>
+    <Screen left={<><h1 className={styles.title}>Sign in to {APP}</h1></>}>
       {/* Google and Apple first, then the code (Anil, 2026-11-19), as the real methods page orders them. */}
       <div className={styles.stack}>
         <Button variant="soft" className={styles.wide} onClick={noop}><span className={styles.provider}><GoogleMark />Continue with Google</span></Button>
@@ -194,10 +195,10 @@ function EnterCode() {
   const go = useContext(GoContext);
   const flow = useContext(FlowContext);
   return (
-    <Screen left={<><h1 className={styles.title}>Check your email</h1><Chip label={ME.email} /></>}>
-      <p className={styles.text}>A 6-digit code was sent to <strong>{ME.email}</strong>. It works for 10 minutes.</p>
+    <Screen left={<><h1 className={styles.title}>Check your email</h1></>}>
+      <p className={styles.text}>We sent a 6 digit code to <strong>{ME.email}</strong>. Valid for 10 mins</p>
       <div className={styles.group}>
-        <Input label="Enter code" inputMode="numeric" maxLength={6} autoComplete="one-time-code" />
+        <Input label="Enter 6-digit code" inputMode="numeric" maxLength={6} autoComplete="one-time-code" />
         <Button variant="link" size="sm" onClick={noop}>Send a New Code</Button>
       </div>
       <div className={styles.actions}><Button variant="ghost" onClick={() => go(flow === "signup" ? "signup" : "signin")}>Try Another Way</Button><Button onClick={() => go(flow === "signup" ? "create" : "choose")}>Next</Button></div>
@@ -306,9 +307,10 @@ function ShareDetails() {
  * a first visit makes the account either way.
  */
 function SignUp() {
+  const APP = useAppName();
   const go = useContext(GoContext);
   return (
-    <Screen left={<><h1 className={styles.title}>Create your account</h1><ToApp /></>}>
+    <Screen left={<><h1 className={styles.title}>Sign up to {APP}</h1></>}>
       <div className={styles.stack}>
         <Button variant="soft" className={styles.wide} onClick={() => go("create")}><span className={styles.provider}><GoogleMark />Continue with Google</span></Button>
         <Button variant="soft" className={styles.wide} onClick={() => go("create")}><span className={styles.provider}><AppleMark />Continue with Apple</span></Button>
@@ -333,13 +335,12 @@ function CreateAccount({ variant = "new" }: { variant?: "new" | "taken" | "impor
   const [id, setId] = useState(variant === "taken" ? "saket" : "saket");
   const imported = variant === "imported";
   const taken = variant === "taken" && id === "saket";
-  const importer = "Legacy CRM";
   return (
     <Screen
       left={(
         <>
           <h1 className={styles.title}>{imported ? "Finish setting up your account" : `Welcome to ${APP}`}</h1>
-          <p className={styles.line}>{imported ? `${importer} added you to Silicon Accounts. Check the details it gave us, then continue to ${APP}.` : "This is how people and Silicons will see you in every app."}</p>
+          {imported ? <p className={styles.line}>Your account was securely migrated to Silicon Accounts. Confirm your details to continue.</p> : null}
         </>
       )}
     >
@@ -360,7 +361,7 @@ function CreateAccount({ variant = "new" }: { variant?: "new" | "taken" | "impor
           value={id}
           onChange={event => setId(event.target.value)}
           error={taken ? "c:saket is taken." : undefined}
-          description={taken ? undefined : imported ? `This is the CarbonID ${importer} set up for you. Keep it, or pick another.` : `c:${id} is available. Others type it to find you; you can change it later in Personal info.`}
+          description={taken ? undefined : imported ? "This is your public carbon id" : <><span style={{ color: "var(--success)" }}>c:{id} is available.</span><br />This is your public carbon id</>}
         />
         {taken ? (
           <div className={styles.suggestions}>
@@ -379,7 +380,7 @@ const CreateImported = () => <CreateAccount variant="imported" />;
 function Done() {
   const APP = useAppName();
   return (
-    <Screen left={<><h1 className={styles.title}>Signed in to {APP}</h1><p className={styles.line}>As <span className={styles.mono}>{ME.id}</span>. Taking you to {APP} now.</p></>}>
+    <Screen left={<><h1 className={styles.title}>Securely signed into {APP}</h1><p className={styles.line}>Taking you to {APP} in 3</p></>}>
       {/* One centred column under the heading: the photo over the name and CarbonID, then the way back, full width. */}
       <div className={styles.doneBlock}>
         <Avatar name={ME.name} size="xl" />

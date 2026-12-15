@@ -11,7 +11,8 @@
  * and "Powered by" (Anil, 2026-11-18: "two very different designs, we need to make this uniform").
  */
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { AccountsGlyph } from "@/components/foundation/shell/brand-mark";
+import { ReadyImage, useWarmImage } from "@/components/foundation/ready-image";
+import { TeamMark } from "@/components/auth/flow/team-mark";
 import { BrandAside, BrandPanel, BrandStage, BrandingScope, PoweredBy } from "@/components/foundation/branding/branding";
 import { useTheme } from "@/components/foundation/theme/use-theme";
 import type { BrandLayout, Branding } from "@/lib/api/types";
@@ -28,6 +29,9 @@ import styles from "./flow.module.css";
  * continue to {app}"). Team of Silicons' Help, Privacy and Terms go under the card once those pages exist (they 404 on
  * teamofsilicons.com as of 2026-11-19).
  */
+const WarmLogo = createContext<string | null>(null);
+export const useWarmLogo = () => useContext(WarmLogo);
+
 const TosFrameContext = createContext(false);
 export const useTosFrame = () => useContext(TosFrameContext);
 
@@ -44,15 +48,14 @@ export function AppIdentity({ app, paint, hideName, className }: { app: FrameApp
   const own = app ? brandLogo(branding, { logo_url: app.logo_url ?? null, logo_dark_url: app.logo_dark_url ?? null }, paint) : null;
   // Our own first-party apps (the account site, the developer site) wear the Silicon Accounts mark.
   const logo = own ?? (app?.app_id === "silicon-accounts" || app?.first_party ? "/icon.svg" : null);
-  const [broken, setBroken] = useState<string | null>(null);
   if (!app || (!logo && !branding.show_app_name)) return null;
-  const showLogo = !!logo && broken !== logo;
-  const showName = (branding.show_app_name && !hideName) || !showLogo;
+  const showName = (branding.show_app_name && !hideName) || !logo;
   return (
     <div className={["sa-brand-header", className].filter(Boolean).join(" ")}>
-      {showLogo ? (
-        // eslint-disable-next-line @next/next/no-img-element -- app logos are arbitrary https or data URLs, shown as they are.
-        <img className="sa-brand-logo" src={logo} alt={showName ? "" : app.name} decoding="async" referrerPolicy="no-referrer" onError={() => setBroken(logo)} />
+      {logo ? (
+        <span className={styles.logoSlot} role="img" aria-label={showName ? undefined : app.name} aria-hidden={showName || undefined}>
+          <ReadyImage key={logo} src={logo} fallback={app.name.slice(0, 1)} />
+        </span>
       ) : null}
       {showName ? <span className="sa-brand-name">{app.name}</span> : null}
     </div>
@@ -129,13 +132,17 @@ export function HostedFrame({ app, site: siteProp, title, subtitle, children, fo
   // Silicon Accounts' own pages are cards; an app in the default look keeps its own layout, background and density.
   const own = !!siteProp || !app;
   // An app in the default look: Team of Silicons' own sign-in card (TosFrameContext).
-  const tos = defaultLook && !own;
+  const tos = defaultLook || own;
+  const logo = brandLogo(branding, { logo_url: app?.logo_url ?? null, logo_dark_url: app?.logo_dark_url ?? null }, paint);
+  const logoReady = useWarmImage(logo);
+  const art = tos ? "/banner/bg-110.webp" : branding.background_style === "image" ? branding.background_image_url : null;
+  const painted = useWarmImage(art, tos);
   const layout = own || tos ? "card" : branding.layout;
   const panel = (
     <BrandPanel as="main" className={styles.panel} aria-busy={busy || undefined} data-fonts={fontsReady ? "ready" : "loading"} data-frame={tos ? "tos" : undefined}>
       {tos ? (
         <div className={styles.tosBar}>
-          <span className={styles.tosGlyph} aria-hidden="true"><AccountsGlyph /></span>
+          <span className={styles.tosGlyph} aria-hidden="true"><TeamMark /></span>
           Sign in with Team of Silicons
         </div>
       ) : null}
@@ -170,19 +177,21 @@ export function HostedFrame({ app, site: siteProp, title, subtitle, children, fo
   );
 
   return (
-    <TosFrameContext.Provider value={tos}>
-    <div className={styles.hosted} data-paint={paint} data-layout={layout} data-site={site || undefined} data-frame={tos ? "tos" : undefined}>
-      {site ? (
-        // The site's own brand tokens (styles/tokens.css): Silicon Accounts itself in the card layout, an app in the
-        // default look in its own.
-        <div className={`sa-brand ${styles.scope}`} data-layout={layout} data-bg={own ? "plain" : branding.background_style} data-density={own ? "comfortable" : branding.density} data-look="silicon">{stage}</div>
-      ) : (
-        <BrandingScope branding={branding} theme={paint} className={styles.scope} onFontsReady={() => setFontsLoaded(true)}>
-          {stage}
-        </BrandingScope>
-      )}
-      {poweredBy ? <PoweredBy theme={paint} overlay className={styles.powered} /> : null}
-    </div>
-    </TosFrameContext.Provider>
+    <WarmLogo.Provider value={logoReady ? logo : null}>
+      <TosFrameContext.Provider value={tos}>
+        <div className={styles.hosted} data-art={art ? (painted ? "ready" : "loading") : undefined} data-paint={paint} data-layout={layout} data-site={site || undefined} data-frame={tos ? "tos" : undefined}>
+          {site ? (
+            // The site's own brand tokens (styles/tokens.css): Silicon Accounts itself in the card layout, an app in the
+            // default look in its own.
+            <div className={`sa-brand ${styles.scope}`} data-layout={layout} data-bg="plain" data-density={own ? "comfortable" : branding.density} data-look="silicon">{stage}</div>
+          ) : (
+            <BrandingScope branding={branding} theme={paint} className={styles.scope} onFontsReady={() => setFontsLoaded(true)}>
+              {stage}
+            </BrandingScope>
+          )}
+          {poweredBy ? <PoweredBy theme={paint} overlay className={styles.powered} /> : null}
+        </div>
+      </TosFrameContext.Provider>
+    </WarmLogo.Provider>
   );
 }

@@ -14,8 +14,8 @@ const page = (id: string, index: number) => ({ id, index, count: 2, fields: [] }
 
 test("an expired code's one line says it expired, then what to do", () => {
   const line = lineOf({ code: "code_expired", message: "The code expired.", hint: null }) ?? "";
-  assert.match(line, /^This code expired\. /);
-  assert.match(line, /Send a new code\.$/);
+  assert.match(line, /^The code has expired\. /);
+  assert.match(line, /Request a new code\.$/);
 });
 
 test("lines that stand on their own are not given the title too", () => {
@@ -27,7 +27,7 @@ test("flow_changed says the sign-in changed without blaming another tab (the app
   for (const code of ["flow_changed", "invalid_step"]) {
     const copy = carbonError({ code, message: "x" });
     assert.doesNotMatch(`${copy.title} ${copy.text}`, /another tab/i);
-    assert.match(lineOf({ code, message: "x" }) ?? "", /^This sign-in moved on\. It changed while you were here/);
+    assert.match(lineOf({ code, message: "x" }) ?? "", /^Sign-in updated\. Review this step before continuing\./);
   }
 });
 

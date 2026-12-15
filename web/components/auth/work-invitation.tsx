@@ -97,7 +97,7 @@ export function WorkInvitationPage({ ticket }: { ticket: string }) {
     }
   };
   const problem = error ?? invite.error ?? send.error ?? verify.error;
-  const workId = data ? <span className={styles.mono}>c:{data.handle}.{data.org.org_id}</span> : null;
+  const workId = data ? <span className={styles.identifier}>c:{data.handle}.{data.org.org_id}</span> : null;
   return (
     <HostedFrame app={SILICON_ACCOUNTS} site title="Your work account" poweredBy={false}>
       <div className={styles.stack}>
@@ -135,7 +135,7 @@ export function WorkInvitationPage({ ticket }: { ticket: string }) {
               </>
             ) : (
               <form className={styles.form} onSubmit={event => { event.preventDefault(); void submit(); }}>
-                <OtpInput label="Verification code" length={6} value={code} onChange={setCode} autoFocus />
+                <OtpInput label="Enter 6-digit code" length={6} value={code} onChange={setCode} autoFocus />
                 <Input label="Display name" autoComplete="name" value={name} onChange={event => setName(event.target.value)} required maxLength={100} />
                 <DobField label="Date of birth" value={dob} onChange={setDob} minDate={MIN_DOB} maxDate={maxDob} />
                 <Combobox label="Timezone" options={zones} value={timezone} onValueChange={setTimezone} placeholder="Search a city or an offset" />

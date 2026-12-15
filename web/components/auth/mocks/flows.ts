@@ -98,14 +98,14 @@ export function sampleFlow(app: AppPublic, scenario: Scenario, extra: Partial<Fl
     intent: "signin",
     method_hint: null,
   };
-  const emailChallenge = { channel: "email" as const, destination: "s***@gmail.com", expires_at: minutes(10), resend_available_at: seconds(27) };
+  const emailChallenge = { channel: "email" as const, destination: "sh***@gmail.com", expires_at: minutes(10), resend_available_at: seconds(27) };
   const phoneChallenge = { channel: "phone" as const, destination: "+1********0142", expires_at: minutes(10), resend_available_at: seconds(27) };
   const signup = {
     display_name: "Saket Dev",
     id: "c:saket-2",
     timezone: "Asia/Kolkata",
     dob: "2008-10-06",
-    pfp_url: portrait("Saket Dev", 206),
+    pfp_url: null,
     provider_pfp_url: null,
     email: "saket.dev@example.test",
     phone: null,
@@ -125,7 +125,7 @@ export function sampleFlow(app: AppPublic, scenario: Scenario, extra: Partial<Fl
     ...extra,
   });
   const page = (fields: FlowDetailField[], extra: Partial<FlowDetails> = {}): FlowDetails => ({ index: 0, count: 1, id: "details", title: null, subtitle: null, continue_label: null, layout: null, fields, challenge: null, review_next: false, ...extra });
-  const whatsShared = [field("email", "required", "s***@gmail.com"), field("timezone", "optional", "Asia/Kolkata"), field("dob", "optional", "1998-03-14"), field("phone", "optional", null)];
+  const whatsShared = [field("email", "required", "sh***@gmail.com"), field("timezone", "optional", "Asia/Kolkata"), field("dob", "optional", "1998-03-14"), field("phone", "optional", null)];
   const step = (patch: Partial<FlowView>): FlowView => ({ ...base, ...patch, ...extra });
   switch (scenario) {
     case "signup_intent":
@@ -160,18 +160,18 @@ export function sampleFlow(app: AppPublic, scenario: Scenario, extra: Partial<Fl
         step: "details",
         signed_in_as: SAMPLE_ACCOUNT,
         details: page([
-          field("email", "required", "s***@gmail.com", { previously_granted: true }),
-          field("timezone", "optional", "Asia/Kolkata", { previously_granted: true, shared: true }),
+          field("email", "required", "sh***@gmail.com", { previously_granted: true }),
+          field("timezone", "optional", "Asia/Kolkata", { previously_granted: true, shared: false }),
           field("dob", "optional", "1998-03-14"),
           field("phone", "optional", null),
         ]),
       });
     case "details_missing":
-      return step({ step: "details", signed_in_as: SAMPLE_ACCOUNT, details: page([field("email", "required", "s***@gmail.com"), field("phone", "required", null)]) });
+      return step({ step: "details", signed_in_as: SAMPLE_ACCOUNT, details: page([field("email", "required", "sh***@gmail.com"), field("phone", "required", null)]) });
     case "details_code":
-      return step({ step: "details", signed_in_as: SAMPLE_ACCOUNT, details: page([field("email", "required", "s***@gmail.com"), field("phone", "required", null)], { challenge: phoneChallenge }) });
+      return step({ step: "details", signed_in_as: SAMPLE_ACCOUNT, details: page([field("email", "required", "sh***@gmail.com"), field("phone", "required", null)], { challenge: phoneChallenge }) });
     case "details_added":
-      return step({ step: "details", signed_in_as: SAMPLE_ACCOUNT, details: page([field("email", "required", "s***@gmail.com"), field("phone", "required", "+1********0142")]) });
+      return step({ step: "details", signed_in_as: SAMPLE_ACCOUNT, details: page([field("email", "required", "sh***@gmail.com"), field("phone", "required", "+1********0142")]) });
     case "details_profile":
       // An app that asks for no details still shows, on the first sign-in, that it sees the profile.
       return step({ step: "details", signed_in_as: SAMPLE_ACCOUNT, details: page([]) });
@@ -180,7 +180,7 @@ export function sampleFlow(app: AppPublic, scenario: Scenario, extra: Partial<Fl
       return step({
         step: "details",
         signed_in_as: SAMPLE_ACCOUNT,
-        details: page([field("email", "required", "s***@gmail.com"), field("phone", "optional", null)], { index: 0, count: 2, id: "contact", title: "How can we reach you?" }),
+        details: page([field("email", "required", "sh***@gmail.com"), field("phone", "optional", null)], { index: 0, count: 2, id: "contact", title: "How can we reach you?" }),
       });
     case "details_step2":
       // …then about you, in the split layout, with "Finish" on its button; a review follows.
@@ -196,7 +196,7 @@ export function sampleFlow(app: AppPublic, scenario: Scenario, extra: Partial<Fl
         review: {
           fields: [
             { field: "profile", mode: "required", label: "Name, id and profile photo", value: "Saket Dev (c:saket)", shared: true },
-            { field: "email", mode: "required", label: "Email address", value: "s***@gmail.com", shared: true },
+            { field: "email", mode: "required", label: "Email address", value: "sh***@gmail.com", shared: true },
             { field: "dob", mode: "required", label: "Date of birth", value: "1998-03-14", shared: true },
             { field: "timezone", mode: "optional", label: "Timezone", value: "Asia/Kolkata", shared: true },
             { field: "phone", mode: "optional", label: "Phone number", value: null, shared: false },
@@ -204,7 +204,7 @@ export function sampleFlow(app: AppPublic, scenario: Scenario, extra: Partial<Fl
         },
       });
     case "complete":
-      return step({ step: "complete", signed_in_as: SAMPLE_ACCOUNT, redirect_to: `${SAMPLE_CALLBACK}?code=sac_sample&state=xyz` });
+      return step({ step: "complete", signed_in_as: SAMPLE_ACCOUNT, shared_scopes: ["profile", "email"], redirect_to: `${SAMPLE_CALLBACK}?code=sac_sample&state=xyz` });
     case "declined":
       return step({ step: "complete", signed_in_as: SAMPLE_ACCOUNT, redirect_to: `${SAMPLE_CALLBACK}?error=access_denied&error_description=The+Carbon+declined&state=xyz` });
     case "failed":

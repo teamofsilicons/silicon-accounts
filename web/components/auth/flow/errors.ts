@@ -96,29 +96,29 @@ export function carbonError(error: ErrorLike, context: ErrorContext = {}): Carbo
   const make = (title: string, text: string, action?: ErrorAction): CarbonError => ({ code, title, text, action });
   switch (code) {
     case "session_required":
-      return make("You were signed out", "This browser signed out of Silicon Accounts (in another tab, or the session ended), so it cannot continue as that account. Sign in again to go on.", { kind: "switch", label: "Sign In Again" });
+      return make("You were signed out", "Sign in again to continue.", { kind: "switch", label: "Sign In Again" });
     case "account_changed":
-      return make("Another account signed in", "This browser signed in to a different account in another tab, so this sign-in stopped. Choose the account to continue with.", { kind: "switch", label: "Choose the Account" });
+      return make("Another account signed in", "Choose the account you want to use.", { kind: "switch", label: "Choose the Account" });
     case "flow_changed":
     case "invalid_step":
       // The app may have changed its sign-in, or another tab moved it on: the server cannot tell which, so neither do we.
-      return make("This sign-in moved on", "It changed while you were here, so this page now shows where it is.");
+      return make("Sign-in updated", "Review this step before continuing.");
     case "flow_completed":
       return make("This sign-in already finished", "It finished in another tab.");
     case "flow_failed":
       return make("This sign-in ended", `It ended without signing in. Start again from ${context.app?.trim() || "the app"}.`);
     case "signup_already_completed":
-      return make("Your account is already set up", "This email or phone already finished setting up an account, in this tab or another one. Sign in with it instead.", { kind: "switch", label: "Sign In Instead" });
+      return make("Your account is already set up", "Sign in with your email or phone number.", { kind: "switch", label: "Sign In Instead" });
     case "signup_not_bound":
-      return make("This sign-up belongs to another browser", "The email or phone was verified in a different browser, or this browser's cookies were cleared. Verify it again here, or finish in the browser where you verified it.", { kind: "switch", label: "Verify Again" });
+      return make("This sign-up belongs to another browser", "Verify again here or use the original browser.", { kind: "switch", label: "Verify Again" });
     case "signup_expired":
       return make("Your sign-up expired", plainWords(error));
     case "method_not_enabled":
-      return make("That way of signing in is off", `${app} does not offer it any more. Choose one of the ways shown here.`);
+      return make("Sign-in method unavailable", `${app} does not offer it any more. Choose one of the ways shown here.`);
     case "continue_not_allowed":
-      return make("Sign in again to continue", `${app} asks everyone to sign in each time, so this browser's account cannot be reused. Choose a way to sign in below.`);
+      return make("Sign in again to continue", `${app} requires a new sign-in.`);
     case "reauthentication_required":
-      return make("Sign in again to continue", `${app} asked for a fresh sign-in, so this browser's account cannot be reused. Choose a way to sign in below.`);
+      return make("Sign in again to continue", `${app} requires a new sign-in.`);
     case "requirements_missing":
       return make("One more detail is needed", `${app} needs ${missingDetails(error)} on your account before you continue. Add it below.`);
     case "detail_not_on_page":
@@ -129,11 +129,11 @@ export function carbonError(error: ErrorLike, context: ErrorContext = {}): Carbo
     case "challenge_not_found":
       return make("No code is waiting", "Send a new code, then type it here.");
     case "code_expired":
-      return make("This code expired", "Codes work for 10 minutes, and a newer code replaces the one before it. Send a new code.");
+      return make("The code has expired", "Request a new code.");
     case "code_already_used":
-      return make("That code was already used", "Each code works once. Send a new code, then type it here.");
+      return make("That code was already used", "Request a new code.");
     case "verification_locked":
-      return make("Too many wrong codes", "Entry is paused after 10 wrong codes in a row. Wait for the countdown, then type the code again.");
+      return make("Incorrect code", "Please check your latest code.");
     case "rate_limited":
       return make("Too many tries", sentence(withoutInstants(error.message)));
     case "invalid_phone":
@@ -145,21 +145,21 @@ export function carbonError(error: ErrorLike, context: ErrorContext = {}): Carbo
       return make(`${provider} is not available here`, `Sign in with ${provider} is not set up for ${context.app?.trim() || "this app"} right now. Choose another way to sign in.`);
     }
     case "photo_too_large":
-      return make("That photo is too large", "Photos can be at most 2 MB. Pick a smaller one (512 by 512 pixels is plenty).");
+      return make("That photo is too large", "Choose a photo under 2 MB.");
     case "unsupported_media_type":
     case "invalid_image":
     case "photo_type_mismatch":
     case "empty_photo":
-      return make("That file is not a photo we can use", "Pick a PNG, JPEG, WebP or GIF image.");
+      return make("Unsupported photo", "Pick a PNG, JPEG, WebP or GIF image.");
     case "origin_not_allowed":
       return make("That did not go through", "This page could not send the request. Reload the page and try again.");
     case "network_error":
       return make("Silicon Accounts is unreachable", "Check your connection, then try again.");
     case "client_error":
-      return make("That did not work", "Something in this page failed. Reload the page and try again.");
+      return make("Something went wrong", "Reload the page and try again.");
     case "internal":
     case "server_unavailable":
-      return make("Silicon Accounts had a problem", `Try again in a moment.${error.requestId && error.requestId !== "mock" ? ` If it keeps happening, mention request ${error.requestId}.` : ""}`);
+      return make("Service unavailable", "Try again in a moment.");
     default:
       return make(titleFor(code), plainWords(error));
   }
@@ -173,7 +173,7 @@ export function titleFor(code: string): string {
     case "email_domain_not_allowed":
       return "That email cannot sign in here";
     case "signup_not_allowed":
-      return "This app does not take new accounts";
+      return "Sign-up unavailable";
     case "account_unavailable":
     case "account_not_active":
       return "That account cannot sign in";
@@ -184,7 +184,7 @@ export function titleFor(code: string): string {
     case "provider_token_invalid":
     case "provider_config_changed":
     case "provider_answer_elsewhere":
-      return "That provider did not finish";
+      return "Couldn’t finish signing in";
     case "hosted_domain_mismatch":
     case "email_not_verified":
     case "provider_email_invalid":
@@ -199,12 +199,12 @@ export function titleFor(code: string): string {
     case "photo_dimensions_too_large":
       return "That photo is too large";
     default:
-      return "That did not work";
+      return "Something went wrong";
   }
 }
 
 /**
- * Codes whose text goes on from their title ("Send a new code." after "This code expired"). Where only one line shows
+ * Codes whose text goes on from their title ("Send a new code." after "The code has expired"). Where only one line shows
  * (a message under a field), that line starts with the title, so it still says what happened.
  */
 const TEXT_FOLLOWS_TITLE = new Set(["code_expired", "code_already_used", "no_code_sent", "challenge_not_found", "flow_changed", "invalid_step", "flow_completed", "flow_failed", "method_not_enabled"]);

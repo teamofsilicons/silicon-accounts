@@ -5,7 +5,7 @@ move done items to Done (with the commit), add what came up, keep Now to one ite
 Decisions are in [decisions.md](decisions.md); every change is in [log.md](log.md). The product contract is
 `../../understanding/UNDERSTANDING.md` (never edited); the design brief is `../../Silicon Accounts Redesign Design Review.md`.
 
-Last updated: 2026-11-28
+Last updated: 2026-12-15
 
 ## Now
 1. developer-site e2e suites still use the old hosted sign-in words ("Email", "Create account": j-pages, b-bff-session,
@@ -116,3 +116,10 @@ methods there today); a deploy; a passkey's name is cut short beside Rename and 
 - 2026-10-17 Silicon UI 0.3.0 from npm; Hanken Grotesk body font; neutral ink accent; raw z-index on layer tokens (same commit)
 - 2026-10-12 Four pillars in the dock, Developers/Docs in the top bar, attention strip, identity card trim (2f2c184,
   not yet on origin)
+
+- 2026-12-14 · Hosted sign-in review implemented for apps, interfaces and terminals. Keep the approval list compact,
+  auto-skip previously covered requests and test the transfer with slow artwork and reduced motion.
+- 2026-12-14 · Compact Interface rows reviewed with real logos, missing descriptions and long permissions.
+- 2026-12-14 · Reviewed the five-second sign-in animation from individual details to a locked confirmation,
+  including reduced motion and the largest selection of seven fields.
+- 2026-12-15 · Applied the One line motion and Team of Silicons header mark to hosted sign-in.

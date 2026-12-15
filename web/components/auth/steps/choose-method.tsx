@@ -30,7 +30,7 @@ import { brandLogo } from "@/lib/branding/apply";
 import { canAutofillPasskeys, usePasskeySupport } from "@/lib/passkey";
 import { normalizeBranding } from "@/lib/branding/defaults";
 import type { Branding } from "@/lib/api/types";
-import { firstName, intentOf, isProvider, type HostedFlow } from "../flow/model";
+import { appTitle, firstName, intentOf, isProvider, type HostedFlow } from "../flow/model";
 import { AccountRow, ContactForm, FlowAlert, OrDivider, PasskeyButton, ProviderButton, StepHeading, contactKinds, useStepErrors, type ContactKind } from "../flow/parts";
 import styles from "../flow/flow.module.css";
 
@@ -94,8 +94,6 @@ export function ChooseMethod({ flow, ctl, notice, memory, onSent, changing, onBa
   const passkeysHere = usePasskeySupport();
   const passkeyOffered = methods.includes("passkey") && !signup && passkeysHere;
   const showPasskey = passkeyOffered && !changing && (!narrowed || hint === "passkey");
-  /** What "Send the code somewhere else" asks for: the kinds the app offers. */
-  const changeTarget = contacts.length > 1 ? "email or phone number" : contacts[0] === "phone" ? "phone number" : "email address";
   const firstProvider = methods.findIndex(isProvider);
   const firstContact = methods.findIndex(method => method === "email" || method === "phone");
   const providersFirst = firstProvider >= 0 && (firstContact < 0 || firstProvider < firstContact);
@@ -229,32 +227,30 @@ export function ChooseMethod({ flow, ctl, notice, memory, onSent, changing, onBa
         </>
       )}
       {narrowed ? <button type="button" className={styles.textButton} onClick={() => setShowAll(true)}>{signup ? "Other Ways to Sign Up" : "Other Ways to Sign In"}</button> : null}
-      {changing && onBack ? <button type="button" className={styles.textButton} onClick={onBack}>Back to the code</button> : null}
+      {changing && onBack ? <button type="button" className={styles.textButton} onClick={onBack}>Back to {flow.challenge?.destination ?? "verification"}</button> : null}
     </div>
   ) : (
     <Alert tone="warning" title={`${flow.app.name} has no sign-in methods yet`}>
-      {`Nobody can sign in to ${flow.app.name} until it turns on at least one method. If you run this app, turn one on in its sign-in setup on the developer site.`}
+      {`Contact ${flow.app.name} for help.`}
     </Alert>
   );
 
   if (changing) {
     return (
       <>
-        <StepHeading title="Send the code somewhere else" description={`Enter the ${changeTarget} to send a new 6 digit code to.`} />
+        <StepHeading title="Request a new code" />
         <FlowAlert error={errors.current} app={flow.app.name} />
         {ways}
       </>
     );
   }
 
-  // Team of Silicons' card (an app in the default look): the bar already says "Sign in with Team of Silicons", so the
-  // page heads itself "Sign in" (or "Sign up") "to continue to {app}", centred over the ways in (/__accounts-signin).
+  const heading = appTitle(flow);
   if (tos) {
     return (
       <div className={styles.chooseSections}>
         <div className={styles.tosHead}>
-          <StepHeading title={signup ? "Sign up" : "Sign in"} noFocus />
-          <p className={styles.tosLine}>to continue to <strong>{flow.app.name}</strong></p>
+          <StepHeading title={heading} noFocus />
         </div>
         <div className={styles.signinGroup}>
           <FlowAlert error={errors.current} app={flow.app.name} />
@@ -268,7 +264,7 @@ export function ChooseMethod({ flow, ctl, notice, memory, onSent, changing, onBa
     <div className={styles.chooseSections}>
       {split ? null : <AppSection flow={flow} />}
       <section className={styles.signinGroup}>
-        <StepHeading title={signup ? "Sign up with your Team of Silicons account" : "Sign in with your Team of Silicons account"} section noFocus />
+        <StepHeading title={heading} section noFocus />
         <FlowAlert error={errors.current} app={flow.app.name} />
         {ways}
       </section>

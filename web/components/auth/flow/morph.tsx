@@ -156,7 +156,8 @@ export function StepMorph({ view, order, children, className }: StepMorphProps) 
   };
   const [last, setLast] = useState({ view, direction: 1 });
   if (last.view !== view) setLast({ view, direction: Math.sign(rank(view) - rank(last.view)) || 1 });
-  const custom: Custom = { direction: last.direction, reduce };
+  // The handoff dissolves in place so the destination never slides into view.
+  const custom: Custom = { direction: view.startsWith("complete:") ? 0 : last.direction, reduce };
   return (
     <HeightFrame morphKey={view} className={[styles.morph, className].filter(Boolean).join(" ")} contentClassName={styles.track}>
       <AnimatePresence mode="popLayout" initial={false} custom={custom}>

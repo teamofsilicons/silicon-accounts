@@ -3,7 +3,7 @@
 /**
  * complete (and failed): the flow is done and `redirect_to` says where the browser goes: back to the app with a code,
  * or with `error=access_denied` after Cancel, or with `error=login_required` for a `prompt=none` that could not sign
- * in silently. A short success moment (the ring draws around the photo, the check pops in), then the browser leaves.
+ * in silently. A five-second handoff, then the browser leaves.
  *
  * A code works once, so the page goes there once: coming back to a finished flow (the back button) shows a link to
  * the app instead of sending the spent code again. Only addresses that are safe to open (http(s), or a native app's
@@ -12,14 +12,20 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { useReducedMotion } from "motion/react";
 import { ArrowRight } from "lucide-react";
-import { Alert } from "@teamofsilicons/silicon-ui/alert";
+import { Handoff } from "./handoff";
+import { HANDOFF_MS } from "./handoff-motion";
 import { ButtonLink } from "@/components/foundation/button-link";
-import { appHome, destinationName, firstName, markRedirected, redirectError, safeRedirect, wasRedirected, type HostedFlow } from "../flow/model";
-import { StepHeading, SuccessMark } from "../flow/parts";
+import { appHome, destinationName, type FrameApp, markRedirected, redirectError, safeRedirect, wasRedirected, type HostedFlow } from "../flow/model";
+import { StepHeading } from "../flow/parts";
 import styles from "../flow/flow.module.css";
 
+export type Completion = Pick<HostedFlow, "id" | "prompt" | "step" | "redirect_to" | "shared_scopes"> & {
+  app: FrameApp & { homepage_url?: string | null };
+  recipients?: readonly FrameApp[];
+};
+
 export interface CompleteProps {
-  flow: HostedFlow;
+  flow: Completion;
 }
 
 export function Complete({ flow }: CompleteProps) {
@@ -27,8 +33,6 @@ export function Complete({ flow }: CompleteProps) {
   const redirectTo = safeRedirect(flow.redirect_to);
   const failure = redirectError(redirectTo);
   const appName = destinationName(flow.app);
-  /** The flow ended, but where it points cannot be opened safely: say so instead of going anywhere. */
-  const blocked = !!flow.redirect_to && !redirectTo;
   // Decided once: a flow this browser already left for shows the way back instead of a second redirect.
   const [spent] = useState(() => wasRedirected(flow.id));
   const leaving = useRef(false);
@@ -46,36 +50,33 @@ export function Complete({ flow }: CompleteProps) {
     if (!claimRedirect()) event.preventDefault();
   };
   // prompt=none asked for no page at all, and a failed flow has nothing to show: go at once.
-  const silent = flow.step === "failed" || /(^|\s)none(\s|$)/.test(flow.prompt ?? "");
+  // The interface proof still needs the user's app decision. Only the final decision shows success.
+  const silent = flow.app.app_id.startsWith("interface:") || flow.step === "failed" || /(^|\s)none(\s|$)/.test(flow.prompt ?? "");
 
-  // The success moment (SuccessMark: the ring draws, the check pops in at 0.36 s) is over by about 0.6 s, so the page
-  // leaves at 650 ms; the old page stays on screen while the app's own page loads. Reduced motion: a short beat to read.
+  const [count, setCount] = useState(0);
+  const instant = silent || !!failure;
   useEffect(() => {
     if (spent || !redirectTo) return;
+    const countdown = instant || reduce ? [] : [3, 2, 1].map(n =>
+      window.setTimeout(() => setCount(n), HANDOFF_MS - n * 1000));
     redirectTimer.current = window.setTimeout(() => {
       if (claimRedirect()) window.location.replace(redirectTo);
-    }, silent ? 0 : reduce ? 300 : 650);
+    }, instant ? 0 : reduce ? 600 : HANDOFF_MS);
     return () => {
+      countdown.forEach(timer => window.clearTimeout(timer));
       if (redirectTimer.current !== null) window.clearTimeout(redirectTimer.current);
     };
-  }, [spent, redirectTo, silent, reduce, claimRedirect]);
+  }, [spent, redirectTo, instant, reduce, claimRedirect]);
 
-  if (blocked) {
-    return (
-      <>
-        <StepHeading title="This sign-in stopped here" description={`${appName} asked to send you to an address that is not a web or app address, so Silicon Accounts did not open it.`} />
-        <Alert tone="warning" title="Nothing was sent to the app">
-          {`Tell the people who run ${appName}: their redirect address must start with https:// (or be a native app's address).`}
-        </Alert>
-      </>
-    );
+  if (!redirectTo) {
+    return <StepHeading title="Can’t return to the app" description="Check the sign-in link with the app’s support team." />;
   }
 
   if (spent) {
     const home = appHome(flow);
     return (
       <>
-        <StepHeading title="This sign-in is finished" description={`You already went back to ${appName} from here. Each sign-in link works once.`} />
+        <StepHeading title="Sign-in complete" description="This link has already been used." />
         {home ? (
           <ButtonLink href={home} external className={styles.wide}>
             <span className={styles.providerLabel}>Go to {appName} <ArrowRight size={16} strokeWidth={2} aria-hidden="true" /></span>
@@ -91,25 +92,24 @@ export function Complete({ flow }: CompleteProps) {
       <>
         <StepHeading
           title={declined ? "Nothing was shared" : `Returning to ${appName}`}
-          description={declined ? `You cancelled, so ${appName} gets nothing. Taking you back now.` : failure.description ?? `Taking you back to ${appName}.`}
+          description={declined ? `Returning to ${appName}.` : undefined}
           noFocus
         />
-        <ButtonLink href={redirectTo ?? "#"} external variant="secondary" className={styles.wide} onClick={continueOnce}>Back to {appName}</ButtonLink>
+        <ButtonLink href={redirectTo} external variant="secondary" className={styles.wide} onClick={continueOnce}>Back to {appName}</ButtonLink>
       </>
     );
   }
 
-  const who = flow.signed_in_as;
+  if (silent) return <p className={styles.description} role="status">Continuing…</p>;
   return (
     <div className={styles.complete}>
-      {who ? <SuccessMark name={who.display_name} photo={who.pfp_url} /> : null}
+      <Handoff reduce={reduce} app={flow.app} recipients={flow.recipients} scopes={flow.shared_scopes ?? []} />
       <StepHeading
-        title={flow.app.app_id === "silicon-accounts" ? `Welcome, ${firstName(who?.display_name ?? "")}` : `Signed in to ${flow.app.name}`}
-        description={<>{who?.id ? <>As <span className={styles.mono}>{who.id}</span>. </> : null}Taking you to {appName} now.</>}
+        title={`Securely signed into ${flow.app.name}`}
+        description={<>Taking you to {appName}{count ? ` in ${count}` : ""}</>}
         noFocus
       />
-      <p className="sr-only" role="status">Signed in. Taking you to {appName}.</p>
-      <ButtonLink href={redirectTo ?? "#"} external variant="secondary" className={styles.wide} onClick={continueOnce}>
+      <ButtonLink href={redirectTo} external variant="secondary" className={styles.wide} onClick={continueOnce}>
         Continue to {appName}
       </ButtonLink>
     </div>

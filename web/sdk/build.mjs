@@ -5,7 +5,7 @@
  *   node sdk/build.mjs            build once (minified)
  *   node sdk/build.mjs --watch    rebuild on change while working on the SDK
  */
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
@@ -43,6 +43,16 @@ async function report() {
   } else console.log(line);
 }
 
+// The shadow buttons and the provider's standalone callback have no Next font loader.
+// Serve the small Latin cut and its licence with the same cross-origin policy as the SDK.
+await mkdir(dirname(options.outfile), { recursive: true });
+for (const name of ["signin-v1.woff2", "OFL.txt"]) {
+  const output = resolve(dirname(options.outfile), name);
+  const temporary = `${output}.${process.pid}.tmp`;
+  await copyFile(resolve(root, "assets/fonts/allo", name), temporary);
+  await rename(temporary, output);
+}
+
 if (watch) {
   const context = await esbuild.context({ ...options, plugins: [{ name: "report", setup(build) { build.onEnd(result => { if (!result.errors.length) void report(); }); } }] });
   await context.watch();
@@ -51,7 +61,6 @@ if (watch) {
   // Several local stacks may build at once (scripts/dev.sh, scripts/e2e-all.sh): write a temporary file and rename it
   // over public/sdk/v1.js, so a stack copying public/ never reads a half-written SDK.
   const result = await esbuild.build({ ...options, write: false });
-  await mkdir(dirname(options.outfile), { recursive: true });
   for (const file of result.outputFiles) {
     const temporary = `${file.path}.${process.pid}.tmp`;
     await writeFile(temporary, file.contents);

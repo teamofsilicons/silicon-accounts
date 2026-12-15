@@ -326,6 +326,9 @@ pub struct FlowExtras {
     pub interface_revision: Option<i64>,
     #[serde(default)]
     pub interface_scopes: Vec<String>,
+    /// Approved fields for the hosted handoff, including returning sign-ins.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub shared_scopes: Vec<String>,
     #[serde(default)]
     pub authenticated_account_uuid: Option<String>,
     /// Independently signed-in accounts offered when this flow may reuse browser proof.

@@ -226,7 +226,7 @@ function FlowProblem({ error, flow, look, canRestart, onRestart, onRetry }: { er
         <Problem
           app={app}
           title="This sign-in expired"
-          message={`A sign-in stays open for 60 minutes, and this one ran out. ${canRestart ? "Start it again: it takes a moment, and anything you verified in the last 48 hours is still ready." : `Start again from ${name}.`}`}
+          message={canRestart ? "Start again to continue." : `Start again from ${name}.`}
           error={error}
           actions={[...(canRestart ? [{ label: "Start Again", onClick: onRestart }] : []), ...homeAction]}
         />
@@ -236,8 +236,7 @@ function FlowProblem({ error, flow, look, canRestart, onRestart, onRetry }: { er
         <Problem
           app={app}
           title="Finish signing in where you started"
-          message="This sign-in belongs to the browser it started in, and this browser is a different one (or its cookies were cleared)."
-          hint={canRestart ? "Start again here, or go back to the browser you started in." : `Go back to the browser you started in, or start again from ${name}.`}
+          message={canRestart ? "Use your original browser or start again here." : `Use your original browser or restart from ${name}.`}
           error={error}
           actions={[...(canRestart ? [{ label: "Start Again Here", onClick: onRestart }] : []), ...homeAction]}
         />
@@ -247,8 +246,7 @@ function FlowProblem({ error, flow, look, canRestart, onRestart, onRetry }: { er
         <Problem
           app={app}
           title="This sign-in has ended"
-          message="The sign-in link is no longer open: it finished, or it expired and was cleared away."
-          hint={flow ? `Start again from ${name}.` : "Start again from the app you were signing in to."}
+          message={`Start again from ${name}.`}
           error={error}
           actions={[...(canRestart ? [{ label: "Start Again", onClick: onRestart }] : []), ...homeAction]}
         />
@@ -258,7 +256,7 @@ function FlowProblem({ error, flow, look, canRestart, onRestart, onRetry }: { er
       return (
         <Problem
           app={app}
-          title={error.isNetwork ? "Silicon Accounts is unreachable" : "This sign-in can't continue"}
+          title={error.isNetwork ? "Can’t connect" : "This sign-in can't continue"}
           message={words.text}
           error={error}
           actions={[{ label: "Try Again", onClick: onRetry }, ...homeAction]}

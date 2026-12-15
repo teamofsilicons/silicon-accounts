@@ -1,0 +1,8 @@
+.layers { display: grid; position: relative; width: 100%; height: 100%; place-items: center; }
+.layers > span { display: grid; place-items: center; }
+.layers > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.layers > * { transition: opacity var(--duration-standard) var(--ease-standard), filter var(--duration-standard) var(--ease-standard); }
+.layers:not([data-ready]) > img, .layers[data-ready] > span { opacity: 0; filter: blur(5px); }
+@media (prefers-reduced-motion: reduce) {
+  .layers > * { transition: none; }
+}

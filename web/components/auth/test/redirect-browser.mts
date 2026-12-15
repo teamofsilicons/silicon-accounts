@@ -21,7 +21,7 @@ await build({
     resolveDir: root, sourcefile: "fixture.tsx", loader: "tsx",
   },
   outfile: join(dir, "fixture.js"), bundle: true, format: "iife", platform: "browser", jsx: "automatic",
-  tsconfig: join(root, "tsconfig.json"), loader: { ".css": "empty" }, logLevel: "silent",
+  tsconfig: join(root, "tsconfig.json"), external: ["/banner/*", "*.woff2"], logLevel: "silent",
   banner: { js: 'window.process={env:{NODE_ENV:"production"}};' }, define: { "process.env.NODE_ENV": '"production"' },
 });
 const script = await readFile(join(dir, "fixture.js"));
@@ -42,7 +42,7 @@ await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
 const address = server.address();
 assert.ok(address && typeof address !== "string");
 const origin = `http://127.0.0.1:${address.port}`;
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, channel: process.env.CHROME_CHANNEL });
 try {
   for (const scenario of ["click", "double-click", "timer-first", "automatic", "reduced-motion", "storage-blocked"]) {
     calls = 0;
@@ -59,7 +59,7 @@ try {
       assert.ok(element);
       if (scenario === "timer-first") {
         // Schedule before navigation begins: Playwright otherwise waits for that navigation to finish.
-        await element.evaluate(node => { window.setTimeout(() => (node as HTMLAnchorElement).click(), 800); });
+        await element.evaluate(node => { window.setTimeout(() => (node as HTMLAnchorElement).click(), 5100); });
       } else if (scenario === "double-click") await element.evaluate(node => { (node as HTMLAnchorElement).click(); (node as HTMLAnchorElement).click(); });
       else if (scenario !== "automatic") await link.click({ noWaitAfter: true });
       await page.waitForURL(`${origin}/callback`);

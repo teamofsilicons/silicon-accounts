@@ -53,20 +53,9 @@ function arrivalOf(search: Pick<URLSearchParams, "get">): Arrival | null {
  * An ended sign-in in fixed words, chosen by its error code. The page never repeats the address's `error` or
  * `error_description`: this is the account site's own page, and those are whatever the link says.
  */
-function endedCopy(error: string): { title: string; message: string; hint: string } {
-  switch (error) {
-    case "access_denied":
-      return { title: "You did not sign in", message: "You cancelled the sign-in, so nothing changed.", hint: "Sign in again whenever you are ready." };
-    case "login_required":
-    case "consent_required":
-    case "interaction_required":
-      return { title: "Sign-in did not finish", message: "The sign-in needed you to sign in or confirm something, so it stopped before you were signed in.", hint: "Sign in again whenever you are ready." };
-    case "server_error":
-    case "temporarily_unavailable":
-      return { title: "Sign-in did not finish", message: "Silicon Accounts could not finish the sign-in just now, so you are not signed in.", hint: "Sign in again in a moment." };
-    default:
-      return { title: "Sign-in did not finish", message: "The sign-in stopped before you were signed in, so nothing changed.", hint: "Sign in again whenever you are ready." };
-  }
+function endedCopy(error: string) {
+  if (error === "access_denied") return { title: "Sign-in cancelled", message: "Nothing was shared.", hint: null };
+  return { title: "Couldn’t finish signing in", message: "Please sign in again.", hint: null };
 }
 
 export function SignIn() {

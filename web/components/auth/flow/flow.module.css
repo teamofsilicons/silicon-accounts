@@ -85,7 +85,7 @@
 }
 
 .muted { color: var(--text-secondary); }
-.mono { font-family: var(--font-mono); letter-spacing: 0; }
+.identifier { letter-spacing: 0; overflow-wrap: anywhere; }
 .wide { width: 100%; }
 .stack { display: grid; min-width: 0; gap: var(--brand-gap, var(--space-4)); }
 /* A chosen timezone longer than a narrow field ("Kolkata, Asia · UTC+05:30" at 320 px) ends in an ellipsis. */
@@ -188,7 +188,7 @@
 :is(.accountRow, .destination) > :is(.accountText, .destinationText) { flex: 1 1 auto; max-width: calc(100% - var(--row-lead) - var(--space-3)); }
 .destination > :is(.accountText, .destinationText) { padding-block: var(--space-2); }
 .accountName { color: var(--foreground); font: var(--label); letter-spacing: var(--label-tracking); overflow-wrap: anywhere; }
-.accountId { color: var(--text-secondary); font: var(--caption); font-family: var(--font-mono); letter-spacing: 0; overflow-wrap: anywhere; }
+.accountId { color: var(--text-secondary); font: var(--caption); letter-spacing: 0; overflow-wrap: anywhere; }
 .destinationIcon { display: grid; place-items: center; color: var(--text-secondary); }
 .provenNote { color: var(--text-secondary); font: var(--hint); letter-spacing: var(--hint-tracking); }
 .destinationText { min-width: 0; color: var(--foreground); font: var(--small); letter-spacing: var(--small-tracking); overflow-wrap: anywhere; }
@@ -279,7 +279,7 @@
 @media (hover: hover) and (pointer: fine) { .idControl:hover:not([data-invalid]) { --sq-stroke: var(--foreground); } }
 .idControl:focus-within { --sq-stroke: var(--foreground); }
 .idControl[data-invalid] { --sq-stroke: var(--danger); }
-.idPrefix { flex: none; padding-left: var(--space-3); color: var(--text-muted); font: var(--body); font-family: var(--font-mono); letter-spacing: 0; user-select: none; }
+.idPrefix { flex: none; padding-left: var(--space-3); color: var(--text-muted); font: var(--body); letter-spacing: 0; user-select: none; }
 .idInput {
   min-width: 0;
   flex: 1;
@@ -289,9 +289,8 @@
   padding: 0 var(--space-2) 0 1px;
   background: transparent;
   color: var(--foreground);
-  /* What you type is body (the dialog rules), in mono; the prefix matches it. */
+  /* Keep a continuous baseline and spacing between the prefix and the handle. */
   font: var(--body);
-  font-family: var(--font-mono);
   letter-spacing: 0;
   outline: none;
 }
@@ -308,7 +307,6 @@
   background: var(--sq-fill);
   color: var(--foreground);
   font: var(--hint);
-  font-family: var(--font-mono);
   letter-spacing: 0;
   cursor: pointer;
   transition: background-color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard);
@@ -397,20 +395,25 @@
   position: relative;
   display: flex;
   min-width: 0;
-  min-height: 60px;
+  min-height: var(--control-height-md);
   align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
+  padding: 0 var(--space-4) 0 var(--space-1);
   transition: background-color var(--duration-fast) var(--ease-standard);
 }
-/* The rule between rows stays inside the list's padding (the row itself reaches the edges for its focus fill). */
-.shareRow + .shareRow::before { position: absolute; top: 0; right: var(--space-4); left: var(--space-4); border-top: 1px solid var(--border); content: ""; }
-/*
- * Keyboard focus on a row's switch fills the row (Arc's switch shows no focus of its own): the list clips the fill to
- * its curve, the way a menu highlights its focused item.
- */
+/* Keep the entire checkbox target. Its built-in horizontal inset supplies the visual gap. */
+.shareRow .shareText, .permission > span { margin-inline-start: calc(-1 * var(--space-tight)); }
+.shareRow .shareText { padding-block: var(--space-2); align-content: center; align-self: stretch; }
+.shareRow + .shareRow::before, .permission + .permission::before, .appItem + .appItem::before, .permissions::before {
+  position: absolute;
+  inset: 0 0 auto calc(var(--control-height-md) + var(--space-1) - var(--space-tight));
+  border-top: 1px solid var(--border-subtle);
+  content: "";
+}
+@media (hover: hover) {
+  .shareRow:has([role="checkbox"]:enabled):hover, .permission:has(:enabled):hover { background: var(--surface-muted); }
+}
 .shareRow:has(:focus-visible) { background: var(--surface-muted); }
-.shareText { display: grid; min-width: 0; flex: 1; gap: 2px; }
+.shareText { display: grid; min-width: 0; flex: 1; gap: 0; }
 /* An optional detail's text is its checkbox's label: pressing it ticks the box. */
 label.shareText { cursor: pointer; }
 label.shareText[data-disabled] { cursor: default; }
@@ -424,7 +427,9 @@ label.shareText[data-disabled] { cursor: default; }
 .actions { display: grid; gap: var(--space-2); }
 
 /* ------------------------------------------------------------------------------------------------ complete */
-.complete { display: grid; justify-items: start; gap: var(--space-5); }
+.complete { width: 100%; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; gap: var(--space-5); }
+.complete .heading { justify-items: center; text-align: center; }
+.complete .description { font-variant-numeric: tabular-nums; }
 .complete > :last-child { justify-self: stretch; }
 .success { position: relative; width: 96px; height: 96px; margin-left: -4px; color: var(--success); }
 .successRing { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; transform: rotate(-90deg); }
@@ -447,13 +452,14 @@ label.shareText[data-disabled] { cursor: default; }
 }
 
 /* ------------------------------------------------------------------------------------------------ footer + states */
-.footer { display: grid; gap: var(--space-1); }
+.footer { display: grid; gap: var(--space-4); }
 /* Under choose_method's sections: 32 from the sign-in (the panel's 16 and 16 more). */
+.footer[data-step="complete"] { text-align: center; }
 .footer[data-step="choose_method"] { padding-top: var(--space-4); }
 .footer a { color: inherit; transition: color var(--duration-fast) var(--ease-standard), background-color var(--duration-fast) var(--ease-standard); }
 /* Keyboard focus: the link takes the text colour, a full underline and a soft fill (no rings on these pages). */
 .footer a:focus-visible { background: var(--surface-muted); color: var(--foreground); text-decoration-color: currentColor; box-shadow: 0 0 0 2px var(--surface-muted); }
-.skeleton { display: grid; gap: var(--space-4); }
+.skeleton { display: grid; justify-items: center; gap: var(--space-4); }
 .noscript { margin: 0; color: var(--foreground); font: var(--small); letter-spacing: var(--small-tracking); }
 .problem { display: grid; gap: var(--brand-gap, var(--space-4)); }
 .details {
@@ -462,7 +468,6 @@ label.shareText[data-disabled] { cursor: default; }
   gap: 2px;
   color: var(--text-secondary);
   font: var(--hint);
-  font-family: var(--font-mono);
   letter-spacing: 0;
   overflow-wrap: anywhere;
 }
@@ -489,7 +494,7 @@ label.shareText[data-disabled] { cursor: default; }
 .resendRow[data-aside] { justify-content: space-between; }
 
 /* Sign-up: the photo inside a ring of the Silicon colours (the prototype's .ring), above the welcome. */
-.welcomeRing { display: inline-grid; justify-self: start; aspect-ratio: 1; padding: var(--space-tight); border-radius: 50%; corner-shape: round; background: conic-gradient(from 200deg, var(--silicon-mark-1-from), var(--silicon-mark-1-to), var(--silicon-mark-2-to), var(--silicon-mark-2-from), var(--silicon-mark-3-from), var(--silicon-mark-1-from)); }
+.welcomeRing { display: inline-grid; justify-self: center; aspect-ratio: 1; padding: var(--space-tight); border-radius: 50%; corner-shape: round; background: conic-gradient(from 200deg, var(--silicon-mark-1-from), var(--silicon-mark-1-to), var(--silicon-mark-2-to), var(--silicon-mark-2-from), var(--silicon-mark-3-from), var(--silicon-mark-1-from)); }
 .welcomeRing > * { box-shadow: 0 0 0 var(--space-hair) var(--surface); }
 
 /* ------------------------------------------------------------------------------------------------ Team of Silicons' card */
@@ -499,12 +504,18 @@ label.shareText[data-disabled] { cursor: default; }
  * under it with 48 around, headings centred; Help, Privacy and Terms under the card. On phones the page is all card:
  * no painting, no corners, no shadow. The spacing is the lab's: 40 from the heading to the form, 24 between blocks.
  */
-.hosted[data-frame="tos"] .scope { background: var(--canvas) url("/banner/bg-110.webp") center / cover no-repeat; }
+.hosted[data-frame="tos"] .scope { background: var(--canvas); }
+.hosted[data-art] .scope::before { transition: opacity 420ms var(--ease-standard), filter 420ms var(--ease-standard); }
+.hosted[data-art="loading"] .scope::before { opacity: 0; filter: blur(10px); }
+@container hosted (min-width: 641px) {
+  .hosted[data-frame="tos"] .scope::before { background: url("/banner/bg-110.webp") center / cover no-repeat; }
+}
+.logoSlot { display: grid; height: var(--brand-logo-height, 36px); aspect-ratio: 1; font: var(--label); }
 .tosColumn { display: grid; justify-items: center; gap: var(--space-3); width: min(100%, 30rem); }
 .panel[data-frame="tos"] { --brand-gap: var(--space-6); width: 100%; gap: 0; padding: 0; overflow: hidden; border-color: transparent; box-shadow: var(--shadow-floating); }
 .tosBar { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4) var(--space-6); border-bottom: 1px solid var(--border-subtle); color: var(--foreground); font: var(--label); letter-spacing: var(--label-tracking); }
 .tosGlyph { display: grid; place-items: center; }
-.tosGlyph svg { width: auto; height: 10px; }
+.tosGlyph svg { width: var(--space-5); height: var(--space-5); }
 .tosBody { display: grid; min-width: 0; gap: var(--space-6); padding: var(--space-12); }
 .panel[data-frame="tos"] .heading { justify-items: center; text-align: center; }
 .panel[data-frame="tos"] .title { font-size: var(--text-2xl); }
@@ -519,3 +530,63 @@ label.shareText[data-disabled] { cursor: default; }
   .panel[data-frame="tos"] { --sq-r: 0; box-shadow: none; }
   .tosBody { padding: var(--space-8) var(--space-6); }
 }
+
+.expired { color: var(--danger); --text-secondary: var(--danger); --button-link-underline: currentColor; font: var(--small); margin: 0; }
+.avatarChoice { display: grid; justify-items: center; gap: var(--space-2); }
+.shareToolbar { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.shareLabel { overflow-wrap: anywhere; }
+
+.appList, .permissions { position: relative; display: grid; min-width: 0; }
+.appItem { position: relative; min-width: 0; }
+.appItem .shareRow { padding-right: var(--space-1); }
+.appIdentity {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex: 1;
+  gap: var(--space-2);
+  margin-inline-start: calc(-1 * var(--space-tight));
+  cursor: pointer;
+}
+.appItem .appIdentity img { object-fit: contain; }
+/* Reserve the same three lines as selections change, even without an app description. */
+.appIdentity .shareText {
+  margin: 0;
+  font: var(--hint);
+  height: 3lh;
+  grid-template-rows: 1lh;
+  align-items: center;
+  box-sizing: content-box;
+  grid-template-columns: minmax(0, 1fr);
+}
+.appIdentity .shareText > span {
+  display: block;
+
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.appIdentity .shareValue:nth-child(2):last-child {
+  display: -webkit-box;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.permission { position: relative; min-height: var(--control-height-md); display: flex; align-items: center; padding: 0 var(--space-3) 0 var(--space-1); font: var(--label); color: var(--foreground); cursor: pointer; }
+.permission:has(:disabled) { cursor: default; }
+.chevron { transition: transform var(--duration-fast) var(--ease-standard); }
+[aria-expanded="true"] .chevron { transform: rotate(180deg); }
+
+@media (prefers-reduced-motion: reduce) {
+  .hosted[data-art] .scope::before, .chevron { transition: none; }
+}
+.technical { font: var(--small); color: var(--text-secondary); }
+.technical summary { cursor: pointer; }
+.technical .details { margin-top: var(--space-3); }
+.avatarChoice .signupPhoto { width: 88px; height: 88px; overflow: hidden; clip-path: circle(50%); }
+.signupPhoto img { object-fit: cover; }
+
+.skeleton[data-shape="methods"] > :nth-child(3) { margin-bottom: var(--space-4); }
+.skeleton[data-shape="methods"] > :nth-child(8) { margin-bottom: var(--space-6); }
+.skeleton[data-shape="methods"] > :nth-child(9) { margin-bottom: var(--space-2); }
+.heading .description { text-wrap: balance; }
