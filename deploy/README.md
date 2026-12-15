@@ -359,3 +359,21 @@ for the affected routes and verification results.
 
 To roll back this change, point `/opt/accounts/current` at `accounts-hosted-sign-in-3aa3398` in the
 releases directory and restart `accounts-web`. The API and schema are unchanged.
+
+## Hosted sign-in layout · 2026-12-15
+
+The [release of `accounts-sign-in-layout-d3d3d5d`](verification-sign-in-layout-2026-12-15.json)
+groups Interface permissions under each app and keeps the current actions and attribution visible.
+The only API change is the HTML and CSS for a provider error without a valid flow. Schema 46 and
+the permission model are unchanged.
+
+The [cutover](sign-in-layout-cutover.py) served a temporary copy of both services during the restart.
+Build both copies of the site from the same source with the same public URLs. The regular build uses
+`http://127.0.0.1:8589` for `ACCOUNTS_API_URL` and the temporary build uses `http://127.0.0.1:18589`.
+The archive includes the temporary build’s changed files in `warm/`. Caddy served this build on
+port 18590 with the temporary API’s workers disabled. The switch took 6.8 seconds.
+Both temporary services stopped after routing returned to the primary services. All 17 public
+checks passed and the proxy journal showed no gateway errors during the switch.
+
+To roll back, restore `/opt/accounts/current` to `/opt/accounts/releases/accounts-sign-in-entry-e5fc921`
+and restart `accounts-api` and `accounts-web`. No migration is needed.

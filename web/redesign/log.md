@@ -557,3 +557,10 @@ layouts, including submit buttons linked to their original forms.
 - 2026-12-15 · Reduced single-line permissions under each app from 44 to 36 px in default sign-in,
   preserving the checkbox column and first-line alignment in both collapsed and expanded groups.
 - 2026-12-15 · Added 8 px between the last visible permission and the divider before the next app.
+
+## 2026-12-15 · Hosted sign-in layout release
+
+Released `d3d3d5d`. Compared collapsed and expanded permissions on the published site with the
+local build at 320, 390 and 1440 px using simulated accounts. All six screenshots matched. The
+buttons and attribution stayed in view on short screens. Both provider error templates kept
+the return link visible with technical details open. Permission grants are unchanged.
