@@ -521,3 +521,6 @@ late logos, permission changes, and server grants across exchange and refresh.
 
 Replaced the liquid study with the approved SVG animation. The header and sender use the same mark, including the
 standalone provider error header. Checked the transfer with one through five apps and up to seven fields in Chrome.
+Released `3aa3398` after preflight. Checked the public header at 390 and 1440 px, the provider error page and
+one to five receiving apps on the public build with simulated approvals. All 61 mock browser checks and 25 local
+API journeys passed, including terminal metadata, cancellation and a handoff limited to approved fields.

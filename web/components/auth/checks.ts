@@ -1609,12 +1609,12 @@ async function signUpByEmail(env: LiveEnv, page: Page, appId: string, name = "Li
   await page.goto(env.authorize(appId));
   await page.getByRole("textbox", { name: "Email" }).fill(email);
   const sentAt = Date.now() - 2000;
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByRole("button", { name: "Send Me a Code", exact: true }).click();
   await expect(heading(page, "Check your email")).toBeVisible();
   await page.getByRole("textbox", { name: /digit 1 of 6/ }).click();
   await page.keyboard.type(await env.code(email, sentAt));
-  await expect(heading(page, "Set up your account")).toBeVisible();
-  await page.getByRole("textbox", { name: "Display name" }).fill(name);
+  await expect(heading(page, /^Welcome to /)).toBeVisible();
+  await page.getByRole("textbox", { name: "Your name" }).fill(name);
   await page.getByRole("button", { name: "Create account" }).click();
   return email;
 }
@@ -1631,7 +1631,7 @@ const liveChecks: LiveCheck[] = [
       await expect(page.locator("[data-powered-by] a")).toHaveAttribute("href", "https://accounts.teamofsilicons.com");
       const sentAt = Date.now() - 2000;
       await page.getByRole("textbox", { name: "Email" }).fill(email);
-      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      await page.getByRole("button", { name: "Send Me a Code", exact: true }).click();
       await expect(heading(page, "Check your email")).toBeVisible();
       const code = await env.code(email, sentAt);
       await page.getByRole("textbox", { name: /digit 1 of 6/ }).click();
@@ -1639,7 +1639,7 @@ const liveChecks: LiveCheck[] = [
       await expect(page.getByText(/Incorrect code\. Please check/).first()).toBeVisible();
       await page.getByRole("textbox", { name: /digit 1 of 6/ }).click();
       await page.keyboard.type(code);
-      await expect(heading(page, "Set up your account")).toBeVisible();
+      await expect(heading(page, "Welcome to Briefcase")).toBeVisible();
       const idField = page.getByRole("textbox", { name: "Your CarbonID" });
       await expect(idField).toHaveValue(/^webauth/);
       await expect(page.getByText(/is available\./).first()).toBeVisible();
@@ -1650,11 +1650,8 @@ const liveChecks: LiveCheck[] = [
       const chosen = (await chip.textContent())?.trim() ?? "";
       await chip.click();
       await expect(idField).toHaveValue(chosen.replace(/^c:/, ""));
-      const chooser = page.waitForEvent("filechooser");
-      await page.getByRole("button", { name: /Upload Photo/ }).click();
-      await (await chooser).setFiles({ name: "me.png", mimeType: "image/png", buffer: png() });
-      await expect(page.getByText("me.png is ready. It becomes your photo when you continue.").first()).toBeVisible();
-      await page.getByRole("textbox", { name: "Display name" }).fill("Web Auth Tester");
+      await page.getByRole("button", { name: "Change Avatar" }).click();
+      await page.getByRole("textbox", { name: "Your name" }).fill("Web Auth Tester");
       await page.getByRole("button", { name: "Create account" }).click();
       await expect(heading(page, "Share your details with Briefcase")).toBeVisible({ timeout: 10_000 });
       const me = (await page.evaluate(async () => (await fetch("/v1/me", { credentials: "include" })).json())) as { pfp_url: string; id: string; display_name: string; timezone: string };
@@ -1665,9 +1662,12 @@ const liveChecks: LiveCheck[] = [
       const photo = await page.evaluate(async url => (await fetch(url, { credentials: "include" })).status, me.pfp_url);
       expect(photo).toBe(200);
       const tz = page.getByRole("checkbox", { name: "Timezone" });
-      if ((await tz.getAttribute("aria-checked")) === "true") await tz.click();
+      await expect(tz).not.toBeChecked();
       await page.getByRole("button", { name: "Share and continue" }).click();
       await expect(heading(page, "Securely signed into Briefcase")).toBeVisible();
+      await expect(page.locator("[data-scope=profile]")).toHaveCount(1);
+      await expect(page.locator("[data-scope=email]")).toHaveCount(1);
+      await expect(page.locator("[data-scope=timezone], [data-scope=phone]")).toHaveCount(0);
       await page.waitForURL(url => url.origin === env.appOrigin, { timeout: 8000 });
       const back = new URL(page.url());
       expect(back.searchParams.get("code")).toMatch(/^sac_/);
@@ -1681,7 +1681,8 @@ const liveChecks: LiveCheck[] = [
       const { page } = needCarbon();
       await page.goto(env.authorize("dm", { state: "st-live-2" }));
       await page.getByRole("button", { name: "Continue as Web" }).click();
-      await expect(heading(page, "Add your phone number")).toBeVisible();
+      await expect(heading(page, "Set up DM")).toBeVisible();
+      await expect(page.getByText("Add your phone number", { exact: true })).toBeVisible();
       // This browser is in India; a number from a country the picker does not list still goes through as typed.
       const phone = `+4075${digits(7)}`;
       await paste(page.getByRole("textbox", { name: "Phone number" }), `${phone.slice(0, 3)} ${phone.slice(3, 6)} ${phone.slice(6, 9)} ${phone.slice(9)}`);
@@ -1691,8 +1692,8 @@ const liveChecks: LiveCheck[] = [
       await expect(page.getByRole("textbox", { name: /digit 1 of 6/ })).toBeVisible();
       await page.getByRole("textbox", { name: /digit 1 of 6/ }).click();
       await page.keyboard.type(await env.code(phone, sentAt));
-      await expect(heading(page, "Share your details with DM")).toBeVisible();
-      await page.getByRole("button", { name: "Share and continue" }).click();
+      await expect(page.locator('[data-field="phone"]')).not.toHaveAttribute("data-missing");
+      await page.getByRole("button", { name: "Start messaging" }).click();
       await page.waitForURL(url => url.origin === env.appOrigin, { timeout: 8000 });
       expect(new URL(page.url()).searchParams.get("state")).toBe("st-live-2");
       const me = (await (await needCarbon().context.request.get(`${env.base}/v1/me`)).json()) as { phones: Array<{ phone: string }> };
@@ -1707,7 +1708,6 @@ const liveChecks: LiveCheck[] = [
       await page.getByRole("button", { name: "Continue as Web" }).click();
       await expect(heading(page, "Share your details with Remind")).toBeVisible();
       await page.getByRole("button", { name: "Cancel" }).click();
-      await expect(heading(page, "Nothing was shared")).toBeVisible();
       await page.waitForURL(url => url.origin === env.appOrigin, { timeout: 8000 });
       expect(new URL(page.url()).searchParams.get("error")).toBe("access_denied");
     },
@@ -1716,10 +1716,11 @@ const liveChecks: LiveCheck[] = [
     name: "consent: prompt=consent for nothing new is not 'a little more'",
     run: async env => {
       const { page } = needCarbon();
-      // Browser asks for the timezone only (optional, on by default): share it once, then ask again with prompt=consent.
+      // Share the optional time zone once, then ask again with prompt=consent.
       await page.goto(env.authorize("browser", { state: "st-live-4", scope: "timezone" }));
       await page.getByRole("button", { name: "Continue as Web" }).click();
       await expect(heading(page, "Share your details with Browser")).toBeVisible();
+      await page.getByRole("checkbox", { name: "Timezone" }).check();
       await page.getByRole("button", { name: "Share and continue" }).click();
       await page.waitForURL(url => url.origin === env.appOrigin, { timeout: 8000 });
       await page.goto(env.authorize("browser", { state: "st-live-5", scope: "timezone", prompt: "consent" }));
@@ -1780,10 +1781,10 @@ const liveChecks: LiveCheck[] = [
       await page.goto(env.authorize("briefcase"));
       await page.getByRole("textbox", { name: "Email" }).fill(email);
       const sentAt = Date.now() - 2000;
-      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      await page.getByRole("button", { name: "Send Me a Code", exact: true }).click();
       await page.getByRole("textbox", { name: /digit 1 of 6/ }).click();
       await page.keyboard.type(await env.code(email, sentAt));
-      await expect(heading(page, "Set up your account")).toBeVisible();
+      await expect(heading(page, /^Welcome to /)).toBeVisible();
       await page.getByRole("button", { name: "Not you? Use another account" }).click();
       await expect(heading(page, "Sign in to Briefcase")).toBeVisible();
       await page.goto(env.authorize("commit"));
@@ -1800,9 +1801,9 @@ const liveChecks: LiveCheck[] = [
       const email = `student+${rand()}@university.test`;
       await page.goto(env.authorize("campus-connect"));
       await page.getByRole("textbox", { name: "Email" }).fill(email);
-      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      await page.getByRole("button", { name: "Send Me a Code", exact: true }).click();
       await expect(heading(page, "Check your email")).toBeVisible();
-      await page.getByRole("button", { name: /^Change where the code goes/ }).click();
+      await page.getByRole("button", { name: "Use a Different Email" }).click();
       await page.getByRole("textbox", { name: "Email" }).fill(`rv+${rand()}@gmail.test`);
       await page.getByRole("button", { name: "Send code" }).click();
       await expect(page.getByText(/only accepts email addresses at university\.test/).first()).toBeVisible();
@@ -1828,7 +1829,8 @@ const liveChecks: LiveCheck[] = [
       await page.goto(env.authorize("briefcase", { scope: "email nonsense" }));
       await expect(page.getByRole("link", { name: "Back to the app" })).toBeVisible();
       await expect(page.locator("[data-problem] p").filter({ hasText: /=|nonsense|scope/ })).toHaveCount(0);
-      await expect(page.getByRole("definition", { includeHidden: true }).filter({ hasText: "nonsense" }).first()).toBeVisible();
+      await page.getByText("Technical details", { exact: true }).click();
+      await expect(page.getByRole("definition").filter({ hasText: "nonsense" }).first()).toBeVisible();
       expect(page.url().startsWith(env.base)).toBe(true);
       // No redirect_uri at all: nowhere to go back to, so the visitor's account is the way out.
       await page.goto(`${env.base}/authorize?app_id=briefcase&state=x`);
@@ -1862,13 +1864,15 @@ const liveChecks: LiveCheck[] = [
     name: "device approval: approve, then the terminal gets its token and a reload says the code was used",
     run: async env => {
       const { page } = needCarbon();
-      const started = await fetch(`${env.base}/v1/device/authorize`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_label: "silicon-accounts CLI on live-test" }) });
+      const started = await fetch(`${env.base}/v1/device/authorize`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_label: "silicon-accounts CLI on live-test", device_os: "macos", device_timezone: "Asia/Kolkata" }) });
       const auth = (await started.json()) as { device_code: string; user_code: string };
       await page.goto(`${env.base}/device`);
       await page.getByRole("textbox", { name: "Code from your terminal" }).fill(auth.user_code.replace("-", "").toLowerCase());
       await page.getByRole("button", { name: "Continue", exact: true }).click();
       await expect(heading(page, "Approve this sign-in")).toBeVisible();
       await expect(page.getByText("silicon-accounts CLI on live-test").first()).toBeVisible();
+      await expect(page.getByText("macOS", { exact: true })).toBeVisible();
+      await expect(page.getByText("Asia/Kolkata", { exact: true })).toBeVisible();
       await page.getByRole("button", { name: "Approve sign-in" }).click();
       await expect(heading(page, "Your terminal is signed in")).toBeVisible();
       const token = await fetch(`${env.base}/v1/oauth/token`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:device_code", device_code: auth.device_code, client_id: "silicon-accounts" }) });
@@ -1889,10 +1893,10 @@ const liveChecks: LiveCheck[] = [
       const email = `device+${rand()}@example.test`;
       await page.getByRole("textbox", { name: "Email" }).fill(email);
       const sentAt = Date.now() - 2000;
-      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      await page.getByRole("button", { name: "Send Me a Code", exact: true }).click();
       await page.getByRole("textbox", { name: /digit 1 of 6/ }).click();
       await page.keyboard.type(await env.code(email, sentAt));
-      await expect(heading(page, "Set up your account")).toBeVisible();
+      await expect(heading(page, /^Welcome to /)).toBeVisible();
       await page.getByRole("button", { name: "Create account" }).click();
       await page.waitForURL(url => url.pathname === "/device" && url.searchParams.get("code") === auth.user_code, { timeout: 15_000 });
       await expect(heading(page, "Approve this sign-in")).toBeVisible();
@@ -1917,36 +1921,39 @@ const liveChecks: LiveCheck[] = [
     },
   },
   {
-    name: "sign-up: a photo uploaded before a reload comes back prefilled, can be removed, and the account then gets the default photo",
+    name: "sign-up: an uploaded photo survives reload and can be replaced with a chosen avatar",
     run: async env => {
       const { context, page } = await env.open();
       const email = `photo+${rand()}@example.test`;
       await page.goto(env.authorize("briefcase", { scope: "email" }));
       await page.getByRole("textbox", { name: "Email" }).fill(email);
       const sentAt = Date.now() - 2000;
-      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      await page.getByRole("button", { name: "Send Me a Code", exact: true }).click();
       await page.getByRole("textbox", { name: /digit 1 of 6/ }).click();
       await page.keyboard.type(await env.code(email, sentAt));
-      await expect(heading(page, "Set up your account")).toBeVisible();
-      const chooser = page.waitForEvent("filechooser");
-      await page.getByRole("button", { name: /Upload Photo/ }).click();
-      await (await chooser).setFiles({ name: "me.png", mimeType: "image/png", buffer: png() });
-      await expect(page.getByText("me.png is ready. It becomes your photo when you continue.").first()).toBeVisible();
+      await expect(heading(page, /^Welcome to /)).toBeVisible();
+      // Simulate a previous upload in this live signup session before the browser reloads.
+      const upload = await page.request.post(env.base + "/v1/flows/" + flowIdOf(page) + "/signup/photo", {
+        headers: { "content-type": "image/png", origin: env.base }, data: png(),
+      });
+      expect(upload.ok()).toBe(true);
       await page.reload();
-      await expect(heading(page, "Set up your account")).toBeVisible();
-      await expect(page.getByText("The photo you uploaded becomes your photo when you continue.").first()).toBeVisible();
-      await expect(page.locator('main img[src*="/v1/photos/"]')).toHaveCount(1);
-      await page.getByRole("button", { name: "Remove", exact: true }).click();
+      await expect(heading(page, "Welcome to Briefcase")).toBeVisible();
+      const saved = page.locator('main img[src*="/v1/photos/"]');
+      await expect(saved).toHaveCount(1);
+      const previous = await saved.getAttribute("src");
+      await page.getByRole("button", { name: "Change Avatar" }).click();
       await expect(page.locator('main img[src*="/v1/photos/"]')).toHaveCount(0);
       await page.getByRole("button", { name: "Create account" }).click();
       await expect(heading(page, "Share your details with Briefcase")).toBeVisible({ timeout: 10_000 });
       const me = (await page.evaluate(async () => (await fetch("/v1/me", { credentials: "include" })).json())) as { pfp_url: string };
-      expect(me.pfp_url).not.toContain("/v1/photos/");
+      expect(me.pfp_url).toContain("/v1/photos/");
+      expect(me.pfp_url).not.toEqual(previous);
       await context.close();
     },
   },
   {
-    name: "google: a new identity signs up with the Google photo",
+    name: "google: a new identity signs up with the chosen mascot",
     run: async env => {
       const { context, page } = await env.open();
       const email = `g${rand()}@gmail.test`;
@@ -1954,14 +1961,14 @@ const liveChecks: LiveCheck[] = [
       await env.oidc("/_next", { provider: "google", email });
       await page.goto(env.authorize("briefcase"));
       await page.getByRole("button", { name: "Continue with Google" }).click();
-      await expect(heading(page, "Set up your account")).toBeVisible({ timeout: 15_000 });
+      await expect(heading(page, /^Welcome to /)).toBeVisible({ timeout: 15_000 });
       await expect(page.getByText("Verified by Google").first()).toBeVisible();
-      await expect(page.getByRole("textbox", { name: "Display name" })).toHaveValue("Grace Hopper");
-      await page.getByRole("button", { name: "Use Google photo" }).click();
+      await expect(page.getByRole("textbox", { name: "Your name" })).toHaveValue("Grace Hopper");
+      await page.getByRole("button", { name: "Change Avatar" }).click();
       await page.getByRole("button", { name: "Create account" }).click();
       await expect(heading(page, "Share your details with Briefcase")).toBeVisible({ timeout: 10_000 });
       const me = (await page.evaluate(async () => (await fetch("/v1/me", { credentials: "include" })).json())) as { pfp_url: string };
-      expect(me.pfp_url).toBe("https://lh3.googleusercontent.com/a/default-user=s96-c");
+      expect(me.pfp_url).toContain("/v1/photos/");
       await context.close();
     },
   },
@@ -1991,7 +1998,7 @@ const liveChecks: LiveCheck[] = [
       await env.oidc("/_identities", { provider: "google", email, email_verified: true, name: "Method Hint" });
       await env.oidc("/_next", { provider: "google", email });
       await page.goto(env.authorize("briefcase", { method: "google" }));
-      await expect(heading(page, "Set up your account")).toBeVisible({ timeout: 15_000 });
+      await expect(heading(page, /^Welcome to /)).toBeVisible({ timeout: 15_000 });
       await context.close();
     },
   },
@@ -2004,10 +2011,10 @@ const liveChecks: LiveCheck[] = [
       await env.oidc("/_next", { provider: "apple", email });
       await page.goto(env.authorize("orbit-games"));
       await page.getByRole("button", { name: "Continue with Apple" }).click();
-      await expect(heading(page, "Set up your account")).toBeVisible({ timeout: 15_000 });
+      await expect(heading(page, "Welcome to Orbit Games")).toBeVisible({ timeout: 15_000 });
       await expect(page.getByText("Verified by Apple").first()).toBeVisible();
       await page.getByRole("button", { name: "Create account" }).click();
-      await expect(heading(page, /Share your details with Orbit Games|Signed in to Orbit Games/)).toBeVisible({ timeout: 10_000 });
+      await expect(heading(page, /Share your details with Orbit Games|Securely signed into Orbit Games/)).toBeVisible({ timeout: 10_000 });
       await context.close();
     },
   },
@@ -2057,7 +2064,7 @@ const liveChecks: LiveCheck[] = [
         const email = carbon?.email ?? `sdk+${rand()}@example.test`;
         await page.getByRole("textbox", { name: "Email" }).fill(email);
         const sentAt = Date.now() - 2000;
-        await page.getByRole("button", { name: "Continue", exact: true }).click();
+        await page.getByRole("button", { name: "Send Me a Code", exact: true }).click();
         await page.getByRole("textbox", { name: /digit 1 of 6/ }).click();
         await page.keyboard.type(await env.code(email, sentAt));
         const share = page.getByRole("button", { name: "Share and continue" });
@@ -2094,10 +2101,10 @@ const liveChecks: LiveCheck[] = [
       await page.goto(env.authorize("legacy-crm"));
       await page.getByRole("textbox", { name: "Email" }).fill(email);
       const sentAt = Date.now() - 2000;
-      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      await page.getByRole("button", { name: "Send Me a Code", exact: true }).click();
       await page.getByRole("textbox", { name: /digit 1 of 6/ }).click();
       await page.keyboard.type(await env.code(email, sentAt));
-      await expect(page.getByText("This app does not take new accounts", { exact: true })).toBeVisible({ timeout: 8000 });
+      await expect(page.getByText("Sign-up unavailable", { exact: true })).toBeVisible({ timeout: 8000 });
       await expect(page.getByRole("textbox", { name: "Email" })).toBeVisible();
       await context.close();
     },
@@ -2118,7 +2125,7 @@ const liveChecks: LiveCheck[] = [
       expect(statuses.every(code => code === 200)).toBe(true);
       await page.reload();
       await expect(heading(page, "Check your email")).toBeVisible();
-      await page.getByRole("button", { name: /^Change where the code goes/ }).click();
+      await page.getByRole("button", { name: "Use a Different Email" }).click();
       await page.getByRole("textbox", { name: "Email" }).fill(email);
       await page.getByRole("button", { name: "Send code" }).click();
       await expect(page.getByText(/Too many codes were sent to/).first()).toBeVisible();
@@ -2134,7 +2141,7 @@ const liveChecks: LiveCheck[] = [
       await page.goto(env.authorize("briefcase"));
       await page.getByRole("textbox", { name: "Email" }).fill(email);
       const sentAt = Date.now() - 2000;
-      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      await page.getByRole("button", { name: "Send Me a Code", exact: true }).click();
       const real = await env.code(email, sentAt);
       const wrong = real === "123456" ? "654321" : "123456";
       const id = flowIdOf(page);
@@ -2169,11 +2176,11 @@ const liveChecks: LiveCheck[] = [
       await page.goto(env.authorize("legacy-crm"));
       await page.getByRole("textbox", { name: "Email" }).fill(email);
       const sentAt = Date.now() - 2000;
-      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      await page.getByRole("button", { name: "Send Me a Code", exact: true }).click();
       await page.getByRole("textbox", { name: /digit 1 of 6/ }).click();
       await page.keyboard.type(await env.code(email, sentAt));
       await expect(heading(page, "Finish setting up your account")).toBeVisible({ timeout: 8000 });
-      await expect(page.getByRole("textbox", { name: "Display name" })).toHaveValue("Ivy Imported");
+      await expect(page.getByRole("textbox", { name: "Your name" })).toHaveValue("Ivy Imported");
       await expect(page.getByRole("textbox", { name: "Your CarbonID" })).toHaveValue(handle);
       await page.getByRole("button", { name: "Finish setup" }).click();
       await expect(heading(page, "Share your details with Legacy CRM")).toBeVisible({ timeout: 8000 });

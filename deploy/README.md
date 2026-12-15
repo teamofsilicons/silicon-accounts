@@ -336,3 +336,15 @@ packages passed native verification in workflow run 48587619330 and matched thei
 on macOS ARM64 gave `silicon-accounts 0.8.0`. `silicon-accounts-client` 0.9.0 and `silicon-accounts-cli` 0.8.0 are on
 crates.io from the same commit. The service was not touched. Receipt:
 [verification-cli-0.8.0-2026-12-12.json](verification-cli-0.8.0-2026-12-12.json).
+
+## Hosted sign-in and terminal approval · 2026-12-15
+
+Release `accounts-hosted-sign-in-3aa3398` updates the account site, API and migration runner.
+The [cutover](hosted-sign-in-cutover.py) verified the backup, preflighted the web build on loopback,
+applied 0046 and restarted the API before the web client. The prior build's 796 static files remain
+available for open tabs. The developer site, Caddy, Node, runtime settings and published CLI are unchanged.
+Older clients can omit the new terminal fields.
+
+To roll back, point `/opt/accounts/current` at the previous release `accounts-app-silicons-a727fc5`
+and restart `accounts-web` and `accounts-api`. Both new columns are nullable and the previous code ignores
+them. See the [release receipt](verification-hosted-sign-in-2026-12-15.json) for checksums, backup and checks.

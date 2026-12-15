@@ -117,7 +117,7 @@ out of date with v2, so tsconfig.json and eslint skip it until it is rewritten. 
 ```
 pnpm screens --only auth-,device-                   every step for 4 brandings, interactions, device states
 SCREENS_ERRORS=1 pnpm screens --only auth-problem,auth-default-verify-wrong --allow-errors
-pnpm exec tsx components/auth/checks.ts --base http://localhost:8590            58 checks, mock API
+pnpm exec tsx components/auth/checks.ts --base http://localhost:8590            61 checks, mock API
 pnpm exec tsx components/auth/checks.ts --base http://localhost:8590 --engine webkit
 LIVE_OIDC_URL=http://127.0.0.1:8591 LIVE_APP_ORIGIN=http://127.0.0.1:8593 LIVE_PSQL="psql -h 127.0.0.1 -p 5444 -U postgres -d silicon_accounts" \
   pnpm exec tsx components/auth/checks.ts --live http://localhost:8590              25 checks end to end
