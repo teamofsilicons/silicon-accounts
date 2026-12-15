@@ -12,14 +12,14 @@
  *
  * The words and behaviour are main's; only the look moved onto the redesign.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { Button } from "@teamofsilicons/silicon-ui/button";
 import { Combobox } from "@teamofsilicons/silicon-ui/combobox";
 import { Input } from "@teamofsilicons/silicon-ui/input";
 import { OtpInput } from "@teamofsilicons/silicon-ui/otp-input";
 import { Alert } from "@teamofsilicons/silicon-ui/alert";
 import { ButtonLink } from "@/components/foundation/button-link";
-import { HostedFrame } from "./flow/hosted-frame";
+import { HostedFrame, StepActions } from "./flow/hosted-frame";
 import { FlowAlert, StepHeading } from "./flow/parts";
 import { SILICON_ACCOUNTS } from "./flow/model";
 import { useWorkInvitation, useWorkInvitationAction } from "@/lib/query/work-invitations";
@@ -39,6 +39,7 @@ export function WorkInvitationPage({ ticket }: { ticket: string }) {
     { invitation_proof: string; invitation_id: string; return_to: string },
     { challenge_id: string; code: string; display_name: string; dob: string; timezone: string }
   >(ticket, "verify");
+  const formId = useId();
   const [challenge, setChallenge] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
@@ -99,7 +100,7 @@ export function WorkInvitationPage({ ticket }: { ticket: string }) {
   const problem = error ?? invite.error ?? send.error ?? verify.error;
   const workId = data ? <span className={styles.identifier}>c:{data.handle}.{data.org.org_id}</span> : null;
   return (
-    <HostedFrame app={SILICON_ACCOUNTS} site title="Your work account" poweredBy={false}>
+    <HostedFrame app={SILICON_ACCOUNTS} site title="Your work account">
       <div className={styles.stack}>
         <StepHeading
           title={data ? `Join ${data.org.name}` : "Organization invitation"}
@@ -118,7 +119,9 @@ export function WorkInvitationPage({ ticket }: { ticket: string }) {
           <>
             <p className={styles.invitationText}>This invitation is for an existing Carbon account. Sign in with the account that was invited, even if you are currently using a different account.</p>
             <p className={styles.invitationText}>Your work ID will be {workId}. Before accepting, you will review how it links to your invited account. Their apps and history stay separate.</p>
-            <ButtonLink href={reviewUrl.toString()} external className={styles.wide}>Sign In and Review Invitation</ButtonLink>
+            <StepActions>
+              <ButtonLink href={reviewUrl.toString()} external className={styles.wide}>Sign In and Review Invitation</ButtonLink>
+            </StepActions>
           </>
         ) : data ? (
           <>
@@ -126,20 +129,26 @@ export function WorkInvitationPage({ ticket }: { ticket: string }) {
             {verified ? (
               <>
                 <Alert tone="success" title="Email verified">Your work account is ready to be accepted.</Alert>
-                <Button className={styles.wide} onClick={() => handoff(verified)}>Continue to Your Organization</Button>
+                <StepActions>
+                  <Button className={styles.wide} onClick={() => handoff(verified)}>Continue to Your Organization</Button>
+                </StepActions>
               </>
             ) : !challenge ? (
               <>
                 <p className={styles.invitationText}>We will send a verification code to {data.email ?? "the invited email"}.</p>
-                <Button className={styles.wide} loading={send.isPending} onClick={sendCode}>Send Verification Code</Button>
+                <StepActions>
+                  <Button className={styles.wide} loading={send.isPending} onClick={sendCode}>Send Verification Code</Button>
+                </StepActions>
               </>
             ) : (
-              <form className={styles.form} onSubmit={event => { event.preventDefault(); void submit(); }}>
+              <form id={formId} className={styles.form} onSubmit={event => { event.preventDefault(); void submit(); }}>
                 <OtpInput label="Enter 6-digit code" length={6} value={code} onChange={setCode} autoFocus />
                 <Input label="Display name" autoComplete="name" value={name} onChange={event => setName(event.target.value)} required maxLength={100} />
                 <DobField label="Date of birth" value={dob} onChange={setDob} minDate={MIN_DOB} maxDate={maxDob} />
                 <Combobox label="Timezone" options={zones} value={timezone} onValueChange={setTimezone} placeholder="Search a city or an offset" />
-                <Button type="submit" className={styles.wide} loading={verify.isPending} disabled={code.length !== 6 || !name.trim() || !dob || !timezone}>Verify Email and Accept Work Account</Button>
+                <StepActions>
+                  <Button type="submit" form={formId} className={styles.wide} loading={verify.isPending} disabled={code.length !== 6 || !name.trim() || !dob || !timezone}>Verify Email and Accept Work Account</Button>
+                </StepActions>
                 <Button type="button" variant="ghost" loading={send.isPending} onClick={sendCode}>Resend Code</Button>
               </form>
             )}

@@ -125,3 +125,10 @@ methods there today); a deploy; a passkey's name is cut short beside Rename and 
 - 2026-12-15 · Applied the One line motion and Team of Silicons header mark to hosted sign-in.
 - 2026-12-15 · Added a staggered entrance, a pause before the approved details gather and a 1.5-second
   hold once the last lock closes.
+- 2026-12-15 · Indented Interface permissions and kept dividers between apps. Review the proposed
+  [access summary and editing flow](interface-permissions.md) before changing how access is granted.
+- 2026-12-15 · Aligned multiline permission labels at the first line and corrected the site’s checkbox offset.
+- 2026-12-15 · Fit hosted sign-in to the visible viewport. Long forms and permission lists scroll internally
+  while the step actions and Powered by Silicon Accounts stay in view.
+- 2026-12-15 · Kept the Powered by squircle outside the sign-in card and gave Deny a soft fill.
+- 2026-12-15 · Tightened nested permission rows and left space before the next app’s divider.

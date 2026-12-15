@@ -13,6 +13,7 @@ import type { ActionResult, FlowController } from "../flow/controller";
 import type { HostedFlow } from "../flow/model";
 import { FlowAlert, StepHeading, useStepErrors } from "../flow/parts";
 import { DETAIL_LABEL, detailValue } from "./details";
+import { StepActions } from "../flow/hosted-frame";
 import styles from "../flow/flow.module.css";
 
 export interface ReviewProps {
@@ -75,7 +76,7 @@ export function Review({ flow, ctl, notice }: ReviewProps) {
         </div>
       ) : null}
       <FlowAlert error={problem} app={app} onSwitch={() => ctl.switchAccount()} />
-      <div className={styles.actions}>
+      <StepActions>
         <Button className={styles.wide} loading={pending === "approve"} disabled={!!pending && pending !== "approve"} onClick={() => void act("approve", () => ctl.review(true))}>
           Share and Continue
         </Button>
@@ -85,7 +86,7 @@ export function Review({ flow, ctl, notice }: ReviewProps) {
         <Button variant="ghost" disabled={!!pending} onClick={() => void act("cancel", () => ctl.review(false))}>
           Cancel signing in
         </Button>
-      </div>
+      </StepActions>
     </>
   );
 }

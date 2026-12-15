@@ -671,3 +671,16 @@ Each work row in Your Accounts leads with that work profile’s picture. Its org
   are no cards.
 - Return automatically 1.5 seconds after the last lock clicks shut. Use that same deadline for the
   countdown. Keep Continue immediate and show the static reduced-motion confirmation for 600 ms.
+- Group Interface permissions under their app. Center their checkboxes below its logo and separate
+  adjacent apps only. Keep the same column for visible management actions and expanded choices.
+- Center each permission checkbox on its first line. Keep the square and its check concentric by
+  leaving checkbox glyphs out of the global media width limit.
+- Reserve space for the step actions and Powered by Silicon Accounts on every hosted sign-in. Keep
+  short forms close to their buttons and let longer content scroll inside the card. On short screens,
+  reduce the spacing, let short buttons share a row and move legal and help links into the reading area.
+  Fit the frame to the visible height when the software keyboard opens. Preserve browser zoom.
+- Keep Powered by Silicon Accounts below the card as its own squircle. Use the soft button variant
+  for Deny on both Interface and terminal approvals.
+- Use the small control height for permissions inside an app. Keep the parent row and the checkbox
+  column unchanged so the check stays under the app logo and aligns with the first line. Leave 8 px
+  after the last permission when another app follows.

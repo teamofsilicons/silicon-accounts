@@ -45,8 +45,7 @@ export function Flow({ id }: { id: string }) {
   // Before hydration (and on the server) the flow is unknown: a quiet card in the site's look, the same both times.
   if (!hydrated) {
     return (
-      // No "Powered by" until hydration: its palette follows the visitor's theme, known only in the browser.
-      <HostedFrame app={null} site title="Signing in" busy poweredBy={false}>
+      <HostedFrame app={null} site title="Signing in" busy>
         <LoadingCard />
       </HostedFrame>
     );
@@ -177,8 +176,7 @@ function FlowPage({ id }: { id: string }) {
         title={hero.title}
         subtitle={hero.subtitle}
         busy={ctl.loading}
-        // "Powered by Silicon Accounts" says nothing on Silicon Accounts' own sign-in (the developer site keeps it).
-        poweredBy={flow?.app.app_id !== "silicon-accounts"}
+        step={view}
         plain={ownHeader}
         layout={layout}
         footer={flow ? <FlowFooter flow={flow} step={view} /> : null}

@@ -10,7 +10,9 @@
  * fonts and the visitor's theme (isSiliconLook): its pages look like Silicon Accounts' own, with its logo, its layout
  * and "Powered by" (Anil, 2026-11-18: "two very different designs, we need to make this uniform").
  */
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { useIsPresent } from "motion/react";
 import { ReadyImage, useWarmImage } from "@/components/foundation/ready-image";
 import { TeamMark } from "@/components/auth/flow/team-mark";
 import { BrandAside, BrandPanel, BrandStage, BrandingScope, PoweredBy } from "@/components/foundation/branding/branding";
@@ -34,6 +36,18 @@ export const useWarmLogo = () => useContext(WarmLogo);
 
 const TosFrameContext = createContext(false);
 export const useTosFrame = () => useContext(TosFrameContext);
+
+const ActionSlot = createContext<HTMLDivElement | null>(null);
+
+/** The step owns the actions. Only the current step can put them outside the scrolling form. */
+export function StepActions({ children, inline = false }: { children: ReactNode; inline?: boolean }) {
+  const slot = useContext(ActionSlot);
+  const present = useIsPresent();
+  if (inline) return children;
+  if (!present) return null;
+  const actions = <div className={styles.actions}>{children}</div>;
+  return slot ? createPortal(actions, slot) : actions;
+}
 
 /** The paint theme of a branding for this visitor: the app's forced theme, else the visitor's own. */
 export function usePaint(app: FrameApp | null, site: boolean): PaintTheme {
@@ -72,10 +86,12 @@ export interface HostedFrameProps {
   subtitle?: string | null;
   /** The panel's content (steps). */
   children: ReactNode;
+  /** Reset the reading position on a new step, never when a selection changes. */
+  step?: string;
   /** Under the step: terms, privacy and help. */
   footer?: ReactNode;
   busy?: boolean;
-  /** "Powered by Silicon Accounts" (on by default; off only for pages that are Silicon Accounts itself). */
+  /** Always on for sign-in. Account deletion confirmation shares the frame but skips this link. */
   poweredBy?: boolean;
   /** Hide the app's logo and name in the panel (a problem page without an app). */
   plain?: boolean;
@@ -85,7 +101,32 @@ export interface HostedFrameProps {
   layout?: BrandLayout | null;
 }
 
-export function HostedFrame({ app, site: siteProp, title, subtitle, children, footer, busy, poweredBy = true, plain, hideName, layout: pageLayout }: HostedFrameProps) {
+export function HostedFrame({ app, site: siteProp, title, subtitle, children, step, footer, busy, poweredBy = true, plain, hideName, layout: pageLayout }: HostedFrameProps) {
+  const frame = useRef<HTMLDivElement>(null);
+  const scroll = useRef<HTMLDivElement>(null);
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
+  const [short, setShort] = useState(false);
+  useLayoutEffect(() => {
+    const viewport = window.visualViewport;
+    const node = frame.current!;
+    // A software keyboard can shrink the visual viewport without changing dvh.
+    const fit = () => {
+      if (viewport && viewport.scale !== 1) return;
+      const height = viewport?.height ?? window.innerHeight;
+      node.style.setProperty("--hosted-height", height + "px");
+      setShort(height < 580);
+      const field = document.activeElement;
+      if (field instanceof HTMLInputElement && scroll.current?.contains(field)) field.scrollIntoView({ block: "nearest" });
+    };
+    fit();
+    const target = viewport ?? window;
+    target.addEventListener("resize", fit);
+    return () => target.removeEventListener("resize", fit);
+  }, []);
+  useLayoutEffect(() => {
+    const body = scroll.current;
+    if (body && !body.contains(document.activeElement)) body.scrollTop = 0;
+  }, [step]);
   // The app's branding, with its error text kept readable (flow/legible.ts), in this page's layout.
   const branding = useMemo(() => {
     const base = legibleBranding(normalizeBranding(app?.branding as Partial<Branding> | undefined));
@@ -146,15 +187,13 @@ export function HostedFrame({ app, site: siteProp, title, subtitle, children, fo
           Sign in with Team of Silicons
         </div>
       ) : null}
-      {tos ? (
-        <div className={styles.tosBody}>{children}{footer}</div>
-      ) : (
-        <>
-          {plain ? null : <AppIdentity app={app} paint={paint} hideName={hideName} />}
-          {children}
-          {footer}
-        </>
-      )}
+      <div className={styles.scroll} data-signin-scroll="" ref={scroll}>
+        {tos || plain ? null : <AppIdentity app={app} paint={paint} hideName={hideName} />}
+        <ActionSlot.Provider value={slot}>{children}</ActionSlot.Provider>
+        {short ? footer : null}
+      </div>
+      <div className={styles.actionSlot} data-signin-actions="" ref={setSlot} />
+      {short ? null : footer}
     </BrandPanel>
   );
   const stage = tos ? (
@@ -179,7 +218,7 @@ export function HostedFrame({ app, site: siteProp, title, subtitle, children, fo
   return (
     <WarmLogo.Provider value={logoReady ? logo : null}>
       <TosFrameContext.Provider value={tos}>
-        <div className={styles.hosted} data-art={art ? (painted ? "ready" : "loading") : undefined} data-paint={paint} data-layout={layout} data-site={site || undefined} data-frame={tos ? "tos" : undefined}>
+        <div ref={frame} className={styles.hosted} data-art={art ? (painted ? "ready" : "loading") : undefined} data-paint={paint} data-layout={layout} data-site={site || undefined} data-frame={tos ? "tos" : undefined}>
           {site ? (
             // The site's own brand tokens (styles/tokens.css): Silicon Accounts itself in the card layout, an app in the
             // default look in its own.
@@ -189,7 +228,7 @@ export function HostedFrame({ app, site: siteProp, title, subtitle, children, fo
               {stage}
             </BrandingScope>
           )}
-          {poweredBy ? <PoweredBy theme={paint} overlay className={styles.powered} /> : null}
+          {poweredBy ? <PoweredBy theme={paint} className={styles.powered} /> : null}
         </div>
       </TosFrameContext.Provider>
     </WarmLogo.Provider>

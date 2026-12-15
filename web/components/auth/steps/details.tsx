@@ -13,6 +13,7 @@ import { useFinePointer } from "../flow/hooks";
 import type { HostedFlow } from "../flow/model";
 import { StepMorph } from "../flow/morph";
 import { CodeEntry, ContactForm, FieldNote, FlowAlert, StepHeading, useStepErrors, type ContactKind } from "../flow/parts";
+import { StepActions } from "../flow/hosted-frame";
 import styles from "../flow/flow.module.css";
 
 export interface DetailsProps {
@@ -285,7 +286,7 @@ function DetailsPage({ flow, ctl, notice, details }: DetailsProps & { details: F
       ) : null}
       <FieldNote text={blocked} tone="error" alert />
       <FlowAlert error={problem} app={app} onSwitch={() => ctl.switchAccount()} />
-      <div className={styles.actions}>
+      <StepActions>
         {/* One primary action per page: while a detail is being added, adding it is the primary one. */}
         <Button variant={addKind ? "secondary" : "primary"} className={styles.wide} loading={pending === "continue"} disabled={locked && pending !== "continue"} onClick={proceed}>
           {continueLabel}
@@ -304,7 +305,7 @@ function DetailsPage({ flow, ctl, notice, details }: DetailsProps & { details: F
             </button>
           </>
         )}
-      </div>
+      </StepActions>
     </>
   );
 }

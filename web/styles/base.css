@@ -32,7 +32,9 @@ h1, h2, h3, h4, h5, h6, p, figure, blockquote, dl, dd { margin: 0; }
 h1, h2, h3, h4, h5, h6 { font-weight: 500; text-wrap: balance; }
 p { text-wrap: pretty; }
 ul[role="list"], ol[role="list"] { margin: 0; padding: 0; list-style: none; }
-img, picture, svg, video, canvas { display: block; max-width: 100%; }
+img, picture, svg, video, canvas { display: block; }
+/* A checkbox glyph spans its square's border. Capping it to the inner width shifts it left. */
+img, picture, svg:not(:where([role="checkbox"] *)), video, canvas { max-width: 100%; }
 img { height: auto; }
 input, button, textarea, select { font: inherit; letter-spacing: inherit; color: inherit; }
 button { -webkit-tap-highlight-color: transparent; }

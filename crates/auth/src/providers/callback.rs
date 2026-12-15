@@ -1246,20 +1246,20 @@ fn error_page(settings: &Settings, headers: &HeaderMap, error: ApiError) -> Resp
         <link rel="preload" href="/sdk/signin-v1.woff2" as="font" type="font/woff2" crossorigin>
         <style>
         @font-face{{font-family:Allo;src:url('/sdk/signin-v1.woff2') format('woff2');font-weight:400 700;font-display:swap}}
-        *{{box-sizing:border-box}}body{{margin:0;padding:24px;min-height:100vh;display:grid;place-content:center;background:#f4f4f4 url('/banner/bg-110.webp') center/cover;color:#191919;font:14px/1.5 Allo,system-ui,sans-serif}}
-        main{{max-width:480px;background:white;border-radius:18px;box-shadow:0 8px 40px #0001}}
-        header{{display:flex;align-items:center;gap:12px;padding:16px 24px;border-bottom:1px solid #eee;font-weight:500}}
-        section{{padding:48px;text-align:center}}h1{{margin:0;font-size:24px;line-height:1.2;letter-spacing:-.04em}}
+        *{{box-sizing:border-box}}body{{margin:0;padding:min(3vh,24px) 24px 0;height:100vh;height:100dvh;display:grid;grid-template-rows:minmax(0,1fr) auto;place-items:center;overflow:hidden;background:#f4f4f4 url('/banner/bg-110.webp') center/cover;color:#191919;font:14px/1.5 Allo,system-ui,sans-serif}}
+        main{{--gap:clamp(8px,4vh,40px);--side:48px;display:flex;flex-direction:column;width:min(100%,480px);min-height:0;max-height:100%;overflow:clip;background:white;border-radius:18px;box-shadow:0 8px 40px #0001}}
+        header{{display:flex;flex:none;align-items:center;gap:12px;padding:clamp(8px,2vh,16px) 24px;border-bottom:1px solid #eee;font-weight:500}}
+        section{{padding:var(--gap) var(--side);overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;text-align:center}}h1{{margin:0;font-size:24px;line-height:1.2;letter-spacing:-.04em}}
         p,details{{color:#555}}details{{margin-top:20px;overflow-wrap:anywhere;font-size:13px}}summary{{cursor:pointer}}
-        section>a{{display:block;margin-top:24px;padding:12px;background:#191919;color:white;text-decoration:none;border-radius:8px}}
-        footer{{text-align:center;margin-top:24px;font-size:13px}}footer a{{color:inherit}}
-        @media(max-width:640px){{body{{display:block;padding:0;background:white}}section{{padding:32px 24px}}main{{max-width:none;box-shadow:none}}}}
+        main>a{{flex:none;display:block;margin:8px var(--side) var(--gap);padding:12px;background:#191919;color:white;text-align:center;text-decoration:none;border-radius:8px}}
+        footer{{padding:12px 0 calc(14px + env(safe-area-inset-bottom,0px));text-align:center;font-size:13px}}footer a{{color:inherit}}
+        @media(max-width:640px){{body{{padding:0;background:white}}main{{--side:24px;width:100%;align-self:stretch;border-radius:0;box-shadow:none}}section{{flex:1}}main>a{{margin-bottom:8px}}}}
         </style></head><body>
         <main id="callback-error" data-error="{code}">
         <header>{mark}Sign in with Team of Silicons</header>
         <section><h1>Couldn’t finish signing in</h1><p>Start again from the app in the same browser.</p>
-        <a href="{site}">Go to Silicon Accounts</a>
-        <details><summary>Technical details</summary>{message} {hint}</details></section></main>
+        <details><summary>Technical details</summary>{message} {hint}</details></section>
+        <a href="{site}">Go to Silicon Accounts</a></main>
         <footer>Powered by <a href="{product}">Silicon Accounts</a></footer></body></html>"#,
         mark = include_str!("team-mark.svg"),
         code = escape(&error.code),

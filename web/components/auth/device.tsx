@@ -11,7 +11,7 @@
  *   POST /v1/device/{user_code}/approve   the CLI's next poll receives tokens for this Carbon
  *   POST /v1/device/{user_code}/deny      the CLI's next poll gets access_denied
  */
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Alert } from "@teamofsilicons/silicon-ui/alert";
 import { Button } from "@teamofsilicons/silicon-ui/button";
@@ -23,7 +23,7 @@ import { useDecideDevice, useDeviceRequest } from "@/lib/query/auth";
 import { useSession } from "@/lib/query/session";
 import { describe } from "./flow/errors";
 import { useHydrated, useNow } from "./flow/hooks";
-import { HostedFrame } from "./flow/hosted-frame";
+import { HostedFrame, StepActions } from "./flow/hosted-frame";
 import { SILICON_ACCOUNTS, type FrameApp } from "./flow/model";
 import { StepMorph } from "./flow/morph";
 import { AccountRow, StepHeading, SuccessMark } from "./flow/parts";
@@ -77,7 +77,7 @@ export function Device() {
   const hydrated = useHydrated();
   if (!hydrated) {
     return (
-      <HostedFrame app={SILICON_ACCOUNTS} site title="Approve this sign-in" poweredBy={false} busy>
+      <HostedFrame app={SILICON_ACCOUNTS} site title="Approve this sign-in" busy>
         <LoadingCard shape="device" label="Loading the sign-in request" />
       </HostedFrame>
     );
@@ -95,6 +95,7 @@ function DeviceApproval() {
   const { status, session, error: sessionError, refetch } = useSession();
   const account = session?.account ?? null;
   const code = normalizeUserCode(search.get("code") ?? "");
+  const formId = useId();
   const [typed, setTyped] = useState(() => shapeTyping(search.get("code") ?? ""));
   const [typedError, setTypedError] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<{ code: string; approved: boolean } | null>(null);
@@ -199,7 +200,7 @@ function DeviceApproval() {
         return (
           <>
             <StepHeading title="Connect your terminal" />
-            <form className={flow.form} noValidate onSubmit={submitCode}>
+            <form id={formId} className={flow.form} noValidate onSubmit={submitCode}>
               <Input
                 label="Code from your terminal"
                 value={typed}
@@ -215,7 +216,9 @@ function DeviceApproval() {
                 }}
                 error={typedError ?? undefined}
               />
-              <Button type="submit" className={flow.wide}>Continue</Button>
+              <StepActions>
+                <Button type="submit" form={formId} className={flow.wide}>Continue</Button>
+              </StepActions>
             </form>
             {signedInAs}
           </>
@@ -244,10 +247,10 @@ function DeviceApproval() {
             ) : null}
             {signedInAs}
             {actionError ? <Alert tone="danger" title="That did not go through" data-error-code={actionError.code}>{describe(actionError) ?? ""}</Alert> : null}
-            <div className={flow.actions}>
+            <StepActions>
               <Button className={flow.wide} loading={acting === "approve"} disabled={acting === "deny"} onClick={() => void answer(true)}>Approve Sign-In</Button>
-              <Button variant="secondary" className={flow.wide} loading={acting === "deny"} disabled={acting === "approve"} onClick={() => void answer(false)}>Deny</Button>
-            </div>
+              <Button variant="soft" className={flow.wide} loading={acting === "deny"} disabled={acting === "approve"} onClick={() => void answer(false)}>Deny</Button>
+            </StepActions>
           </>
         ) : <LoadingCard shape="device" label="Loading the sign-in request" />;
       case "approved":
@@ -268,35 +271,45 @@ function DeviceApproval() {
               title="This sign-in was already approved"
               description={again}
             />
-            <Button variant="secondary" className={flow.wide} onClick={enterAnother}>Enter Another Code</Button>
+            <StepActions>
+              <Button variant="secondary" className={flow.wide} onClick={enterAnother}>Enter Another Code</Button>
+            </StepActions>
           </>
         );
       case "denied":
         return (
           <>
             <StepHeading title="Sign-in denied" description="This code can no longer be used." />
-            <Button variant="secondary" className={flow.wide} onClick={enterAnother}>Enter Another Code</Button>
+            <StepActions>
+              <Button variant="secondary" className={flow.wide} onClick={enterAnother}>Enter Another Code</Button>
+            </StepActions>
           </>
         );
       case "expired":
         return (
           <>
             <StepHeading title="This code expired" description={again} />
-            <Button variant="secondary" className={flow.wide} onClick={enterAnother}>Enter Another Code</Button>
+            <StepActions>
+              <Button variant="secondary" className={flow.wide} onClick={enterAnother}>Enter Another Code</Button>
+            </StepActions>
           </>
         );
       case "used":
         return (
           <>
             <StepHeading title="This code was already used" description={again} />
-            <Button variant="secondary" className={flow.wide} onClick={enterAnother}>Enter Another Code</Button>
+            <StepActions>
+              <Button variant="secondary" className={flow.wide} onClick={enterAnother}>Enter Another Code</Button>
+            </StepActions>
           </>
         );
       case "unknown":
         return (
           <>
             <StepHeading title={`No sign-in uses ${code ?? "that code"}`} description="Check the code in your terminal and try again." />
-            <Button variant="secondary" className={flow.wide} onClick={enterAnother}>Enter the Code Again</Button>
+            <StepActions>
+              <Button variant="secondary" className={flow.wide} onClick={enterAnother}>Enter the Code Again</Button>
+            </StepActions>
           </>
         );
       case "silicon":
@@ -307,7 +320,9 @@ function DeviceApproval() {
         return (
           <>
             <StepHeading title={current === "offline" ? "Silicon Accounts is unreachable" : "This sign-in request could not be loaded"} description={describe(problem) ?? "Check your connection, then try again."} />
-            <Button className={flow.wide} onClick={() => (current === "offline" ? refetch() : void request.refetch())}>Try Again</Button>
+            <StepActions>
+              <Button className={flow.wide} onClick={() => (current === "offline" ? refetch() : void request.refetch())}>Try Again</Button>
+            </StepActions>
           </>
         );
       }
@@ -318,11 +333,11 @@ function DeviceApproval() {
 
   return (
     app ? (
-      <HostedFrame app={app} title={`Sign in to ${app.name}`} hideName>
+      <HostedFrame app={app} title={`Sign in to ${app.name}`} hideName step={view}>
         <StepMorph view={view} order={VIEWS}>{render}</StepMorph>
       </HostedFrame>
     ) : (
-      <HostedFrame app={SILICON_ACCOUNTS} site title="Approve this sign-in" poweredBy={false}>
+      <HostedFrame app={SILICON_ACCOUNTS} site title="Approve this sign-in" step={view}>
         <StepMorph view={view} order={VIEWS}>{render}</StepMorph>
       </HostedFrame>
     )

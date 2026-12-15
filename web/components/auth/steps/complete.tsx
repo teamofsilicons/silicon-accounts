@@ -16,6 +16,7 @@ import { Handoff, prepareHandoff } from "./handoff";
 import { ButtonLink } from "@/components/foundation/button-link";
 import { appHome, destinationName, type FrameApp, markRedirected, redirectError, safeRedirect, wasRedirected, type HostedFlow } from "../flow/model";
 import { StepHeading } from "../flow/parts";
+import { StepActions } from "../flow/hosted-frame";
 import styles from "../flow/flow.module.css";
 
 export type Completion = Pick<HostedFlow, "id" | "prompt" | "step" | "redirect_to" | "shared_scopes"> & {
@@ -79,9 +80,11 @@ export function Complete({ flow }: CompleteProps) {
       <>
         <StepHeading title="Sign-in complete" description="This link has already been used." />
         {home ? (
-          <ButtonLink href={home} external className={styles.wide}>
-            <span className={styles.providerLabel}>Go to {appName} <ArrowRight size={16} strokeWidth={2} aria-hidden="true" /></span>
-          </ButtonLink>
+          <StepActions>
+            <ButtonLink href={home} external className={styles.wide}>
+              <span className={styles.providerLabel}>Go to {appName} <ArrowRight size={16} strokeWidth={2} aria-hidden="true" /></span>
+            </ButtonLink>
+          </StepActions>
         ) : null}
       </>
     );
@@ -96,7 +99,9 @@ export function Complete({ flow }: CompleteProps) {
           description={declined ? `Returning to ${appName}.` : undefined}
           noFocus
         />
-        <ButtonLink href={redirectTo} external variant="secondary" className={styles.wide} onClick={continueOnce}>Back to {appName}</ButtonLink>
+        <StepActions>
+          <ButtonLink href={redirectTo} external variant="secondary" className={styles.wide} onClick={continueOnce}>Back to {appName}</ButtonLink>
+        </StepActions>
       </>
     );
   }
@@ -110,9 +115,11 @@ export function Complete({ flow }: CompleteProps) {
         description={<>Taking you to {appName}{count ? ` in ${count}` : ""}</>}
         noFocus
       />
-      <ButtonLink href={redirectTo} external variant="secondary" className={styles.wide} onClick={continueOnce}>
-        Continue to {appName}
-      </ButtonLink>
+      <StepActions>
+        <ButtonLink href={redirectTo} external variant="secondary" className={styles.wide} onClick={continueOnce}>
+          Continue to {appName}
+        </ButtonLink>
+      </StepActions>
     </div>
   );
 }

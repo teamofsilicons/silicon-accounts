@@ -16,7 +16,7 @@ branding runtime); the product contract is `understanding/UNDERSTANDING.md`.
 | `/sign-in` | `sign-in.tsx` | Both ends of the account site's own sign-in (first-party app `silicon-accounts`, redirect `{origin}/sign-in`): starts it with `return_to` remembered against the state, and finishes it (`?code&state`, or `?error&state` with a way to try again). A code or error counts only when this browser saved its state; the page never shows the address's `error` or `error_description` (fixed words per error code), so nobody can put their own text on it with a link. |
 | `/goodbye` | `goodbye.tsx` | After an account is deleted (the prototype's "gone" screen): "Your account is deleted", every app told, the CarbonID held for 10 days (named from this tab's session storage, `lib/deleted-account.ts`, never the address), Start Again. |
 | `/device` | `device.tsx` | Compare the terminal code and check the reported name, OS, time zone, destination and permissions. Approval still expires on the original clock. |
-| `/interface-authorize` | `interface-authorize.tsx` | Select apps and details, then send the approved IDs and per-app choices. Critical actions remain visible when collapsed. Trusted redirects keep the server defaults. |
+| `/interface-authorize` | `interface-authorize.tsx` | Permissions sit under their app logo, with dividers between apps. Critical actions remain visible when collapsed. Approval sends the selected IDs and per-app choices. Trusted redirects keep the server defaults. |
 | `/embed/v1/buttons` | `embed/embed-buttons.tsx` | The buttons apps frame: a button per method ("Continue with Google", "Continue with email", "Continue with phone number"…, `method=` keeps one), or with `buttons=intents` "Sign in" and "Sign up" (`intent=` keeps one), each opening our pages (`intent=signup` the sign-up version). No email or phone is ever passed on. The page declares the frame's color scheme from `theme` on the first byte. A config read the browser cut off is tried twice more (after 0.5 s and 1.5 s) before a problem is reported: Safari cancels a frame's requests when the page around it starts leaving, before the answer (`network_error`) or after its 200 headers while the body is still on its way (`http_200`). |
 
 ## The prototype's pages (2026-11-12)
@@ -41,6 +41,10 @@ opening PhoneField. "Not You?" stays on the sign-up: the verified address is som
   one-click fix where there is one ("Sign in again").
 - `flow/hosted-frame.tsx`: the page around a step: the app's branding on its own subtree, card, split or minimal, logo
   and name, and "Powered by Silicon Accounts" outside the branded subtree (in the split layout, in the form's column).
+  The frame fits the visible viewport. Only the middle of the panel scrolls. Use `StepActions` for the current
+  step’s controls. A submit button there needs the form’s `id` in its `form` attribute. Controls for individual
+  rows or a nested verification stay with the content they affect. The legal and help links move into the reading
+  area on short screens. Keep the attribution outside both the scroll area and the app’s branding.
 - `flow/morph.tsx`: the card morph between steps (Arc's sign-in block motion); the leaving step is inert.
 - `flow/parts.tsx`: headings, field notes, alerts, rows, provider buttons, the code entry (submits on the sixth digit,
   warnings for the last three attempts, expiry and resend), and the email/phone form. The account and destination rows never
@@ -113,8 +117,8 @@ and the visitor's theme is known only there. Before that the server sends a quie
 `test/*.test.ts` are unit tests of the pure helpers (error lines, which page a flow is on), no stack needed:
 `pnpm exec tsx --test components/auth/test/*.test.ts`.
 
-`checks.ts` (the Playwright checks below) is paused: it was written for the v1 steps (requirements, consent) and is
-out of date with v2, so tsconfig.json and eslint skip it until it is rewritten. The screens are current.
+Run `checks.ts` separately. It exercises the hosted pages in a browser, including the internal scroll
+area, checkbox alignment and fixed actions. TypeScript and ESLint exclude these browser scripts.
 
 ```
 pnpm screens --only auth-,device-                   every step for 4 brandings, interactions, device states

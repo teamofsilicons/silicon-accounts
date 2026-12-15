@@ -238,3 +238,16 @@ The requested Your Accounts layout gives the person and organization distinct pl
 - Category 6, requested on 2026-12-15. On sign-in completion the cards fade into place one by one
   and stay still together before folding into the Team of Silicons logo. The app or Interface opens
   1.5 seconds after the last lock closes.
+- Category 6, requested on 2026-12-15. Interface checkboxes for details, actions and per-app Select all
+  align under each app logo. Only adjacent app groups have a divider.
+- Category 8, 2026-12-15. The proposed Interface editor needs grants by source and an update operation.
+  Connected Apps currently supports removing an Interface. See [API gaps](api-gaps.md).
+- Category 6, requested on 2026-12-15. A wrapped permission uses the first line for checkbox alignment.
+  The site’s media reset now preserves Silicon UI’s original glyph size.
+- Category 6, requested on 2026-12-15. The hosted sign-in and provider error pages scroll inside the
+  card. The current step’s actions and Powered by Silicon Accounts stay visible. Short screens use
+  tighter spacing and put buttons side by side when they fit.
+- Category 6, requested on 2026-12-15. Deny has a soft gray fill. The Powered by mark keeps its
+  separate position and uses the shared squircle fallback.
+- Category 6, requested on 2026-12-15. The default sign-in uses 36 px nested permission rows and
+  adds 8 px before the next app’s divider. App headers and Select all apps keep their existing spacing.

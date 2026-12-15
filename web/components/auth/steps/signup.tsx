@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { Mail, Shuffle, Smartphone } from "lucide-react";
 import { ReadyImage } from "@/components/foundation/ready-image";
 import { Button } from "@teamofsilicons/silicon-ui/button";
@@ -15,6 +15,7 @@ import { cleanHandle, handleProblem, useIdCheck } from "../flow/id-check";
 import { IdField } from "../flow/id-field";
 import { IMPORT_COPY, destinationName, type HostedFlow } from "../flow/model";
 import { AppleMark, DestinationRow, FlowAlert, GoogleMark, StepHeading, useStepErrors } from "../flow/parts";
+import { StepActions } from "../flow/hosted-frame";
 import styles from "../flow/flow.module.css";
 
 export interface SignupProps {
@@ -32,6 +33,7 @@ export function Signup(props: SignupProps) {
 function SignupForm({ flow, ctl, notice, prefill }: SignupProps & { prefill: FlowSignup }) {
   const app = flow.app;
   const destination = destinationName(app);
+  const formId = useId();
   const [variation, setVariation] = useState(0);
   const avatar = choiceFromSeed(`${flow.id}-${variation}`);
   const useAvatar = variation > 0 || !prefill.pfp_url || prefill.pfp_url.includes("/pfp/carbon?");
@@ -175,7 +177,7 @@ function SignupForm({ flow, ctl, notice, prefill }: SignupProps & { prefill: Flo
         note={prefill.provider ? `Verified by ${providerName}` : "Verified with a code"}
         action={<Button variant="ghost" size="sm" loading={leaving} disabled={pending} onClick={() => void notYou()} aria-label="Not you? Use another account">Not You?</Button>}
       />
-      <form className={styles.form} noValidate onSubmit={event => void submit(event)}>
+      <form id={formId} className={styles.form} noValidate onSubmit={event => void submit(event)}>
         <Input
           label="Your name"
           autoComplete="name"
@@ -207,9 +209,11 @@ function SignupForm({ flow, ctl, notice, prefill }: SignupProps & { prefill: Flo
 
         <FlowAlert error={problem} title="Your account was not created" app={app.name} onSwitch={() => ctl.switchAccount()} />
 
-        <Button type="submit" className={styles.wide} loading={pending} disabled={leaving}>
-          {prefill.finishing_import ? "Finish Setup" : "Create Account"}
-        </Button>
+        <StepActions>
+          <Button type="submit" form={formId} className={styles.wide} loading={pending} disabled={leaving}>
+            {prefill.finishing_import ? "Finish Setup" : "Create Account"}
+          </Button>
+        </StepActions>
       </form>
     </>
   );

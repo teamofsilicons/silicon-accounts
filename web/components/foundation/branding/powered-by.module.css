@@ -16,14 +16,17 @@
 }
 .overlay { position: absolute !important; right: 0 !important; bottom: 0 !important; left: 0 !important; }
 .pill {
+  --sq-r: var(--radius-control);
+  --sq-stroke: rgb(41 41 41 / .12);
+  --sq-fill: rgb(255 255 255 / .9);
+  position: relative;
   display: inline-flex !important;
   align-items: center !important;
   gap: 6px !important;
   min-height: 28px !important;
   padding: 0 12px !important;
-  border: 1px solid rgb(41 41 41 / .12) !important;
-  border-radius: 999px !important;
-  background: rgb(255 255 255 / .9) !important;
+  border: 1px solid var(--sq-stroke);
+  background: var(--sq-fill);
   color: #4C5260 !important;
   font: var(--weight-regular) var(--text-xs)/var(--leading-body) var(--font-allo, "Allo"), system-ui, sans-serif !important;
   letter-spacing: -.01em !important;
@@ -34,7 +37,6 @@
   visibility: visible !important;
   opacity: 1 !important;
 }
-@supports (corner-shape: squircle) { .pill { corner-shape: squircle; } }
 .pill a {
   display: inline !important;
   color: #292929 !important;
@@ -45,8 +47,8 @@
 }
 .pill a:hover, .pill a:focus-visible { text-decoration: underline !important; text-underline-offset: .2em; }
 /* Keyboard focus also shows as the pill's edge taking the text colour (focus is never a ring on these pages). */
-.pill:has(a:focus-visible) { border-color: currentColor !important; }
+.pill:has(a:focus-visible) { --sq-stroke: currentColor; }
 .pill a:focus-visible { outline: none; }
 .mark { display: block !important; width: 14px !important; height: 14px !important; flex: none !important; }
-.dark .pill { border-color: rgb(247 248 250 / .14) !important; background: rgb(11 15 24 / .88) !important; color: #C2C8D3 !important; }
+.dark .pill { --sq-stroke: rgb(247 248 250 / .14); --sq-fill: rgb(11 15 24 / .88); color: #C2C8D3 !important; }
 .dark .pill a { color: #F7F8FA !important; }

@@ -302,7 +302,8 @@ equal to the page colour no longer leaves the main action's words invisible. The
 
 `<PoweredBy>` ("Powered by Silicon Accounts", linking to https://accounts.teamofsilicons.com) renders outside the scope
 with its own fixed palette, so an app can neither restyle nor hide it. Every hosted page has it: the methods, the Opening
-page, the code pages, sign-up, every details page and the review.
+page, the code pages, sign-up, every details page and the review. Its mark sits below the sign-in card
+and uses the shared squircle surface so browsers without native corner smoothing keep the same shape.
 
 ## SDK
 
@@ -944,3 +945,7 @@ The handoff uses inline vectors and CSS, with a static final state for reduced m
 Use `CHROME_CHANNEL=chrome` for the hosted checks and redirect test with a local Chrome installation.
 Deploy `0046_terminal_details.sql` before the API changes. Deploy the API before the web client so interface
 decisions can include `approved_app_ids`.
+
+The media rule in `styles/base.css` leaves checkbox SVGs at the size Silicon UI gives them. They
+span the border as well as the content box. Capping their width to the content shifts both the check
+and the partial-selection dash to the left.

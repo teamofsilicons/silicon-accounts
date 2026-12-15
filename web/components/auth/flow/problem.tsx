@@ -14,7 +14,7 @@ import type { ApiError } from "@/lib/api/errors";
 import { formatCountdown } from "@/lib/format";
 import { isApiSpeak } from "./errors";
 import { useNow } from "./hooks";
-import { HostedFrame } from "./hosted-frame";
+import { HostedFrame, StepActions } from "./hosted-frame";
 import { SILICON_ACCOUNTS, type FrameApp } from "./model";
 import { ArrivalContext, FieldNote, StepHeading } from "./parts";
 import styles from "./flow.module.css";
@@ -61,7 +61,7 @@ export function Problem({ title, message, hint, error, details, actions, app }: 
         {hint && !forDevelopers ? <p className={styles.description}>{hint}</p> : null}
         <FieldNote text={wait > 0 ? `You can try again in ${formatCountdown(wait)}.` : null} tone="status" />
         {actions?.length ? (
-          <div className={styles.actions}>
+          <StepActions>
             {actions.map((action, index) => {
               const variant = action.variant ?? (index === 0 ? "primary" : "secondary");
               return action.href ? (
@@ -70,7 +70,7 @@ export function Problem({ title, message, hint, error, details, actions, app }: 
                 <Button key={action.label} variant={variant} className={styles.wide} disabled={wait > 0} onClick={() => action.onClick?.()}>{action.label}</Button>
               );
             })}
-          </div>
+          </StepActions>
         ) : null}
         {rows.length ? (
           <details className={styles.technical}>

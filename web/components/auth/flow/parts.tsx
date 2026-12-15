@@ -6,7 +6,7 @@
  * cooldown) and the email/phone form. Everything uses Arc components and semantic tokens, so the app's branding
  * paints it.
  */
-import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { AnimatePresence, motion, useReducedMotion, type Transition, type Variants } from "motion/react";
 import { Check, KeyRound, Mail, Smartphone } from "lucide-react";
 import { Alert } from "@teamofsilicons/silicon-ui/alert";
@@ -25,6 +25,7 @@ import { useFinePointer, useNow } from "./hooks";
 import { ExpiredCode, incorrectCode } from "./code-copy";
 import { guessCountry } from "@/components/foundation/phone-field/phone-data";
 import { PhoneField, type PhoneFieldValue } from "@/components/foundation/phone-field/phone-field";
+import { StepActions } from "./hosted-frame";
 import styles from "./flow.module.css";
 
 const { blur, duration, ease, spring } = motionTokens;
@@ -395,6 +396,7 @@ export function ResendButton({ availableAt, onResend, label = "Resend code" }: R
 /* ------------------------------------------------------------------------------------------------------------------ */
 
 export interface CodeEntryProps {
+  pinned?: boolean;
   challenge: FlowChallenge;
   verify: (code: string) => Promise<ActionResult>;
   resend: () => Promise<ActionResult>;
@@ -410,7 +412,8 @@ export interface CodeEntryProps {
  * shows a warning for the last three attempts. The server can pause entry. An expired code
  * asks for a new one, and says that it expired. "Resend code" waits for the server's resend time.
  */
-export function CodeEntry({ challenge, verify, resend, label, submitLabel, aside }: CodeEntryProps) {
+export function CodeEntry({ pinned, challenge, verify, resend, label, submitLabel, aside }: CodeEntryProps) {
+  const formId = useId();
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -493,7 +496,7 @@ export function CodeEntry({ challenge, verify, resend, label, submitLabel, aside
 
   return (
     <div className={styles.codeEntry}>
-      <form ref={form} className={styles.form} noValidate onSubmit={(event: FormEvent) => { event.preventDefault(); void submit(code); }}>
+      <form id={formId} ref={form} className={styles.form} noValidate onSubmit={(event: FormEvent) => { event.preventDefault(); void submit(code); }}>
         <OtpInput
           className={styles.otp}
           label={label ?? "Enter 6-digit code"}
@@ -508,7 +511,9 @@ export function CodeEntry({ challenge, verify, resend, label, submitLabel, aside
           autoFocus={fine}
         />
         {stale && !locked ? <ExpiredCode sending={sending} onRequest={askAgain} /> : null}
-        <Button type="submit" className={styles.wide} loading={pending} disabled={locked || stale || sending}>{submitLabel ?? "Verify"}</Button>
+        <StepActions inline={!pinned}>
+          <Button type="submit" form={formId} className={styles.wide} loading={pending} disabled={locked || stale || sending}>{submitLabel ?? "Verify"}</Button>
+        </StepActions>
       </form>
       <div className={styles.resendRow} data-aside={aside ? "" : undefined}>
         {aside}
@@ -527,6 +532,7 @@ export function CodeEntry({ challenge, verify, resend, label, submitLabel, aside
 export type ContactKind = "email" | "phone";
 
 export interface ContactFormProps {
+  pinned?: boolean;
   /** Which kinds to offer (both: one "Email or phone" field). */
   kinds: ContactKind[];
   initialKind?: ContactKind;
@@ -569,7 +575,8 @@ const regionName = (iso: string): string => {
  * likely country (guessCountry), which the line under the field names, with "Choose Country" opening PhoneField's
  * country picker for anyone abroad. One kind alone keeps its own field.
  */
-export function ContactForm({ kinds, initialKind, initialEmail, initialPhone, submitLabel, onSubmit, autoFocus, note, errorContext, passkeyAutofill }: ContactFormProps) {
+export function ContactForm({ pinned, kinds, initialKind, initialEmail, initialPhone, submitLabel, onSubmit, autoFocus, note, errorContext, passkeyAutofill }: ContactFormProps) {
+  const formId = useId();
   const both = kinds.includes("email") && kinds.includes("phone");
   const [kind] = useState<ContactKind>(() => (initialKind && kinds.includes(initialKind) ? initialKind : kinds[0] ?? "email"));
   const [email, setEmail] = useState(initialEmail ?? "");
@@ -638,7 +645,7 @@ export function ContactForm({ kinds, initialKind, initialEmail, initialPhone, su
   );
 
   return (
-    <form className={styles.form} noValidate onSubmit={event => void submit(event)}>
+    <form id={formId} className={styles.form} noValidate onSubmit={event => void submit(event)}>
       {both && !picking ? (
         <div className={styles.fieldWithSwitch}>
           <Input
@@ -710,9 +717,11 @@ export function ContactForm({ kinds, initialKind, initialEmail, initialPhone, su
           }) : null}
         </div>
       )}
-      <Button type="submit" className={styles.wide} loading={pending} disabled={waiting > 0}>
-        {waiting > 0 ? `Try Again in ${formatCountdown(waiting)}` : submitLabel}
-      </Button>
+      <StepActions inline={!pinned}>
+        <Button type="submit" form={formId} className={styles.wide} loading={pending} disabled={waiting > 0}>
+          {waiting > 0 ? `Try Again in ${formatCountdown(waiting)}` : submitLabel}
+        </Button>
+      </StepActions>
     </form>
   );
 }

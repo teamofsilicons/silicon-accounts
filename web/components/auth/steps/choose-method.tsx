@@ -25,7 +25,7 @@ import type { ApiError } from "@/lib/api/errors";
 import type { FlowController } from "../flow/controller";
 import { useFinePointer } from "../flow/hooks";
 import { AppMark } from "@/components/account/parts/app-mark";
-import { usePaint, useTosFrame } from "../flow/hosted-frame";
+import { StepActions, usePaint, useTosFrame } from "../flow/hosted-frame";
 import { brandLogo } from "@/lib/branding/apply";
 import { canAutofillPasskeys, usePasskeySupport } from "@/lib/passkey";
 import { normalizeBranding } from "@/lib/branding/defaults";
@@ -182,6 +182,7 @@ export function ChooseMethod({ flow, ctl, notice, memory, onSent, changing, onBa
   ) : null;
   const contactForm = visibleContacts.length ? (
     <ContactForm
+      pinned={providersFirst || !providerButtons}
       kinds={visibleContacts}
       initialKind={initialKind}
       initialEmail={memory.email ?? ""}
@@ -202,14 +203,14 @@ export function ChooseMethod({ flow, ctl, notice, memory, onSent, changing, onBa
     // The account and its two choices: 16 between them, 8 between the choices.
     <div className={styles.continueAs}>
       <AccountRow account={signedIn} />
-      <div className={styles.choices}>
+      <StepActions>
         <Button className={styles.wide} loading={busy === "continue"} disabled={busy === "switch"} onClick={() => void continueAs()}>
           Continue as {firstName(signedIn.display_name)}
         </Button>
         <Button variant="soft" className={styles.wide} loading={busy === "switch"} disabled={busy === "continue"} onClick={() => void chooseAnother()}>
           Use Another Account
         </Button>
-      </div>
+      </StepActions>
     </div>
   ) : methods.length ? (
     <div className={styles.methods}>

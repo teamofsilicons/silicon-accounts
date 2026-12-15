@@ -62,8 +62,7 @@ export function SignIn() {
   const hydrated = useHydrated();
   if (!hydrated) {
     return (
-      // No "Powered by" until hydration: its palette follows the visitor's theme, known only in the browser.
-      <HostedFrame app={SILICON_ACCOUNTS} site title="Sign in to Silicon Accounts" busy poweredBy={false}>
+      <HostedFrame app={SILICON_ACCOUNTS} site title="Sign in to Silicon Accounts" busy>
         <LoadingCard />
       </HostedFrame>
     );

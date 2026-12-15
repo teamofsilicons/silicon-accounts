@@ -83,6 +83,34 @@ const flowIdOf = (page: Page) => decodeURIComponent(new URL(page.url()).pathname
 /** The key that moves keyboard focus on: WebKit, like Safari on macOS, reaches buttons and links with Option+Tab only. */
 const tabKey = (page: Page) => (page.context().browser()?.browserType().name() === "webkit" ? "Alt+Tab" : "Tab");
 
+/** A long step has one reading area. Scroll it all the way and check both edges of the action area. */
+async function checkPinnedActions(page: Page) {
+  const body = page.locator("[data-signin-scroll]");
+  const controls = page.locator("[data-signin-actions] :is(button, a), [data-powered-by] p");
+  const positions = () => controls.evaluateAll(nodes => nodes.map(node => {
+    const { top, bottom, left, right } = node.getBoundingClientRect();
+    return { top, bottom, left, right };
+  }));
+  await expect(page.locator("[data-signin-actions]")).toBeVisible();
+  await expect(page.locator("[data-powered-by] p")).toBeVisible();
+  await expect(page.locator("main [data-powered-by]")).toHaveCount(0);
+  await expect(page.locator("[data-powered-by] p")).toHaveAttribute("data-sq", "surface");
+  await body.evaluate(el => { el.scrollTop = 0; });
+  const before = await positions();
+  const { width, height } = page.viewportSize()!;
+  expect(before.length).toBeGreaterThan(1);
+  const area = await body.boundingBox();
+  expect(area!.height).toBeGreaterThan(0);
+  expect(before.every(box => box.top >= area!.y + area!.height && box.bottom <= height && box.left >= 0 && box.right <= width)).toBe(true);
+  expect(before.slice(0, -1).every(box => box.bottom <= before.at(-1)!.top)).toBe(true);
+  expect(await body.evaluate(el => {
+    el.scrollTop = el.scrollHeight;
+    return el.scrollTop;
+  })).toBeGreaterThan(0);
+  expect(await positions()).toEqual(before);
+  expect(await page.evaluate(() => window.scrollY === 0 && document.documentElement.scrollHeight <= innerHeight)).toBe(true);
+}
+
 /** A paste as the browser fires it (the clipboard's text on the event). */
 async function paste(field: Locator, text: string): Promise<void> {
   await field.focus();
@@ -331,13 +359,13 @@ const hostedChecks: MockCheck[] = [
   },
   {
     name: "interface: collapsed permissions, critical actions, partial selection and a limited handoff",
-    as: "carbon", width: 360,
+    as: "carbon", width: 320,
     path: "/interface-authorize?interface_id=potato&redirect_uri=https%3A%2F%2Fpotato.example%2Fcallback&state=s1&code_challenge=sample&code_challenge_method=S256",
     routes: [
       ["POST /v1/interface-auth/flows", () => ({ json: {
         flow_id: "if_sample", interface: { interface_id: "potato", name: "Potato", logo_url: null, branding: {} },
         apps: [
-          { app_id: "profile", name: "Profile", logo_url: null, description: "Manage your account and keep your profile up to date across every app.", scopes: ["profile"], optional_scopes: ["email", "phone", "account_profile.write"] },
+          { app_id: "profile", name: "Profile", logo_url: null, description: "Manage your account and keep your profile up to date across every app.", scopes: ["profile"], optional_scopes: ["email", "phone", "account_profile.write", "silicons.manage"] },
           { app_id: "dm", name: "DM", logo_url: "/icons/dm/web/icon-192-maskable.png", scopes: ["profile", "dob"], optional_scopes: [] },
         ], consent_required: true,
       } })],
@@ -346,6 +374,7 @@ const hostedChecks: MockCheck[] = [
     run: async ({ page }) => {
       const box = (name: string) => page.getByRole("checkbox", { name, exact: true });
       await expect(box("Select all apps")).toBeChecked();
+      await expect(page.getByRole("button", { name: "Deny" })).toHaveAttribute("data-variant", "soft");
       await expect(page.getByText("c:saket", { exact: true })).toHaveCSS("font-family", /allo/i);
       const apps = page.getByRole("list", { name: "Apps" });
       const logo = apps.locator("img");
@@ -360,17 +389,57 @@ const hostedChecks: MockCheck[] = [
       expect(await description.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
       await expect(box("Edit your account profile · Profile")).toBeChecked();
       await expect(box("Phone number · Profile")).toHaveCount(0);
+      const group = apps.getByRole("group", { name: "Profile", exact: true });
+      const manage = box("Create and manage your Silicons · Profile");
+      const checkHierarchy = async (rows: number) => {
+        await expect(group.getByRole("checkbox")).toHaveCount(rows);
+        const parent = await box("Profile").boundingBox();
+        const child = await box("Edit your account profile · Profile").boundingBox();
+        const mark = await apps.getByRole("listitem").first().locator("[data-sq=clip]").first().boundingBox();
+        expect(child!.height).toBe(36);
+        expect(await box("Edit your account profile · Profile").evaluate(el => el.closest("label")!.clientHeight)).toBe(36);
+        expect(Math.abs(child!.x + child!.width / 2 - mark!.x - mark!.width / 2)).toBeLessThan(1);
+        const children = await group.getByRole("checkbox").evaluateAll(boxes => boxes.map(el => el.getBoundingClientRect().left));
+        expect(children.every(left => left > parent!.x && left === children[0])).toBe(true);
+        const labels = await group.locator("label > span").evaluateAll(items => items.map(el => el.getBoundingClientRect().left));
+        expect(new Set(labels).size).toBe(1);
+        const lines = await group.evaluate(el => [el, ...el.children].map(row => getComputedStyle(row, "::before").content));
+        expect(lines.every(content => content === "none" || content === "normal")).toBe(true);
+        const gap = await group.evaluate(el => el.getBoundingClientRect().bottom - el.lastElementChild!.getBoundingClientRect().bottom);
+        expect(gap).toBe(8);
+        const wrapped = await manage.evaluate(el => {
+          const range = document.createRange();
+          range.selectNodeContents(el.closest("label")!.querySelector(":scope > span")!);
+          const text = range.getClientRects();
+          const check = el.getBoundingClientRect();
+          const glyph = el.querySelector("svg")!.getBoundingClientRect();
+          return {
+            lines: text.length,
+            x: glyph.left + glyph.width / 2 - check.left - check.width / 2,
+            y: glyph.top + glyph.height / 2 - text[0].top - text[0].height / 2,
+          };
+        });
+        expect(wrapped.lines).toBeGreaterThan(1);
+        expect(Math.abs(wrapped.x)).toBeLessThan(0.5);
+        expect(Math.abs(wrapped.y)).toBeLessThan(2);
+      };
+      await checkHierarchy(2);
+      expect(await apps.getByRole("listitem").last().evaluate(el => getComputedStyle(el, "::before").borderTopWidth)).toBe("1px");
       await box("Select all apps").click();
       await expect(page.getByRole("button", { name: "Continue" })).toBeDisabled();
       expect(await heights()).toEqual([height, height]);
       await box("Select all apps").click();
       await box("DM").click();
+      await page.setViewportSize({ width: 320, height: 480 });
       await page.getByRole("button", { name: "Permissions for Profile" }).click();
+      await checkHierarchy(6);
+      await checkPinnedActions(page);
       await box("Select all for Profile").click();
       await expect(box("Email · Profile")).not.toBeChecked();
       await expect(box("Profile")).toHaveAttribute("aria-checked", "mixed");
       await box("Select all for Profile").click();
       await box("Phone number · Profile").click();
+      await manage.click();
       expect(await heights()).toEqual([height, height]);
       await expect(box("Select all apps")).toHaveAttribute("aria-checked", "mixed");
       const sent = nextPost(page, "/decision");
@@ -380,7 +449,7 @@ const hostedChecks: MockCheck[] = [
       await expect(page.locator("[data-recipient]")).toHaveAttribute("data-recipient", "profile");
       await expect(page.locator("[data-scope='account_profile.write']")).toHaveCount(1);
       await expect(page.locator("[data-scope=email]")).toHaveCount(1);
-      await expect(page.locator("[data-scope=phone], [data-scope=dob]")).toHaveCount(0);
+      await expect(page.locator("[data-scope=phone], [data-scope=dob], [data-scope='silicons.manage']")).toHaveCount(0);
     },
   },
   {
@@ -1029,7 +1098,7 @@ const hostedChecks: MockCheck[] = [
     },
   },
   {
-    name: "powered by: on every layout it is visible on short steps and never straddles the split line",
+    name: "powered by: visible on every layout, stays with the actions when a long form scrolls",
     width: 1440,
     run: async ({ page, base }) => {
       for (const app of ["briefcase", "acme-notes", "pixel-studio"]) {
@@ -1044,6 +1113,11 @@ const hostedChecks: MockCheck[] = [
           expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
           if (app === "acme-notes" && width === 1440) expect((box?.x ?? 0) > width / 2).toBe(true);
           await expect(page.locator("[data-powered-by] a")).toHaveAttribute("href", "https://accounts.teamofsilicons.com");
+          await page.setViewportSize({ width, height: 360 });
+          await page.goto(`${base}${flowPath(app, "signup")}`, { waitUntil: "networkidle" });
+          await checkPinnedActions(page);
+          const submit = page.locator('[data-signin-actions] button[type="submit"]');
+          expect(await submit.evaluate(el => !!(el as HTMLButtonElement).form)).toBe(true);
         }
       }
     },
@@ -1247,6 +1321,7 @@ const deviceChecks: MockCheck[] = [
     routes: [["GET /v1/device/:code", ({ params }) => ({ json: { user_code: params.code, client_label: LONG_LABEL, created_at: isoIn(-1), expires_at: isoIn(9), status: "pending" } })]],
     run: async ({ page }) => {
       await expect(heading(page, "Approve this sign-in")).toBeVisible();
+      await expect(page.getByRole("button", { name: "Deny" })).toHaveAttribute("data-variant", "soft");
       await expect(page.getByText("WDJB-MJHT", { exact: true })).toHaveCSS("font-family", /allo/i);
       const label = page.locator("dd").filter({ hasText: "silicon-accounts CLI on a review laptop" });
       await expect(label).toHaveText(LONG_LABEL);

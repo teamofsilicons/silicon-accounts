@@ -39,6 +39,7 @@ export function VerifyCode({ flow, ctl, notice, onChange }: VerifyCodeProps) {
       />
       <FlowAlert error={errors.carried} app={flow.app.name} onSwitch={() => ctl.switchAccount()} />
       <CodeEntry
+        pinned
         challenge={challenge}
         verify={verify}
         resend={resend}

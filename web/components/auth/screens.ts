@@ -274,7 +274,10 @@ const deviceScreens: ScreenSpec[] = [
 const errorScreens = process.env.SCREENS_ERRORS === "1" ? problemScreens : [];
 
 /** An Interface asking to sign you in to two apps, one with a detail you may choose to share (/interface-authorize). */
-const interfaceQuery = new URLSearchParams({ interface_id: "potato", redirect_uri: "https://potato.example/callback", state: "s1", code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", code_challenge_method: "S256" });
+const interfacePath = (id: string) => "/interface-authorize?" + new URLSearchParams({
+  interface_id: id, redirect_uri: `https://${id}.example/callback`, state: "s1",
+  code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", code_challenge_method: "S256",
+});
 const interfaceFlow: MockRoute = ["POST /v1/interface-auth/flows", () => ({ json: {
   flow_id: "if_1",
   interface: { interface_id: "potato", name: "Potato", logo_url: null, branding: {} },
@@ -284,8 +287,25 @@ const interfaceFlow: MockRoute = ["POST /v1/interface-auth/flows", () => ({ json
   ],
   consent_required: true,
 } })];
+const profileReview: ScreenSpec = {
+  name: "auth-interface-profile", path: interfacePath("beetle"),
+  waitFor: 'h1:has-text("Continue to Beetle")',
+  routes: [["POST /v1/interface-auth/flows", () => ({ json: {
+    flow_id: "if_profile", interface: { interface_id: "beetle", name: "Beetle", logo_url: null, branding: {} },
+    apps: [
+      { app_id: "silicon-account-management", name: "Silicon Accounts profile", logo_url: null, description: "Shows who you are in Beetle.",
+        scopes: ["profile"], optional_scopes: ["email", "phone", "dob", "timezone", "account_profile.write", "silicons.manage"] },
+      { app_id: "dm", name: "Silicon DM", logo_url: "/icons/dm/web/icon-192-maskable.png", description: "Sends your messages to your Silicons.",
+        scopes: ["profile"], optional_scopes: ["email", "timezone"] },
+    ], consent_required: true,
+  } })]],
+};
 const interfaceScreens: ScreenSpec[] = [
-  { name: "auth-interface-authorize", path: `/interface-authorize?${interfaceQuery}`, routes: [interfaceFlow], waitFor: "h1:has-text(\"Continue to Potato\")" },
+  { name: "auth-interface-authorize", path: interfacePath("potato"), routes: [interfaceFlow], waitFor: "h1:has-text(\"Continue to Potato\")" },
+  profileReview,
+  { ...profileReview, name: "auth-interface-profile-expanded", prepare: async page => {
+    await page.getByRole("button", { name: "Permissions for Silicon Accounts profile" }).click();
+  } },
 ];
 
 export const screens: ScreenSpec[] = [...stepScreens, ...extraScreens, ...interactionScreens, ...errorScreens, ...deviceScreens, ...interfaceScreens];

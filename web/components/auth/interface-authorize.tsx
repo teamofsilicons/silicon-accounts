@@ -11,7 +11,7 @@ import { Complete, type Completion } from "./steps/complete";
 import { ApiError } from "@/lib/api/errors";
 import { useSession } from "@/lib/query/session";
 import { useInterfaceAuth, type InterfaceFlow } from "@/lib/query/interface-auth";
-import { HostedFrame } from "./flow/hosted-frame";
+import { HostedFrame, StepActions } from "./flow/hosted-frame";
 import { AccountRow, StepHeading } from "./flow/parts";
 import { LoadingCard } from "./flow/problem";
 import flowStyles from "./flow/flow.module.css";
@@ -34,10 +34,13 @@ function AppPermissions({ app, selected, change, pending }: {
   app: App; selected?: string[]; change: (values?: string[]) => void; pending: boolean;
 }) {
   const checkId = useId();
+  const nameId = useId();
+  const permissionsId = useId();
   const [open, setOpen] = useState(false);
   const enabled = selected !== undefined;
   const all = selected?.length === app.optional_scopes.length;
   const scopes = [...app.scopes, ...app.optional_scopes];
+  const visibleScopes = open ? scopes : scopes.filter(scope => ACTION[scope]);
   const description = app.description?.trim();
   const summary = enabled ? [...app.scopes, ...selected]
     .filter(key => !ACTION[key])
@@ -62,17 +65,18 @@ function AppPermissions({ app, selected, change, pending }: {
         <label className={flowStyles.appIdentity} htmlFor={checkId}>
           <AppMark app={app} size={44} decorative />
           <span className={flowStyles.shareText}>
-            <span className={flowStyles.shareLabel} title={app.name}>{app.name}</span>
+            <span className={flowStyles.shareLabel} id={nameId} title={app.name}>{app.name}</span>
             {description && description !== app.name ? <span className={flowStyles.shareValue} title={description}>{description}</span> : null}
             {summary ? <span className={flowStyles.shareValue} title={summary}>{summary}</span> : null}
           </span>
         </label>
-        <Button variant="ghost" size="sm" aria-expanded={open} aria-label={"Permissions for " + app.name} onClick={() => setOpen(!open)}>
+        <Button variant="ghost" size="sm" aria-expanded={open} aria-controls={visibleScopes.length ? permissionsId : undefined}
+          aria-label={"Permissions for " + app.name} onClick={() => setOpen(!open)}>
           <ChevronDown size={16} className={flowStyles.chevron} />
         </Button>
       </div>
-      {open || scopes.some(scope => ACTION[scope]) ? (
-        <div className={flowStyles.permissions}>
+      {visibleScopes.length ? (
+        <div className={flowStyles.permissions} id={permissionsId} role="group" aria-labelledby={nameId}>
           {open && app.optional_scopes.length ? (
             <label className={flowStyles.permission}>
               <Checkbox aria-label={"Select all for " + app.name} checked={all ? true : selected?.length ? "indeterminate" : false}
@@ -80,7 +84,7 @@ function AppPermissions({ app, selected, change, pending }: {
               <span>Select all</span>
             </label>
           ) : null}
-          {scopes.filter(scope => open || ACTION[scope]).map(permission)}
+          {visibleScopes.map(permission)}
         </div>
       ) : null}
     </li>
@@ -182,12 +186,12 @@ export function InterfaceAuthorize({ query }: { query: Record<string, string> })
   const frame = flow ? { app_id: flow.interface.interface_id, name: flow.interface.name, logo_url: flow.interface.logo_url, branding: flow.interface.branding } : null;
   const title = flow ? `Sign in to ${flow.interface.name}` : "Sign in to an Interface";
   return (
-    <HostedFrame app={frame} title={title} busy={pending || (!flow && !error)}>
+    <HostedFrame app={frame} title={title} step={completion ? "complete" : error ? "error" : "review"} busy={pending || (!flow && !error)}>
       <DecodedImageProvider>
         {completion ? <Complete flow={completion} /> : !error && !flow?.consent_required ? <LoadingCard shape="interface" /> : error ? (
           <div className={flowStyles.step} role="alert">
             <StepHeading title="Couldn’t sign in" description={error.code === "invalid_signin_proof" ? "Please sign in again." : error.message} noFocus />
-            <div className={flowStyles.actions}>
+            <StepActions>
               {error.code === "required_detail_missing" ? (
                 <Button className={flowStyles.wide} onClick={() => router.push(`/sign-in-methods?${new URLSearchParams({ return_to: returnTo }).toString()}`)}>Add the Required Detail</Button>
               ) : error.code === "invalid_signin_proof" ? (
@@ -195,12 +199,12 @@ export function InterfaceAuthorize({ query }: { query: Record<string, string> })
               ) : (
                 <Button variant="secondary" className={flowStyles.wide} onClick={() => window.location.reload()}>Try Again</Button>
               )}
-            </div>
+            </StepActions>
           </div>
         ) : flow ? (
           <div className={flowStyles.step}>
             <StepHeading title={`Continue to ${flow.interface.name}`} />
-            {session ? <AccountRow account={session.account} action={<Button variant="link" size="sm" disabled={pending} onClick={() => router.push(signInPath(true))}>Switch Account</Button>} /> : null}
+            {session ? <AccountRow account={session.account} size="sm" action={<Button variant="link" size="sm" disabled={pending} onClick={() => router.push(signInPath(true))}>Switch Account</Button>} /> : null}
             {flow.apps.length ? (
               <div className={flowStyles.appList}>
                 <label className={flowStyles.permission}>
@@ -222,10 +226,10 @@ export function InterfaceAuthorize({ query }: { query: Record<string, string> })
                 </ul>
               </div>
             ) : null}
-            <div className={flowStyles.actions}>
+            <StepActions>
               <Button className={flowStyles.wide} loading={pending} disabled={!count && !!flow.apps.length} onClick={() => choose(true)}>Continue</Button>
-              <Button variant="ghost" className={flowStyles.wide} disabled={pending} onClick={() => choose(false)}>Deny</Button>
-            </div>
+              <Button variant="soft" className={flowStyles.wide} disabled={pending} onClick={() => choose(false)}>Deny</Button>
+            </StepActions>
           </div>
         ) : null}
       </DecodedImageProvider>

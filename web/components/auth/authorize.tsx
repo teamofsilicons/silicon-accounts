@@ -35,8 +35,7 @@ export function Authorize({ query }: AuthorizeProps) {
   const hydrated = useHydrated();
   if (!hydrated) {
     return (
-      // No "Powered by" until hydration: its palette follows the visitor's theme, known only in the browser.
-      <HostedFrame app={null} site title="Signing in" busy poweredBy={false}>
+      <HostedFrame app={null} site title="Signing in" busy>
         <LoadingCard />
       </HostedFrame>
     );

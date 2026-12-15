@@ -534,3 +534,26 @@ cards, one through four receiving apps, the countdown and the single callback. R
 
 Released `e5fc921` and checked the live animation with simulated approvals for one through four apps.
 The final lock closed 1.5 seconds before the single redirect in each case.
+
+## 2026-12-15 · Interface permission hierarchy
+
+Nested the permission rows under the app logo and kept separators between apps. Each group is named
+for its app. Checked collapsed and expanded views at 320, 390 and 1440 px. Recorded how the current
+Interface and app permissions interact and a [proposal for changing access](interface-permissions.md).
+Approval defaults, API behavior and the account settings page are unchanged.
+Aligned the check with the first line of wrapped labels. The global media rule had narrowed the 18 px
+checkbox SVG to 16 px, shifting its center left by 1 px. Excluded checkbox glyphs from that rule and
+added a narrow-screen check for both axes.
+
+## 2026-12-15 · Fit hosted sign-in to the screen
+
+Reserved separate space for the step’s controls and the attribution. Kept short forms together and
+gave longer lists a scrollable middle. The Interface account row uses the small avatar. Adjusted the
+standalone provider error page to keep the return link visible when technical details are open.
+Added checks for scrolling an expanded Interface list and a long form across card, minimal and split
+layouts, including submit buttons linked to their original forms.
+- 2026-12-15 · Used the soft variant for Deny on Interface and terminal approvals. Kept the attribution
+  outside the card and applied the shared squircle surface to support browsers without native smoothing.
+- 2026-12-15 · Reduced single-line permissions under each app from 44 to 36 px in default sign-in,
+  preserving the checkbox column and first-line alignment in both collapsed and expanded groups.
+- 2026-12-15 · Added 8 px between the last visible permission and the divider before the next app.
