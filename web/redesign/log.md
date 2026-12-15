@@ -531,3 +531,6 @@ Added a staggered fade to the One line opening. All the cards are visible by 700
 1.1 seconds. The countdown and automatic return now follow the last lock. It closes around 4.2 seconds
 and stays closed for 1.5 seconds. Without cards, the opening is skipped. Checked one through seven
 cards, one through four receiving apps, the countdown and the single callback. Reduced motion is unchanged.
+
+Released `e5fc921` and checked the live animation with simulated approvals for one through four apps.
+The final lock closed 1.5 seconds before the single redirect in each case.

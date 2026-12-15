@@ -348,3 +348,14 @@ Older clients can omit the new terminal fields.
 To roll back, point `/opt/accounts/current` at the previous release `accounts-app-silicons-a727fc5`
 and restart `accounts-web` and `accounts-api`. Both new columns are nullable and the previous code ignores
 them. See the [release receipt](verification-hosted-sign-in-2026-12-15.json) for checksums, backup and checks.
+
+## Sign-in animation timing · 2026-12-15
+
+The [web overlay](web-cutover.py) for `accounts-sign-in-entry-e5fc921` changes how approved details
+appear and returns to the app 1.5 seconds after the last lock closes. Only `accounts-web` restarted.
+The outgoing process exceeded the 45-second stop timeout. Caddy recorded eight HTTP 502 responses during
+the switch. The new build passed all 16 public checks. See the [release receipt](verification-sign-in-entry-2026-12-15.json)
+for the affected routes and verification results.
+
+To roll back this change, point `/opt/accounts/current` at `accounts-hosted-sign-in-3aa3398` in the
+releases directory and restart `accounts-web`. The API and schema are unchanged.
