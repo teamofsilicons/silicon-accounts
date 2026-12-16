@@ -55,7 +55,31 @@ async fn send(
                 if !pr.is_empty(){accounts_core::normalize::validate_https_url(pr).map_err(ApiError::invalid_request)?;}
                 (state.settings.report_recipients.clone(),"Silicon Apps bug report".into(),format!("{message}\n\nPatch: {pr}"),"apps_report")
             },
-            _ => return Err(ApiError::invalid_request("kind must be mail.invite or mail.report.")),
+            "mail.friendliness" => {
+                let app_id = input.body["app_id"].as_str()
+                    .ok_or_else(|| ApiError::invalid_request("A review requires an app_id."))?;
+                // Apps retains historical 1–2 character IDs, including underscores.
+                if !(1..=30).contains(&app_id.len()) || !app_id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b'_')) {
+                    return Err(ApiError::invalid_request("Invalid Silicon Apps ID."));
+                }
+                let reason = match input.body["reason"].as_str() {
+                    Some("published") => "was published",
+                    Some("manual") => "requested a new review",
+                    Some("endpoint_changed") => "changed its MCP endpoint",
+                    _ => return Err(ApiError::invalid_request("Unknown review reason.")),
+                };
+                let request = input.body["request_id"].as_str()
+                    .and_then(|s| uuid::Uuid::parse_str(s).ok())
+                    .ok_or_else(|| ApiError::invalid_request("A review requires a request_id."))?;
+                if state.settings.report_recipients.is_empty() {
+                    return Err(ApiError::invalid_request("Configure team email recipients first."));
+                }
+                let url = state.settings.silicon_apps_url.trim_end_matches('/');
+                (state.settings.report_recipients.clone(), format!("Silicon Friendly review requested for {app_id}"),
+                 format!("{app_id} {reason} and is ready for a Silicon Friendly check.\n\n{url}/apps/{app_id}\n\nReview request {request}\nCheck the current queue in silicon-apps friendliness queue before assigning a level."),
+                 "apps_friendliness")
+            },
+            _ => return Err(ApiError::invalid_request("kind must be mail.invite, mail.report or mail.friendliness.")),
         };
         let mut tx=state.db.begin().await?;
         let mut ids=Vec::new();

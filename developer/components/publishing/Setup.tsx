@@ -33,6 +33,7 @@ import {
   Textarea,
   safeUrl,
 } from "./ui";
+import { McpSetup, Friendliness } from "./Distribution";
 import { Releases } from "./Management";
 import { InterfaceMetadata } from "./InterfaceMetadata";
 import { UserStorage } from "./UserStorage";
@@ -51,7 +52,12 @@ export function Setup({
   ) : step === 2 ? (
     <Access app={app} refresh={refresh} />
   ) : step === 3 ? (
-    <Packages app={app} refresh={refresh} />
+    <>
+      <McpSetup key={app.mcp?.id ?? app.app_id} app={app} refresh={refresh} />
+      <fieldset className="permission-fields" disabled={app.permissions?.edit === false}>
+        <Packages app={app} refresh={refresh} />
+      </fieldset>
+    </>
   ) : step === 4 ? (
     <AppLinks app={app} refresh={refresh} />
   ) : step === 5 ? (
@@ -62,7 +68,7 @@ export function Setup({
     <Publish app={app} refresh={refresh} go={go} />
   );
   const permission=step===2||step===6?"manage":step===7?"publish":"edit";
-  const allowed=app.permissions?.[permission]!==false;
+  const allowed=app.permissions?.[permission]!==false || (step===3 && app.permissions?.publish===true);
   return <>{!allowed&&<p className="muted">Your organization role can view this section. {permission} permission is needed to change it.</p>}<fieldset className="permission-fields" disabled={!allowed}>{content}</fieldset></>;
 }
 function Details({ app, refresh }: Props) {
@@ -276,8 +282,8 @@ function Packages({ app, refresh }: Props) {
   return (
     <>
       <Section
-        title="Give your app a command line"
-        description="Every release requires Linux x86_64, Windows x86_64, and macOS Apple Silicon ARM64 packages, or a public reason for each one it leaves out. Other platforms are optional."
+        title="Upload a native CLI"
+        description="Skip this section if you only offer MCP. Each CLI release requires Linux x86_64, Windows x86_64, and macOS Apple Silicon ARM64 packages, or a public reason for each one it leaves out. Other platforms are optional."
       >
         <div data-sq="surface" className="requirements-box">
           <h3>Three commands, on every platform</h3>
@@ -934,7 +940,16 @@ function Publish({
             </>
           )}
           <div>
-            <dt>Supported targets</dt>
+            <dt>Default install</dt>
+            <dd>{app.latest_production ? "Native CLI" : app.mcp ? "Silicon MCP" : "No production install yet"}</dd>
+          </div>
+          {app.mcp && <div>
+            <dt>MCP endpoint</dt>
+            <dd>{app.mcp.endpoint.url}{app.mcp.endpoint.oauth ? " · OAuth" : ""}</dd>
+          </div>}
+          {(!app.mcp || app.latest_development || app.latest_production) && <>
+          <div>
+            <dt>CLI targets</dt>
             <dd>
               {app.targets.length
                 ? app.targets.map(targetLabel).join(", ")
@@ -953,6 +968,7 @@ function Publish({
               {app.latest_development?.version || "No development release yet"}
             </dd>
           </div>
+          </>}
           <div>
             <dt>Authors</dt>
             <dd>{app.authors.map((x) => x.id).join(", ")}</dd>
@@ -1058,7 +1074,7 @@ function Publish({
             </dd>
           </div>
         </dl>
-        {!app.latest_production && (
+        {!app.latest_production && !app.mcp && (
           <div data-sq="surface" className="notice">
             <PackageIcon />
             <p>
@@ -1127,9 +1143,7 @@ function Publish({
             {app.published ? "Publish changes" : "Publish app"}
           </Button>
         )}
-        <p className="small muted">
-          There is no review queue. Your authors choose when the app is ready.
-        </p>
+        <Friendliness key={app.friendliness_request?.id ?? app.app_id} app={app} refresh={refresh} />
       </div>
     </Section>
   );

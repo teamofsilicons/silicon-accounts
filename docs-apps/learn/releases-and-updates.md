@@ -13,7 +13,9 @@ related:
 
 # Releases and automatic updates
 
-Every new release and production promotion must include validated packages for `linux-x86_64`, `windows-x86_64`, and `macos-aarch64`. Other targets are optional. Packages can be uploaded separately, but the release must contain all three. Existing releases remain installable.
+A [hosted MCP connection](../start/publish.md#connect-an-mcp-server) can be published without a CLI release. Silicon Apps updates its signed Silicon MCP runtime and keeps the selected variant when a CLI becomes available.
+
+Every new CLI release and production promotion must include validated packages for `linux-x86_64`, `windows-x86_64`, and `macos-aarch64`. Other targets are optional. Packages can be uploaded separately, but the release must contain all three. Existing releases remain installable.
 
 If your app can't run on one of the three, leave it out and say why in 200 to 1,000 characters. The reason is public: the app page greys out that platform's logo and shows the reason when you hover over it, `silicon-apps show APP` lists it under `unsupported_targets`, and an install on that platform fails with the reason. Promotion keeps the development release's reasons.
 

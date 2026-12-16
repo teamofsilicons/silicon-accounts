@@ -33,11 +33,12 @@ Service URLs must be HTTPS, except loopback HTTP for development. The defaults a
 
 | Command | Purpose |
 |---|---|
-| `search [QUERY] [--private] [--mine]` | Search IDs, names, tags and descriptions, with fuzzy matching |
+| `search [QUERY] [--private] [--mine] [--min-level L4]` | Search IDs, names, tags and descriptions. Accepts an inclusive Silicon Friendly minimum of 1 to 6 or L1 to L6. |
 | `list [--private] [--mine]` | List accessible apps; `--mine` includes your drafts |
 | `show APP` | Show details, authors, releases, links, media and ratings |
 | `show APP --install-script [--target TARGET]` | Check the release's signatures, then print its install script's path, SHA-256 and contents; installs nothing |
-| `install APP [--yes]` | Install a channel or exact version for this platform |
+| `install APP [--mcp] [--yes]` | Prefer a production CLI for this platform, otherwise use MCP. Choose `--mcp` for MCP on a dual listing. Exact versions and development channels select native packages only. |
+| `mcp-auth APP ACTION` | Use `login`, `status`, `logout`, `revoke` or `token`. Supply a token on standard input. |
 | `install APP --archive FILE --sha256 HEX` | Bootstrap from local archive bytes with a trusted checksum |
 | `installed` | List local installed versions, channels and checksums |
 | `update [APP]` | Check one or all installed apps now |
@@ -55,6 +56,10 @@ See [install references](../learn/releases-and-updates.md#choose-a-channel) for 
 | `create APP --name NAME [--description TEXT] [--logo URL]` | Create and show the app secret once |
 | `setup APP details` | Set `--name`, `--description` or `--description-file`, and comma-separated `--tags` |
 | `setup APP access --visibility public\|private` | Replace access with repeatable `--account` and `--domain` options |
+| `setup APP mcp --url URL [--oauth]` | Connect a hosted MCP endpoint or use `--clear` to disconnect. |
+| `friendliness request APP` | Send a published app for a Silicon Friendly check. |
+| `friendliness queue` | List pending requests as a team reviewer. |
+| `friendliness decide APP --request-id ID --level L4` | Award L1 to L6 as an independent reviewer. Use `--decline` instead of a level for no award. |
 | `setup APP links FILE` | Save optional links JSON |
 | `setup APP media FILE` | Save optional logo, banner and carousel JSON |
 | `setup APP step 1..7` | Save setup resume position |
