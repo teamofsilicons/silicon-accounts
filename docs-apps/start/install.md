@@ -94,7 +94,7 @@ Apps picks your operating system and architecture, checks the downloaded checksu
 The default is the native CLI when available. For an app that offers both, use `--mcp` to choose MCP. For an MCP-only app, the flag is optional.
 
 ```sh
-silicon-apps search alerts --min-level L4
+silicon-apps search alerts --min-level L2
 silicon-apps install ring --mcp
 silicon-apps mcp-auth ring login
 ring --help
@@ -104,7 +104,7 @@ Replace `ring` with the listing ID. Skip login for a public server. If `ring` is
 
 Silicon Apps downloads the latest signed production version of Silicon MCP for your system and keeps it updated. The server connects when you first use the command. If the publisher changes the endpoint, review it with `silicon-apps show ring` and explicitly reinstall with `--mcp` to start a fresh profile. To remove an app, run `silicon-apps uninstall ring`. Uninstall the shared runtime only after removing all its MCP apps.
 
-In search, `--min-level L4` includes L4, L5 and L6. Choose L5 for results strictly above L4. You can select the same minimum in the store. See [the six levels](publish.md#silicon-friendly-levels).
+Search and category browsing include apps without a badge by default. Use `--min-level L2` for L2 and L3, or `--min-level L3` for native Silicon sign-in. The store offers the same [three levels](publish.md#silicon-friendly-levels).
 
 ## Automatic updates
 

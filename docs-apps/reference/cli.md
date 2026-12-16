@@ -33,7 +33,7 @@ Service URLs must be HTTPS, except loopback HTTP for development. The defaults a
 
 | Command | Purpose |
 |---|---|
-| `search [QUERY] [--private] [--mine] [--min-level L4]` | Search IDs, names, tags and descriptions. Accepts an inclusive Silicon Friendly minimum of 1 to 6 or L1 to L6. |
+| `search [QUERY] [--private] [--mine] [--min-level L2]` | Search IDs, names, tags and descriptions. Includes apps without a badge by default. Set a minimum from 1 to 3 or L1 to L3 to show only qualifying apps. |
 | `list [--private] [--mine]` | List accessible apps; `--mine` includes your drafts |
 | `show APP` | Show details, authors, releases, links, media and ratings |
 | `show APP --install-script [--target TARGET]` | Check the release's signatures, then print its install script's path, SHA-256 and contents; installs nothing |
@@ -59,7 +59,7 @@ See [install references](../learn/releases-and-updates.md#choose-a-channel) for 
 | `setup APP mcp --url URL [--oauth]` | Connect a hosted MCP endpoint or use `--clear` to disconnect. |
 | `friendliness request APP` | Send a published app for a Silicon Friendly check. |
 | `friendliness queue` | List pending requests as a team reviewer. |
-| `friendliness decide APP --request-id ID --level L4` | Award L1 to L6 as an independent reviewer. Use `--decline` instead of a level for no award. |
+| `friendliness decide APP --request-id ID --level L3` | Award L1 to L3 as an independent reviewer. Use `--decline` instead of a level for no award. |
 | `setup APP links FILE` | Save optional links JSON |
 | `setup APP media FILE` | Save optional logo, banner and carousel JSON |
 | `setup APP step 1..7` | Save setup resume position |

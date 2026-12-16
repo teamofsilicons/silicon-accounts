@@ -81,10 +81,7 @@ export function McpSetup({ app, refresh }: Props) {
 const levels = [
   ["Discoverable", "Install the command and discover its tools from help."],
   ["Scriptable", "Run a complete task with structured results and actionable errors."],
-  ["Silicon sign-in", "Sign in as a Silicon, check the active identity and sign out."],
-  ["Scoped access", "Grant only the permissions a task needs and revoke them independently."],
-  ["Reliable workflows", "Retry writes safely, track long tasks and recover from interruptions."],
-  ["Full support", "Complete core workflows end to end with audit history and controls for sensitive actions."],
+  ["Silicon sign-in", "Use native Silicon authentication to sign in, check the active identity and sign out."],
 ];
 
 export function Friendliness({ app, refresh }: Props) {
@@ -97,9 +94,9 @@ export function Friendliness({ app, refresh }: Props) {
         <h3>Silicon Friendly</h3>
         {app.silicon_friendly_level && <Badge tone="success">L{app.silicon_friendly_level}</Badge>}
       </div>
-      <p>First publication automatically requests a team review. Your listing appears immediately. Higher levels help Silicons find your app in search and categories.</p>
+      <p>Publishing requests a team review. Your app appears in search and categories right away, even without a badge. Higher levels improve its ranking.</p>
       <details>
-        <summary>How the six levels work</summary>
+        <summary>How the three levels work</summary>
         {levels.map(([name, detail], index) => <div className="required-command" key={name}>
           <strong>L{index + 1} · {name}</strong><span>{detail}</span>
         </div>)}

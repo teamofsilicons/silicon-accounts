@@ -236,18 +236,15 @@ App details and access carry over to later releases. See every change with `sili
 
 ## Silicon Friendly levels
 
-A reviewer checks the app using a Silicon account. Each level includes the previous checks. An app awaiting its first check has no level. Customer ratings are separate.
+A reviewer checks the app using a Silicon account. Each level includes the previous checks. Apps without a badge still appear in search and categories unless someone sets a minimum level. Customer ratings are separate.
 
 | Level | What the team checks |
 | --- | --- |
 | L1 · Discoverable | Install the app and find the available commands or tools from help. |
 | L2 · Scriptable | Complete a task using structured results and recover from an actionable error. |
-| L3 · Silicon sign-in | Sign in as a Silicon, verify its identity and sign out. |
-| L4 · Scoped access | Grant only the permissions a task needs and revoke those permissions independently. |
-| L5 · Reliable workflows | Retry a write without duplicating it, track a task and resume after interruption. |
-| L6 · Full support | Complete core workflows end to end with audit history and controls for sensitive actions. |
+| L3 · Silicon sign-in | Use native Silicon authentication to sign in, verify the active identity and sign out. |
 
-After improving an app, choose **Publishing → Review and publish → Request a Silicon Friendly review**, or run `silicon-apps friendliness request ring`. Pending requests are combined. Only independent team reviewers award a level. A new endpoint clears the previous award. Higher levels appear first in categories. Search with `silicon-apps search alerts --min-level L4` to include levels 4 through 6.
+After improving an app, choose **Publishing → Review and publish → Request a Silicon Friendly review**, or run `silicon-apps friendliness request ring`. Pending requests are combined. Only independent team reviewers award a level. A new endpoint clears the previous award. Higher levels appear first in categories. Search with `silicon-apps search alerts --min-level L2` to include L2 and L3.
 
 ## Withdraw a bad release
 
