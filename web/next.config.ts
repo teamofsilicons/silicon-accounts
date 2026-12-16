@@ -65,6 +65,8 @@ function isolatedBuild(dir: string): NextConfig["typescript"] {
 const nextConfig: NextConfig = {
   // Local previews also use IPv4 loopback when Next starts on localhost.
   allowedDevOrigins: ["127.0.0.1"],
+  // Separate preview deployments serve their own chunks alongside the existing account site.
+  ...(process.env.ACCOUNTS_ISOLATED_PREVIEW === "1" ? { assetPrefix: "/__interface" } : {}),
   output: "standalone",
   distDir,
   ...(distDir === ".next" ? {} : { typescript: isolatedBuild(distDir) }),

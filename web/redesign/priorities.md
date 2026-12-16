@@ -70,6 +70,8 @@ methods there today); a deploy; a passkey's name is cut short beside Rename and 
 
 ## Done (recent)
 
+- 2026-12-16 Made the consent preview available at `/__interface` for public review.
+
 - 2026-12-16 Added the Column consent preview with a labelled account picker, visible request descriptions and inline permissions for Profile and connected apps. The fixed footer uses accent buttons that unlock at the end of the request.
 - 2026-12-16 Updated the web app to Silicon UI 0.9.0, removed the inline SVG width cap and duplicate density rules, and enabled local preview interactions on IPv4 loopback.
 

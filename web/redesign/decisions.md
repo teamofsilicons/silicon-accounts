@@ -673,3 +673,5 @@ Show one compact, borderless Permissions list with selectable rows first and loc
 - Profile labels the checkbox. The adjacent chevron opens details independently of selection. The comparison layouts retain their popovers. All checkboxes align on the right. Permissions and Apps stay level-two headings with Silicon UI’s H3 type style. (2026-12-16)
 
 - Use the IPv4 loopback preview URL for the Profile interaction test to cover the same host as the account menu. (2026-12-16)
+
+- 2026-12-16 Publish only the consent preview at `/__interface`. It uses demo accounts and simulated decisions. Hosted consent stays separate.

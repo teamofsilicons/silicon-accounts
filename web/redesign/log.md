@@ -582,3 +582,5 @@ Your Accounts now uses the same profile pictures as the top-right picker. Work r
 - 2026-12-16 Tried right-aligned info buttons and restored the original placement beside Permissions and Apps. Verified the 4px gap after each label, 8px gap above each list and keyboard access at 390px and 1440px.
 
 - 2026-12-16 Replaced the info buttons with visible descriptions below Permissions and Apps. Checked the app name and required-only description across all three samples. Confirmed wrapping, accessible descriptions and scroll behavior at 320px, 390px and 1440px.
+
+- 2026-12-16 Opened `/__interface` for public review. Added production routing checks for demo identity, noindex, cookies and the private sign-in playground.

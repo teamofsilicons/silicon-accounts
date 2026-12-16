@@ -713,6 +713,8 @@ tools in the browser).
 
 ## Silicon UI (2026-10-12)
 
+`/__interface` is a public, noindex demo. It accepts up to 16 fictitious accounts in its URL. Continue and Deny only change the demo. For a separate deployment beside an existing account site, build with `ACCOUNTS_ISOLATED_PREVIEW=1` and serve its static chunks under `/__interface/_next/static/`.
+
 The consent playground uses `components/foundation/account-selector.tsx` to select an account with Silicon UI’s experimental `AccountMenu`. The parent supplies links for selecting or adding an account. The browser handles the HTML popover and navigation without JavaScript. The lab uses fictitious handles in the URL and never changes a real session.
 
 Components come from npm: `@teamofsilicons/silicon-ui` (imports like `@teamofsilicons/silicon-ui/button`), with its

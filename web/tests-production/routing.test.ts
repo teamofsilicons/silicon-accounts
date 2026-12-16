@@ -52,6 +52,14 @@ test("standalone routing stays internal behind Caddy HTTPS forwarding", { timeou
         assert.equal(response.status, 200, `${path} forwarded=${forwarded}: ${diagnostics}`);
         if (path === "/sign-in") assert.doesNotMatch(await response.text(), /modelContext|webmcp/i, "/sign-in registers no tools in the browser");
       }
+      const preview = await fetch(`${origin}/__interface`, { headers, signal: AbortSignal.timeout(10_000) });
+      assert.equal(preview.status, 200, "the consent preview is public");
+      const html = await preview.text();
+      assert.match(html, /Accounts, signed in as Anil/);
+      assert.match(html, /name="robots" content="noindex, nofollow"/);
+      assert.equal(preview.headers.get("set-cookie"), null);
+      const otherLab = await fetch(`${origin}/__accounts-signin`, { headers, signal: AbortSignal.timeout(10_000) });
+      assert.equal(otherLab.status, 404, "other sign-in experiments stay private");
       // The site runs no MCP server: /mcp is an unknown path, for an MCP client's POST as much as for a browser.
       const initialize = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "0" } } });
       for (const method of ["GET", "POST"]) {
