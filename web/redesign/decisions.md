@@ -644,3 +644,32 @@ Each work row in Your Accounts leads with that work profile’s picture. Its org
 ## 2026-11-19: Team of Silicons' default sign-in card ships
 - An app that kept the default look signs in on Team of Silicons' card: vertical (one column, 30rem), the bar "Sign in with Team of Silicons" across its top, over the cloud painting (Painted; Anil confirms the licence), Help, Privacy and Terms under it, Powered by at the foot. Why: Anil chose /__accounts-signin's Default style ("let's ship the default"; vertical, but the playground keeps horizontal). (2026-11-19)
 - Companies keep their own design: an app with its own branding keeps its colours, fonts, logo, layout and background (UNDERSTANDING.md "Making the pages your own"); /__accounts-signin's "App's own" style shows Acme Notes' split, dark page as the example. Why: the contract; Anil, 2026-11-19. (2026-11-19)
+
+## 2026-12-15. Beetle consent exploration
+- Compare the six layouts locally at `/__interface` using sample selections. The production layout and access rules remain undecided for this experiment.
+- Review separates the initial consent decision from app configuration. Only show requested permissions and show connected apps for Interfaces. (2026-12-15)
+- Column replaces Row as the default. Old Row links open Column. Use a 28rem card on the Pastel Cloud Painting. Keep the header branding and connected app icons, and omit the Preview badge. Leave 24px from the sign-in title to the Account label, then 8px to the full-width picker. (2026-12-16)
+- Keep the header and actions visible. The account, Permissions and Apps share one Silicon UI ScrollArea. Disable both Continue and Deny until the user reaches the end once. Enable both immediately when everything fits. Reset the check for a new account or request. (2026-12-16)
+- In Column, use 32px rows for Permissions, Apps and their details. Align the first label or icon and the visible checkbox square with the account picker's edges. Keep 24px on each side of the card content on desktop and 20px on phones so the checkbox targets clear the scrollbar. All requested apps start checked. Keep every app available to reselect. (2026-12-16)
+- Show the requesting app’s description 4px below each Column list heading. Use the visible text as the list’s accessible description. Profile and selected apps with extra permissions expand inline. Mark their children with muted bent arrows and align the checkboxes on the right. Profile stays expandable when unchecked. Clear extra sharing choices when an app is deselected. (2026-12-16)
+- In Column, place the ghost Deny button on the left with accent text and primary Continue on the right with an accent fill. Keep Silicon UI’s disabled states. Put the scroll hint below both buttons and replace it with the revocation note when they become available. (2026-12-16)
+- Expand details below the clicked row and keep the chevron under the pointer. Let the user scroll or tab to fields below the visible area. Reserve room for the Profile fields on the shorter App card so it stays centered. (2026-12-16)
+- Use Silicon UI’s built-in auto-hide in Column. The scrollbar overlays the existing padding on hover and while scrolling. (2026-12-16)
+
+## 2026-12-16. Account selection
+Use the same Silicon UI AccountMenu as the Accounts sidebar for the consent preview. Show the current account first with a checkmark. Only offer saved accounts and Add another account. Account management and sign-out belong in the sidebar. Use native links and forms for the demo, with no real session changes.
+Use the canvas fill behind the closed selector to make the whole row look clickable while retaining the menu’s hover state.
+Open the consent picker below the account so the destination stays visible. Let the browser flip it above when needed.
+Show one compact, borderless Permissions list with selectable rows first and locked required rows last. Stack the main rows without a gap. Separate Permissions and Apps by 32px on desktop and 24px on mobile.
+
+- Show Profile first and Name and ID last in the Interface example. Omit the repeated recipient names in the consent preview. (2026-12-16)
+
+- Use Silicon UI 0.9.0 in web, the newest release available in the local pnpm store. (2026-12-16)
+
+- Let Silicon UI size inline SVG marks and define both density scales. Keep responsive sizing for images, video and canvas. (2026-12-16)
+
+- Use the H1 type style for the sign-in title and muted text for notes. Account, Permissions and Apps use medium-weight secondary text at 16px in compact density. Leave 8px between each description and its list. Use primary text at 14px for main and nested rows. (2026-12-16)
+
+- Profile labels the checkbox. The adjacent chevron opens details independently of selection. The comparison layouts retain their popovers. All checkboxes align on the right. Permissions and Apps stay level-two headings with Silicon UI’s H3 type style. (2026-12-16)
+
+- Use the IPv4 loopback preview URL for the Profile interaction test to cover the same host as the account menu. (2026-12-16)

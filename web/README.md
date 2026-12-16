@@ -29,6 +29,8 @@ pnpm start          # the production build on $PORT (8590)
 pnpm screens        # Playwright screenshots into .screens/ (see "Screens")
 ```
 
+The Next.js development server also accepts `127.0.0.1` for local previews so its development client can connect on either loopback hostname.
+
 Node 24 or newer. Read the bundled Next docs in `node_modules/next/dist/docs/` before relying on memory: this Next has
 breaking changes (`proxy.ts` instead of `middleware.ts`, async `params`/`searchParams`, `PageProps<"/route">` from
 `next typegen`, Turbopack by default).
@@ -191,11 +193,8 @@ development only: production answers 404 unless the server runs with `ACCOUNTS_K
 - **Phone numbers** go through `components/foundation/phone-field` (`PhoneField`): Arc's picker formats the 49
   countries it lists, and every other number is typed with its country code and sent exactly as typed (the hosted
   pages and the account site's "Add a phone number" both use it; `guessCountry()` starts it in the visitor's country). Its two switches ("Country Not in the List?", "Choose the Country From the List") are Silicon UI ghost buttons (2026-11-10).
-- **Density** (`styles/tokens.css`, 2026-11-10, branch `compact`): the site is compact: Silicon UI's control
-  heights one step shorter (sm 32, md 36, lg 40), its larger spacing steps one step down (--space-comfort 16,
-  --space-section 16, --space-block 24, --space-page 32), and the title roles one step down (display 28, h1 22, h2 18,
-  h3 16); text stays at 16. `:root[data-density="comfortable"]` holds the scale before; the dev panel's Look → Density
-  sets it, kept in this browser (`accounts.dev.density`), to compare.
+- **Density** comes from Silicon UI. The dev panel sets `data-density="comfortable"` on the root to switch from compact spacing and control heights.
+- **Global resets** in `styles/base.css` use low specificity for typography and media. Keep inline SVGs out of the responsive media width limit so checkbox and table selection marks can span the border.
 - **Danger buttons** (`styles/tokens.css`, 2026-11-21): hovered and pressed, every enabled `Button variant="danger"`
   fills a faint red (8% `--danger` over `--surface`) under its red border instead of Silicon UI's grey, by setting
   `--surface-muted` on `[data-variant="danger"]`. Only Button has a danger variant; a disabled one keeps the grey.
@@ -713,6 +712,8 @@ entry point with those headers and checks the landing, the agent files and `/sig
 tools in the browser).
 
 ## Silicon UI (2026-10-12)
+
+The consent playground uses `components/foundation/account-selector.tsx` to select an account with Silicon UI’s experimental `AccountMenu`. The parent supplies links for selecting or adding an account. The browser handles the HTML popover and navigation without JavaScript. The lab uses fictitious handles in the URL and never changes a real session.
 
 Components come from npm: `@teamofsilicons/silicon-ui` (imports like `@teamofsilicons/silicon-ui/button`), with its
 tokens loaded once in `app/layout.tsx` (`@teamofsilicons/silicon-ui/styles.css`) before `styles/tokens.css`. The 62
