@@ -1,0 +1,44 @@
+{
+  "release": "consent-preview-7869138",
+  "revision": "78691384838e208cd3f41d93e26850107a3395eb",
+  "web_build_id": "TGPawcdFX21TIS9Nz-fOY",
+  "url": "https://accounts.teamofsilicons.com/__interface",
+  "main_release_preserved": "accounts-sign-in-layout-d3d3d5d",
+  "main_web_build_id": "1jdhS7FaC6yLW08umzKjf",
+  "service": "accounts-consent-preview",
+  "listener": "127.0.0.1:18596",
+  "archive": "s3://silicon-accounts-production-backups-zgctnskyqqre/releases/consent-preview/78691384838e208cd3f41d93e26850107a3395eb.tar.gz",
+  "sha256": "fe194424f3ba98e1ed5a20175ab1e551982f87478ec9f543506fbc396e8a6e12",
+  "size": 58771191,
+  "ssm_commands": {
+    "initial_activation": "9a451807-d165-4e7c-9f1d-44ddc521a265",
+    "compression": "4e6d5cee-adab-46f6-bdef-d81ab4cd6ef1",
+    "webp_release": "011e4b84-9e57-4e1d-a4b4-fbfa3b2d4f6d"
+  },
+  "public_browser_checks": {
+    "engine": "Chrome",
+    "widths": [
+      390,
+      1440
+    ],
+    "status": 200,
+    "robots": "noindex, nofollow",
+    "continue_result": "Preview only. No access was granted.",
+    "api_requests_or_writes": 0,
+    "page_errors": 0,
+    "interface_menu_spec": {
+      "passed": 13,
+      "failed": 0
+    }
+  },
+  "public_http": {
+    "/": 200,
+    "/sign-in": 200,
+    "/__interface": 200,
+    "/readyz": 200,
+    "/v1/meta": 200,
+    "/__accounts-signin": 404,
+    "/__kitchen": 404
+  },
+  "verified_at": "2026-12-16T10:08:55.541888+00:00"
+}

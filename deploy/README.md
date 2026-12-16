@@ -336,3 +336,27 @@ packages passed native verification in workflow run 48587619330 and matched thei
 on macOS ARM64 gave `silicon-accounts 0.8.0`. `silicon-accounts-client` 0.9.0 and `silicon-accounts-cli` 0.8.0 are on
 crates.io from the same commit. The service was not touched. Receipt:
 [verification-cli-0.8.0-2026-12-12.json](verification-cli-0.8.0-2026-12-12.json).
+
+## Public consent preview — 2026-12-16
+
+[The consent demo](https://accounts.teamofsilicons.com/__interface) runs separately from the account site.
+The host was already serving `accounts-sign-in-layout-d3d3d5d`, newer than the release in production.json.
+That source was unavailable on origin. Keep the live sign-in work when reconciling the next full release.
+The preview leaves `/opt/accounts/current`, the API, hosted sign-in, Developer and the database in place.
+
+PR 37 made the demo from PR 36 public. The active preview comes from PR 38 at `7869138`, built with
+`ACCOUNTS_ISOLATED_PREVIEW=1`. It serves a 103,562-byte WebP of the original 2,188,522-byte background.
+The standalone bundle includes `.next/static` and `public`. A dedicated systemd service
+`accounts-consent-preview` runs it from `/opt/accounts/consent-preview-7869138/web` on 127.0.0.1 port 18596
+with a dynamic user, no account environment file and the current release's Node runtime. Caddy serves the
+preview's compressed chunks at `/__interface/_next/static/*` and the image at `/banner/bg-131.webp`.
+It proxies GET and HEAD for `/__interface`
+without Cookie, Authorization or Set-Cookie. Other routes continue through the original handlers.
+A full install regenerates the Caddyfiles. When the main web release includes the preview and the live
+sign-in changes together, use its default build without the isolated prefix and retire the separate service.
+
+To undo this deployment, remove the block from `# Consent preview 7869138` through `# End consent preview`
+in both `/etc/accounts/Caddyfile` and `/etc/accounts-caddy/Caddyfile`. The preview directory contains
+`Caddyfile.before` and `Caddyfile.active` for comparison. Preserve later edits. Validate the active file
+with Caddy, reload `accounts-caddy`, verify the main site and disable and stop `accounts-consent-preview`.
+See the [release receipt](verification-consent-preview-2026-12-16.json).
