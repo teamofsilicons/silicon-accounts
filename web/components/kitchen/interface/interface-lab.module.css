@@ -1,0 +1,177 @@
+.stage {
+  display: flex; flex-direction: column; align-items: center; justify-content: safe center;
+  min-height: 100dvh; gap: var(--space-4); padding: var(--space-4);
+  background: var(--canvas) url("/banner/bg-110.webp") center / cover fixed;
+  color: var(--foreground); font: var(--body); letter-spacing: var(--body-tracking);
+}
+.controls, .card {
+  --sq-r: var(--radius-surface); --sq-fill: var(--surface);
+  background: var(--surface); box-shadow: var(--shadow-floating);
+}
+.controls { padding: var(--space-1); max-width: 100%; }
+.card { width: min(100%, 33rem); overflow: clip; }
+.bar, .row, .app, .stack { display: flex; align-items: center; gap: var(--space-3); }
+.bar {
+  font: var(--label); padding: var(--space-4) var(--space-6);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.bar svg { width: auto; height: 12px; }
+.preview, .row > :last-child { margin-left: auto; }
+.body, .options, .group, .identity, .result { display: grid; min-width: 0; align-content: start; gap: var(--space-5); }
+.body { padding: var(--space-5) var(--space-8) var(--space-3); }
+.identity, .result { text-align: center; justify-items: center; gap: var(--space-2); }
+.result { padding: var(--space-10); gap: var(--space-4); }
+.stage h1 { margin: 0; font: var(--h1); letter-spacing: var(--h1-tracking); }
+.note { margin: 0; font: var(--small); letter-spacing: var(--small-tracking); color: var(--text-muted); }
+.beetle, .icon { display: grid; place-items: center; flex: none; }
+.beetle { --sq-r: var(--radius-container); --sq-fill: var(--foreground); background: var(--foreground); color: var(--surface); width: 48px; height: 48px; }
+.selector {
+  width: min(100%, 17rem); min-width: 0; text-align: start;
+  --sq-r: var(--radius-control); --sq-fill: var(--canvas);
+  background: var(--canvas);
+}
+/* Keep the sign-in heading visible. Silicon UI handles the flip when space runs out. */
+@supports (anchor-name: --a) {
+  .selector > [popover] {
+    position-area: block-end span-inline-end;
+    margin-block: var(--space-tight) 0;
+  }
+}
+.group { gap: var(--space-1); }
+.row { font: var(--label); letter-spacing: var(--label-tracking); gap: var(--space-2); }
+.row strong { font-weight: var(--weight-title); }
+.app { min-height: 40px; }
+.app label { flex: 1; display: flex; align-items: center; gap: var(--space-3); cursor: pointer; font: var(--label); }
+.review { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; }
+.icon { --sq-r: var(--radius-control); color: var(--accent-foreground); }
+.icon[data-app="Ring"] { background: var(--success, var(--accent)); }
+.icon[data-app="Stream"] { background: var(--danger); }
+.tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--space-2); }
+.tile {
+  --sq-r: var(--radius-container); --sq-fill: var(--surface-muted);
+  display: grid; justify-items: center; gap: var(--space-2); padding-block: var(--space-3);
+  background: var(--sq-fill); font: var(--small);
+}
+.tile[data-on="false"] { --sq-fill: var(--surface); --sq-stroke: var(--border); }
+.tile label { display: grid; justify-items: center; gap: var(--space-2); width: 100%; cursor: pointer; }
+.stack { gap: var(--space-2); flex-wrap: wrap; font: var(--label); }
+.actions {
+  display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3);
+  padding: var(--space-2) var(--space-8) var(--space-5);
+}
+.stage:not([data-layout="Column"]) .actions {
+  position: sticky; bottom: 0; z-index: 1; background: var(--surface); box-shadow: 0 calc(-1 * var(--space-2)) var(--space-3) var(--surface);
+}
+.actions p { grid-column: 1 / -1; text-align: center; }
+.stage[data-layout="Grid"] .card { width: min(100%, 36rem); }
+@media (min-width: 800px) {
+  .stage[data-layout="Split"] .card { width: min(100%, 55rem); }
+  .stage[data-layout="Split"] .body { grid-template-columns: 4fr 5fr; gap: var(--space-12); padding-top: var(--space-8); }
+  .stage[data-layout="Split"] .identity { justify-items: start; text-align: left; gap: var(--space-4); }
+  .stage[data-layout="Split"] .actions { grid-template-columns: 1fr 10rem 10rem; align-items: center; }
+  .stage[data-layout="Split"] .actions p { grid-column: auto; text-align: left; }
+}
+@media (max-width: 540px) {
+  .stage { padding: var(--space-2); gap: var(--space-3); }
+  .bar, .body, .actions { padding-inline: var(--space-4); }
+  .tiles { grid-template-columns: repeat(3, 1fr); }
+  .row, .bar { flex-wrap: wrap; }
+  .actions { padding-bottom: max(var(--space-3), env(safe-area-inset-bottom)); }
+}
+@media (max-width: 540px) {
+  .body, .options { gap: var(--space-3); }
+  .body { padding-block: var(--space-3) var(--space-2); }
+  .identity { gap: var(--space-1); }
+  .bar { padding-block: var(--space-3); }
+  .stage[data-layout="Split"] .identity { grid-template-columns: auto 1fr; text-align: left; justify-items: start; column-gap: var(--space-3); }
+  .stage[data-layout="Split"] .beetle { grid-row: 1 / 3; align-self: center; }
+  .stage[data-layout="Split"] .selector { grid-column: 1 / -1; }
+}
+
+.controls { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: var(--space-2); }
+.overview {
+  display: grid; gap: var(--space-6);
+  padding: var(--space-6) var(--space-8) var(--space-5);
+}
+.overview h1:focus { outline: none; }
+.overview h2 { font: var(--label); font-weight: var(--weight-title); font-size: var(--text-base); margin: 0; }
+.overview .identity > p { margin-top: var(--space-1); }
+.connections, .intro { display: grid; gap: var(--space-2); }
+.lineup { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-block: var(--space-1) var(--space-2); }
+.lineup > span { display: grid; gap: var(--space-1); justify-items: center; font: var(--small); min-width: 17%; flex: 1; }
+.service { display: grid; grid-template-columns: auto 1fr auto; gap: var(--space-3); align-items: start; }
+.service label { cursor: pointer; font: var(--label); }
+.fields { display: flex; flex-wrap: wrap; margin-top: var(--space-1); gap: 0 var(--space-2); }
+@media (max-width: 540px) {
+  .overview { padding: var(--space-4); gap: var(--space-4); }
+  .lineup { gap: var(--space-1); }
+  .lineup > span { min-width: min-content; }
+  .service { gap: var(--space-2); }
+}
+
+.stage[data-layout="Column"] {
+  height: 100dvh; min-height: 28rem;
+  background-image: url("/BG 131 — Pastel Cloud Painting.png");
+}
+.stage[data-layout="Column"] .controls { flex-shrink: 0; }
+.stage[data-layout="Column"] .card {
+  width: min(100%, 28rem); min-height: 0; max-height: 44rem;
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
+}
+/* Keep the two-list card steady when the collapsed rows just fit on a tall phone. */
+.card:has(.consent .permissions + .permissions) { flex-grow: 1; }
+.stage[data-layout="Column"] .actions {
+  --primary: var(--accent);
+  --primary-foreground: var(--accent-foreground);
+  --text-secondary: var(--accent-ink);
+  --foreground: var(--accent-strong);
+  --surface-muted: var(--accent-subtle);
+  padding: var(--space-4) var(--space-6) var(--space-5);
+  border-top: 1px solid var(--border-subtle);
+}
+.consent { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-8); padding: var(--space-6); }
+.destination { display: grid; gap: var(--space-6); }
+.account {
+  display: grid; gap: var(--space-related);
+  font: var(--body); font-weight: var(--weight-medium); letter-spacing: var(--body-tracking); color: var(--text-secondary);
+}
+.destination .selector { width: 100%; }
+.destination h1 { text-wrap: balance; overflow-wrap: anywhere; }
+.destination h1:focus { outline: none; }
+.permissions h2 { margin: 0; font: var(--h3); letter-spacing: var(--h3-tracking); color: var(--text-secondary); }
+.listHeading { display: grid; gap: var(--space-1); }
+.permissions { display: grid; gap: var(--space-related); }
+.permissionList { display: grid; align-content: start; }
+.consent .permissionList { --control-height-md: var(--control-height-sm); }
+.permissionRow {
+  display: flex; align-items: center; gap: var(--space-1);
+  font: var(--small); letter-spacing: var(--small-tracking); color: var(--foreground);
+}
+.permissionRow > label { display: flex; align-items: center; gap: var(--space-2); margin-inline-end: auto; }
+.permissionRow:not(:has(:disabled)) > label { cursor: pointer; }
+/* Align Silicon UI's 18px square with the content edge. The wider hit area extends into the gutter. */
+.consent .permissionRow > :last-child {
+  --check-size: calc(var(--space-inset) + var(--space-hair));
+  margin-inline-end: calc((var(--check-size) - var(--control-height-md)) / 2);
+}
+.detailFields { display: grid; gap: var(--space-tight); }
+.detailFields .permissionRow { gap: var(--space-12); }
+.permissionBranch { flex: none; margin-inline: var(--space-hair); color: var(--text-muted); }
+@media (max-width: 540px) {
+  .consent { gap: var(--space-6); padding-block: var(--space-4); }
+  .stage[data-layout="Column"] .actions { padding-block: var(--space-3) max(var(--space-3), env(safe-area-inset-bottom)); }
+  /* Leave room for the overlay scrollbar beyond the checkbox target. */
+  .stage[data-layout="Column"] :is(.bar, .consent, .actions) { padding-inline: calc(var(--space-inset) + var(--space-tight)); }
+}
+@media (max-width: 369px) {
+  .controls { overflow-x: auto; justify-content: flex-start; }
+}
+@media (max-width: 335px) {
+  /* Reserve both lines before the longer access note appears. */
+  .stage[data-layout="Column"] .actions .note { min-block-size: 2lh; }
+}
+@media (min-width: 541px) and (max-height: 480px) {
+  .stage[data-layout="Column"] { min-height: 20rem; padding-block: var(--space-1); gap: var(--space-1); }
+  .stage[data-layout="Column"] .bar { padding-block: var(--space-2); }
+  .stage[data-layout="Column"] .actions { padding-block: var(--space-2); gap: var(--space-2); }
+}

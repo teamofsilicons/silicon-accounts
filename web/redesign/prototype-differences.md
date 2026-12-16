@@ -221,3 +221,21 @@ Silicon's activity, automation, cloud services, per-field sharing.
 The profile menu adds independent personal accounts and their linked work accounts. Home shows one pending item at a time with the full count, and keeps the introduction visible while both Apps and Silicons are empty. Personal info shows both contact editors even before an address has been added. These changes follow the requested behavior.
 
 The requested Your Accounts layout gives the person and organization distinct places in each work row. The account picture leads the row and the organization logo accompanies its name.
+
+- 2026-12-16 — /__interface (composition). The consent lab explores a grouped Profile permission outside v7. Its field picker uses Silicon UI components. Photo remains mandatory in hosted sign-in.
+
+- 2026-12-16 — Checkbox sizing (token and global styles). Removed the Accounts width cap that narrowed the 18px Silicon UI checkmark to 16px. No component override.
+
+- 2026-12-16 — Consent lab (composition). Silicon UI Button opens Profile details and Silicon UI Checkbox controls selection.
+
+- 2026-12-16 — Consent lab (composition). Profile expands inline in Column. The comparison layouts use a Silicon UI popover above the chevron.
+
+- 2026-12-16 — Consent lab (composition). One borderless list places the required Silicon UI checkboxes last, checked and disabled. The main rows use the full checkbox target with no extra gap.
+
+- 2026-12-16 — Consent lab (composition). Column stacks the title, account picker, Permissions, Apps and actions without a logo above the title. Each requested app keeps its icon and checked Silicon UI checkbox. Review keeps the horizontal app strip. The hosted sign-in page is unchanged.
+
+- 2026-12-16 — Consent lab (composition). Column shows a description with the requesting app’s name below each list heading. Profile and app chevrons reveal nested permissions with muted arrows below the clicked row. The chevron stays under the pointer and the user controls scrolling. Review retains its separate Manage access step.
+
+- 2026-12-16 — Consent lab (composition). Column uses Pastel Cloud Painting behind a 448px card with 32px list rows and no Preview badge. The labels and checkbox squares align with the account picker's edges. One Silicon UI ScrollArea holds the title, labelled account picker and both lists between the fixed header and actions. Its overlay scrollbar hides at rest. Ghost Deny sits to the left of Continue, with the note beneath them. Both become available once the end is visible. This applies only to the preview.
+- 2026-12-16 — Consent lab (composition). The preview uses a 22px sign-in title, 16px secondary labels and 14px primary checklist text in compact density. Permissions and Apps remain level-two headings. Each muted description sits 4px below its heading and 8px above its list.
+- 2026-12-16 — Consent lab (brand decision). Only the Column preview uses the accent fill for Continue and accent text for the ghost Deny button. Hosted sign-in retains its existing palette.
