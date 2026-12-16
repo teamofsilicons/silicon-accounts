@@ -499,3 +499,80 @@ Your Accounts now uses the same profile pictures as the top-right picker. Work r
 - 2026-11-24 wip passkey: the sign-in page asks for passkey options one at a time, so a button press made while the autofill's request is on its way no longer has its challenge replaced (refused as passkey_invalid); new check reproduces it with the mock holding the autofill's request (components/auth/flow/controller.ts, components/auth/checks.ts)
 - 2026-11-24 verify: auth checks 58/58 (the new one fails without the fix), web lint and unit tests pass; webauthn unit tests cover EdDSA, RS256, a missing UP flag and crossOrigin (crates/core/src/webauthn.rs)
 - 2026-11-24 commit release: PR 27 with 3118014 is live as accounts-passkeys-bf1379c (API, web and Developer overlay on 60e4374, migration 0045 after a verified backup); Briefcase's live sign-in offers Sign In with a Passkey at 1440 and 390 (deploy/README.md, deploy/production.json, deploy/verification-passkeys-2026-11-24.json, deploy/passkeys-cutover.py)
+
+## 2026-12-15. Interface consent playground
+- Added a development-only Beetle preview with four layouts, shared selections, expandable disclosures and simulated account switching and decisions. The preview assumes name, ID and photo are required and groups optional contact details. Confirm scopes against the live flow before shipping.
+- The lab uses Silicon UI Avatar, DropdownMenu, Badge, Accordion, Button, Checkbox and SegmentedControl. App rows separate selection from the permissions button.
+- Review adds examples for basic sign-in, single-app consent and Interface consent. Per-app fields and connections are staged until saved. The previous designs remain available.
+- Removed accordions and per-row expanders from the earlier layouts. The shared Manage access screen handles app details.
+- Row is the new playground default. Manage access replaces the right panel. Verified account switching and mobile stacking at 390px.
+
+## 2026-12-16. Consent account selector
+- Replaced the playground dropdown with a shared AccountSelector using Silicon UI 0.7.2. Verified switching demo accounts on desktop and at 390px and confirmed optional profile access resets on switch.
+- Added a subtle canvas background behind the account selector in the consent preview.
+- Restored the three Accounts actions and verified the native popover, adding an unlisted demo handle, account switching, the account list and sign-out with scripts blocked. The preview stores only demo state in the URL.
+- Limited the consent picker to choosing or adding an account. Removed the management view and sign-out form.
+- Verified the consent menu opens below its button on desktop and at 390px. Sidebar placement is unchanged.
+- Checked Row at desktop and 390px. Grouped the optional controls with their heading and removed the negative margin on Optional.
+
+- 2026-12-16 The consent lab uses Silicon UI Button, Popover and Checkbox for Profile details. Removed the native disclosure and its custom styling.
+
+- 2026-12-16 Updated the Silicon UI dependency and lockfile from 0.7.2 to 0.9.0. The checkbox component files are identical across those releases.
+
+- 2026-12-16 Removed the global SVG width limit, lowered specificity for media and type resets and removed duplicate compact and comfortable density tokens.
+
+- 2026-12-16 Verified inline Profile expansion, partial selection, select all and right alignment in the localhost consent lab.
+
+- 2026-12-16 Verified a 420 × 36 px Silicon UI ghost button in the Row preview. Clicking at its far edge expanded and collapsed Profile without changing consent.
+
+- 2026-12-16 Added 127.0.0.1 to Next.js development origins. Verified the Profile chevron and row expand and collapse on that host.
+
+- 2026-12-16 Restored Profile as a checkbox label, moved the chevron next to the checkbox, inset the nested fields on a quiet surface and restored the Permissions H2 style.
+
+- 2026-12-16 Replaced the grey Profile panel with a guide and indented labels. Checked both states in the Row preview.
+
+- 2026-12-16 Replaced the inline Profile group with a Silicon UI popover. At widths of 390px and 1440px the card, headings and actions kept their positions and sizes. Checked selection persistence, Escape and focus return.
+
+- 2026-12-16 Switched the consent preview’s permission headings and labels to the primary foreground token, including the Profile popover.
+
+- 2026-12-16 Removed the Optional heading from the consent preview. The permission defaults are unchanged.
+
+- 2026-12-16 Grouped selectable and locked permissions using the shared Accounts Section. Optional remains a screen reader label only.
+
+- 2026-12-16 Kept both named permission groups and restored borderless rows with a 2px gap between controls and 16px between groups.
+
+- 2026-12-16 Changed the consent heading to “Required to Sign In”.
+
+- 2026-12-16 Combined the permission rows under Permissions. Removed the separate required heading and kept locked rows at the bottom.
+
+- 2026-12-16 Removed the 2px gap between main permission rows. Each Silicon UI checkbox keeps its full 36px target.
+
+- 2026-12-16 Replaced the Row preview's app strip with one checked row per app. The summary and Manage access reflect the selection. Reserved two lines for the summary to keep the checkboxes in place.
+
+- 2026-12-16 Replaced the Row summary and Manage access link with notes under Permissions and Apps. The notes use the request name. Extra sharing choices open from an app's chevron.
+
+- 2026-12-16 App chevrons now expand indented checkboxes under each app in a Silicon UI ScrollArea. Profile still opens in a popover.
+
+- 2026-12-16 Removed the app permission guide line. The secondary labels align with the app name, and their checkboxes sit 16px left of the main checks.
+
+- 2026-12-16 Removed the 16px checkbox offset and marked each app permission with a muted bent arrow. Verified label and checkbox alignment at 390px and 1440px.
+
+- 2026-12-16 Replaced Row with Column at `/__interface`. Removed the logo above the sign-in title and placed the account picker, lists and actions below it. Verified old Row links at 390px and 1440px and checked that the buttons stay clear of Apps at 1280 × 720.
+
+- 2026-12-16 Reduced Column from 528px to 480px and added an Account label 24px below the title. Switched the backdrop to the existing 1440 × 1024 Pastel Cloud Painting. The header and actions frame one Silicon UI ScrollArea. Verified partial scrolling, unlocking both buttons, returning to the top, switching requests and short requests that fit. Checked portrait, landscape and desktop sizes from 320px to 1440px.
+
+- 2026-12-16 Narrowed Column to 448px, removed the Preview badge and reduced row height by 2px. Added Silicon UI hover cards for the list notes and reused the app disclosure pattern for Profile. Placed ghost Deny on the left, Continue on the right and the note below. Checked mixed selections, keyboard dismissal and scrolling on phone and desktop.
+
+- 2026-12-16 Removed automatic scrolling when opening Profile or app permissions. Reserved room for the extra Profile row in the App example. Verified that two clicks at the same coordinates open and close details at 390px and 1440px. Tabbing into the last field still scrolls it into view.
+
+- 2026-12-16 Set the Column scrollbar to auto-hide. The list measured 400px on desktop and 342px at a 390px viewport with the scrollbar both hidden and visible. Both actions unlocked at the bottom.
+
+- 2026-12-16 Reduced Column rows from 34px to 32px and removed the extra inset beside each checkbox square. The lists measure 400px at 1440px and 334px at 390px. Verified that the checkbox targets clear the scrollbar, opening Profile keeps the card still at 430px and the footer stays fixed when the note wraps at 320px.
+
+- 2026-12-16 Consolidated the consent lab’s 17 dev tool edits into Silicon UI type and colour tokens. Reduced the gap below Permissions and Apps from 12px to 8px. Compared the rendered text with the edited preview and verified 32px rows and fixed actions at 390px and 1440px.
+
+- 2026-12-16 Scoped the accent palette to the Column footer. Verified the blue Continue fill, blue Deny label and Silicon UI disabled states at 390px and 1440px. The note stays muted.
+
+- 2026-12-16 Tried right-aligned info buttons and restored the original placement beside Permissions and Apps. Verified the 4px gap after each label, 8px gap above each list and keyboard access at 390px and 1440px.
+
+- 2026-12-16 Replaced the info buttons with visible descriptions below Permissions and Apps. Checked the app name and required-only description across all three samples. Confirmed wrapping, accessible descriptions and scroll behavior at 320px, 390px and 1440px.

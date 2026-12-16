@@ -217,28 +217,6 @@
   --radius-panel: 14px; --radius-surface: 18px; --radius-pill: 9999px;
 }
 
-/* Profile pictures are Silicon UI's circles (the 30% squircle override was dropped 2026-10-29: Silicon UI's menu states
-   draw circles, and the prototype's avatars are round). */
-
-
-/* Compact (Anil, 2026-11-10, branch compact): TOS apps share one interface, designed for compactness, and home stays
-   simple. Text stays at a 16 base; what tightens is the space around it and the controls:
-   - controls one step shorter: sm 32 (was 36), md 36 (was 44), lg 40 (was 50); xs stays 24;
-   - the larger spacing steps one step down: --space-comfort 16 (20), --space-section 16 (24), --space-block 24 (32),
-     --space-page 32 (48). The small steps (2 to 16) stay, so components keep their insides; sections, pages and
-     panels close up. Home's sections are 32 apart (was 48; 48 tried again 2026-11-10, back to 32);
-   - the title roles one step down (the roles above).
-   The dev panel's Density switch puts <html data-density="comfortable">, the scale before, to compare. */
-:root {
-  --control-height-sm: 2rem; --control-height-md: 2.25rem; --control-height-lg: 2.5rem;
-  --space-comfort: 16px; --space-section: 16px; --space-block: 24px; --space-page: 32px;
-}
-:root[data-density="comfortable"] {
-  --control-height-sm: 2.25rem; --control-height-md: 2.75rem; --control-height-lg: 3.125rem;
-  --space-comfort: 20px; --space-section: 24px; --space-block: 32px; --space-page: 48px;
-  /* The headings step up through Silicon UI's own data-density="comfortable" rule. */
-}
-
 /* Dialogs (Anil, 2026-11-11: the CarbonID dialog's fixes, for every dialog): the description under the title is
    --text-soft; what sits under a field (its hint, its live status, a note) is small, 14/400, in --text-secondary. Set
    here through Silicon UI's Dialog and Input variables (local patch), so a new dialog follows without asking. The

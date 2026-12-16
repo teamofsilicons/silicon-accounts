@@ -5,7 +5,7 @@ move done items to Done (with the commit), add what came up, keep Now to one ite
 Decisions are in [decisions.md](decisions.md); every change is in [log.md](log.md). The product contract is
 `../../understanding/UNDERSTANDING.md` (never edited); the design brief is `../../Silicon Accounts Redesign Design Review.md`.
 
-Last updated: 2026-11-26
+Last updated: 2026-12-16
 
 ## Now
 1. developer-site e2e suites still use the old hosted sign-in words ("Email", "Create account": j-pages, b-bff-session,
@@ -51,6 +51,7 @@ once per device; Keep is stored on the account (decisions.md 2026-11-26). Needs 
 - **Activity, parked until orgs** (Anil, 2026-11-12: "not yet ready, we'll get back to this with the complete context of the orgs"). Direction: combine the current design (the kind's icon) with B · Who leads from /__activity, because in an org an admin may make changes for a user, so a row must say who acted. One idea to draw then: the kind's icon and the actor's photo together. Playground: /__activity (components/kitchen/activity/).
 
 ## Waiting on Anil
+- Review the permission and app grouping in Column and compare it with Review, Compact, Grid, Summary and Split at `/__interface` before changing the hosted interface consent page.
 - Team of Silicons' Help, Privacy and Terms under the default sign-in card: taken out before release because the pages
   don't exist on teamofsilicons.com yet (all 404). Put them back in flow/hosted-frame.tsx once they do (2026-11-19).
 - The hosted sign-in: D is built into choose_method (2026-11-19). Still to design in /__signin: the choose-an-account step for several accounts (select_account), then the consent step and an app's page in Connected Apps; recapture /__landing's How it works cards after.
@@ -69,6 +70,9 @@ once per device; Keep is stored on the account (decisions.md 2026-11-26). Needs 
   thin list; inbox placement; theme as a header control.
 
 ## Done (recent)
+
+- 2026-12-16 Added the Column consent preview with a labelled account picker, visible request descriptions and inline permissions for Profile and connected apps. The fixed footer uses accent buttons that unlock at the end of the request.
+- 2026-12-16 Updated the web app to Silicon UI 0.9.0, removed the inline SVG width cap and duplicate density rules, and enabled local preview interactions on IPv4 loopback.
 
 - 2026-11-19 Team of Silicons' default sign-in card is live (PR 26, release 60e4374), without the Help, Privacy and Terms row.
 - 2026-11-18 Your Accounts shows the work profile’s own picture and places the organization logo beside its name.
