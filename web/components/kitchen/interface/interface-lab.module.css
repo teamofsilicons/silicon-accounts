@@ -111,7 +111,7 @@
 
 .stage[data-layout="Column"] {
   height: 100dvh; min-height: 28rem;
-  background-image: url("/BG 131 — Pastel Cloud Painting.png");
+  background-image: url("/banner/bg-131.webp");
 }
 .stage[data-layout="Column"] .controls { flex-shrink: 0; }
 .stage[data-layout="Column"] .card {
