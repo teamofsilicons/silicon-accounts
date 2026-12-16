@@ -13,6 +13,14 @@ test("publishing proxy forwards only authoring with own-app catalog and immutabl
   for (const [path, verb] of [["apps", "GET"], ["apps/my_app/review", "PUT"], ["apps/my_app/install", "POST"], ["apps/my_app/resolve", "GET"], ["reports", "POST"], ["platforms", "POST"], ["auth/login", "GET"], ["apps/my_app/../secret", "POST"], ["apps/my_app/%2e%2e", "GET"], ["apps/my_app/authors/a%2fb", "DELETE"], ["apps/my_app/admin/extra", "POST"], ["apps/my_app/packages/x64", "GET"]]) assert.equal(proxyRoute(path, verb), null, `${verb} ${path}`);
 });
 
+test("authors may configure MCP and request checks but cannot use reviewer routes", () => {
+  assert.deepEqual(proxyRoute("apps/my_app/mcp", "PUT"), { path: "v1/apps/my_app/mcp" });
+  assert.deepEqual(proxyRoute("apps/dm/friendliness", "POST"), { path: "v1/apps/dm/friendliness" });
+  assert.equal(proxyRoute("apps/my_app/friendliness", "PUT"), null);
+  assert.equal(proxyRoute("friendliness", "GET"), null);
+  assert.equal(proxyRoute("friendliness/my_app", "PUT"), null);
+});
+
 test("historical 1–2 character app ids reach their publishing paths; malformed ids still do not", () => {
   for (const [path, verb] of [["apps/dm", "GET"], ["apps/dm", "PATCH"], ["apps/dm/access", "PUT"], ["apps/dm/readiness", "GET"], ["apps/dm/packages/linux-x86_64", "POST"], ["apps/dm/releases/release-1/promote", "POST"], ["apps/availability/dm", "GET"], ["apps/x/history", "GET"]]) {
     assert.deepEqual(proxyRoute(path, verb), {path: `v1/${path}`}, `${verb} ${path}`);

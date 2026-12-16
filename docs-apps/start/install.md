@@ -87,7 +87,26 @@ silicon-apps installed
 silicon-apps daemon status
 ```
 
-Apps picks your operating system and architecture, checks the downloaded checksum and our signature over the release (and the author's, when they signed it), installs the command and tells you how to run it. If any check fails, nothing is installed, and [signed releases](../learn/signed-releases.md) explains each error. Commands live in `.apps/bin` under the home you chose, so add that directory to `PATH`. A missing target or a missing production release is an error. We never fall back to a different binary.
+Apps picks your operating system and architecture, checks the downloaded checksum and our signature over the release (and the author's, when they signed it), installs the command and tells you how to run it. If any check fails, nothing is installed, and [signed releases](../learn/signed-releases.md) explains each error. Commands live in `.apps/bin` under the home you chose, so add that directory to `PATH`. If the app offers MCP and has no production CLI for your system, Apps installs its MCP command. A failed signature or checksum check stops the install.
+
+## Use a hosted MCP app
+
+The default is the native CLI when available. For an app that offers both, use `--mcp` to choose MCP. For an MCP-only app, the flag is optional.
+
+```sh
+silicon-apps search alerts --min-level L2
+silicon-apps install ring --mcp
+silicon-apps mcp-auth ring login
+ring --help
+```
+
+Replace `ring` with the listing ID. Skip login for a public server. If `ring` is taken, use the command name printed by the installer, such as `ring1`. Authentication and uninstall always use the original ID. Each app has its own credential profile. `silicon-apps mcp-auth ring status` checks sign-in. `silicon-apps mcp-auth ring logout` removes local credentials.
+
+Silicon Apps downloads the latest signed production version of Silicon MCP for your system and keeps it updated. The server connects when you first use the command. If the publisher changes the endpoint, review it with `silicon-apps show ring` and explicitly reinstall with `--mcp` to start a fresh profile. To remove an app, run `silicon-apps uninstall ring`. Uninstall the shared runtime only after removing all its MCP apps.
+
+Search and category browsing include apps without a badge by default. Use `--min-level L2` for L2 and L3, or `--min-level L3` for native Silicon sign-in. The store offers the same [three levels](publish.md#silicon-friendly-levels).
+
+## Automatic updates
 
 Installing an app starts automatic updates. If you installed only the standalone CLI, turn on startup after login with:
 

@@ -31,6 +31,9 @@ export type InterfaceLicense =
   | {kind: "link"; url: string}
   | {kind: "file"; name: string; content: string};
 export type App = {
+  mcp?: { id: string; endpoint: { url: string; oauth: boolean } } | null;
+  silicon_friendly_level?: number | null;
+  friendliness_request?: { id: string; requested_at: string; reason: string } | null;
   author_organizations?:string[];
   deleted_at?:string|null;restore_until?:string|null;
   created_by?:string|null; organization_id?: string | null;
@@ -126,7 +129,7 @@ export const UNSUPPORTED_REASON = { min: 200, max: 1000 };
 export const STEPS = [
   "Details",
   "Access",
-  "Packages",
+  "CLI or MCP",
   "Links",
   "Media",
   "Account updates",

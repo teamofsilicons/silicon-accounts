@@ -178,6 +178,52 @@ async fn apps_mail_resolves_contacts_privately_and_deduplicates() {
     let response=call(&ctx,Req::post("/v1/internal/apps/mail").bearer(TOKEN).header("Idempotency-Key","report-mail-one").json(json!({"kind":"mail.report","body":{"message":"Local test report","pr":"https://github.com/teamofsilicons/silicon-apps/pull/1"}}))).await;
     assert_eq!(response.status, 202, "{}", response.json);
     assert_eq!(response.json["recipients"], 1);
+    for _ in 0..2 {
+        let response = call(
+            &ctx,
+            Req::post("/v1/internal/apps/mail")
+                .bearer(TOKEN)
+                .header("Idempotency-Key", "review-mail-one")
+                .json(
+                    json!({"kind":"mail.friendliness","body":{"app_id":app.app_id,
+                "reason":"published","to":"untrusted@example.test",
+                "request_id":"de13269f-f56b-41da-af1d-dd4ea848e72f"}}),
+                ),
+        )
+        .await;
+        assert_eq!(response.status, 202, "{}", response.json);
+        assert_eq!(response.json["recipients"], 1);
+    }
+    let messages: Vec<(String, String, String)> = sqlx::query_as(
+        "select subject,text_body,to_address from outbound_messages where purpose='apps_friendliness'",
+    )
+    .fetch_all(&ctx.state.db)
+    .await
+    .unwrap();
+    assert_eq!(messages.len(), 1);
+    assert!(messages[0].0.contains("Silicon Friendly"));
+    assert!(
+        messages[0]
+            .1
+            .contains(&format!("https://apps.example.test/apps/{}", app.app_id))
+    );
+    assert!(!messages[0].1.contains("untrusted"));
+    assert_eq!(messages[0].2, "reports@example.test");
+    let manual = call(
+        &ctx,
+        Req::post("/v1/internal/apps/mail")
+            .bearer(TOKEN)
+            .header("Idempotency-Key", "manual-review-one")
+            .json(json!({"kind":"mail.friendliness","body":{
+                "app_id":"dm","reason":"manual",
+                "request_id":"df7342b9-6964-44c7-8a31-cb218c963fdb"}})),
+    )
+    .await;
+    assert_eq!(manual.status, 202, "{}", manual.json);
+    let text: String = sqlx::query_scalar(
+        "select text_body from outbound_messages where purpose='apps_friendliness' and subject like '% for dm'",
+    ).fetch_one(&ctx.state.db).await.unwrap();
+    assert!(text.contains("dm requested a new review"));
 }
 
 #[tokio::test]

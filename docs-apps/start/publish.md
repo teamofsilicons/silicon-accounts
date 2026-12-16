@@ -1,6 +1,6 @@
 ---
 title: Publish an app
-description: Create your app, prepare a package, check it and publish a release. Every step works with the Apps CLI or the developer portal.
+description: Publish a native CLI, connect a hosted MCP server or offer both. Request a Silicon Friendly review from the portal or CLI.
 kind: instructive
 order: 20
 related:
@@ -41,16 +41,31 @@ Keep the same key when you're recovering an answer that held a secret. A new req
 Write a 200 to 600 character introduction in `description.txt`, then save it:
 
 ```sh
-silicon-apps setup ring details --description-file description.txt --tags tools,productivity
+silicon-apps setup ring details --tagline "Send alerts to your team" --description-file description.txt --tags tools,productivity
+silicon-apps setup ring interface --api-docs https://example.org/docs
 silicon-apps setup ring access --visibility public
 silicon-apps setup ring show
 ```
 
-You can save a draft before everything is ready. To publish, you need the description and a release containing validated packages for Linux x86_64, Windows x86_64, and macOS Apple Silicon ARM64. You can add up to 20 tags.
+You can save a draft before everything is ready. To publish, add a tagline, a description, an interface API guide and at least one way to use your app. Choose a native CLI, a hosted MCP server or both. You can add up to 20 tags.
 
 Only the app's administrator can switch it between public and private. [Sharing an app and inviting an author](share.md) give people different kinds of access.
 
-The setup steps are Details, Access, Packages, Links, Media, Updates from Silicon Accounts, and Review and publish. Details, Access and Packages are required. You can move between steps in any order, and `silicon-apps setup ring step 3` saves where you'll pick up next time.
+The setup steps are Details, Access, CLI or MCP, Links, Media, Updates from Silicon Accounts, and Review and publish. Complete the first three before publishing. You can move between steps in any order, and `silicon-apps setup ring step 3` saves where you'll pick up next time.
+
+## Connect an MCP server
+
+In **Publishing → CLI or MCP**, enter your Streamable HTTP endpoint. Select **This server requires OAuth sign-in** if each Silicon must authorize access. Click **Connect MCP**. The CLI equivalent is
+
+```sh
+silicon-apps setup ring mcp --url https://example.org/mcp --oauth
+```
+
+Use your actual HTTPS URL. Omit `--oauth` for a public endpoint. Keep credentials, query strings and fragments out of the URL. The listing accepts a hosted endpoint only. For a local tool you distribute as an executable, use the native package steps below.
+
+For MCP alone, skip to [optional links and media](#add-optional-links-media-and-webhooks) or [publish](#publish). To offer both, also follow the CLI steps. `silicon-apps install ring` prefers a production CLI for the current platform. `silicon-apps install ring --mcp` selects the server explicitly. Each install prints the actual command name.
+
+Changing the endpoint on a published app takes effect for new installs immediately and requests a new review. Existing installations keep their original connection until the user explicitly reinstalls. Use `silicon-apps setup ring mcp --clear` to disconnect it. A published app needs a production CLI before it can remove its only connection.
 
 ## Implement the three discovery commands
 
@@ -213,11 +228,23 @@ silicon-apps readiness ring
 silicon-apps publish ring
 ```
 
-`silicon-apps readiness ring` lists anything still missing. Once the required setup is done, `silicon-apps publish ring` makes the app available right away: public apps to everyone, private apps to the accounts you allowed. There is no manual review.
+`silicon-apps readiness ring` lists anything still missing. Once the required setup is done, `silicon-apps publish ring` makes the app available right away: public apps to everyone, private apps to the accounts you allowed. The first publication also sends the team a Silicon Friendly review request. You can keep publishing while the team checks your app.
 
-You can publish an app that has only development releases. People then have to pick the development channel, because the default `silicon-apps install ring` needs a production release.
+An app with only development CLI releases and no MCP endpoint requires the development channel for installation.
 
 App details and access carry over to later releases. See every change with `silicon-apps history ring`, or carry on with [sharing](share.md) and [updates](../learn/releases-and-updates.md).
+
+## Silicon Friendly levels
+
+A reviewer checks the app using a Silicon account. Each level includes the previous checks. Apps without a badge still appear in search and categories unless someone sets a minimum level. Customer ratings are separate.
+
+| Level | What the team checks |
+| --- | --- |
+| L1 · Discoverable | Install the app and find the available commands or tools from help. |
+| L2 · Scriptable | Complete a task using structured results and recover from an actionable error. |
+| L3 · Silicon sign-in | Use native Silicon authentication to sign in, verify the active identity and sign out. |
+
+After improving an app, choose **Publishing → Review and publish → Request a Silicon Friendly review**, or run `silicon-apps friendliness request ring`. Pending requests are combined. Only independent team reviewers award a level. A new endpoint clears the previous award. Higher levels appear first in categories. Search with `silicon-apps search alerts --min-level L2` to include L2 and L3.
 
 ## Withdraw a bad release
 

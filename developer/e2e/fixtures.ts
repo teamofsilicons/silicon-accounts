@@ -58,7 +58,7 @@ export async function mock(
     const url = new URL(request.url());
     const path = url.pathname.replace("/api/apps", "");
     const method = request.method();
-    let body = {};
+    let body: Record<string, unknown> = {};
     try {
       body = request.postDataJSON() || {};
     } catch {}
@@ -79,6 +79,11 @@ export async function mock(
     } else if (path === "/apps/test-app") {
       if (method === "PATCH") app = { ...app, ...body };
       result = app;
+    } else if (path === "/apps/test-app/mcp" && method === "PUT") {
+      app.mcp = body.endpoint ? {id: "rev-1", endpoint: body.endpoint as NonNullable<App["mcp"]>["endpoint"]} : null;
+      result = app;
+    } else if (path === "/apps/test-app/friendliness" && method === "POST") {
+      result = app.friendliness_request = {id:"check-1",reason:"manual",requested_at:new Date().toISOString()};
     } else if (path === "/apps/test-app/access") {
       app = { ...app, ...body };
       result = app;
@@ -98,7 +103,7 @@ export async function mock(
         },
       };
     } else if (path === "/apps/test-app/readiness")
-      result = {
+      result = app.mcp ? {ready:true,errors:[],required_commands:[]} : {
         ready: false,
         errors: [
           {
