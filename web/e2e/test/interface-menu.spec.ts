@@ -56,7 +56,12 @@ for (const width of [390, 1440]) {
       await page.goto(new URL("/__interface", process.env.INTERFACE_LAB_URL ?? "http://127.0.0.1:8596").href);
       const open = async (name: string) => {
         await page.getByRole("button", { name: "Accounts, signed in as " + name }).click();
-        await expect(page.getByRole("dialog", { name: /Accounts, signed in/ })).toBeInViewport({ ratio: 0.99 });
+        const dialog = page.getByRole("dialog", { name: /Accounts, signed in/ });
+        await expect(dialog).toBeInViewport({ ratio: 0.99 });
+        // The native popover can be fully in view while its links are still moving.
+        await dialog.evaluate(async el => {
+          await Promise.all(el.getAnimations().map(animation => animation.finished));
+        });
       };
       await open("Anil");
       const trigger = await page.getByRole("button", { name: "Accounts, signed in as Anil" }).boundingBox();
