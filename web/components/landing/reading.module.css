@@ -1,0 +1,203 @@
+/* The browser reveals the root canvas above and below the document during elastic scroll. */
+html:has(.page), body:has(.page) { background-color: var(--surface); }
+
+.page {
+  --measure: 50.5rem;
+  --edge: clamp(var(--space-6), 6vw, var(--space-16));
+  --nav-fade: clamp(var(--space-12), min(12vw, 10svh), var(--space-20));
+  background: var(--surface);
+  color: var(--foreground);
+  min-height: 100svh;
+  padding-bottom: 38svh;
+}
+
+.story {
+  width: calc(100% - 2 * var(--edge));
+  max-width: var(--measure);
+  margin-inline: auto;
+  margin-top: clamp(var(--space-20), 20svh, 16vw);
+  font: var(--body);
+  font-size: clamp(calc(var(--text-xl) + var(--space-1)), 4.6vw, calc(var(--text-3xl) + var(--space-1)));
+  font-weight: var(--weight-medium);
+  letter-spacing: var(--body-tracking);
+  line-height: var(--leading-read);
+  outline: none;
+}
+
+.story p + p { margin-top: 1lh; }
+.pair { white-space: nowrap; }
+.blue { --tone: var(--accent-ink); color: var(--tone); }
+
+.pricing { padding-bottom: var(--space-page); }
+.pricing .story { margin-top: 28svh; }
+.pricing h1 { font: inherit; text-align: center; text-wrap: balance; }
+
+/* Without JS, with reduced motion, or in print the entire text is already in full color. */
+@media screen and (prefers-reduced-motion: no-preference) and (prefers-contrast: no-preference) {
+  :global(html[data-js]) .story [data-word] {
+    --ink: 0;
+    --gray: color-mix(in srgb, var(--neutral-6) 48%, var(--neutral-7));
+    color: color-mix(in srgb, var(--tone, var(--foreground)) calc(100% * var(--ink)), var(--gray));
+    transition: color var(--duration-standard) var(--ease-standard);
+  }
+  :global(html[data-js]) [data-word] :is(.art, .source) {
+    --color: max(var(--ink), var(--engaged));
+    opacity: calc(.38 + .62 * var(--color));
+    filter: grayscale(calc(1 - var(--color)));
+    transition: filter var(--duration-considered) var(--ease-standard), opacity var(--duration-considered) var(--ease-standard);
+  }
+}
+
+/* The hit area stays still. Scroll tints the wrapper and only the artwork inside moves. */
+.art, .source {
+  --engaged: 0;
+  display: inline-block;
+  isolation: isolate;
+  margin-inline: .18em .04em;
+  vertical-align: middle;
+  position: relative;
+  top: -.08em;
+}
+
+.art { cursor: default; user-select: none; }
+.art > *, .source > * { pointer-events: none; }
+.art > [data-picture] { width: 100%; height: auto; overflow: visible; }
+
+/* The reactions share a 100-unit viewBox aligned to the center of each inline picture. */
+.effect {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  width: 2.5em;
+  max-width: none;
+  height: 2.5em;
+  overflow: visible;
+}
+.effect [data-flash] { transform-box: fill-box; transform-origin: center; }
+.identity .effect { z-index: -1; }
+.source .effect { transform-origin: 80% 28%; }
+
+.globe {
+  width: 1.12em;
+  filter: drop-shadow(0 .07em .07em color-mix(in srgb, var(--accent-strong) 18%, transparent));
+}
+.meridian {
+  transform-origin: center;
+  transform: scaleX(sin(calc(var(--longitude) + 22deg * var(--engaged))));
+}
+.cursors { width: 1.65em; }
+.identity { width: 1.55em; }
+.identity img {
+  transform: translateY(calc(-6% * var(--engaged))) rotate(calc(-9deg + 12deg * var(--engaged)));
+}
+
+.source {
+  --tilt: 7deg;
+  --flare: var(--sky-dusk);
+  --flare-soft: var(--silicon-mark-2-to);
+  width: 1.34em;
+  height: 1.34em;
+  margin-inline: .26em .08em;
+  cursor: pointer;
+}
+
+.tile {
+  --sq-r: var(--radius-container);
+  --sq-fill: var(--surface);
+  --sq-stroke: var(--border);
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  transform: translateY(calc(-6% * var(--engaged))) rotate(calc(var(--tilt) * (1 - var(--engaged)))) scale(calc(1 + .08 * var(--engaged)));
+  border: 1px solid var(--sq-stroke);
+  background: linear-gradient(var(--sq-fill) 60%, var(--surface-muted));
+  box-shadow:
+    inset 0 -2px 2px color-mix(in srgb, var(--foreground) 7%, transparent),
+    0 1px 1px color-mix(in srgb, var(--foreground) 14%, transparent),
+    0 .1em .22em color-mix(in srgb, var(--foreground) 12%, transparent);
+}
+
+.source img { width: 79%; }
+.tos {
+  --tilt: -7deg;
+  --flare: var(--accent);
+  --flare-soft: var(--silicon-mark-3-to);
+}
+.tos img { width: 100%; }
+.source:focus-visible { background: none; box-shadow: none; }
+.source:focus-visible .tile { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.arrow {
+  --sq-r: var(--radius-detail);
+  --sq-fill: var(--surface);
+  --sq-stroke: var(--border);
+  position: absolute;
+  top: -10%;
+  right: -16%;
+  display: grid;
+  place-items: center;
+  width: 34%;
+  aspect-ratio: 1;
+  background: var(--sq-fill);
+  border: 1px solid var(--sq-stroke);
+  box-shadow: var(--shadow-raised);
+  color: var(--foreground);
+  opacity: 0;
+}
+
+.source:is(:focus-visible, :active, [data-playing]) .arrow { opacity: 1; }
+@media (hover: hover) {
+  .source:hover .arrow { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* A prompt lift and a longer return. Keep transitions on the resting rules for both directions. */
+  .art, .source {
+    --settle: calc(var(--duration-spring) + var(--duration-standard));
+    --curve: var(--ease-standard);
+  }
+  @supports (transition-timing-function: linear(0, 1)) {
+    .art, .source { --curve: var(--ease-spring); }
+  }
+  @media (hover: hover) {
+    .art:hover, .source:hover {
+      --engaged: 1;
+      --settle: calc(var(--duration-spring) + var(--duration-fast));
+    }
+  }
+  .art:is(:active, [data-playing]), .source:is(:focus-visible, :active, [data-playing]) {
+    --engaged: 1;
+    --settle: var(--duration-spring);
+  }
+
+  [data-playing] > .effect { display: block; }
+  .arrow {
+    transform: translate(calc(-21% * (1 - var(--engaged))), calc(21% * (1 - var(--engaged)))) scale(calc(.66 + .34 * var(--engaged)));
+    transition: transform var(--settle) var(--curve), opacity var(--duration-standard) var(--ease-standard);
+  }
+  .tile, .art > [data-picture], .meridian, .orange, .blueCursor {
+    transition: transform var(--settle) var(--curve);
+  }
+  .globe > [data-picture] { transform: scale(calc(1 + .07 * var(--engaged))); }
+  .orange, .blueCursor { transform-box: fill-box; transform-origin: center; }
+  .orange {
+    transform: translate(calc(-7% * var(--engaged)), calc(-9% * var(--engaged))) rotate(calc(-8deg * var(--engaged)));
+  }
+  .blueCursor {
+    transform: translate(calc(8% * var(--engaged)), calc(6% * var(--engaged))) rotate(calc(9deg * var(--engaged)));
+    transition-duration: calc(var(--settle) + var(--duration-fast));
+  }
+}
+
+@media (max-width: 600px) {
+  .story { margin-top: 8svh; }
+  .tile { --sq-r: var(--radius-control); }
+}
+
+@media (max-width: 350px) {
+  .page { --edge: var(--space-4); }
+}

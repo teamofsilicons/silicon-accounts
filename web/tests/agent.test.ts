@@ -12,6 +12,8 @@ import { AI_CRAWLERS, DISALLOWED, robotsTxt } from "../lib/agent/robots";
 import { sitemapEntries, sitemapXml } from "../lib/agent/sitemap";
 import { LLMS_FULL_TXT, LLMS_TXT } from "../lib/agent/generated/llms";
 import { hasSessionCookie } from "../lib/server/session";
+import { GUIDE_SLUGS, legacyDestination } from "../lib/public-pages";
+import { findTopic, guides } from "../lib/audiences";
 
 test("llms.txt and llms-full.txt are bundled exactly as the Carbon wrote them", () => {
   assert.equal(LLMS_TXT, existsSync("llms/llms.md") ? readFileSync("llms/llms.md", "utf8") : null);
@@ -25,7 +27,7 @@ test("robots.txt welcomes crawlers to public pages, names AI crawlers, keeps pri
   for (const path of DISALLOWED) assert.match(robots, new RegExp(`^Disallow: ${path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "m"));
   for (const path of ["/apps", "/silicons", "/proofs", "/settings", "/sign-in", "/authorize", "/device", "/embed/", "/v1/"]) assert.ok(DISALLOWED.includes(path), path);
   // The public documents agents need stay open.
-  for (const open of ["/llms.txt", "/llms-full.txt", "/openapi.json", "/.well-known/", "/sitemap.xml"]) {
+  for (const open of ["/poweruser", "/enterprise", "/pricing", "/guides/", "/llms.txt", "/llms-full.txt", "/openapi.json", "/.well-known/", "/sitemap.xml"]) {
     assert.ok(!DISALLOWED.some(path => open.startsWith(path)), open);
   }
   assert.doesNotMatch(robots, /^Disallow: \/$/m);
@@ -33,10 +35,11 @@ test("robots.txt welcomes crawlers to public pages, names AI crawlers, keeps pri
   assert.match(robots, /^Sitemap: https:\/\/accounts\.teamofsilicons\.com\/sitemap\.xml$/m);
 });
 
-test("sitemap.xml lists the landing page and the agent files on the canonical origin", () => {
+test("sitemap.xml lists the landing pages, pricing, the guides and the agent files on the canonical origin", () => {
   const xml = sitemapXml();
   assert.match(xml, /^<\?xml version="1\.0" encoding="UTF-8"\?>\n<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/);
-  assert.deepEqual(sitemapEntries().map(entry => entry.path), ["/", "/llms.txt", "/llms-full.txt", "/openapi.json"]);
+  assert.deepEqual(sitemapEntries().map(entry => entry.path), ["/", "/poweruser", "/enterprise", "/pricing", ...guides.map(slug => `/guides/${slug}`), "/llms.txt", "/llms-full.txt", "/openapi.json"]);
+  assert.equal(new Set(guides).size, 11);
   assert.equal((xml.match(/<url>/g) ?? []).length, (xml.match(/<\/url>/g) ?? []).length);
   for (const [, loc] of xml.matchAll(/<loc>([^<]+)<\/loc>/g)) assert.match(loc!, /^https:\/\/accounts\.teamofsilicons\.com\//);
   for (const [, date] of xml.matchAll(/<lastmod>([^<]+)<\/lastmod>/g)) assert.ok(!Number.isNaN(Date.parse(date!)), date);
@@ -79,4 +82,20 @@ test("a session cookie is recognised by name only", () => {
   assert.equal(hasSessionCookie("__Host-sa_session=x"), true);
   assert.equal(hasSessionCookie("sa_sessionx=1; sa_flow=2"), false);
   assert.equal(hasSessionCookie(null), false);
+});
+
+test("old guide bookmarks lead to a current guide or a published Accounts developer topic", () => {
+  const portal = "https://developers.example.test";
+  assert.equal(GUIDE_SLUGS.length, 10);
+  for (const slug of GUIDE_SLUGS) {
+    const target = legacyDestination(slug, portal);
+    if (target.startsWith("/guides/")) {
+      assert.ok(findTopic(target.slice("/guides/".length)), target);
+    } else {
+      assert.ok(target.startsWith(portal + "/docs/accounts/start/"), target);
+      assert.ok(existsSync("../docs/start/" + target.split("/").at(-1) + ".md"), target);
+    }
+  }
+  assert.equal(legacyDestination("hand-over-and-govern-silicons", portal), "/guides/handover");
+  assert.equal(legacyDestination("enforce-company-app-policies", portal), "/guides/app-policy");
 });

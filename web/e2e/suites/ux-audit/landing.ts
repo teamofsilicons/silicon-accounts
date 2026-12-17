@@ -30,10 +30,18 @@ export const journeys: Journey[] = [
       await page.goto(`${env.site}/`);
       await settle(page, 600);
       await auditVariants(ctx, page, findings, "landing", VARIANTS, { fullPage: true });
-      const signIn = page.getByRole("link", { name: /sign in/i }).first();
-      results.check("landing: offers a way to sign in", (await signIn.count()) > 0);
-      const developerLinks = await page.locator("a[href]").evaluateAll((links, developer) => links.filter(link => (link as HTMLAnchorElement).href.replace(/\/+$/, "") === developer).map(link => (link.textContent ?? "").replace(/\s+/g, " ").trim()), env.developer);
-      results.check("landing: links to the developer site at developer_url (building apps lives there)", developerLinks.length > 0, developerLinks.join(" | ") || "no link to the developer site");
+      const signIn = page.getByRole("link", { name: "Log in", exact: true });
+      if (!await signIn.isVisible()) await page.getByRole("button", { name: "Menu" }).click();
+      await signIn.waitFor();
+      results.check("landing: offers a way to sign in", await signIn.isVisible() && await signIn.getAttribute("href") === "/sign-in");
+      const github = page.getByRole("link", { name: /GitHub repository/ });
+      results.check("landing: GitHub opens the Accounts repository in a new tab",
+        await github.getAttribute("href") === "https://github.com/teamofsilicons/silicon-accounts" && await github.getAttribute("target") === "_blank");
+      const sources = await page.locator("main a[href]").evaluateAll(links => links.map(link => link.getAttribute("href")));
+      results.check("landing: Cloudflare links to the cited post", sources.includes("https://x.com/eastdakota/status/2062212701414187452"));
+      results.check("landing: the ecosystem logo links to Team of Silicons", sources.includes("https://teamofsilicons.com"));
+      const developer = await page.getByRole("link", { name: "Developers", exact: true }).getAttribute("href");
+      results.check("landing: the navigation links to the Accounts developer portal", developer === `${env.developer}/docs/accounts`, String(developer));
 
       // The site's own sign-in: the email step.
       await page.goto(`${env.site}/sign-in`);

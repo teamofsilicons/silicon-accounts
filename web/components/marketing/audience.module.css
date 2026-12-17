@@ -1,0 +1,182 @@
+.hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: clamp(var(--space-12), 6vw, var(--space-20)) var(--gutter) clamp(var(--space-16), 7vw, var(--space-24));
+  background: var(--surface);
+}
+
+.hero::before {
+  position: absolute;
+  z-index: -1;
+  inset: auto 0 0;
+  height: clamp(22rem, 33vw, 34rem);
+  content: "";
+  background: url("/accounts-lake.webp") center bottom / 100% 100% no-repeat;
+  image-rendering: pixelated;
+}
+
+:global([data-theme="dark"]) .hero::before {
+  filter: brightness(.5) saturate(.8);
+  mask-image: linear-gradient(transparent, black 65%);
+}
+
+.copy {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-5);
+  text-align: center;
+}
+
+.copy h1 {
+  max-width: 18em;
+  font-size: clamp(calc(var(--text-xl) * 2), 5.3vw, var(--text-5xl));
+  letter-spacing: -.038em;
+  line-height: 1.05;
+}
+
+.copy > p:not(.tag) {
+  max-width: 32em;
+  font-size: clamp(var(--text-base), 1.45vw, var(--text-xl));
+  text-wrap: balance;
+  line-height: 1.5;
+}
+
+.copy > div { margin-top: var(--space-2); }
+.tag {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-1) var(--space-3);
+  margin: 0;
+  font: var(--label);
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  text-decoration: none;
+}
+
+a.tag:hover { color: var(--accent-ink); }
+
+.scene {
+  display: flex;
+  justify-content: center;
+  margin-top: clamp(var(--space-12), 5vw, var(--space-20));
+  gap: clamp(var(--space-3), 2vw, var(--space-8));
+}
+
+.pass {
+  width: min(17.5rem, 45%);
+  padding: var(--space-4) var(--space-5);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  box-shadow: var(--shadow-floating), 0 4px 0 var(--border);
+  transform: rotate(-6deg);
+}
+
+.pass + .pass { transform: rotate(6deg); }
+
+.passHead, .person, .passFoot, .passFoot span {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  font: var(--label);
+}
+
+.passHead {
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+
+.serial {
+  width: 3.5rem;
+  height: var(--space-4);
+  margin-left: auto;
+  background: repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 3px,currentColor 3px 5px,transparent 5px 7px,currentColor 7px 8px,transparent 8px 9px);
+  opacity: .6;
+}
+
+.person { gap: var(--space-4); margin-block: var(--space-5); }
+.person strong { display: block; font: var(--h1); letter-spacing: var(--h1-tracking); }
+.person code { color: var(--text-secondary); }
+.portrait { background: color-mix(in srgb, var(--warning) 24%, var(--surface)); border-radius: var(--radius-panel); image-rendering: pixelated; }
+.pass + .pass .portrait { background: color-mix(in srgb, var(--accent) 26%, var(--surface)); }
+.passFoot { border-top: 1px dashed var(--border); padding-top: var(--space-3); font: var(--small); }
+.passFoot span { margin-left: auto; font-size: var(--text-xs); }
+.passFoot i { width: 7px; height: 7px; border-radius: 50%; background: var(--success); }
+.passFoot span[data-closed="true"] i { background: var(--text-muted); }
+
+.point { display: grid; grid-template-columns: auto 1fr; gap: var(--space-1) var(--space-3); }
+.point svg { color: var(--accent-ink); margin-top: var(--space-1); }
+.point p { grid-column: 2; margin: 0; }
+.stage {
+  display: grid;
+  justify-items: center;
+  grid-template-columns: minmax(0,1fr);
+  gap: var(--space-5);
+  padding: var(--space-16) var(--space-6);
+  background: radial-gradient(var(--border) .8px, transparent 1px) 0 0/12px 12px, var(--canvas);
+  border-radius: var(--radius-surface);
+}
+.stage > div { max-width: 100%; }
+.stage .sheet { width: 23rem; box-shadow: var(--shadow-floating); }
+.request { padding: var(--space-6); display: grid; gap: var(--space-4); }
+.request > svg, .list a > svg:first-child, .spotlight svg { color: var(--accent-ink); }
+.request strong { font: var(--h2); }
+.request > div { display: flex; gap: var(--space-2); align-items: center; font: var(--label); }
+.request span { display: grid; border: 1px solid var(--border); border-radius: var(--radius-control); width: var(--space-4); height: var(--space-4); }
+.request span:has(svg), .request p { background: var(--primary); color: var(--primary-foreground); }
+.request small { margin-left: auto; color: var(--text-secondary); font: var(--small); }
+.request p { margin: 0; padding: var(--space-2); font: var(--label); border-radius: var(--radius-control); text-align: center; }
+.spotlight {
+  background: var(--canvas);
+  padding-block: var(--space-16);
+}
+.spotlight > div { gap: var(--space-5); justify-items: center; text-align: center; }
+.spotlight h2 { margin-inline: auto; }
+.list a {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: var(--space-5);
+  align-items: center;
+  text-decoration: none;
+  color: var(--foreground);
+  border-top: 1px solid var(--border);
+  padding-block: var(--space-6);
+}
+.list a:hover { color: var(--accent-ink); }
+.list p { margin: var(--space-1) 0 0; }
+.handoff { background: var(--canvas); padding-block: var(--space-8); }
+.handoff > div { display: flex; justify-content: space-evenly; flex-wrap: wrap; gap: var(--space-4); }
+@media (max-width: 720px) {
+  .hero::before { height: 21rem; }
+  .hero { padding-bottom: var(--space-12); }
+  .scene { gap: var(--space-5); }
+  .pass { padding: var(--space-3) var(--space-2); width: min(45%, 13rem); transform: rotate(-4deg); }
+  .pass + .pass { transform: rotate(4deg); }
+  .passHead { gap: var(--space-1); }
+  .serial { width: 1.5rem; }
+  .person { flex-direction: column; text-align: center; gap: var(--space-2); margin-block: var(--space-3); }
+  .person strong { font-size: var(--text-lg); }
+  .person code { font-size: var(--text-xs); }
+  .passFoot { flex-direction: column; gap: 0; padding-top: var(--space-2); }
+  .passFoot span { margin: 0; }
+  .passFoot svg { display: none; }
+  .stage { padding: var(--space-8) var(--space-3); }
+  .request { padding: var(--space-4); }
+  .list a { gap: var(--space-3); }
+  .list p { font: var(--small); }
+}
+@media (max-width: 380px) {
+  .serial { display: none; }
+  .person code { font-size: var(--text-xs); letter-spacing: -.05em; }
+}
+
+.portrait[src="/atlas.png"] { background: color-mix(in srgb, var(--silicon-mark-1-from) 24%, var(--surface)); }
+.cliNote { max-width: 28rem; padding: var(--space-4); background: var(--surface); border-radius: var(--radius-panel); }
+.cliNote p { margin: 0 0 var(--space-2); }
