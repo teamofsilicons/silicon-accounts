@@ -1172,6 +1172,8 @@ pub struct DeviceAuthorization {
     pub status: String,
     pub account_uuid: Option<String>,
     pub client_label: Option<String>,
+    pub device_os: Option<String>,
+    pub device_timezone: Option<String>,
     pub created_at: OffsetDateTime,
     pub expires_at: OffsetDateTime,
     pub approved_at: Option<OffsetDateTime>,
@@ -1227,7 +1229,7 @@ struct DeviceRow {
 
 macro_rules! device_columns {
     () => {
-        "device_code_hash, user_code, app_id, status, account_uuid, client_label, created_at, expires_at, approved_at, last_polled_at, scopes"
+        "device_code_hash, user_code, app_id, status, account_uuid, client_label, device_os, device_timezone, created_at, expires_at, approved_at, last_polled_at, scopes"
     };
 }
 
@@ -1249,6 +1251,19 @@ pub async fn create_app_device(
     client_label: Option<&str>,
     scopes: Option<&[crate::models::Scope]>,
 ) -> ApiResult<DeviceStart> {
+    create_device_request(conn, pepper, app_id, client_label, scopes, None, None).await
+}
+
+/// Starts a device sign-in with optional terminal-reported metadata.
+pub async fn create_device_request(
+    conn: &mut PgConnection,
+    pepper: &Pepper,
+    app_id: &str,
+    client_label: Option<&str>,
+    scopes: Option<&[crate::models::Scope]>,
+    device_os: Option<&str>,
+    device_timezone: Option<&str>,
+) -> ApiResult<DeviceStart> {
     let scopes: Option<Vec<String>> = scopes.map(crate::models::scope_strings);
     let device_code = random_token(prefix::DEVICE_CODE);
     let label = client_label
@@ -1257,8 +1272,8 @@ pub async fn create_app_device(
     for _ in 0..8 {
         let user_code = crate::crypto::generate_user_code();
         let res: Result<OffsetDateTime, sqlx::Error> = sqlx::query_scalar(
-            "insert into device_authorizations (device_code_hash, user_code, app_id, status, client_label, expires_at, scopes) \
-             values ($1, $2, $5, 'pending', $3, now() + make_interval(secs => $4), $6) returning expires_at",
+            "insert into device_authorizations (device_code_hash, user_code, app_id, status, client_label, expires_at, scopes, device_os, device_timezone) \
+             values ($1, $2, $5, 'pending', $3, now() + make_interval(secs => $4), $6, $7, $8) returning expires_at",
         )
         .bind(pepper.hash(&device_code))
         .bind(&user_code)
@@ -1266,6 +1281,8 @@ pub async fn create_app_device(
         .bind(DEVICE_CODE_TTL_SECONDS as f64)
         .bind(app_id)
         .bind(&scopes)
+        .bind(device_os)
+        .bind(device_timezone)
         .fetch_one(&mut *conn)
         .await;
         match res {

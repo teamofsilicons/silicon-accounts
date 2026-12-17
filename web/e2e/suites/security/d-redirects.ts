@@ -293,7 +293,7 @@ export const journey: Journey = {
     await round.getByRole("button", { name: "Send Me a Code", exact: true }).click();
     const code = await codeFor(env, email, after);
     remember(ctx, "code", code);
-    await round.getByRole("group", { name: /Code from the email/ }).waitFor({ timeout: 15_000 });
+    await round.getByRole("group", { name: /Enter 6-digit code/ }).waitFor({ timeout: 15_000 });
     await round.keyboard.type(code, { delay: 25 });
     await round.getByRole("button", { name: /^Create account$/i }).click({ timeout: 30_000 });
     await round.waitForURL(url => url.origin !== env.site || (!url.pathname.startsWith("/sign-in") && !url.pathname.startsWith("/authorize")), { timeout: 30_000 }).catch(() => undefined);

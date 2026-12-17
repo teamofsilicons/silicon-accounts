@@ -280,7 +280,7 @@ const closedSignup: Journey = {
     await field.fill(newcomer);
     await page.getByRole("button", { name: "Send Me a Code", exact: true }).click();
     const code = await codeFor(env, newcomer, mark);
-    await page.getByRole("group", { name: /Code from the email/ }).waitFor({ timeout: 15_000 });
+    await page.getByRole("group", { name: /Enter 6-digit code/ }).waitFor({ timeout: 15_000 });
     await page.keyboard.type(code, { delay: 25 });
     await page.getByText(/does(n't| not) (take|accept) new accounts/).first().waitFor({ timeout: 15_000 }).catch(() => undefined);
     await sleep(300);
@@ -306,7 +306,7 @@ const closedSignup: Journey = {
     await f2.fill(imported2);
     await fp.getByRole("button", { name: "Send Me a Code", exact: true }).click();
     const code2 = await codeFor(env, imported2, mark2);
-    await fp.getByRole("group", { name: /Code from the email/ }).waitFor({ timeout: 15_000 });
+    await fp.getByRole("group", { name: /Enter 6-digit code/ }).waitFor({ timeout: 15_000 });
     await fp.keyboard.type(code2, { delay: 25 });
     const finishButton = fp.getByRole("button", { name: /^Finish setup$/i });
     const finishing = await finishButton.waitFor({ timeout: 20_000 }).then(() => true, () => false);

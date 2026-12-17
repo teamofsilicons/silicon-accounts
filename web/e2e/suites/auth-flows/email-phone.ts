@@ -34,7 +34,7 @@ const email: Journey = {
     const code = await codeFor(env, address, after);
     results.metric("email code: Continue → code in the mock inbox", Date.now() - sentAt);
     results.check("the code went to the normalized (trimmed, lowercased) address", /^\d{6}$/.test(code), address);
-    const codeGroup = page.getByRole("group", { name: /Code from the email/ });
+    const codeGroup = page.getByRole("group", { name: /Enter 6-digit code/ });
     await codeGroup.waitFor({ timeout: 15_000 });
     const shown = (await page.locator("main").innerText()).replace(/\s+/g, " ");
     results.check("the code step says \"Check your email\" with the masked address, never the whole one", (await hostedTitle(page)) === "Check your email" && shown.includes("a***@example.test") && !shown.includes(address), shown.slice(0, 200));
@@ -79,7 +79,7 @@ const email: Journey = {
     await page.getByRole("button", { name: "Send Me a Code", exact: true }).click();
     const again = await codeFor(env, address, after);
     lap("code sent and received");
-    await page.getByRole("group", { name: /Code from the email/ }).waitFor({ timeout: 15_000 });
+    await page.getByRole("group", { name: /Enter 6-digit code/ }).waitFor({ timeout: 15_000 });
     await page.keyboard.type(again, { delay: 25 });
     await page.waitForURL(appPage(env, "briefcase", "callback"), { timeout: 30_000 });
     lap("code typed → back at briefcase");
@@ -202,7 +202,7 @@ const phone: Journey = {
     await page.getByRole("button", { name: "Send Me a Code", exact: true }).click();
     const code = await codeFor(env, number, after);
     results.check("the SMS reached the E.164 number", /^\d{6}$/.test(code), number);
-    await page.getByRole("group", { name: /Code from the text message/ }).first().waitFor({ timeout: 15_000 });
+    await page.getByRole("group", { name: /Enter 6-digit code/ }).first().waitFor({ timeout: 15_000 });
     const masked = (await page.locator("main").innerText()).replace(/\s+/g, " ");
     results.check("the code step says \"Check your phone\" and shows the masked number", (await hostedTitle(page)) === "Check your phone" && masked.includes(digits) && !masked.includes(number.slice(2, 8)), masked.slice(0, 200));
     await page.keyboard.type(code, { delay: 25 });

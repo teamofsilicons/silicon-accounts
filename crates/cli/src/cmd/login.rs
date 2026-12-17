@@ -538,7 +538,15 @@ fn until(t: Option<OffsetDateTime>) -> String {
 
 async fn device_login(ctx: &Ctx, args: &LoginArgs, label: &str) -> CliResult<TokenResponse> {
     let client: &AccountsClient = ctx.client()?;
-    let device = client.device_authorize(Some(label)).await?;
+    let device = client
+        .device_authorize_with_info(
+            None,
+            None,
+            Some(label),
+            Some(std::env::consts::OS),
+            util::local_timezone().as_deref(),
+        )
+        .await?;
     let expires_at = OffsetDateTime::now_utc()
         + time::Duration::seconds(i64::try_from(device.expires_in).unwrap_or(600));
     let opened = !args.no_browser && util::open_browser(device.browser_url());

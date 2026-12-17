@@ -93,11 +93,3 @@ export function visibleMethods(enabled: readonly unknown[] | null | undefined, o
   for (const method of enabled ?? []) if (isButtonMethod(method) && !list.includes(method)) list.push(method);
   return only ? list.filter(method => method === only) : list;
 }
-
-/**
- * The one primary button: the app's own path (email, else phone). Google and Apple stay neutral, as their own
- * guidelines ask, so a page of provider buttons has no primary at all.
- */
-export function primaryMethod(methods: readonly ButtonMethod[]): ButtonMethod | null {
-  return methods.find(method => method === "email") ?? methods.find(method => method === "phone") ?? null;
-}

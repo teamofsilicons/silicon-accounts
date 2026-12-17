@@ -645,6 +645,46 @@ Each work row in Your Accounts leads with that work profile’s picture. Its org
 - An app that kept the default look signs in on Team of Silicons' card: vertical (one column, 30rem), the bar "Sign in with Team of Silicons" across its top, over the cloud painting (Painted; Anil confirms the licence), Help, Privacy and Terms under it, Powered by at the foot. Why: Anil chose /__accounts-signin's Default style ("let's ship the default"; vertical, but the playground keeps horizontal). (2026-11-19)
 - Companies keep their own design: an app with its own branding keeps its colours, fonts, logo, layout and background (UNDERSTANDING.md "Making the pages your own"); /__accounts-signin's "App's own" style shows Acme Notes' split, dark page as the example. Why: the contract; Anil, 2026-11-19. (2026-11-19)
 
+## Hosted sign-in · 2026-12-14
+
+- Use the destination in headings, concise recovery copy and the same card across app, terminal and error pages.
+- Show personal values first. Preserve the full checkbox touch target with a small visual gap and inset dividers.
+- On explicit app reviews, optional sharing starts off. Interface reviews start with every app and field selected.
+  Keep profile management actions visible on collapsed rows and let the user choose all globally or per app.
+- Use a local SVG handoff after approval. Include only the fields granted and retain a direct Continue link.
+  Keep the default image until the active logo or artwork decodes, then reveal it with a short blur.
+- Reserve three lines in each compact Interface app header. Use a 44px logo, center short text, truncate
+  long text and keep the full permissions in the disclosure. (2026-12-14)
+- Keep the destination mark stationary. Dissolve it into the check, bend that stroke into an open shackle,
+  then close the lock after the lift settles. (2026-12-14)
+- Use Allo for the default sign-in, including Carbon IDs, the footer and comparison codes. Preserve an
+  app's custom typography and use tabular digits for terminal codes and the countdown. (2026-12-14)
+
+## Hosted sign-in · 2026-12-15
+
+- Use the approved One line study. Separate collection, transfer and receipt by 140 ms each.
+  The top bar and sender use the supplied Team of Silicons SVG.
+- Split the line between two or three recipients. Group four in a single tile and show a count in the fourth
+  slot for larger selections. Draw only the permissions and apps covered by the completed decision.
+- Let people see what they approved before collection starts. Fade the cards in from left to right,
+  hold the complete fan for at least 400 ms, then gather at 1.1 seconds. Skip the opening when there
+  are no cards.
+- Return automatically 1.5 seconds after the last lock clicks shut. Use that same deadline for the
+  countdown. Keep Continue immediate and show the static reduced-motion confirmation for 600 ms.
+- Group Interface permissions under their app. Center their checkboxes below its logo and separate
+  adjacent apps only. Keep the same column for visible management actions and expanded choices.
+- Center each permission checkbox on its first line. Keep the square and its check concentric by
+  leaving checkbox glyphs out of the global media width limit.
+- Reserve space for the step actions and Powered by Silicon Accounts on every hosted sign-in. Keep
+  short forms close to their buttons and let longer content scroll inside the card. On short screens,
+  reduce the spacing, let short buttons share a row and move legal and help links into the reading area.
+  Fit the frame to the visible height when the software keyboard opens. Preserve browser zoom.
+- Keep Powered by Silicon Accounts below the card as its own squircle. Use the soft button variant
+  for Deny on both Interface and terminal approvals.
+- Use the small control height for permissions inside an app. Keep the parent row and the checkbox
+  column unchanged so the check stays under the app logo and aligns with the first line. Leave 8 px
+  after the last permission when another app follows.
+
 ## 2026-12-15. Beetle consent exploration
 - Compare the six layouts locally at `/__interface` using sample selections. The production layout and access rules remain undecided for this experiment.
 - Review separates the initial consent decision from app configuration. Only show requested permissions and show connected apps for Interfaces. (2026-12-15)
@@ -675,3 +715,5 @@ Show one compact, borderless Permissions list with selectable rows first and loc
 - Use the IPv4 loopback preview URL for the Profile interaction test to cover the same host as the account menu. (2026-12-16)
 
 - 2026-12-16 Publish only the consent preview at `/__interface`. It uses demo accounts and simulated decisions. Hosted consent stays separate.
+
+- 2026-12-17 · Keep the shared SVG sizing rule from the consent preview. It also centers the hosted sign-in checkbox marks.

@@ -6,14 +6,78 @@
 
 /* ------------------------------------------------------------------------------------------------ page frame */
 .hosted {
-  container: hosted / inline-size;
+  container: hosted / size;
   position: relative;
-  display: flex;
-  min-height: 100vh;
-  min-height: 100dvh;
-  flex-direction: column;
+  display: grid;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+  height: 100vh;
+  height: var(--hosted-height, 100dvh);
+  overflow: clip;
 }
-.scope { flex: 1; }
+/* Reserve a real row for Powered by, including the safe area. Only the paint extends behind it. */
+.hosted .scope {
+  grid-area: 1 / 1;
+  display: grid;
+  min-height: 0;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.hosted .scope::before { height: 100cqh; }
+.hosted .scope::after {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  height: 100cqh;
+  background-color: inherit;
+  content: "";
+}
+.hosted :global(.sa-brand-stage) {
+  grid-row: 1;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+  padding-block: clamp(var(--space-2), 3cqh, var(--space-6));
+}
+.hosted .panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 100%;
+  gap: 0;
+}
+.panel > :not(.scroll) { flex: none; }
+.scroll {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: var(--brand-gap, var(--space-4));
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: var(--space-3);
+  /* Leave room for focus rings and keep scrollbars outside the controls. */
+  margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-3));
+  padding: var(--space-1) var(--space-3);
+}
+/* The scroll timeline is inactive when everything fits. Feather only the edges with more to read. */
+@supports (animation-timeline: scroll(self)) {
+  .scroll {
+    --edge: var(--space-4);
+    mask-image: linear-gradient(transparent, currentColor var(--edge), currentColor calc(100% - var(--edge)), transparent);
+    mask-size: 100% calc(100% + 2 * var(--edge));
+    mask-position: center;
+    animation: reading-edges linear both;
+    animation-timeline: scroll(self);
+  }
+  @keyframes reading-edges {
+    0% { mask-position: bottom; mask-size: 100% calc(100% + var(--edge)); }
+    5%, 95% { mask-position: center; mask-size: 100% calc(100% + var(--edge)); }
+    100% { mask-position: top; mask-size: 100% calc(100% + var(--edge)); }
+  }
+}
+.actionSlot:empty { display: none; }
+.actionSlot:not(:empty), .panel > .footer { margin-block-start: var(--brand-gap, var(--space-4)); }
+.powered { grid-area: 2 / 1; }
 /* The step fades in once the branding's fonts are ready, so headings never jump from a fallback face. */
 .panel > * { transition: opacity var(--duration-standard) var(--ease-standard); }
 .panel[data-fonts="loading"] > * { opacity: 0; }
@@ -25,13 +89,10 @@
  */
 @container hosted (min-width: 860px) {
   .hosted[data-layout="split"] .powered { left: 50% !important; width: 50% !important; }
+  .hosted[data-layout="split"] :global(.sa-brand-aside) { height: 100cqh; min-height: 0; overflow: auto; }
+  .hosted[data-layout="split"] .panel { grid-area: 1 / 2; margin-block: 0; }
+  .hosted[data-layout="split"] .scroll > :global(.sa-brand-header) { display: none; }
 }
-/*
- * An open list or calendar (the timezone, the date of birth, the phone number's countries) can reach the bottom of the
- * page, where it would run under the pill: while one is open the card stacks above it, and the pill is back as soon
- * as the list closes.
- */
-.hosted:has(.scope [aria-expanded="true"]) .scope { z-index: 6; }
 
 /* ------------------------------------------------------------------------------------------------ the morph */
 .morph { min-width: 0; }
@@ -85,7 +146,7 @@
 }
 
 .muted { color: var(--text-secondary); }
-.mono { font-family: var(--font-mono); letter-spacing: 0; }
+.identifier { letter-spacing: 0; overflow-wrap: anywhere; }
 .wide { width: 100%; }
 .stack { display: grid; min-width: 0; gap: var(--brand-gap, var(--space-4)); }
 /* A chosen timezone longer than a narrow field ("Kolkata, Asia · UTC+05:30" at 320 px) ends in an ellipsis. */
@@ -134,7 +195,6 @@
 .signinGroup { display: grid; min-width: 0; gap: var(--space-4); }
 .sectionTitle { margin: 0; color: var(--foreground); font: var(--h3); letter-spacing: var(--h3-tracking); text-wrap: pretty; outline: none; }
 .continueAs { display: grid; gap: var(--space-4); }
-.choices { display: grid; gap: var(--space-2); }
 
 .divider { display: flex; align-items: center; gap: var(--space-3); color: var(--text-secondary); font: var(--hint); letter-spacing: var(--hint-tracking); }
 .divider::before, .divider::after { flex: 1; height: 1px; background: var(--border); content: ""; }
@@ -176,7 +236,7 @@
   background: var(--sq-fill);
 }
 .accountRow { --sq-r: var(--radius-panel); row-gap: var(--space-2); padding: var(--space-3); }
-.accountRow[data-size="sm"] { --row-lead: 36px; }
+.accountRow[data-size="sm"] { --row-lead: 36px; padding-block: var(--space-2); }
 .destination { --row-lead: 16px; min-height: calc(var(--control-height-md) + 4px); row-gap: 0; padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3); }
 .accountRow > :first-child, .destinationIcon { flex: none; }
 .accountText { display: grid; min-width: 0; gap: 2px; }
@@ -188,7 +248,7 @@
 :is(.accountRow, .destination) > :is(.accountText, .destinationText) { flex: 1 1 auto; max-width: calc(100% - var(--row-lead) - var(--space-3)); }
 .destination > :is(.accountText, .destinationText) { padding-block: var(--space-2); }
 .accountName { color: var(--foreground); font: var(--label); letter-spacing: var(--label-tracking); overflow-wrap: anywhere; }
-.accountId { color: var(--text-secondary); font: var(--caption); font-family: var(--font-mono); letter-spacing: 0; overflow-wrap: anywhere; }
+.accountId { color: var(--text-secondary); font: var(--caption); letter-spacing: 0; overflow-wrap: anywhere; }
 .destinationIcon { display: grid; place-items: center; color: var(--text-secondary); }
 .provenNote { color: var(--text-secondary); font: var(--hint); letter-spacing: var(--hint-tracking); }
 .destinationText { min-width: 0; color: var(--foreground); font: var(--small); letter-spacing: var(--small-tracking); overflow-wrap: anywhere; }
@@ -279,7 +339,7 @@
 @media (hover: hover) and (pointer: fine) { .idControl:hover:not([data-invalid]) { --sq-stroke: var(--foreground); } }
 .idControl:focus-within { --sq-stroke: var(--foreground); }
 .idControl[data-invalid] { --sq-stroke: var(--danger); }
-.idPrefix { flex: none; padding-left: var(--space-3); color: var(--text-muted); font: var(--body); font-family: var(--font-mono); letter-spacing: 0; user-select: none; }
+.idPrefix { flex: none; padding-left: var(--space-3); color: var(--text-muted); font: var(--body); letter-spacing: 0; user-select: none; }
 .idInput {
   min-width: 0;
   flex: 1;
@@ -289,9 +349,8 @@
   padding: 0 var(--space-2) 0 1px;
   background: transparent;
   color: var(--foreground);
-  /* What you type is body (the dialog rules), in mono; the prefix matches it. */
+  /* Keep a continuous baseline and spacing between the prefix and the handle. */
   font: var(--body);
-  font-family: var(--font-mono);
   letter-spacing: 0;
   outline: none;
 }
@@ -308,7 +367,6 @@
   background: var(--sq-fill);
   color: var(--foreground);
   font: var(--hint);
-  font-family: var(--font-mono);
   letter-spacing: 0;
   cursor: pointer;
   transition: background-color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard);
@@ -397,20 +455,25 @@
   position: relative;
   display: flex;
   min-width: 0;
-  min-height: 60px;
+  min-height: var(--control-height-md);
   align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
+  padding: 0 var(--space-4) 0 var(--space-1);
   transition: background-color var(--duration-fast) var(--ease-standard);
 }
-/* The rule between rows stays inside the list's padding (the row itself reaches the edges for its focus fill). */
-.shareRow + .shareRow::before { position: absolute; top: 0; right: var(--space-4); left: var(--space-4); border-top: 1px solid var(--border); content: ""; }
-/*
- * Keyboard focus on a row's switch fills the row (Arc's switch shows no focus of its own): the list clips the fill to
- * its curve, the way a menu highlights its focused item.
- */
+/* Keep the entire checkbox target. Its built-in horizontal inset supplies the visual gap. */
+.shareRow .shareText, .permission > span { margin-inline-start: calc(-1 * var(--space-tight)); }
+.shareRow .shareText { padding-block: var(--space-2); align-content: center; align-self: stretch; }
+.shareRow + .shareRow::before, .appItem + .appItem::before {
+  position: absolute;
+  inset: 0 0 auto calc(var(--control-height-md) + var(--space-1) - var(--space-tight));
+  border-top: 1px solid var(--border-subtle);
+  content: "";
+}
+@media (hover: hover) {
+  .shareRow:has([role="checkbox"]:enabled):hover, .permission:has(:enabled):hover { background: var(--surface-muted); }
+}
 .shareRow:has(:focus-visible) { background: var(--surface-muted); }
-.shareText { display: grid; min-width: 0; flex: 1; gap: 2px; }
+.shareText { display: grid; min-width: 0; flex: 1; gap: 0; }
 /* An optional detail's text is its checkbox's label: pressing it ticks the box. */
 label.shareText { cursor: pointer; }
 label.shareText[data-disabled] { cursor: default; }
@@ -422,9 +485,16 @@ label.shareText[data-disabled] { cursor: default; }
 .shareValue { color: var(--text-secondary); font: var(--hint); letter-spacing: var(--hint-tracking); overflow-wrap: anywhere; }
 .shareLock { display: inline-flex; flex: none; align-items: center; gap: 4px; color: var(--text-muted); font: var(--hint); letter-spacing: var(--hint-tracking); }
 .actions { display: grid; gap: var(--space-2); }
+/* A row saves a full control height for the list. Wrap if an app supplies a longer label. */
+.panel:has(.appList) .actions,
+.actions:has(> :nth-child(3)) { display: flex; flex-wrap: wrap; }
+.actions > * { flex: 1 0 max-content; }
+.actions:has(> :nth-child(3)) > :first-child { flex-basis: 100%; }
 
 /* ------------------------------------------------------------------------------------------------ complete */
-.complete { display: grid; justify-items: start; gap: var(--space-5); }
+.complete { width: 100%; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; gap: var(--space-5); }
+.complete .heading { justify-items: center; text-align: center; }
+.complete .description { font-variant-numeric: tabular-nums; }
 .complete > :last-child { justify-self: stretch; }
 .success { position: relative; width: 96px; height: 96px; margin-left: -4px; color: var(--success); }
 .successRing { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; transform: rotate(-90deg); }
@@ -447,13 +517,12 @@ label.shareText[data-disabled] { cursor: default; }
 }
 
 /* ------------------------------------------------------------------------------------------------ footer + states */
-.footer { display: grid; gap: var(--space-1); }
-/* Under choose_method's sections: 32 from the sign-in (the panel's 16 and 16 more). */
-.footer[data-step="choose_method"] { padding-top: var(--space-4); }
+.footer { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
+.footer[data-step="complete"] { text-align: center; }
 .footer a { color: inherit; transition: color var(--duration-fast) var(--ease-standard), background-color var(--duration-fast) var(--ease-standard); }
 /* Keyboard focus: the link takes the text colour, a full underline and a soft fill (no rings on these pages). */
 .footer a:focus-visible { background: var(--surface-muted); color: var(--foreground); text-decoration-color: currentColor; box-shadow: 0 0 0 2px var(--surface-muted); }
-.skeleton { display: grid; gap: var(--space-4); }
+.skeleton { display: grid; justify-items: center; gap: var(--space-4); }
 .noscript { margin: 0; color: var(--foreground); font: var(--small); letter-spacing: var(--small-tracking); }
 .problem { display: grid; gap: var(--brand-gap, var(--space-4)); }
 .details {
@@ -462,7 +531,6 @@ label.shareText[data-disabled] { cursor: default; }
   gap: 2px;
   color: var(--text-secondary);
   font: var(--hint);
-  font-family: var(--font-mono);
   letter-spacing: 0;
   overflow-wrap: anywhere;
 }
@@ -489,23 +557,39 @@ label.shareText[data-disabled] { cursor: default; }
 .resendRow[data-aside] { justify-content: space-between; }
 
 /* Sign-up: the photo inside a ring of the Silicon colours (the prototype's .ring), above the welcome. */
-.welcomeRing { display: inline-grid; justify-self: start; aspect-ratio: 1; padding: var(--space-tight); border-radius: 50%; corner-shape: round; background: conic-gradient(from 200deg, var(--silicon-mark-1-from), var(--silicon-mark-1-to), var(--silicon-mark-2-to), var(--silicon-mark-2-from), var(--silicon-mark-3-from), var(--silicon-mark-1-from)); }
+.welcomeRing { display: inline-grid; justify-self: center; aspect-ratio: 1; padding: var(--space-tight); border-radius: 50%; corner-shape: round; background: conic-gradient(from 200deg, var(--silicon-mark-1-from), var(--silicon-mark-1-to), var(--silicon-mark-2-to), var(--silicon-mark-2-from), var(--silicon-mark-3-from), var(--silicon-mark-1-from)); }
 .welcomeRing > * { box-shadow: 0 0 0 var(--space-hair) var(--surface); }
 
 /* ------------------------------------------------------------------------------------------------ Team of Silicons' card */
 /*
  * An app in the default look (hosted-frame.tsx, useTosFrame; Anil, 2026-11-19, /__accounts-signin Default, vertical,
  * Painted): the cloud painting behind a 30rem card, the bar "Sign in with Team of Silicons" across its top, the step
- * under it with 48 around, headings centred; Help, Privacy and Terms under the card. On phones the page is all card:
- * no painting, no corners, no shadow. The spacing is the lab's: 40 from the heading to the form, 24 between blocks.
+ * under it with centred headings. The card shrinks to the available height. On phones the page is all card.
  */
-.hosted[data-frame="tos"] .scope { background: var(--canvas) url("/banner/bg-110.webp") center / cover no-repeat; }
-.tosColumn { display: grid; justify-items: center; gap: var(--space-3); width: min(100%, 30rem); }
-.panel[data-frame="tos"] { --brand-gap: var(--space-6); width: 100%; gap: 0; padding: 0; overflow: hidden; border-color: transparent; box-shadow: var(--shadow-floating); }
+.hosted[data-frame="tos"] .scope { background: var(--canvas); }
+.hosted[data-art] .scope::before { transition: opacity 420ms var(--ease-standard), filter 420ms var(--ease-standard); }
+.hosted[data-art="loading"] .scope::before { opacity: 0; filter: blur(10px); }
+@container hosted (min-width: 641px) {
+  .hosted[data-frame="tos"] .scope::before { background: url("/banner/bg-110.webp") center / cover no-repeat; }
+}
+.logoSlot { display: grid; height: var(--brand-logo-height, 36px); aspect-ratio: 1; font: var(--label); }
+.tosColumn { display: grid; grid-template-rows: minmax(0, 1fr); min-height: 0; max-height: 100%; width: min(100%, 30rem); }
+.panel[data-frame="tos"] {
+  --brand-gap: var(--space-5);
+  --body-x: var(--space-12);
+  --body-y: clamp(var(--space-4), 4cqh, var(--space-10));
+  width: 100%;
+  padding: 0 var(--body-x) var(--body-y);
+  overflow: clip;
+  border-color: transparent;
+  box-shadow: var(--shadow-floating);
+}
+.panel:has(.appList) { --brand-gap: var(--space-3); --body-y: var(--space-4); }
 .tosBar { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4) var(--space-6); border-bottom: 1px solid var(--border-subtle); color: var(--foreground); font: var(--label); letter-spacing: var(--label-tracking); }
 .tosGlyph { display: grid; place-items: center; }
-.tosGlyph svg { width: auto; height: 10px; }
-.tosBody { display: grid; min-width: 0; gap: var(--space-6); padding: var(--space-12); }
+.tosGlyph svg { width: var(--space-5); height: var(--space-5); }
+.tosBar { margin-inline: calc(-1 * var(--body-x)); }
+.panel[data-frame="tos"] .scroll { margin-top: 0; padding-top: var(--body-y); }
 .panel[data-frame="tos"] .heading { justify-items: center; text-align: center; }
 .panel[data-frame="tos"] .title { font-size: var(--text-2xl); }
 .tosHead { display: grid; justify-items: center; gap: var(--space-3); text-align: center; }
@@ -514,8 +598,111 @@ label.shareText[data-disabled] { cursor: default; }
 
 @container hosted (max-width: 640px) {
   .hosted[data-frame="tos"] .scope { background: var(--surface); }
-  .hosted[data-frame="tos"] :global(.sa-brand-stage) { place-items: start stretch; padding: 0 0 var(--space-16); }
-  .tosColumn { width: 100%; }
-  .panel[data-frame="tos"] { --sq-r: 0; box-shadow: none; }
-  .tosBody { padding: var(--space-8) var(--space-6); }
+  .hosted[data-frame="tos"] :global(.sa-brand-stage) { place-items: stretch; padding: 0; }
+  .tosColumn { width: 100%; height: 100%; }
+  .panel[data-frame="tos"] { --sq-r: 0; --body-x: var(--space-6); --body-y: var(--space-5); box-shadow: none; padding-bottom: var(--space-2); }
+  /* Keep a short form and its submit button together. Expandable lists have a stable action area. */
+  .panel[data-frame="tos"] .scroll { margin-block-start: auto; }
+  .panel[data-frame="tos"]::after { content: ""; margin-block-start: auto; }
+  .panel[data-frame="tos"] .scroll:has(.appList, [data-shape="interface"]) { flex-grow: 1; }
+  .chooseSections { gap: var(--space-6); }
 }
+@container hosted (max-width: 352px) {
+  .panel[data-frame="tos"] { --body-x: var(--space-4); }
+  .tosBar { padding-inline: var(--space-4); }
+}
+
+@container hosted (max-height: 760px) {
+  .hosted .panel { --brand-gap: var(--space-3); --body-y: var(--space-4); }
+  .tosBar { padding-block: var(--space-3); }
+  .chooseSections { gap: var(--space-5); }
+  .footer { gap: var(--space-2); }
+}
+@container hosted (max-height: 680px) {
+  .hosted :global(.sa-brand-stage) { padding-block: var(--space-2); }
+  .hosted .panel { --body-y: var(--space-3); }
+  .tosBar { padding-block: var(--space-2); }
+  .actions:has(> :nth-child(2)) { display: flex; flex-wrap: wrap; }
+}
+@container hosted (max-height: 580px) {
+  .hosted .panel { --body-y: var(--space-2); --brand-gap: var(--space-2); padding-block-end: var(--space-2); }
+  .hosted .panel:not([data-frame="tos"]) { padding-block-start: var(--space-2); }
+  .actions { gap: var(--space-1); }
+}
+
+.expired { color: var(--danger); --text-secondary: var(--danger); --button-link-underline: currentColor; font: var(--small); margin: 0; }
+.avatarChoice { display: grid; justify-items: center; gap: var(--space-2); }
+.shareToolbar { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.shareLabel { overflow-wrap: anywhere; }
+
+.appList, .permissions { display: grid; min-width: 0; }
+.appList { --permission-column: var(--control-height-md); }
+.appItem { position: relative; min-width: 0; }
+.appItem .shareRow { padding-right: var(--space-1); }
+.appIdentity {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex: 1;
+  gap: var(--space-2);
+  margin-inline-start: calc(-1 * var(--space-tight));
+  cursor: pointer;
+}
+.appItem .appIdentity img { object-fit: contain; }
+/* Reserve the same three lines as selections change, even without an app description. */
+.appIdentity .shareText {
+  margin: 0;
+  font: var(--hint);
+  height: 3lh;
+  grid-template-rows: 1lh;
+  align-items: center;
+  box-sizing: content-box;
+  grid-template-columns: minmax(0, 1fr);
+}
+.appIdentity .shareText > span {
+  display: block;
+
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.appIdentity .shareValue:nth-child(2):last-child {
+  display: -webkit-box;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+/* Use the small row height for children but keep the original column centered under the app mark. */
+.permissions {
+  --control-height-md: var(--control-height-sm);
+  padding-inline-start: var(--space-10);
+}
+.appItem:not(:last-child) .permissions { padding-block-end: var(--space-2); }
+.permission {
+  display: grid;
+  grid-template-columns: var(--permission-column) minmax(0, 1fr);
+  place-items: start center;
+  padding-inline: var(--space-1) var(--space-3);
+  font: var(--label);
+  color: var(--foreground);
+  cursor: pointer;
+}
+/* Keep the first line centered on the checkbox even when the label wraps. */
+.permission > span { justify-self: stretch; padding-block: calc((var(--control-height-md) - 1lh) / 2); overflow-wrap: anywhere; }
+.permission:has(:disabled) { cursor: default; }
+.chevron { transition: transform var(--duration-fast) var(--ease-standard); }
+[aria-expanded="true"] .chevron { transform: rotate(180deg); }
+
+@media (prefers-reduced-motion: reduce) {
+  .hosted[data-art] .scope::before, .chevron { transition: none; }
+}
+.technical { font: var(--small); color: var(--text-secondary); }
+.technical summary { cursor: pointer; }
+.technical .details { margin-top: var(--space-3); }
+.avatarChoice .signupPhoto { width: 88px; height: 88px; overflow: hidden; clip-path: circle(50%); }
+.signupPhoto img { object-fit: cover; }
+
+.skeleton[data-shape="methods"] > :nth-child(3) { margin-bottom: var(--space-4); }
+.skeleton[data-shape="methods"] > :nth-child(8) { margin-bottom: var(--space-6); }
+.skeleton[data-shape="methods"] > :nth-child(9) { margin-bottom: var(--space-2); }
+.heading .description { text-wrap: balance; }

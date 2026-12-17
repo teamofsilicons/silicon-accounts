@@ -41,7 +41,7 @@
  * Silicon Accounts" pill included, so it reads on any page.
  */
 import {
-  INTENT_LABEL, METHOD_LABEL, METHOD_MARK, POWERED_BY_HREF, POWERED_MARK, isButtonIntent, isButtonMethod, isButtonSet, primaryMethod, visibleIntents,
+  INTENT_LABEL, METHOD_LABEL, METHOD_MARK, POWERED_BY_HREF, POWERED_MARK, isButtonIntent, isButtonMethod, isButtonSet, visibleIntents,
   visibleMethods, type ButtonIntent, type ButtonMethod, type ButtonSet,
 } from "./methods";
 
@@ -120,8 +120,8 @@ const LEGACY = {
 };
 const signature = (p: Palette) => KEYS.map(key => String(p[key]).toUpperCase()).join(" ");
 const SANS = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif';
-/** The Silicon Accounts look's text face: SF Pro on Apple devices, the system face elsewhere. */
-const SILICON = `-apple-system, BlinkMacSystemFont, "SF Pro Text", "BDO Grotesk", ${SANS}`;
+/** A dedicated family name prevents a collision with the host's own fonts. */
+const SILICON = `var(--font-allo, "Silicon Accounts Allo"), "Allo", ${SANS}`;
 const FONTS: Record<string, string> = {
   Geist: `"Geist Variable", "Geist", ${SANS}`,
   Inter: `"Inter Variable", "Inter", ${SANS}`,
@@ -638,6 +638,15 @@ function adoptStyles(shadow: ShadowRoot): string {
   }
 }
 
+// Warm the small button font alongside the app request. A slow or blocked font must never delay sign-in.
+let buttonsFont: FontFace | undefined;
+function warmButtonsFont(host: Element) {
+  if (buttonsFont || typeof FontFace === "undefined" || getComputedStyle(host).getPropertyValue("--font-allo")) return;
+  buttonsFont = new FontFace("Silicon Accounts Allo", `url("${base}/sdk/signin-v1.woff2")`, { weight: "400 700", display: "optional" });
+  document.fonts.add(buttonsFont);
+  void buttonsFont.load().catch(() => {});
+}
+
 /** Renders the app's sign-in buttons into `target` inside a Shadow DOM. Rejects (after showing why) when it cannot. */
 async function renderButtons(target: Element | string, options?: RenderOptions): Promise<RenderedButtons> {
   const host = typeof target === "string" ? document.querySelector(target) : target;
@@ -648,6 +657,7 @@ async function renderButtons(target: Element | string, options?: RenderOptions):
   } catch {
     throw new Error(`${TAG} renderButtons needs a container element such as a <div> (a <${host.tagName.toLowerCase()}> cannot hold the buttons).`);
   }
+  warmButtonsFont(host);
   const o = merge(options);
   const media = window.matchMedia("(prefers-color-scheme: dark)");
   let app: PublicApp | null = null;
@@ -709,14 +719,13 @@ async function renderButtons(target: Element | string, options?: RenderOptions):
     throw fail(o.method ? `${app.name} does not offer sign-in with "${o.method}".` : `${app.name} has no sign-in methods turned on.`, "Turn the method on in the app's sign-in setup on the developer site, or remove the method option.");
   }
 
-  const primary = primaryMethod(methods);
-  const label = o.intent === "signup" ? `Sign up for ${app.name}` : `Sign in to ${app.name}`;
+  const label = o.intent === "signup" ? `Sign up to ${app.name}` : `Sign in to ${app.name}`;
   root.removeAttribute("aria-busy");
   root.innerHTML =
     `<div class="g" role="group" aria-label="${escapeHtml(intents ? app.name : label)}">` +
     (intents
       ? visibleIntents(o.intent).map((intent, index) => `<button type="button" class="b${index === 0 ? " p" : ""}" part="button" data-intent="${intent}"><span>${INTENT_LABEL[intent]}</span></button>`).join("")
-      : methods.map(method => `<button type="button" class="b${method === primary ? " p" : ""}" part="button" data-method="${method}">${METHOD_MARK[method]}<span>${METHOD_LABEL[method]}</span></button>`).join("")) +
+      : methods.map(method => `<button type="button" class="b" part="button" data-method="${method}">${METHOD_MARK[method]}<span>${METHOD_LABEL[method]}</span></button>`).join("")) +
     `</div>${POWERED}`;
   reshape();
   root.addEventListener("click", event => {

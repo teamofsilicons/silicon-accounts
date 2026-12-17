@@ -52,7 +52,7 @@ export const journey: Journey = {
     await sleep(600);
     const review = await heading(page);
     await shot(env, page, "scli-device-01-review");
-    results.check("the site shows the request: the code, the terminal's label, who is approving", review.includes("Approve this sign-in?") && review.includes(code) && review.includes(label) && review.includes(carbon.id), short(review, 400));
+    results.check("the site shows the request: the code, the terminal's label, who is approving", review.includes("Approve this sign-in") && review.includes(code) && review.includes(label) && review.includes(carbon.id), short(review, 400));
     const approvedAt = Date.now();
     await approve.click();
     const signedIn = await first.run;

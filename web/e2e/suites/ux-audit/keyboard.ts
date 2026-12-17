@@ -132,7 +132,7 @@ export const journeys: Journey[] = [
       await page.keyboard.type(email, { delay: 15 });
       await page.keyboard.press("Enter");
       const code = await codeFor(env, email, after);
-      await page.getByRole("group", { name: /Code from the email/ }).waitFor({ timeout: 20_000 });
+      await page.getByRole("group", { name: /Enter 6-digit code/ }).waitFor({ timeout: 20_000 });
       const atCode = await focusAfterStep(ctx, page, "the code step");
       results.check("keyboard: the code step puts focus in its first cell", /digit 1 of 6/.test(atCode.name ?? ""), label(atCode));
       // The Resend button while it counts down (measured first, before the walk uses up its wait): its words change
@@ -232,7 +232,7 @@ export const journeys: Journey[] = [
       await page.keyboard.type(email, { delay: 15 });
       await page.keyboard.press("Enter");
       const code = await codeFor(env, email, after);
-      await page.getByRole("group", { name: /Code from the email/ }).waitFor({ timeout: 20_000 });
+      await page.getByRole("group", { name: /Enter 6-digit code/ }).waitFor({ timeout: 20_000 });
       const atCode = await focusAfterStep(ctx, page, "the code step");
       results.check("keyboard: the code step puts focus in its first cell (390)", /digit 1 of 6/.test(atCode.name ?? ""), label(atCode));
       await tabAndPress(ctx, page, "the first code cell", stop => /digit 1 of 6/.test(stop.name ?? ""), "Home");
@@ -294,7 +294,7 @@ export const journeys: Journey[] = [
           await page.keyboard.type(phone, { delay: 20 });
           await adder.getByRole("button", { name: "Send code" }).click();
           const sms = await codeFor(env, phone, after);
-          await page.getByRole("group", { name: /^Code from the text message/ }).first().getByRole("textbox").first().click({ timeout: 15_000 });
+          await page.getByRole("group", { name: /^Enter 6-digit code/ }).first().getByRole("textbox").first().click({ timeout: 15_000 });
           await page.keyboard.type(sms, { delay: 25 });
           await live(page, 'ul[aria-label^="Details shared with"] > li[data-field="phone"]:not([data-missing])').first().waitFor({ timeout: 15_000 });
           await page.getByRole("button", { name: "Start messaging", exact: true }).click();
@@ -351,7 +351,7 @@ export const journeys: Journey[] = [
       await page.keyboard.type(phone, { delay: 20 });
       await tabAndPress(ctx, page, "Send code", stop => /^Send code$/.test(stop.name ?? ""));
       const sms = await codeFor(env, phone, after);
-      await page.getByRole("group", { name: /^Code from the text message/ }).first().waitFor({ timeout: 20_000 });
+      await page.getByRole("group", { name: /^Enter 6-digit code/ }).first().waitFor({ timeout: 20_000 });
       await stepReady(page);
       await walkStep(ctx, page, findings, "keyboard-flow step 1 code", [/digit 1 of 6/, /Change/, /Resend/, /^Continue$/]);
       await tabAndPress(ctx, page, "the first cell of the phone's code", stop => /digit 1 of 6/.test(stop.name ?? ""), "Home");

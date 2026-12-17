@@ -19,15 +19,11 @@ export const STEP_ORDER: readonly HostedStep[] = ["choose_method", "verify_code"
 /** Which page the app asked for: the sign-in page (default) or the sign-up page. */
 export const intentOf = (flow: Pick<HostedFlow, "intent">): FlowIntent => (flow.intent === "signup" ? "signup" : "signin");
 
-/**
- * The page's title: the app's own (copy.title, or copy.signup_title on the sign-up page), else "Sign in to {name}" or
- * "Create your {name} account".
- */
+/** The same destination-aware heading on the page and in the browser tab. */
 export const appTitle = (flow: Pick<HostedFlow, "app" | "intent">): string =>
   intentOf(flow) === "signup"
-    // Silicon Accounts' own sign-up is "Create your account" (never "Create your Silicon Accounts account").
-    ? flow.app.copy.signup_title?.trim() || (flow.app.first_party ? "Create your account" : `Create your ${flow.app.name} account`)
-    : flow.app.copy.title?.trim() || `Sign in to ${flow.app.name}`;
+    ? `Sign up to ${flow.app.name}`
+    : `Sign in to ${flow.app.name}`;
 
 /**
  * The app's subtitle for the page (copy.subtitle, or copy.signup_subtitle on the sign-up page). Without one, the
@@ -240,10 +236,11 @@ export function redirectError(redirectTo: string | null | undefined): { error: s
 }
 
 /** Where "Go to {app}" points when the code is spent: the app's homepage, else the origin it redirects to. */
-export function appHome(flow: Pick<HostedFlow, "app" | "redirect_to">): string | null {
+export function appHome(flow: { app: { homepage_url?: string | null }; redirect_to: string | null }): string | null {
   if (flow.app.homepage_url && /^https?:\/\//i.test(flow.app.homepage_url)) return flow.app.homepage_url;
   try {
-    return flow.redirect_to ? new URL(flow.redirect_to).origin : null;
+    const url = flow.redirect_to ? new URL(flow.redirect_to) : null;
+    return url && /^https?:$/.test(url.protocol) ? url.origin : null;
   } catch {
     return null;
   }
@@ -284,7 +281,6 @@ export function heroCopy(flow: HostedFlow, journey: { firstVisit: boolean }): He
     firstVisit: journey.firstVisit,
     knowsApp: (flow.details?.fields ?? []).some(field => field.previously_granted),
     finishingImport: !!flow.signup?.finishing_import,
-    importedBy: flow.signup?.imported_by?.name ?? null,
   });
 }
 
@@ -301,33 +297,23 @@ export interface HeroInput {
   knowsApp?: boolean;
   /** The sign-up finishes an account an app imported. */
   finishingImport?: boolean;
-  /**
-   * The name of the app whose import created that account (FlowSignup.imported_by): it may be another app than the
-   * one being signed into. Null when the server does not say; the copy then names no app.
-   */
-  importedBy?: string | null;
 }
 
-/** The name of the app that imported the Carbon, for "Legacy CRM added you…"; null when no app can be named. */
-export function importerName(importedBy: string | null | undefined): string | null {
-  return importedBy?.trim() || null;
-}
+export const IMPORT_COPY = {
+  title: "Finish setting up your account",
+  subtitle: "Your account was securely migrated to Silicon Accounts. Confirm your details to continue.",
+};
 
-/** heroCopy without a FlowView: the same rules for anything that knows the step and the app. */
-export function heroCopyFor({ name: app, copy, intent = "signin", step, firstVisit, knowsApp = false, finishingImport = false, importedBy = null }: HeroInput): HeroCopy {
+export function heroCopyFor({ name: app, copy, intent = "signin", step, firstVisit, knowsApp = false, finishingImport = false }: HeroInput): HeroCopy {
   const signIn: HeroCopy = intent === "signup"
-    ? { title: copy.signup_title?.trim() || `Create your ${app} account`, subtitle: copy.signup_subtitle?.trim() || null }
-    : { title: copy.title?.trim() || `Sign in to ${app}`, subtitle: copy.subtitle?.trim() || null };
+    ? { title: `Sign up to ${app}`, subtitle: copy.signup_subtitle?.trim() || null }
+    : { title: `Sign in to ${app}`, subtitle: copy.subtitle?.trim() || null };
   switch (step) {
     case "choose_method":
     case "verify_code":
       return signIn;
-    case "signup": {
-      if (!finishingImport) return { title: `Welcome to ${app}`, subtitle: "Your account works here and in every other app that signs in with Silicon Accounts." };
-      // The app that imported the Carbon, which need not be this one (legacy-crm's import finished at briefcase).
-      const importer = importerName(importedBy);
-      return { title: `Welcome to ${app}`, subtitle: `${importer ?? "An app you use"} set up an account for you. Check what it filled in, and you are in.` };
-    }
+    case "signup":
+      return finishingImport ? IMPORT_COPY : { title: `Welcome to ${app}`, subtitle: null };
     case "select_account":
       return { title: "Choose your account", subtitle: `Your personal and work accounts stay separate in ${app}.` };
     case "details":
@@ -338,7 +324,7 @@ export function heroCopyFor({ name: app, copy, intent = "signin", step, firstVis
       return { title: `Almost in to ${app}`, subtitle: `Check what ${app} sees. Nothing is shared until you continue.` };
     case "complete":
     case "failed":
-      return firstVisit ? { title: `Welcome to ${app}`, subtitle: "Taking you there now." } : { title: `Signed in to ${app}`, subtitle: "Taking you there now." };
+      return { title: app, subtitle: null };
     default:
       return signIn;
   }

@@ -57,14 +57,14 @@ async function addInUi(env: Env, page: Page, channel: Channel, value: string, wr
   const after = await lastSeq(env);
   await section.getByRole("button", { name: "Send code" }).click();
   const code = await codeFor(env, value, after);
-  const otp = section.getByRole("group", { name: "Verification code" });
+  const otp = section.getByRole("group", { name: "Enter 6-digit code" });
   await otp.waitFor({ timeout: 10_000 });
   await sleep(250);
   let wrong = "";
   if (wrongFirst) {
     const bad = `${code.slice(0, 5)}${(Number(code[5]) + 1) % 10}`;
     await page.keyboard.type(bad, { delay: 25 });
-    wrong = await until(async () => (await section.innerText()).replace(/\s+/g, " "), text => /code is wrong/.test(text), 8_000);
+    wrong = await until(async () => (await section.innerText()).replace(/\s+/g, " "), text => /Incorrect code/.test(text), 8_000);
     await sleep(300);
   }
   await page.keyboard.type(code, { delay: 25 });
@@ -82,7 +82,7 @@ async function addWithExpiredCode(env: Env, page: Page, channel: Channel, value:
   let after = await lastSeq(env);
   await section.getByRole("button", { name: "Send code" }).click();
   const first = await codeFor(env, value, after);
-  await section.getByRole("group", { name: "Verification code" }).waitFor({ timeout: 10_000 });
+  await section.getByRole("group", { name: "Enter 6-digit code" }).waitFor({ timeout: 10_000 });
   await sql(env, `update otp_challenges set expires_at = now() - interval '1 second' where destination = '${value}' and consumed_at is null`);
   await sleep(250);
   await page.keyboard.type(first, { delay: 25 });
@@ -93,7 +93,7 @@ async function addWithExpiredCode(env: Env, page: Page, channel: Channel, value:
   await resend.click();
   const second = await codeFor(env, value, after);
   await sleep(300);
-  await section.getByRole("textbox", { name: "Verification code, digit 1 of 6" }).click();
+  await section.getByRole("textbox", { name: "Enter 6-digit code, digit 1 of 6" }).click();
   await page.keyboard.type(second, { delay: 25 });
   await rowByKey(page, WORDS[channel].list, value).waitFor({ timeout: 15_000 });
   return { expired, resendEnabled };
@@ -146,7 +146,7 @@ function contactJourney(channel: Channel): Journey {
         const first = fresh();
         const added = await addInUi(env, page, channel, first, true);
         values.push(first);
-        results.check("a wrong code is refused in place with the tries left", /That code is wrong; 9 more tries/.test(added.wrong), added.wrong.match(/That code is wrong[^.]*\./)?.[0] ?? added.wrong.slice(0, 160));
+        results.check("an early wrong code shows the destination without an attempt count", /Incorrect code\. Please check/.test(added.wrong), added.wrong.match(/Incorrect code[^.]*\./)?.[0] ?? added.wrong.slice(0, 160));
         const me = await getMe(probe);
         results.check("the first phone number becomes the primary by itself", me.phones.length === 1 && me.phones[0]?.phone === first && me.phones[0]?.is_primary === true, JSON.stringify(me.phones));
       }
@@ -241,7 +241,7 @@ function contactJourney(channel: Channel): Journey {
           continue;
         }
         const added = await addInUi(env, page, channel, value, isEmail && values.length === 1);
-        if (added.wrong) results.check("a wrong code is refused in place with the tries left", /That code is wrong; 9 more tries/.test(added.wrong), added.wrong.match(/That code is wrong[^.]*\./)?.[0] ?? added.wrong.slice(0, 160));
+        if (added.wrong) results.check("an early wrong code shows the destination without an attempt count", /Incorrect code\. Please check/.test(added.wrong), added.wrong.match(/Incorrect code[^.]*\./)?.[0] ?? added.wrong.slice(0, 160));
         values.push(value);
         times.push(added.ms);
       }

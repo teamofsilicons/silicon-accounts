@@ -11,20 +11,19 @@
  *   POST /v1/device/{user_code}/approve   the CLI's next poll receives tokens for this Carbon
  *   POST /v1/device/{user_code}/deny      the CLI's next poll gets access_denied
  */
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Alert } from "@teamofsilicons/silicon-ui/alert";
 import { Button } from "@teamofsilicons/silicon-ui/button";
 import { Input } from "@teamofsilicons/silicon-ui/input";
 import { ApiError } from "@/lib/api/errors";
 import type { AccountSummary, DeviceRequest } from "@/lib/api/types";
-import { formatRelative } from "@/lib/format";
 import { paths } from "@/lib/navigation";
 import { useDecideDevice, useDeviceRequest } from "@/lib/query/auth";
 import { useSession } from "@/lib/query/session";
 import { describe } from "./flow/errors";
 import { useHydrated, useNow } from "./flow/hooks";
-import { HostedFrame } from "./flow/hosted-frame";
+import { HostedFrame, StepActions } from "./flow/hosted-frame";
 import { SILICON_ACCOUNTS, type FrameApp } from "./flow/model";
 import { StepMorph } from "./flow/morph";
 import { AccountRow, StepHeading, SuccessMark } from "./flow/parts";
@@ -78,8 +77,8 @@ export function Device() {
   const hydrated = useHydrated();
   if (!hydrated) {
     return (
-      <HostedFrame app={SILICON_ACCOUNTS} site title="Approve a sign-in" poweredBy={false} busy>
-        <LoadingCard label="Loading the sign-in request" />
+      <HostedFrame app={SILICON_ACCOUNTS} site title="Approve this sign-in" busy>
+        <LoadingCard shape="device" label="Loading the sign-in request" />
       </HostedFrame>
     );
   }
@@ -96,6 +95,7 @@ function DeviceApproval() {
   const { status, session, error: sessionError, refetch } = useSession();
   const account = session?.account ?? null;
   const code = normalizeUserCode(search.get("code") ?? "");
+  const formId = useId();
   const [typed, setTyped] = useState(() => shapeTyping(search.get("code") ?? ""));
   const [typedError, setTypedError] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<{ code: string; approved: boolean } | null>(null);
@@ -107,7 +107,7 @@ function DeviceApproval() {
   const acting = decide.isPending ? (decide.variables?.approve ? "approve" : "deny") : null;
 
   useEffect(() => {
-    document.title = "Approve a sign-in · Silicon Accounts";
+    document.title = "Approve this sign-in · Silicon Accounts";
   }, []);
 
   // Signed out: sign in first, then come back to this exact page (code included).
@@ -187,28 +187,20 @@ function DeviceApproval() {
     }
   })();
 
-  /** "in 4 minutes", never more time than is left (whole minutes round down; the last one reads "in under a minute"). */
-  const expiresText = (() => {
-    if (!Number.isFinite(expiresAt) || !now) return "soon";
-    const seconds = Math.max(0, Math.floor((expiresAt - now) / 1000));
-    if (seconds < 60) return "in under a minute";
-    const minutes = Math.floor(seconds / 60);
-    return minutes === 1 ? "in 1 minute" : `in ${minutes} minutes`;
-  })();
-
   const signedInAs = account ? <SignedInAs account={account} onSwitch={switchAccount} /> : null;
   // An app's own tool: the page takes the app's look and names it; the silicon-accounts CLI keeps ours.
   const app = deviceApp(req);
-  const tool = app ? `${app.name}'s command-line tool` : "the silicon-accounts CLI";
-  const again = app ? <>Start the sign-in again in your terminal for a new code.</> : <>Run <code className={flow.mono}>silicon-accounts login</code> again in your terminal for a new one.</>;
+  const os = req?.device_os;
+  const platform = os === "macos" ? "macOS" : os === "linux" ? "Linux" : os === "windows" ? "Windows" : os;
+  const again = "Start sign-in again in your terminal to get a new code.";
 
   const render = (current: string) => {
     switch (current) {
       case "enter":
         return (
           <>
-            <StepHeading title="Connect your terminal" description={<>Enter the code that <code className={flow.mono}>silicon-accounts login</code> shows in your terminal. It looks like WDJB-MJHT.</>} />
-            <form className={flow.form} noValidate onSubmit={submitCode}>
+            <StepHeading title="Connect your terminal" />
+            <form id={formId} className={flow.form} noValidate onSubmit={submitCode}>
               <Input
                 label="Code from your terminal"
                 value={typed}
@@ -224,7 +216,9 @@ function DeviceApproval() {
                 }}
                 error={typedError ?? undefined}
               />
-              <Button type="submit" className={flow.wide}>Continue</Button>
+              <StepActions>
+                <Button type="submit" form={formId} className={flow.wide}>Continue</Button>
+              </StepActions>
             </form>
             {signedInAs}
           </>
@@ -232,16 +226,17 @@ function DeviceApproval() {
       case "review":
         return req ? (
           <>
-            <StepHeading
-              title={app ? `Sign in to ${app.name}?` : "Approve this sign-in?"}
-              description={app
-                ? <>{tool} is asking to sign in to {app.name} as you. Approve it only if you just started this sign-in in your terminal yourself.</>
-                : <>A terminal is asking to sign in to Silicon Accounts as you. Approve it only if you just ran <code className={flow.mono}>silicon-accounts login</code> yourself.</>}
-            />
+            <StepHeading title="Approve this sign-in" />
             <div data-sq="surface" className={styles.codeCard}>
               <span className={styles.codeLabel}>Check that your terminal shows</span>
               <span className={styles.code} aria-label={`Code ${req.user_code.split("").join(" ")}`}>{req.user_code}</span>
             </div>
+            <dl className={styles.facts}>
+              <div><dt>Device</dt><dd dir="auto">{req.client_label || "Not provided"}</dd></div>
+              <div><dt>Operating system</dt><dd dir="auto">{platform || "Not provided"}</dd></div>
+              <div><dt>Time zone</dt><dd dir="auto">{req.device_timezone || "Not provided"}</dd></div>
+              <div><dt>Signing in to</dt><dd>{app?.name ?? "Silicon Accounts"}</dd></div>
+            </dl>
             {app ? (
               <section className={styles.sees} aria-labelledby="device-sees">
                 <h2 id="device-sees" className={styles.seesTitle}>{app.name} will see</h2>
@@ -250,19 +245,14 @@ function DeviceApproval() {
                 </ul>
               </section>
             ) : null}
-            <dl className={styles.facts}>
-              <div><dt>Asking</dt><dd>{req.client_label ?? (app ? `${app.name}'s command-line tool` : "The silicon-accounts CLI")}</dd></div>
-              <div><dt>Started</dt><dd>{now ? formatRelative(req.created_at, now) : "just now"}</dd></div>
-              <div><dt>Code expires</dt><dd>{expiresText}</dd></div>
-            </dl>
             {signedInAs}
             {actionError ? <Alert tone="danger" title="That did not go through" data-error-code={actionError.code}>{describe(actionError) ?? ""}</Alert> : null}
-            <div className={flow.actions}>
+            <StepActions>
               <Button className={flow.wide} loading={acting === "approve"} disabled={acting === "deny"} onClick={() => void answer(true)}>Approve Sign-In</Button>
-              <Button variant="secondary" className={flow.wide} loading={acting === "deny"} disabled={acting === "approve"} onClick={() => void answer(false)}>Deny</Button>
-            </div>
+              <Button variant="soft" className={flow.wide} loading={acting === "deny"} disabled={acting === "approve"} onClick={() => void answer(false)}>Deny</Button>
+            </StepActions>
           </>
-        ) : <LoadingCard label="Loading the sign-in request" />;
+        ) : <LoadingCard shape="device" label="Loading the sign-in request" />;
       case "approved":
         // Only after this page's own approval: then the terminal signs in as exactly this account.
         return (
@@ -270,9 +260,7 @@ function DeviceApproval() {
             {account ? <SuccessMark name={account.display_name} photo={account.pfp_url} /> : null}
             <StepHeading
               title="Your terminal is signed in"
-              description={app
-                ? <>Go back to your terminal: {tool} is now signed in to {app.name} as <span className={flow.mono}>{account?.id ?? "you"}</span>. You can close this tab.</>
-                : <>Go back to your terminal: <code className={flow.mono}>silicon-accounts</code> is now signed in as <span className={flow.mono}>{account?.id ?? "you"}</span>. You can close this tab.</>}
+              description={<>Return to your terminal{account?.id ? <> as <span className={flow.identifier}>{account.id}</span></> : null}.</>}
             />
           </div>
         );
@@ -281,63 +269,75 @@ function DeviceApproval() {
           <>
             <StepHeading
               title="This sign-in was already approved"
-              description={<>Someone approved this code before this page loaded (perhaps you, in another tab), so the terminal signs in as the account that approved it. If you did not expect that, {app ? "start the sign-in again in your terminal for a new code." : <>run <code className={flow.mono}>silicon-accounts login</code> again in your terminal for a new code.</>}</>}
+              description={again}
             />
-            <Button variant="secondary" className={flow.wide} onClick={enterAnother}>Enter Another Code</Button>
+            <StepActions>
+              <Button variant="secondary" className={flow.wide} onClick={enterAnother}>Enter Another Code</Button>
+            </StepActions>
           </>
         );
       case "denied":
         return (
           <>
-            <StepHeading title="Sign-in denied" description="The terminal was not signed in, and its code no longer works. If you did not start this sign-in, nothing else is needed." />
-            <Button variant="secondary" className={flow.wide} onClick={enterAnother}>Enter Another Code</Button>
+            <StepHeading title="Sign-in denied" description="This code can no longer be used." />
+            <StepActions>
+              <Button variant="secondary" className={flow.wide} onClick={enterAnother}>Enter Another Code</Button>
+            </StepActions>
           </>
         );
       case "expired":
         return (
           <>
-            <StepHeading title="This code expired" description={<>Codes work for 10 minutes. {again}</>} />
-            <Button variant="secondary" className={flow.wide} onClick={enterAnother}>Enter Another Code</Button>
+            <StepHeading title="This code expired" description={again} />
+            <StepActions>
+              <Button variant="secondary" className={flow.wide} onClick={enterAnother}>Enter Another Code</Button>
+            </StepActions>
           </>
         );
       case "used":
         return (
           <>
-            <StepHeading title="This code was already used" description={<>A terminal already signed in with it, and each code works once. {app ? "Start the sign-in again in your terminal if you need a new one." : <>Run <code className={flow.mono}>silicon-accounts login</code> again in your terminal if you need a new sign-in.</>}</>} />
-            <Button variant="secondary" className={flow.wide} onClick={enterAnother}>Enter Another Code</Button>
+            <StepHeading title="This code was already used" description={again} />
+            <StepActions>
+              <Button variant="secondary" className={flow.wide} onClick={enterAnother}>Enter Another Code</Button>
+            </StepActions>
           </>
         );
       case "unknown":
         return (
           <>
-            <StepHeading title={`No sign-in uses ${code ?? "that code"}`} description="Check the code in your terminal and enter it again. Codes are 8 letters and digits, like WDJB-MJHT." />
-            <Button variant="secondary" className={flow.wide} onClick={enterAnother}>Enter the Code Again</Button>
+            <StepHeading title={`No sign-in uses ${code ?? "that code"}`} description="Check the code in your terminal and try again." />
+            <StepActions>
+              <Button variant="secondary" className={flow.wide} onClick={enterAnother}>Enter the Code Again</Button>
+            </StepActions>
           </>
         );
       case "silicon":
-        return <StepHeading title="Only Carbons approve terminal sign-ins" description={<>This browser is signed in as a Silicon. Silicons sign in to the CLI with their si:id and STK: <code className={flow.mono}>silicon-accounts login --silicon si:your-id</code>.</>} />;
+        return <StepHeading title="Sign in with a personal account" description="To use a Silicon, sign in directly in your terminal." />;
       case "offline":
       case "failed": {
         const problem = current === "offline" ? sessionError : failure;
         return (
           <>
             <StepHeading title={current === "offline" ? "Silicon Accounts is unreachable" : "This sign-in request could not be loaded"} description={describe(problem) ?? "Check your connection, then try again."} />
-            <Button className={flow.wide} onClick={() => (current === "offline" ? refetch() : void request.refetch())}>Try Again</Button>
+            <StepActions>
+              <Button className={flow.wide} onClick={() => (current === "offline" ? refetch() : void request.refetch())}>Try Again</Button>
+            </StepActions>
           </>
         );
       }
       default:
-        return <LoadingCard label="Loading the sign-in request" />;
+        return <LoadingCard shape="device" label="Loading the sign-in request" />;
     }
   };
 
   return (
     app ? (
-      <HostedFrame app={app} title={`Sign in to ${app.name}`} hideName>
+      <HostedFrame app={app} title={`Sign in to ${app.name}`} hideName step={view}>
         <StepMorph view={view} order={VIEWS}>{render}</StepMorph>
       </HostedFrame>
     ) : (
-      <HostedFrame app={SILICON_ACCOUNTS} site title="Approve a sign-in" poweredBy={false}>
+      <HostedFrame app={SILICON_ACCOUNTS} site title="Approve this sign-in" step={view}>
         <StepMorph view={view} order={VIEWS}>{render}</StepMorph>
       </HostedFrame>
     )

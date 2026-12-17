@@ -1,7 +1,7 @@
 /**
  * Branding defaults (the Silicon Accounts look) and normalization. Mirrors crates/core models/signin_config.rs:
  * missing fields fall back to these values, and a palette fills its missing colours from the right theme. The look is
- * the Silicon family (cool #F7F8FA / #02040A, BDO Grotesk and SF Pro), and the service gives new apps these palettes
+ * the Silicon family (cool #F7F8FA / #02040A, Allo), and the service gives new apps these palettes
  * (`Palette::default_light`, `default_dark`). Apps that kept the older defaults still store those, unchanged;
  * normalizeBranding recognises them and paints the new look (LEGACY_LIGHT, LEGACY_DARK).
  */
@@ -115,7 +115,7 @@ function current(palette: Palette, legacy: Palette, fresh: Palette): Palette {
 
 /**
  * Whether a branding is the Silicon Accounts look (an app that kept every default colour and the default font): its
- * pages then take the site's own faces (BDO Grotesk headings over the SF Pro system text) instead of Geist. Any font
+ * pages then take the site's own face (Allo) instead of Geist. Any font
  * or colour of the app's own keeps the app's look exactly.
  */
 export function isSiliconLook(branding: Pick<Branding, "font_family" | "heading_font_family" | "light" | "dark">): boolean {

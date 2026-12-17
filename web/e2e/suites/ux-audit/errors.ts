@@ -64,7 +64,7 @@ async function toCodeStep(ctx: Ctx, page: Page, email: string): Promise<string> 
   await page.getByRole("textbox", { name: "Email" }).fill(email);
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   const code = await codeFor(ctx.env, email, after);
-  await page.getByRole("group", { name: /Code from the email/ }).waitFor({ timeout: 20_000 });
+  await page.getByRole("group", { name: /Enter 6-digit code/ }).waitFor({ timeout: 20_000 });
   await stepReady(page);
   return code;
 }
@@ -285,10 +285,10 @@ export const journeys: Journey[] = [
         await page.keyboard.type(fresh, { delay: 20 });
         await adder.getByRole("button", { name: "Send code" }).click();
         const sms = await codeFor(env, fresh, after);
-        await page.getByRole("group", { name: /^Code from the text message/ }).first().waitFor({ timeout: 20_000 });
+        await page.getByRole("group", { name: /^Enter 6-digit code/ }).first().waitFor({ timeout: 20_000 });
         await stepReady(page);
         await sql(env, `update otp_challenges set expires_at = now() - interval '1 second' where destination = '${fresh}' and consumed_at is null`);
-        await page.getByRole("group", { name: /^Code from the text message/ }).first().getByRole("textbox").first().click();
+        await page.getByRole("group", { name: /^Enter 6-digit code/ }).first().getByRole("textbox").first().click();
         await page.keyboard.type(sms, { delay: 30 });
         await waitUntil(page, `/expired/i.test((document.querySelector("main") || {}).innerText || "")`, 15_000);
         await stepReady(page);

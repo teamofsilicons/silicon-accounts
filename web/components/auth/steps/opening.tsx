@@ -21,6 +21,7 @@ import { Button } from "@teamofsilicons/silicon-ui/button";
 import type { FlowController } from "../flow/controller";
 import { appSubtitle, autoStartClaimed, claimAutoStart, intentOf, openingTitle, providerName, type HostedFlow } from "../flow/model";
 import { AppleMark, FlowAlert, GoogleMark, StepHeading, useStepErrors } from "../flow/parts";
+import { StepActions } from "../flow/hosted-frame";
 import styles from "../flow/flow.module.css";
 
 /** How long the page shows before the browser moves on to the provider. */
@@ -87,7 +88,7 @@ export function Opening({ flow, ctl, provider, onOtherWays }: OpeningProps) {
   }, []);
 
   const signup = intentOf(flow) === "signup";
-  const title = paused ? (signup ? `Sign up for ${app} with ${name}` : `Sign in to ${app} with ${name}`) : openingTitle(flow.app, provider);
+  const title = paused ? (signup ? `Sign up to ${app} with ${name}` : `Sign in to ${app} with ${name}`) : openingTitle(flow.app, provider);
   const description = paused
     ? appSubtitle(flow) ?? `${name} checks it is you, then brings you back to ${app}.`
     : `${name} checks it is you, then brings you back to ${app}.`;
@@ -114,7 +115,7 @@ export function Opening({ flow, ctl, provider, onOtherWays }: OpeningProps) {
         </div>
       )}
       <p className="sr-only" role="status">{paused ? "" : `Opening ${name}.`}</p>
-      <div className={styles.actions}>
+      <StepActions>
         <Button type="button" variant={paused ? "primary" : "secondary"} className={styles.wide} loading={busy} onClick={() => void go()} data-provider={provider}>
           <span className={styles.providerLabel}>
             {provider === "google" ? <GoogleMark /> : <AppleMark />}
@@ -126,7 +127,7 @@ export function Opening({ flow, ctl, provider, onOtherWays }: OpeningProps) {
             {signup ? "Other ways to sign up" : "Other ways to sign in"}
           </button>
         ) : null}
-      </div>
+      </StepActions>
     </div>
   );
 }

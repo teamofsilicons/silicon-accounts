@@ -24,7 +24,7 @@ async function completeStepOne(env: Env, page: Page): Promise<void> {
   await page.keyboard.type(phone, { delay: 20 });
   await adder.getByRole("button", { name: "Send code" }).click();
   const code = await codeFor(env, phone, after);
-  await page.getByRole("group", { name: /^Code from the text message/ }).first().getByRole("textbox").first().click({ timeout: 15_000 });
+  await page.getByRole("group", { name: /^Enter 6-digit code/ }).first().getByRole("textbox").first().click({ timeout: 15_000 });
   await page.keyboard.type(code, { delay: 25 });
   await live(page, 'ul[aria-label^="Details shared with"] > li[data-field="phone"]:not([data-missing])').first().waitFor({ timeout: 15_000 });
 }
@@ -102,7 +102,7 @@ export const journeys: Journey[] = [
       // The first five digits before the probe (each keystroke moves the code field's ring one cell, which is input,
       // not animation); the sixth submits the code, and the card morphs to setting up under the probe.
       await compare(ctx, findings, pages, "the hosted card moving from the code to setting up", async (page, mode) => {
-        await page.getByRole("group", { name: /Code from the email/ }).waitFor({ timeout: 20_000 });
+        await page.getByRole("group", { name: /Enter 6-digit code/ }).waitFor({ timeout: 20_000 });
         await stepReady(page);
         await page.getByRole("textbox", { name: /digit 1 of 6/ }).first().click();
         await page.keyboard.type((codes[mode] ?? "").slice(0, 5), { delay: 40 });

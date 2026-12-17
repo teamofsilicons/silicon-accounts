@@ -83,6 +83,34 @@ const flowIdOf = (page: Page) => decodeURIComponent(new URL(page.url()).pathname
 /** The key that moves keyboard focus on: WebKit, like Safari on macOS, reaches buttons and links with Option+Tab only. */
 const tabKey = (page: Page) => (page.context().browser()?.browserType().name() === "webkit" ? "Alt+Tab" : "Tab");
 
+/** A long step has one reading area. Scroll it all the way and check both edges of the action area. */
+async function checkPinnedActions(page: Page) {
+  const body = page.locator("[data-signin-scroll]");
+  const controls = page.locator("[data-signin-actions] :is(button, a), [data-powered-by] p");
+  const positions = () => controls.evaluateAll(nodes => nodes.map(node => {
+    const { top, bottom, left, right } = node.getBoundingClientRect();
+    return { top, bottom, left, right };
+  }));
+  await expect(page.locator("[data-signin-actions]")).toBeVisible();
+  await expect(page.locator("[data-powered-by] p")).toBeVisible();
+  await expect(page.locator("main [data-powered-by]")).toHaveCount(0);
+  await expect(page.locator("[data-powered-by] p")).toHaveAttribute("data-sq", "surface");
+  await body.evaluate(el => { el.scrollTop = 0; });
+  const before = await positions();
+  const { width, height } = page.viewportSize()!;
+  expect(before.length).toBeGreaterThan(1);
+  const area = await body.boundingBox();
+  expect(area!.height).toBeGreaterThan(0);
+  expect(before.every(box => box.top >= area!.y + area!.height && box.bottom <= height && box.left >= 0 && box.right <= width)).toBe(true);
+  expect(before.slice(0, -1).every(box => box.bottom <= before.at(-1)!.top)).toBe(true);
+  expect(await body.evaluate(el => {
+    el.scrollTop = el.scrollHeight;
+    return el.scrollTop;
+  })).toBeGreaterThan(0);
+  expect(await positions()).toEqual(before);
+  expect(await page.evaluate(() => window.scrollY === 0 && document.documentElement.scrollHeight <= innerHeight)).toBe(true);
+}
+
 /** A paste as the browser fires it (the clipboard's text on the event). */
 async function paste(field: Locator, text: string): Promise<void> {
   await field.focus();
@@ -305,6 +333,136 @@ const passkeyFlow = () => {
 
 const hostedChecks: MockCheck[] = [
   {
+    name: "handoff: a late logo keeps its fallback and occupies the same space after decoding",
+    routes: [routeFlow(() => {
+      const flow = sampleFlow(appOf("briefcase"), "complete");
+      return { ...flow, app: { ...flow.app, logo_url: "/late-logo.svg", branding: { ...flow.app.branding, logo_url: null } } };
+    })],
+    run: async ({ page, base }) => {
+      let release!: () => void;
+      const waiting = new Promise<void>(resolve => { release = resolve; });
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.route("**/late-logo.svg", async route => {
+        await waiting;
+        await route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><circle cx="10" cy="10" r="10"/></svg>' });
+      });
+      await page.goto(base + flowPath("briefcase", "complete"), { waitUntil: "domcontentloaded" });
+      const mark = page.locator('main img[src="/late-logo.svg"]').locator("..");
+      await expect(mark).toContainText("B");
+      await expect(mark).not.toHaveAttribute("data-ready", "true");
+      const width = await mark.evaluate(el => el.clientWidth);
+      release();
+      await expect(mark).toHaveAttribute("data-ready", "true");
+      expect(await mark.evaluate(el => el.clientWidth)).toBe(width);
+      await expect(mark.locator("img")).toHaveCSS("opacity", "1");
+    },
+  },
+  {
+    name: "interface: collapsed permissions, critical actions, partial selection and a limited handoff",
+    as: "carbon", width: 320,
+    path: "/interface-authorize?interface_id=potato&redirect_uri=https%3A%2F%2Fpotato.example%2Fcallback&state=s1&code_challenge=sample&code_challenge_method=S256",
+    routes: [
+      ["POST /v1/interface-auth/flows", () => ({ json: {
+        flow_id: "if_sample", interface: { interface_id: "potato", name: "Potato", logo_url: null, branding: {} },
+        apps: [
+          { app_id: "profile", name: "Profile", logo_url: null, description: "Manage your account and keep your profile up to date across every app.", scopes: ["profile"], optional_scopes: ["email", "phone", "account_profile.write", "silicons.manage"] },
+          { app_id: "dm", name: "DM", logo_url: "/icons/dm/web/icon-192-maskable.png", scopes: ["profile", "dob"], optional_scopes: [] },
+        ], consent_required: true,
+      } })],
+      ["POST /v1/interface-auth/flows/:id/decision", () => ({ json: { redirect_to: "https://potato.example/callback?code=sample" } })],
+    ],
+    run: async ({ page }) => {
+      const box = (name: string) => page.getByRole("checkbox", { name, exact: true });
+      await expect(box("Select all apps")).toBeChecked();
+      await expect(page.getByRole("button", { name: "Deny" })).toHaveAttribute("data-variant", "soft");
+      await expect(page.getByText("c:saket", { exact: true })).toHaveCSS("font-family", /allo/i);
+      const apps = page.getByRole("list", { name: "Apps" });
+      const logo = apps.locator("img");
+      await expect(logo).toHaveCSS("opacity", "1");
+      expect(await logo.evaluate(img => img.clientWidth)).toBe(44);
+      const headers = apps.locator("li > div:first-child");
+      const heights = () => headers.evaluateAll(rows => rows.map(row => row.clientHeight));
+      const [height] = await heights();
+      expect(await heights()).toEqual([height, height]);
+      const description = apps.getByText("Manage your account and keep", { exact: false });
+      await expect(description).toHaveCSS("text-overflow", "ellipsis");
+      expect(await description.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+      await expect(box("Edit your account profile · Profile")).toBeChecked();
+      await expect(box("Phone number · Profile")).toHaveCount(0);
+      const group = apps.getByRole("group", { name: "Profile", exact: true });
+      const manage = box("Create and manage your Silicons · Profile");
+      const checkHierarchy = async (rows: number) => {
+        await expect(group.getByRole("checkbox")).toHaveCount(rows);
+        const parent = await box("Profile").boundingBox();
+        const child = await box("Edit your account profile · Profile").boundingBox();
+        const mark = await apps.getByRole("listitem").first().locator("[data-sq=clip]").first().boundingBox();
+        expect(child!.height).toBe(36);
+        expect(await box("Edit your account profile · Profile").evaluate(el => el.closest("label")!.clientHeight)).toBe(36);
+        expect(Math.abs(child!.x + child!.width / 2 - mark!.x - mark!.width / 2)).toBeLessThan(1);
+        const children = await group.getByRole("checkbox").evaluateAll(boxes => boxes.map(el => el.getBoundingClientRect().left));
+        expect(children.every(left => left > parent!.x && left === children[0])).toBe(true);
+        const labels = await group.locator("label > span").evaluateAll(items => items.map(el => el.getBoundingClientRect().left));
+        expect(new Set(labels).size).toBe(1);
+        const lines = await group.evaluate(el => [el, ...el.children].map(row => getComputedStyle(row, "::before").content));
+        expect(lines.every(content => content === "none" || content === "normal")).toBe(true);
+        const gap = await group.evaluate(el => el.getBoundingClientRect().bottom - el.lastElementChild!.getBoundingClientRect().bottom);
+        expect(gap).toBe(8);
+        const wrapped = await manage.evaluate(el => {
+          const range = document.createRange();
+          range.selectNodeContents(el.closest("label")!.querySelector(":scope > span")!);
+          const text = range.getClientRects();
+          const check = el.getBoundingClientRect();
+          const glyph = el.querySelector("svg")!.getBoundingClientRect();
+          return {
+            lines: text.length,
+            x: glyph.left + glyph.width / 2 - check.left - check.width / 2,
+            y: glyph.top + glyph.height / 2 - text[0].top - text[0].height / 2,
+          };
+        });
+        expect(wrapped.lines).toBeGreaterThan(1);
+        expect(Math.abs(wrapped.x)).toBeLessThan(0.5);
+        expect(Math.abs(wrapped.y)).toBeLessThan(2);
+      };
+      await checkHierarchy(2);
+      expect(await apps.getByRole("listitem").last().evaluate(el => getComputedStyle(el, "::before").borderTopWidth)).toBe("1px");
+      await box("Select all apps").click();
+      await expect(page.getByRole("button", { name: "Continue" })).toBeDisabled();
+      expect(await heights()).toEqual([height, height]);
+      await box("Select all apps").click();
+      await box("DM").click();
+      await page.setViewportSize({ width: 320, height: 480 });
+      await page.getByRole("button", { name: "Permissions for Profile" }).click();
+      await checkHierarchy(6);
+      await checkPinnedActions(page);
+      await box("Select all for Profile").click();
+      await expect(box("Email · Profile")).not.toBeChecked();
+      await expect(box("Profile")).toHaveAttribute("aria-checked", "mixed");
+      await box("Select all for Profile").click();
+      await box("Phone number · Profile").click();
+      await manage.click();
+      expect(await heights()).toEqual([height, height]);
+      await expect(box("Select all apps")).toHaveAttribute("aria-checked", "mixed");
+      const sent = nextPost(page, "/decision");
+      await page.getByRole("button", { name: "Continue" }).click();
+      expect(await sent).toEqual({ approve: true, approved_app_ids: ["profile"], optional_scopes: { profile: ["email", "account_profile.write"] } });
+      await expect(heading(page, "Securely signed into Potato")).toBeVisible();
+      await expect(page.locator("[data-recipient]")).toHaveAttribute("data-recipient", "profile");
+      await expect(page.locator("[data-scope='account_profile.write']")).toHaveCount(1);
+      await expect(page.locator("[data-scope=email]")).toHaveCount(1);
+      await expect(page.locator("[data-scope=phone], [data-scope=dob], [data-scope='silicons.manage']")).toHaveCount(0);
+    },
+  },
+  {
+    name: "verify: only the last three attempts show a warning",
+    path: flowPath("briefcase", "verify_code"),
+    routes: [["POST /v1/flows/:id/verify", () => apiError(422, "invalid_code", "Wrong code", undefined, { remaining_attempts: 3 })]],
+    run: async ({ page }) => {
+      await page.getByRole("textbox", { name: /digit 1 of 6/ }).click();
+      await page.keyboard.type("111111");
+      await expect(page.getByText(/Incorrect code\. 3 more tries left\. Please check/).first()).toBeVisible();
+    },
+  },
+  {
     name: "passkey: the button runs the browser's passkey sheet and the answer signs in",
     path: flowPath("briefcase", "choose_method"),
     // The checks run on localhost (--base), the RP ID the options name.
@@ -416,11 +574,11 @@ const hostedChecks: MockCheck[] = [
     run: async ({ page, requests }) => {
       await expect(heading(page, "Check your email")).toBeVisible();
       await page.getByRole("button", { name: "Use a Different Email" }).click();
-      await expect(heading(page, "Send the code somewhere else")).toBeVisible();
+      await expect(heading(page, "Request a new code")).toBeVisible();
       await page.getByRole("textbox", { name: "Email" }).fill("rv@gmail.test");
       await page.getByRole("button", { name: "Send Code" }).click();
       await expect(page.getByText(/only accepts email addresses at university\.test/).first()).toBeVisible();
-      await expect(heading(page, "Send the code somewhere else")).toBeVisible();
+      await expect(heading(page, "Request a new code")).toBeVisible();
       const reads = () => requests.filter(request => request.method === "GET" && request.path.startsWith("/v1/flows/")).length;
       // The server refused before touching the flow: nothing to read again.
       expect(reads()).toBe(1);
@@ -428,7 +586,7 @@ const hostedChecks: MockCheck[] = [
       await page.getByRole("button", { name: "Send Code" }).click();
       await expect(page.getByText(/does not offer it any more/).first()).toBeVisible();
       await expect.poll(reads).toBe(2);
-      await expect(heading(page, "Send the code somewhere else")).toBeVisible();
+      await expect(heading(page, "Request a new code")).toBeVisible();
       await expect(page.getByText("FlowView")).toHaveCount(0);
     },
   },
@@ -481,12 +639,12 @@ const hostedChecks: MockCheck[] = [
     run: async ({ page }) => {
       await expect(heading(page, "Check your email")).toBeVisible();
       await page.getByRole("button", { name: "Use a Different Email" }).click();
-      await expect(heading(page, "Send the code somewhere else")).toBeVisible();
-      await expect(page.getByText("Enter the email address to send a new 6 digit code to.")).toBeVisible();
+      await expect(heading(page, "Request a new code")).toBeVisible();
+      await expect(page.getByText("Enter the email address to send a new 6 digit code to.")).toHaveCount(0);
       await expect(page.getByRole("textbox", { name: "Email" })).toBeVisible();
       await expect(page.getByRole("button", { name: "Continue with Google" })).toHaveCount(0);
       await expect(page.getByRole("button", { name: /^Other ways to sign in$/i })).toHaveCount(0);
-      await expect(page.getByRole("button", { name: "Back to the code" })).toBeVisible();
+      await expect(page.getByRole("button", { name: /^Back to .*@/ })).toBeVisible();
     },
   },
   {
@@ -500,7 +658,7 @@ const hostedChecks: MockCheck[] = [
       await expect(alert).not.toContainText("/v1/");
       await expect(alert).not.toContainText("flow '");
       await alert.getByRole("button", { name: "Sign In Again" }).click();
-      await expect(heading(page, "Sign in")).toBeVisible();
+      await expect(heading(page, "Sign in to Briefcase")).toBeVisible();
       expect(requests.some(request => request.method === "POST" && request.path.endsWith("/switch"))).toBe(true);
     },
   },
@@ -517,7 +675,7 @@ const hostedChecks: MockCheck[] = [
       await expect(alert).toContainText("You were signed out");
       await expect(page.getByText(/\/v1\//)).toHaveCount(0);
       await alert.getByRole("button", { name: "Sign In Again" }).click();
-      await expect(heading(page, "Sign in with your Team of Silicons account")).toBeVisible();
+      await expect(heading(page, "Sign in to DM")).toBeVisible();
     },
   },
   {
@@ -541,7 +699,7 @@ const hostedChecks: MockCheck[] = [
     path: flowPath("briefcase", "details_more"),
     run: async ({ page }) => {
       await expect(heading(page, "Briefcase would like a little more")).toBeVisible();
-      await expect(page.getByText("New", { exact: true }).first()).toBeVisible();
+      await expect(page.getByRole("checkbox", { name: "Timezone" })).not.toBeChecked();
     },
   },
   {
@@ -549,14 +707,17 @@ const hostedChecks: MockCheck[] = [
     path: flowPath("briefcase", "details"),
     run: async ({ page }) => {
       const box = (label: string) => page.getByRole("checkbox", { name: new RegExp(`^${label}`) });
-      await box("Timezone").click();
-      await box("Date of birth").click();
+      await expect(box("Email address")).toBeChecked();
+      await expect(box("Email address")).toBeDisabled();
+      await expect(box("Timezone")).not.toBeChecked();
+      await page.getByRole("button", { name: "Select all", exact: true }).click();
+      await expect(box("Date of birth")).toBeChecked();
       await box("Timezone").click();
       await expect(box("Phone number")).toBeDisabled();
       const sent = nextPost(page, "/details/continue");
       await page.getByRole("button", { name: "Share and continue" }).click();
       expect(await sent).toEqual({ share: ["dob"] });
-      await expect(heading(page, "Signed in to Briefcase")).toBeVisible();
+      await expect(heading(page, "Securely signed into Briefcase")).toBeVisible();
       await page.goto(page.url().replace(/[^/]*$/, encodeURIComponent("briefcase~details")));
       const declined = nextPost(page, "/review");
       await page.getByRole("button", { name: "Cancel" }).click();
@@ -592,7 +753,7 @@ const hostedChecks: MockCheck[] = [
       const sent = nextPost(page, "/details/add");
       await page.getByRole("button", { name: "Send Code" }).click();
       expect(await sent).toEqual({ phone: "+40755345678" });
-      await expect(page.getByRole("group", { name: "Code from the text message" })).toBeVisible();
+      await expect(page.getByRole("group", { name: "Enter 6-digit code" })).toBeVisible();
     },
   },
   {
@@ -636,10 +797,10 @@ const hostedChecks: MockCheck[] = [
       let sent = nextPost(page, "/details/add");
       await page.getByRole("button", { name: "Send Code" }).click();
       expect(await sent).toEqual({ phone: "+447400123456", country: "GB" });
-      await expect(page.getByRole("group", { name: "Code from the text message" })).toBeVisible();
+      await expect(page.getByRole("group", { name: "Enter 6-digit code" })).toBeVisible();
       // One digit too many for the United Kingdom: the picker would drop it (another person's number), so it is sent
       // as typed for the server to judge.
-      await page.getByRole("button", { name: "Change the phone number the code goes to" }).click();
+      await page.getByRole("button", { name: "Use a Different Number" }).click();
       await expect(field).toBeVisible();
       await field.fill("");
       await paste(field, "+44 7400 1234567");
@@ -683,22 +844,22 @@ const hostedChecks: MockCheck[] = [
     },
   },
   {
-    name: "sign-up: finishing an import names the app that imported the Carbon, never the app being signed into by default",
+    name: "sign-up: finishing an import uses the same migration copy across layouts",
     path: flowPath("briefcase", "signup_import"),
     run: async ({ page, base }) => {
       const text = async () => (await page.locator("main").innerText()).replace(/\s+/g, " ");
       // Legacy CRM imported them; they first sign into Briefcase.
       await expect(heading(page, "Finish setting up your account")).toBeVisible();
-      await expect(page.getByText("Legacy CRM added you to Silicon Accounts. Check the details it gave us, then continue to Briefcase.")).toBeVisible();
-      await expect(page.getByText("This is the CarbonID Legacy CRM set up for you. Keep it, or pick another.")).toBeVisible();
+      await expect(page.getByText("Your account was securely migrated to Silicon Accounts. Confirm your details to continue.").first()).toBeVisible();
+      await expect(page.getByText("This is your public carbon id")).toBeVisible();
       expect(await text()).not.toMatch(/Briefcase added you|id Briefcase set up/);
       // At Legacy CRM itself.
       await page.goto(`${base}${flowPath("legacy-crm", "signup_import")}`, { waitUntil: "networkidle" });
       await expect(heading(page, "Finish setting up your account")).toBeVisible();
-      await expect(page.getByText("Legacy CRM added you to Silicon Accounts. Check the details it gave us, then continue.", { exact: true })).toBeVisible();
+      await expect(page.getByText("Your account was securely migrated to Silicon Accounts. Confirm your details to continue.").first()).toBeVisible();
       // The split layout's hero says the same (Acme Notes, finishing Legacy CRM's import).
       await page.goto(`${base}${flowPath("acme-notes", "signup_import")}`, { waitUntil: "networkidle" });
-      await expect(page.getByText("Legacy CRM set up an account for you. Check what it filled in, and you are in.")).toBeVisible();
+      await expect(page.getByText("Your account was securely migrated to Silicon Accounts. Confirm your details to continue.").first()).toBeVisible();
       expect(await page.locator("body").innerText()).not.toMatch(/Acme Notes (added you|set up an account)/);
     },
   },
@@ -710,8 +871,8 @@ const hostedChecks: MockCheck[] = [
       return { ...flow, signup: flow.signup ? { ...flow.signup, imported_by: null } : null };
     })],
     run: async ({ page }) => {
-      await expect(page.getByText("An app you use added you to Silicon Accounts. Check the details it gave us, then continue to Briefcase.")).toBeVisible();
-      await expect(page.getByText("This is the CarbonID set up for you when you were added. Keep it, or pick another.")).toBeVisible();
+      await expect(page.getByText("Your account was securely migrated to Silicon Accounts. Confirm your details to continue.").first()).toBeVisible();
+      await expect(page.getByText("This is your public carbon id")).toBeVisible();
       expect(await page.locator("main").innerText()).not.toMatch(/Briefcase added you|id Briefcase set up/);
     },
   },
@@ -776,7 +937,7 @@ const hostedChecks: MockCheck[] = [
         ] as const) {
           await page.goto(`${base}${path}`, { waitUntil: "networkidle" });
           // The account row, or (signing up) the innermost surface around "Not you?": where the code went.
-          const row = path.endsWith("signup") ? page.locator("main [data-sq]", { has: notYou }).last() : page.locator("main [data-account]");
+          const row = path.endsWith("signup") ? page.locator("main [data-sq]", { has: notYou }).last() : page.locator('main [data-field="profile"]');
           await expect(row).toBeVisible();
           const state = await rowState(row);
           expect(state.cut, `${path} at ${width}: lines cut short`).toEqual([]);
@@ -793,7 +954,7 @@ const hostedChecks: MockCheck[] = [
     run: async ({ page, requests }) => {
       await expect(heading(page, "Welcome to Briefcase")).toBeVisible();
       await page.getByRole("button", { name: "Not you? Use another account" }).click();
-      await expect(heading(page, "Sign in")).toBeVisible();
+      await expect(heading(page, "Sign in to Briefcase")).toBeVisible();
       const posts = requests.filter(request => request.method === "POST").map(request => request.path);
       expect(posts).toEqual(["/v1/flows/briefcase~signup/switch"]);
     },
@@ -823,11 +984,11 @@ const hostedChecks: MockCheck[] = [
       ["POST /v1/flows/:id/resend", () => flowJson(sampleFlow(appOf("briefcase"), "verify_code"))],
     ],
     run: async ({ page }) => {
-      await expect(page.getByText(/It expired, so send a new one below/)).toBeVisible();
-      await expect(page.getByText("This code expired. Send a new one.").first()).toBeVisible();
+      await expect(page.getByText(/We sent a 6 digit code/)).toBeVisible();
+      await expect(page.getByRole("button", { name: "Request a new code." })).toBeVisible();
       await expect(page.getByText(/more minute/)).toHaveCount(0);
       await page.getByRole("button", { name: "Send a new code" }).click();
-      await expect(page.getByText(/It works for 10 minutes/)).toBeVisible();
+      await expect(page.getByText(/Valid for 10 mins/)).toBeVisible();
       await expect(page.getByRole("button", { name: /^Resend code/ })).toBeVisible();
     },
   },
@@ -855,12 +1016,12 @@ const hostedChecks: MockCheck[] = [
     },
   },
   {
-    name: "verify: a wrong code says how many tries are left; the right one moves on",
+    name: "verify: an early wrong code hides the remaining attempts; the right one moves on",
     path: flowPath("briefcase", "verify_code"),
     run: async ({ page }) => {
       await page.getByRole("textbox", { name: /digit 1 of 6/ }).click();
       await page.keyboard.type("111111");
-      await expect(page.getByText(/9 more tries/).first()).toBeVisible();
+      await expect(page.getByText(/Incorrect code\. Please check/).first()).toBeVisible();
       await expect(page.getByRole("textbox", { name: /digit 1 of 6/ })).toBeFocused();
       await page.keyboard.type("123456");
       await expect(heading(page, "Welcome to Briefcase")).toBeVisible();
@@ -871,7 +1032,7 @@ const hostedChecks: MockCheck[] = [
     path: flowPath("briefcase", "verify_code"),
     width: 320,
     run: async ({ page }) => {
-      await expect(page.getByRole("group", { name: "Code from the email" })).toBeVisible();
+      await expect(page.getByRole("group", { name: "Enter 6-digit code" })).toBeVisible();
       const fit = await page.evaluate(() => {
         const panel = document.querySelector("main");
         if (!panel) return null;
@@ -908,7 +1069,7 @@ const hostedChecks: MockCheck[] = [
       const wrongCode = async () => {
         await page.getByRole("textbox", { name: /digit 1 of 6/ }).click();
         await page.keyboard.type("111111");
-        const error = page.getByText(/9 more tries/).first();
+        const error = page.getByText(/Incorrect code\. Please check/).first();
         await expect(error).toBeVisible();
         return { text: await rgbIn(page, await error.evaluate(el => getComputedStyle(el).color)), card: await rgbIn(page, await page.locator(".sa-brand-panel").evaluate(el => getComputedStyle(el).backgroundColor)) };
       };
@@ -930,14 +1091,14 @@ const hostedChecks: MockCheck[] = [
     width: 1440,
     run: async ({ page, base }) => {
       const hero = page.locator(".sa-brand-aside .sa-brand-title");
-      await expect(hero).toHaveText("Welcome back to Acme Notes");
+      await expect(hero).toHaveText("Sign in to Acme Notes");
       await page.goto(`${base}${flowPath("acme-notes", "signup")}`);
       await expect(hero).toHaveText("Welcome to Acme Notes");
       await expect(page.locator(".sa-brand-aside")).not.toContainText("Welcome back");
     },
   },
   {
-    name: "powered by: on every layout it is visible on short steps and never straddles the split line",
+    name: "powered by: visible on every layout, stays with the actions when a long form scrolls",
     width: 1440,
     run: async ({ page, base }) => {
       for (const app of ["briefcase", "acme-notes", "pixel-studio"]) {
@@ -952,6 +1113,11 @@ const hostedChecks: MockCheck[] = [
           expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
           if (app === "acme-notes" && width === 1440) expect((box?.x ?? 0) > width / 2).toBe(true);
           await expect(page.locator("[data-powered-by] a")).toHaveAttribute("href", "https://accounts.teamofsilicons.com");
+          await page.setViewportSize({ width, height: 360 });
+          await page.goto(`${base}${flowPath(app, "signup")}`, { waitUntil: "networkidle" });
+          await checkPinnedActions(page);
+          const submit = page.locator('[data-signin-actions] button[type="submit"]');
+          expect(await submit.evaluate(el => !!(el as HTMLButtonElement).form)).toBe(true);
         }
       }
     },
@@ -970,24 +1136,29 @@ const hostedChecks: MockCheck[] = [
     },
   },
   {
-    name: "details: at 320 px the account's name and id are not cut short (Switch Account moves under them); at 390 px it stays beside them",
+    name: "details: at 320 and 390 px, full profile values, compact gaps and a usable touch target",
     path: flowPath("briefcase", "details"),
     width: 320,
     run: async ({ page }) => {
-      const row = page.locator("main [data-account]");
+      const row = page.locator('main [data-field="profile"]');
       await expect(row).toBeVisible();
       /** The name and id lines that do not show all of their text. */
       const cut = () => row.evaluate(el => Array.from(el.children[1]?.children ?? []).filter(line => line.scrollWidth > line.clientWidth + 1).map(line => line.textContent));
-      const beside = () => row.evaluate(el => {
-        const action = el.querySelector("button")?.getBoundingClientRect();
-        const photo = el.firstElementChild?.getBoundingClientRect();
-        return !!action && !!photo && action.top < photo.bottom && action.bottom > photo.top;
-      });
-      expect(await cut()).toEqual([]);
-      expect(await beside()).toBe(false);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
-      await page.setViewportSize({ width: 390, height: 900 });
-      await expect.poll(beside).toBe(true);
+      for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        expect(await cut()).toEqual([]);
+        const bounds = await row.evaluate(el => {
+          const check = el.querySelector('[role="checkbox"]')!;
+          return {
+            gap: el.children[1]!.getBoundingClientRect().left - check.firstElementChild!.getBoundingClientRect().right,
+            target: check.getBoundingClientRect().width,
+          };
+        });
+        expect(bounds.gap).toBeGreaterThanOrEqual(8);
+        expect(bounds.gap).toBeLessThanOrEqual(12);
+        expect(bounds.target).toBeGreaterThanOrEqual(44);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      }
       expect(await cut()).toEqual([]);
     },
   },
@@ -995,23 +1166,25 @@ const hostedChecks: MockCheck[] = [
     name: "complete: the browser goes back to the app once; the back button shows a way to the app instead",
     path: flowPath("briefcase", "complete"),
     run: async ({ page, requests }) => {
-      await expect(heading(page, "Signed in to Briefcase")).toBeVisible();
-      await expect.poll(() => requests.filter(request => request.path === "/v1/__sample-callback").length).toBe(1);
+      await expect(heading(page, "Securely signed into Briefcase")).toHaveCSS("font-family", /allo/i);
+      await expect(page.getByRole("link", { name: "Continue to Briefcase" })).toHaveCSS("font-family", /allo/i);
+      await expect(page.getByRole("link", { name: "Silicon Accounts" })).toHaveCSS("font-family", /allo/i);
+      await expect.poll(() => requests.filter(request => request.path === "/v1/__sample-callback").length, { timeout: 8000 }).toBe(1);
       const id = "briefcase~complete";
       expect(await page.evaluate(key => sessionStorage.getItem(key), `silicon-accounts:flow-redirected:${id}`)).not.toBeNull();
       await page.reload({ waitUntil: "networkidle" });
-      await expect(heading(page, "This sign-in is finished")).toBeVisible();
+      await expect(heading(page, "Sign-in complete")).toBeVisible();
     },
   },
   {
     name: "problems: a link with an unregistered return address explains itself plainly, never redirects, and keeps the exact reason for developers",
     path: "/authorize?app_id=briefcase&redirect_uri=https%3A%2F%2Fevil.example%2Fsteal&state=abc",
     run: async ({ page, base }) => {
-      await expect(heading(page, "This sign-in link is not set up right")).toBeVisible();
+      await expect(heading(page, "Can’t verify the return address")).toBeVisible();
       const problem = page.locator("[data-problem]");
       await expect(problem).toHaveAttribute("data-problem", "redirect_uri_not_registered");
       await expect(problem.locator("p").filter({ hasText: "PATCH" })).toHaveCount(0);
-      const details = page.getByRole("definition").filter({ hasText: "PATCH /v1/apps/briefcase/signin-config" });
+      const details = page.getByRole("definition", { includeHidden: true }).filter({ hasText: "PATCH /v1/apps/briefcase/signin-config" });
       await expect(details).toHaveCount(1);
       await page.waitForTimeout(500);
       expect(page.url().startsWith(base)).toBe(true);
@@ -1030,17 +1203,17 @@ const hostedChecks: MockCheck[] = [
     run: async ({ page, base }) => {
       const said = page.locator("[data-problem] p");
       await page.goto(`${base}/authorize?app_id=briefcase&redirect_uri=${encodeURIComponent(`${APP_ORIGIN}/briefcase/callback`)}&state=s2&scope=email%20wallet`);
-      await expect(heading(page, "The app's sign-in link has a mistake")).toBeVisible();
+      await expect(heading(page, "Invalid sign-in link")).toBeVisible();
       await expect(said.first()).toBeVisible();
       await expect(said.filter({ hasText: /=|scope|wallet/ })).toHaveCount(0);
-      await expect(page.getByRole("definition").filter({ hasText: "Request only supported scopes, e.g. scope=openid email." })).toHaveCount(1);
+      await expect(page.getByRole("definition", { includeHidden: true }).filter({ hasText: "Request only supported scopes, e.g. scope=openid email." })).toHaveCount(1);
       await expect(page.getByRole("link", { name: "Back to the app" })).toHaveAttribute("href", /error=invalid_scope/);
       // A link without a redirect: nowhere to go back to, so a way to the visitor's account instead of a dead end.
       await page.goto(`${base}/authorize?app_id=briefcase&state=s1`);
-      await expect(heading(page, "This sign-in link does not work")).toBeVisible();
+      await expect(heading(page, "Invalid sign-in link")).toBeVisible();
       await expect(said.first()).toBeVisible();
       await expect(said.filter({ hasText: /=|redirect_uri|\/authorize\?/ })).toHaveCount(0);
-      await expect(page.getByRole("definition").filter({ hasText: "redirect_uri is required" })).toHaveCount(1);
+      await expect(page.getByRole("definition", { includeHidden: true }).filter({ hasText: "redirect_uri is required" })).toHaveCount(1);
       await expect(page.getByRole("link", { name: "Go to your account" })).toBeVisible();
       await page.waitForTimeout(400);
       expect(page.url().startsWith(base)).toBe(true);
@@ -1087,10 +1260,10 @@ const hostedChecks: MockCheck[] = [
       await page.evaluate(() => sessionStorage.setItem("silicon-accounts:return:st-back", "/device?code=WDJB-MJHT"));
       await page.goto(`${base}/sign-in?code=sac_sample&state=st-back`);
       await page.waitForURL(url => url.pathname === "/device" && url.searchParams.get("code") === "WDJB-MJHT", { timeout: 8000 });
-      await expect(heading(page, "Approve this sign-in?")).toBeVisible();
+      await expect(heading(page, "Approve this sign-in")).toBeVisible();
       await page.evaluate(() => sessionStorage.setItem("silicon-accounts:return:st-gone", "/device"));
       await page.goto(`${base}/sign-in?error=access_denied&state=st-gone`);
-      await expect(heading(page, "You did not sign in")).toBeVisible();
+      await expect(heading(page, "Sign-in cancelled")).toBeVisible();
       await expect(page.getByRole("button", { name: "Sign in again" })).toBeVisible();
     },
   },
@@ -1102,14 +1275,14 @@ const hostedChecks: MockCheck[] = [
       // A state nobody saved here: not a return at all, so a plain visit (signed out: a new sign-in opens).
       await visit("anything");
       await expect(page).toHaveURL(/\/authorize\/flow\//);
-      await expect(heading(page, "Sign in with your Team of Silicons account")).toBeVisible();
+      await expect(heading(page, "Sign in to Silicon Accounts")).toBeVisible();
       await expect(page.getByText(/evil\.example|800 555/)).toHaveCount(0);
       expect(requests.filter(request => request.method === "POST" && request.path === "/v1/flows")).toHaveLength(1);
       // This browser's own sign-in that ended: fixed words for its code, never the address's description or code.
       await page.evaluate(() => sessionStorage.setItem("silicon-accounts:return:st-mine", "/apps"));
       await visit("st-mine");
-      await expect(heading(page, "Sign-in did not finish")).toBeVisible();
-      await expect(page.getByText("Silicon Accounts could not finish the sign-in just now, so you are not signed in.")).toBeVisible();
+      await expect(heading(page, "Couldn’t finish signing in")).toBeVisible();
+      await expect(page.getByText("Please sign in again.")).toBeVisible();
       await expect(page.getByText(/evil\.example|800 555|temporarily_unavailable/)).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Sign in again" })).toBeVisible();
     },
@@ -1123,7 +1296,7 @@ const deviceChecks: MockCheck[] = [
     name: "device: only this page's own approval says the terminal is signed in as this Carbon",
     path: "/device?code=WDJB-MJHT",
     as: "carbon",
-    routes: [["GET /v1/device/:code", ({ params }) => ({ json: { user_code: params.code, client_label: "silicon-accounts CLI on saket-mbp", created_at: isoIn(-2), expires_at: isoIn(8), status: "approved" } })]],
+    routes: [["GET /v1/device/:code", ({ params }) => ({ json: { user_code: params.code, client_label: "silicon-accounts CLI on saket-mbp", device_os: "macos", device_timezone: "Asia/Kolkata", created_at: isoIn(-2), expires_at: isoIn(8), status: "approved" } })]],
     run: async ({ page }) => {
       await expect(heading(page, "This sign-in was already approved")).toBeVisible();
       await expect(page.getByText("Your terminal is signed in")).toHaveCount(0);
@@ -1136,7 +1309,7 @@ const deviceChecks: MockCheck[] = [
     as: "carbon",
     run: async ({ page }) => {
       await expect(heading(page, "This code was already used")).toBeVisible();
-      await expect(page.getByText(/each code works once/)).toBeVisible();
+      await expect(page.getByText(/get a new code/)).toBeVisible();
       await expect(page.getByText("Someone already answered")).toHaveCount(0);
     },
   },
@@ -1147,7 +1320,9 @@ const deviceChecks: MockCheck[] = [
     width: 390,
     routes: [["GET /v1/device/:code", ({ params }) => ({ json: { user_code: params.code, client_label: LONG_LABEL, created_at: isoIn(-1), expires_at: isoIn(9), status: "pending" } })]],
     run: async ({ page }) => {
-      await expect(heading(page, "Approve this sign-in?")).toBeVisible();
+      await expect(heading(page, "Approve this sign-in")).toBeVisible();
+      await expect(page.getByRole("button", { name: "Deny" })).toHaveAttribute("data-variant", "soft");
+      await expect(page.getByText("WDJB-MJHT", { exact: true })).toHaveCSS("font-family", /allo/i);
       const label = page.locator("dd").filter({ hasText: "silicon-accounts CLI on a review laptop" });
       await expect(label).toHaveText(LONG_LABEL);
       // Wrapped, not cut off: nothing hides overflow, no ellipsis, more than one line, and all of it inside the card.
@@ -1173,11 +1348,11 @@ const deviceChecks: MockCheck[] = [
     as: "carbon",
     routes: () => {
       const expiresAt = isoIn(0.1);
-      return [["GET /v1/device/:code", ({ params }) => ({ json: { user_code: params.code, client_label: "silicon-accounts CLI on saket-mbp", created_at: isoIn(-9.9), expires_at: expiresAt, status: "pending" } })]];
+      return [["GET /v1/device/:code", ({ params }) => ({ json: { user_code: params.code, client_label: "silicon-accounts CLI on saket-mbp", device_os: "macos", device_timezone: "Asia/Kolkata", created_at: isoIn(-9.9), expires_at: expiresAt, status: "pending" } })]];
     },
     run: async ({ page }) => {
-      await expect(heading(page, "Approve this sign-in?")).toBeVisible();
-      await expect(page.getByText("in under a minute")).toBeVisible();
+      await expect(heading(page, "Approve this sign-in")).toBeVisible();
+      await expect(page.getByText("Code expires")).toHaveCount(0);
       await expect(heading(page, "This code expired")).toBeVisible({ timeout: 10_000 });
       await expect(page.getByRole("button", { name: "Approve sign-in" })).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Enter another code" })).toBeVisible();
@@ -1193,7 +1368,7 @@ const deviceChecks: MockCheck[] = [
       await field.fill("wdjbmjht");
       await expect(field).toHaveValue("WDJB-MJHT");
       await page.getByRole("button", { name: "Continue", exact: true }).click();
-      await expect(heading(page, "Approve this sign-in?")).toBeVisible();
+      await expect(heading(page, "Approve this sign-in")).toBeVisible();
       await expect(page).toHaveURL(/\/device\?code=WDJB-MJHT$/);
     },
   },
@@ -1351,6 +1526,9 @@ const embedChecks: MockCheck[] = [
     run: async ({ page, base, appOrigin, host }) => {
       await page.goto(host("/__checks/sdk-light", doc(sdkTag(base, appOrigin))));
       await expect(page.locator("#sa").getByRole("button", { name: "Continue with email" })).toBeVisible();
+      await expect.poll(() => page.evaluate(() =>
+        Array.from(document.fonts).some(face => face.family.includes("Silicon Accounts Allo") && face.status === "loaded"),
+      )).toBe(true);
       const look = await sdkLook(page);
       expect(look?.theme).toBe("light");
       expect(rgba(look?.pillBg ?? "")[3]).toBe(1);
@@ -1370,8 +1548,10 @@ const embedChecks: MockCheck[] = [
       await expect(page.locator("#sa").getByRole("button", { name: "Continue with email" })).toBeVisible();
       let look = await sdkLook(page);
       expect(look?.theme).toBe("dark");
-      // An app in the default look wears the account site's own tokens: its dark primary is #F2F2F2 (light: #181818).
-      expect(look?.primaryFill?.toUpperCase()).toBe("#F2F2F2");
+      // Methods have equal visual weight, including email.
+      expect(look?.primaryFill).toBeNull();
+      const fills = await page.locator("#sa").getByRole("button").evaluateAll(buttons => buttons.map(button => getComputedStyle(button).backgroundColor));
+      expect(new Set(fills).size).toBe(1);
       expect(contrast(look?.pillText ?? "", look?.pillBg ?? "")).toBeGreaterThanOrEqual(4.5);
       await page.goto(host("/__checks/sdk-acme", doc(sdkTag(base, appOrigin, "", "acme-notes"))));
       await expect(page.locator("#sa").getByRole("button", { name: "Continue with email" })).toBeVisible();
@@ -1504,12 +1684,12 @@ async function signUpByEmail(env: LiveEnv, page: Page, appId: string, name = "Li
   await page.goto(env.authorize(appId));
   await page.getByRole("textbox", { name: "Email" }).fill(email);
   const sentAt = Date.now() - 2000;
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByRole("button", { name: "Send Me a Code", exact: true }).click();
   await expect(heading(page, "Check your email")).toBeVisible();
   await page.getByRole("textbox", { name: /digit 1 of 6/ }).click();
   await page.keyboard.type(await env.code(email, sentAt));
-  await expect(heading(page, "Set up your account")).toBeVisible();
-  await page.getByRole("textbox", { name: "Display name" }).fill(name);
+  await expect(heading(page, /^Welcome to /)).toBeVisible();
+  await page.getByRole("textbox", { name: "Your name" }).fill(name);
   await page.getByRole("button", { name: "Create account" }).click();
   return email;
 }
@@ -1521,20 +1701,20 @@ const liveChecks: LiveCheck[] = [
       const { context, page } = await env.open();
       const email = `webauth+${rand()}@example.test`;
       await page.goto(env.authorize("briefcase", { state: "st-live-1", scope: "email" }));
-      await expect(heading(page, "Sign in")).toBeVisible();
+      await expect(heading(page, "Sign in to Briefcase")).toBeVisible();
       await expect(page).toHaveURL(/\/authorize\/flow\//);
       await expect(page.locator("[data-powered-by] a")).toHaveAttribute("href", "https://accounts.teamofsilicons.com");
       const sentAt = Date.now() - 2000;
       await page.getByRole("textbox", { name: "Email" }).fill(email);
-      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      await page.getByRole("button", { name: "Send Me a Code", exact: true }).click();
       await expect(heading(page, "Check your email")).toBeVisible();
       const code = await env.code(email, sentAt);
       await page.getByRole("textbox", { name: /digit 1 of 6/ }).click();
       await page.keyboard.type(code === "000000" ? "111111" : "000000");
-      await expect(page.getByText(/That code is wrong; 9 more tries/).first()).toBeVisible();
+      await expect(page.getByText(/Incorrect code\. Please check/).first()).toBeVisible();
       await page.getByRole("textbox", { name: /digit 1 of 6/ }).click();
       await page.keyboard.type(code);
-      await expect(heading(page, "Set up your account")).toBeVisible();
+      await expect(heading(page, "Welcome to Briefcase")).toBeVisible();
       const idField = page.getByRole("textbox", { name: "Your CarbonID" });
       await expect(idField).toHaveValue(/^webauth/);
       await expect(page.getByText(/is available\./).first()).toBeVisible();
@@ -1545,11 +1725,8 @@ const liveChecks: LiveCheck[] = [
       const chosen = (await chip.textContent())?.trim() ?? "";
       await chip.click();
       await expect(idField).toHaveValue(chosen.replace(/^c:/, ""));
-      const chooser = page.waitForEvent("filechooser");
-      await page.getByRole("button", { name: /Upload Photo/ }).click();
-      await (await chooser).setFiles({ name: "me.png", mimeType: "image/png", buffer: png() });
-      await expect(page.getByText("me.png is ready. It becomes your photo when you continue.").first()).toBeVisible();
-      await page.getByRole("textbox", { name: "Display name" }).fill("Web Auth Tester");
+      await page.getByRole("button", { name: "Change Avatar" }).click();
+      await page.getByRole("textbox", { name: "Your name" }).fill("Web Auth Tester");
       await page.getByRole("button", { name: "Create account" }).click();
       await expect(heading(page, "Share your details with Briefcase")).toBeVisible({ timeout: 10_000 });
       const me = (await page.evaluate(async () => (await fetch("/v1/me", { credentials: "include" })).json())) as { pfp_url: string; id: string; display_name: string; timezone: string };
@@ -1559,10 +1736,13 @@ const liveChecks: LiveCheck[] = [
       expect(me.timezone).toBe("Asia/Kolkata");
       const photo = await page.evaluate(async url => (await fetch(url, { credentials: "include" })).status, me.pfp_url);
       expect(photo).toBe(200);
-      const tz = page.getByRole("switch", { name: "Timezone" });
-      if ((await tz.getAttribute("aria-checked")) === "true") await tz.click();
+      const tz = page.getByRole("checkbox", { name: "Timezone" });
+      await expect(tz).not.toBeChecked();
       await page.getByRole("button", { name: "Share and continue" }).click();
-      await expect(heading(page, "Signed in to Briefcase")).toBeVisible();
+      await expect(heading(page, "Securely signed into Briefcase")).toBeVisible();
+      await expect(page.locator("[data-scope=profile]")).toHaveCount(1);
+      await expect(page.locator("[data-scope=email]")).toHaveCount(1);
+      await expect(page.locator("[data-scope=timezone], [data-scope=phone]")).toHaveCount(0);
       await page.waitForURL(url => url.origin === env.appOrigin, { timeout: 8000 });
       const back = new URL(page.url());
       expect(back.searchParams.get("code")).toMatch(/^sac_/);
@@ -1576,7 +1756,8 @@ const liveChecks: LiveCheck[] = [
       const { page } = needCarbon();
       await page.goto(env.authorize("dm", { state: "st-live-2" }));
       await page.getByRole("button", { name: "Continue as Web" }).click();
-      await expect(heading(page, "Add your phone number")).toBeVisible();
+      await expect(heading(page, "Set up DM")).toBeVisible();
+      await expect(page.getByText("Add your phone number", { exact: true })).toBeVisible();
       // This browser is in India; a number from a country the picker does not list still goes through as typed.
       const phone = `+4075${digits(7)}`;
       await paste(page.getByRole("textbox", { name: "Phone number" }), `${phone.slice(0, 3)} ${phone.slice(3, 6)} ${phone.slice(6, 9)} ${phone.slice(9)}`);
@@ -1586,8 +1767,8 @@ const liveChecks: LiveCheck[] = [
       await expect(page.getByRole("textbox", { name: /digit 1 of 6/ })).toBeVisible();
       await page.getByRole("textbox", { name: /digit 1 of 6/ }).click();
       await page.keyboard.type(await env.code(phone, sentAt));
-      await expect(heading(page, "Share your details with DM")).toBeVisible();
-      await page.getByRole("button", { name: "Share and continue" }).click();
+      await expect(page.locator('[data-field="phone"]')).not.toHaveAttribute("data-missing");
+      await page.getByRole("button", { name: "Start messaging" }).click();
       await page.waitForURL(url => url.origin === env.appOrigin, { timeout: 8000 });
       expect(new URL(page.url()).searchParams.get("state")).toBe("st-live-2");
       const me = (await (await needCarbon().context.request.get(`${env.base}/v1/me`)).json()) as { phones: Array<{ phone: string }> };
@@ -1602,7 +1783,6 @@ const liveChecks: LiveCheck[] = [
       await page.getByRole("button", { name: "Continue as Web" }).click();
       await expect(heading(page, "Share your details with Remind")).toBeVisible();
       await page.getByRole("button", { name: "Cancel" }).click();
-      await expect(heading(page, "Nothing was shared")).toBeVisible();
       await page.waitForURL(url => url.origin === env.appOrigin, { timeout: 8000 });
       expect(new URL(page.url()).searchParams.get("error")).toBe("access_denied");
     },
@@ -1611,10 +1791,11 @@ const liveChecks: LiveCheck[] = [
     name: "consent: prompt=consent for nothing new is not 'a little more'",
     run: async env => {
       const { page } = needCarbon();
-      // Browser asks for the timezone only (optional, on by default): share it once, then ask again with prompt=consent.
+      // Share the optional time zone once, then ask again with prompt=consent.
       await page.goto(env.authorize("browser", { state: "st-live-4", scope: "timezone" }));
       await page.getByRole("button", { name: "Continue as Web" }).click();
       await expect(heading(page, "Share your details with Browser")).toBeVisible();
+      await page.getByRole("checkbox", { name: "Timezone" }).check();
       await page.getByRole("button", { name: "Share and continue" }).click();
       await page.waitForURL(url => url.origin === env.appOrigin, { timeout: 8000 });
       await page.goto(env.authorize("browser", { state: "st-live-5", scope: "timezone", prompt: "consent" }));
@@ -1662,7 +1843,7 @@ const liveChecks: LiveCheck[] = [
       await expect(alert).toContainText("You were signed out");
       await expect(alert).not.toContainText("/v1/");
       await alert.getByRole("button", { name: "Sign in again" }).click();
-      await expect(heading(page, "Sign in")).toBeVisible();
+      await expect(heading(page, "Sign in to Briefcase")).toBeVisible();
       await expect(page.getByRole("textbox", { name: "Email" })).toBeVisible();
       await context.close();
     },
@@ -1675,12 +1856,12 @@ const liveChecks: LiveCheck[] = [
       await page.goto(env.authorize("briefcase"));
       await page.getByRole("textbox", { name: "Email" }).fill(email);
       const sentAt = Date.now() - 2000;
-      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      await page.getByRole("button", { name: "Send Me a Code", exact: true }).click();
       await page.getByRole("textbox", { name: /digit 1 of 6/ }).click();
       await page.keyboard.type(await env.code(email, sentAt));
-      await expect(heading(page, "Set up your account")).toBeVisible();
+      await expect(heading(page, /^Welcome to /)).toBeVisible();
       await page.getByRole("button", { name: "Not you? Use another account" }).click();
-      await expect(heading(page, "Sign in")).toBeVisible();
+      await expect(heading(page, "Sign in to Briefcase")).toBeVisible();
       await page.goto(env.authorize("commit"));
       await expect(heading(page, "Sign in to Commit")).toBeVisible();
       await expect(page.getByText(email)).toHaveCount(0);
@@ -1695,13 +1876,13 @@ const liveChecks: LiveCheck[] = [
       const email = `student+${rand()}@university.test`;
       await page.goto(env.authorize("campus-connect"));
       await page.getByRole("textbox", { name: "Email" }).fill(email);
-      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      await page.getByRole("button", { name: "Send Me a Code", exact: true }).click();
       await expect(heading(page, "Check your email")).toBeVisible();
-      await page.getByRole("button", { name: /^Change where the code goes/ }).click();
+      await page.getByRole("button", { name: "Use a Different Email" }).click();
       await page.getByRole("textbox", { name: "Email" }).fill(`rv+${rand()}@gmail.test`);
       await page.getByRole("button", { name: "Send code" }).click();
       await expect(page.getByText(/only accepts email addresses at university\.test/).first()).toBeVisible();
-      await expect(heading(page, "Send the code somewhere else")).toBeVisible();
+      await expect(heading(page, "Request a new code")).toBeVisible();
       await context.close();
     },
   },
@@ -1710,12 +1891,12 @@ const liveChecks: LiveCheck[] = [
     run: async env => {
       const { context, page } = await env.open();
       await page.goto(`${env.base}/authorize?app_id=nope-app&redirect_uri=${encodeURIComponent("https://evil.example/cb")}&state=x`);
-      await expect(heading(page, "This app is not on Silicon Accounts")).toBeVisible();
+      await expect(heading(page, "App not recognized")).toBeVisible();
       await expect(page.getByRole("link", { name: "Go to your account" })).toBeVisible();
       await page.waitForTimeout(800);
       expect(page.url().startsWith(env.base)).toBe(true);
       await page.goto(`${env.base}/authorize?app_id=briefcase&redirect_uri=${encodeURIComponent("https://evil.example/cb")}&state=x`);
-      await expect(heading(page, "This sign-in link is not set up right")).toBeVisible();
+      await expect(heading(page, "Can’t verify the return address")).toBeVisible();
       await page.waitForTimeout(800);
       expect(page.url().startsWith(env.base)).toBe(true);
       // A mistake found after the redirect was checked: offered (not forced) a way back to the app, in plain words
@@ -1723,11 +1904,12 @@ const liveChecks: LiveCheck[] = [
       await page.goto(env.authorize("briefcase", { scope: "email nonsense" }));
       await expect(page.getByRole("link", { name: "Back to the app" })).toBeVisible();
       await expect(page.locator("[data-problem] p").filter({ hasText: /=|nonsense|scope/ })).toHaveCount(0);
+      await page.getByText("Technical details", { exact: true }).click();
       await expect(page.getByRole("definition").filter({ hasText: "nonsense" }).first()).toBeVisible();
       expect(page.url().startsWith(env.base)).toBe(true);
       // No redirect_uri at all: nowhere to go back to, so the visitor's account is the way out.
       await page.goto(`${env.base}/authorize?app_id=briefcase&state=x`);
-      await expect(heading(page, "This sign-in link does not work")).toBeVisible();
+      await expect(heading(page, "Invalid sign-in link")).toBeVisible();
       await expect(page.locator("[data-problem] p").filter({ hasText: /redirect_uri|=/ })).toHaveCount(0);
       await expect(page.getByRole("link", { name: "Go to your account" })).toBeVisible();
       await context.close();
@@ -1742,13 +1924,13 @@ const liveChecks: LiveCheck[] = [
       }
       const { context, page } = await env.open();
       await page.goto(env.authorize("briefcase", { state: "st-exp" }));
-      await expect(heading(page, "Sign in")).toBeVisible();
+      await expect(heading(page, "Sign in to Briefcase")).toBeVisible();
       const id = flowIdOf(page);
       env.sql(`update signin_flows set expires_at = now() - interval '1 minute' where id = '${id.replace(/'/g, "")}'`);
       await page.reload();
       await expect(heading(page, "This sign-in expired")).toBeVisible();
       await page.getByRole("button", { name: "Start again" }).click();
-      await expect(heading(page, "Sign in")).toBeVisible();
+      await expect(heading(page, "Sign in to Briefcase")).toBeVisible();
       expect(flowIdOf(page)).not.toBe(id);
       await context.close();
     },
@@ -1757,13 +1939,15 @@ const liveChecks: LiveCheck[] = [
     name: "device approval: approve, then the terminal gets its token and a reload says the code was used",
     run: async env => {
       const { page } = needCarbon();
-      const started = await fetch(`${env.base}/v1/device/authorize`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_label: "silicon-accounts CLI on live-test" }) });
+      const started = await fetch(`${env.base}/v1/device/authorize`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_label: "silicon-accounts CLI on live-test", device_os: "macos", device_timezone: "Asia/Kolkata" }) });
       const auth = (await started.json()) as { device_code: string; user_code: string };
       await page.goto(`${env.base}/device`);
       await page.getByRole("textbox", { name: "Code from your terminal" }).fill(auth.user_code.replace("-", "").toLowerCase());
       await page.getByRole("button", { name: "Continue", exact: true }).click();
-      await expect(heading(page, "Approve this sign-in?")).toBeVisible();
+      await expect(heading(page, "Approve this sign-in")).toBeVisible();
       await expect(page.getByText("silicon-accounts CLI on live-test").first()).toBeVisible();
+      await expect(page.getByText("macOS", { exact: true })).toBeVisible();
+      await expect(page.getByText("Asia/Kolkata", { exact: true })).toBeVisible();
       await page.getByRole("button", { name: "Approve sign-in" }).click();
       await expect(heading(page, "Your terminal is signed in")).toBeVisible();
       const token = await fetch(`${env.base}/v1/oauth/token`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:device_code", device_code: auth.device_code, client_id: "silicon-accounts" }) });
@@ -1784,13 +1968,13 @@ const liveChecks: LiveCheck[] = [
       const email = `device+${rand()}@example.test`;
       await page.getByRole("textbox", { name: "Email" }).fill(email);
       const sentAt = Date.now() - 2000;
-      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      await page.getByRole("button", { name: "Send Me a Code", exact: true }).click();
       await page.getByRole("textbox", { name: /digit 1 of 6/ }).click();
       await page.keyboard.type(await env.code(email, sentAt));
-      await expect(heading(page, "Set up your account")).toBeVisible();
+      await expect(heading(page, /^Welcome to /)).toBeVisible();
       await page.getByRole("button", { name: "Create account" }).click();
       await page.waitForURL(url => url.pathname === "/device" && url.searchParams.get("code") === auth.user_code, { timeout: 15_000 });
-      await expect(heading(page, "Approve this sign-in?")).toBeVisible();
+      await expect(heading(page, "Approve this sign-in")).toBeVisible();
       await context.close();
     },
   },
@@ -1812,36 +1996,39 @@ const liveChecks: LiveCheck[] = [
     },
   },
   {
-    name: "sign-up: a photo uploaded before a reload comes back prefilled, can be removed, and the account then gets the default photo",
+    name: "sign-up: an uploaded photo survives reload and can be replaced with a chosen avatar",
     run: async env => {
       const { context, page } = await env.open();
       const email = `photo+${rand()}@example.test`;
       await page.goto(env.authorize("briefcase", { scope: "email" }));
       await page.getByRole("textbox", { name: "Email" }).fill(email);
       const sentAt = Date.now() - 2000;
-      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      await page.getByRole("button", { name: "Send Me a Code", exact: true }).click();
       await page.getByRole("textbox", { name: /digit 1 of 6/ }).click();
       await page.keyboard.type(await env.code(email, sentAt));
-      await expect(heading(page, "Set up your account")).toBeVisible();
-      const chooser = page.waitForEvent("filechooser");
-      await page.getByRole("button", { name: /Upload Photo/ }).click();
-      await (await chooser).setFiles({ name: "me.png", mimeType: "image/png", buffer: png() });
-      await expect(page.getByText("me.png is ready. It becomes your photo when you continue.").first()).toBeVisible();
+      await expect(heading(page, /^Welcome to /)).toBeVisible();
+      // Simulate a previous upload in this live signup session before the browser reloads.
+      const upload = await page.request.post(env.base + "/v1/flows/" + flowIdOf(page) + "/signup/photo", {
+        headers: { "content-type": "image/png", origin: env.base }, data: png(),
+      });
+      expect(upload.ok()).toBe(true);
       await page.reload();
-      await expect(heading(page, "Set up your account")).toBeVisible();
-      await expect(page.getByText("The photo you uploaded becomes your photo when you continue.").first()).toBeVisible();
-      await expect(page.locator('main img[src*="/v1/photos/"]')).toHaveCount(1);
-      await page.getByRole("button", { name: "Remove", exact: true }).click();
+      await expect(heading(page, "Welcome to Briefcase")).toBeVisible();
+      const saved = page.locator('main img[src*="/v1/photos/"]');
+      await expect(saved).toHaveCount(1);
+      const previous = await saved.getAttribute("src");
+      await page.getByRole("button", { name: "Change Avatar" }).click();
       await expect(page.locator('main img[src*="/v1/photos/"]')).toHaveCount(0);
       await page.getByRole("button", { name: "Create account" }).click();
       await expect(heading(page, "Share your details with Briefcase")).toBeVisible({ timeout: 10_000 });
       const me = (await page.evaluate(async () => (await fetch("/v1/me", { credentials: "include" })).json())) as { pfp_url: string };
-      expect(me.pfp_url).not.toContain("/v1/photos/");
+      expect(me.pfp_url).toContain("/v1/photos/");
+      expect(me.pfp_url).not.toEqual(previous);
       await context.close();
     },
   },
   {
-    name: "google: a new identity signs up with the Google photo",
+    name: "google: a new identity signs up with the chosen mascot",
     run: async env => {
       const { context, page } = await env.open();
       const email = `g${rand()}@gmail.test`;
@@ -1849,14 +2036,14 @@ const liveChecks: LiveCheck[] = [
       await env.oidc("/_next", { provider: "google", email });
       await page.goto(env.authorize("briefcase"));
       await page.getByRole("button", { name: "Continue with Google" }).click();
-      await expect(heading(page, "Set up your account")).toBeVisible({ timeout: 15_000 });
+      await expect(heading(page, /^Welcome to /)).toBeVisible({ timeout: 15_000 });
       await expect(page.getByText("Verified by Google").first()).toBeVisible();
-      await expect(page.getByRole("textbox", { name: "Display name" })).toHaveValue("Grace Hopper");
-      await page.getByRole("button", { name: "Use Google photo" }).click();
+      await expect(page.getByRole("textbox", { name: "Your name" })).toHaveValue("Grace Hopper");
+      await page.getByRole("button", { name: "Change Avatar" }).click();
       await page.getByRole("button", { name: "Create account" }).click();
       await expect(heading(page, "Share your details with Briefcase")).toBeVisible({ timeout: 10_000 });
       const me = (await page.evaluate(async () => (await fetch("/v1/me", { credentials: "include" })).json())) as { pfp_url: string };
-      expect(me.pfp_url).toBe("https://lh3.googleusercontent.com/a/default-user=s96-c");
+      expect(me.pfp_url).toContain("/v1/photos/");
       await context.close();
     },
   },
@@ -1886,7 +2073,7 @@ const liveChecks: LiveCheck[] = [
       await env.oidc("/_identities", { provider: "google", email, email_verified: true, name: "Method Hint" });
       await env.oidc("/_next", { provider: "google", email });
       await page.goto(env.authorize("briefcase", { method: "google" }));
-      await expect(heading(page, "Set up your account")).toBeVisible({ timeout: 15_000 });
+      await expect(heading(page, /^Welcome to /)).toBeVisible({ timeout: 15_000 });
       await context.close();
     },
   },
@@ -1899,10 +2086,10 @@ const liveChecks: LiveCheck[] = [
       await env.oidc("/_next", { provider: "apple", email });
       await page.goto(env.authorize("orbit-games"));
       await page.getByRole("button", { name: "Continue with Apple" }).click();
-      await expect(heading(page, "Set up your account")).toBeVisible({ timeout: 15_000 });
+      await expect(heading(page, "Welcome to Orbit Games")).toBeVisible({ timeout: 15_000 });
       await expect(page.getByText("Verified by Apple").first()).toBeVisible();
       await page.getByRole("button", { name: "Create account" }).click();
-      await expect(heading(page, /Share your details with Orbit Games|Signed in to Orbit Games/)).toBeVisible({ timeout: 10_000 });
+      await expect(heading(page, /Share your details with Orbit Games|Securely signed into Orbit Games/)).toBeVisible({ timeout: 10_000 });
       await context.close();
     },
   },
@@ -1952,7 +2139,7 @@ const liveChecks: LiveCheck[] = [
         const email = carbon?.email ?? `sdk+${rand()}@example.test`;
         await page.getByRole("textbox", { name: "Email" }).fill(email);
         const sentAt = Date.now() - 2000;
-        await page.getByRole("button", { name: "Continue", exact: true }).click();
+        await page.getByRole("button", { name: "Send Me a Code", exact: true }).click();
         await page.getByRole("textbox", { name: /digit 1 of 6/ }).click();
         await page.keyboard.type(await env.code(email, sentAt));
         const share = page.getByRole("button", { name: "Share and continue" });
@@ -1989,10 +2176,10 @@ const liveChecks: LiveCheck[] = [
       await page.goto(env.authorize("legacy-crm"));
       await page.getByRole("textbox", { name: "Email" }).fill(email);
       const sentAt = Date.now() - 2000;
-      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      await page.getByRole("button", { name: "Send Me a Code", exact: true }).click();
       await page.getByRole("textbox", { name: /digit 1 of 6/ }).click();
       await page.keyboard.type(await env.code(email, sentAt));
-      await expect(page.getByText("This app does not take new accounts", { exact: true })).toBeVisible({ timeout: 8000 });
+      await expect(page.getByText("Sign-up unavailable", { exact: true })).toBeVisible({ timeout: 8000 });
       await expect(page.getByRole("textbox", { name: "Email" })).toBeVisible();
       await context.close();
     },
@@ -2013,7 +2200,7 @@ const liveChecks: LiveCheck[] = [
       expect(statuses.every(code => code === 200)).toBe(true);
       await page.reload();
       await expect(heading(page, "Check your email")).toBeVisible();
-      await page.getByRole("button", { name: /^Change where the code goes/ }).click();
+      await page.getByRole("button", { name: "Use a Different Email" }).click();
       await page.getByRole("textbox", { name: "Email" }).fill(email);
       await page.getByRole("button", { name: "Send code" }).click();
       await expect(page.getByText(/Too many codes were sent to/).first()).toBeVisible();
@@ -2022,14 +2209,14 @@ const liveChecks: LiveCheck[] = [
     },
   },
   {
-    name: "lockout: the tenth wrong code locks entry with a countdown",
+    name: "lockout: the tenth wrong code pauses entry without a countdown",
     run: async env => {
       const { context, page } = await env.open();
       const email = `lock+${rand()}@example.test`;
       await page.goto(env.authorize("briefcase"));
       await page.getByRole("textbox", { name: "Email" }).fill(email);
       const sentAt = Date.now() - 2000;
-      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      await page.getByRole("button", { name: "Send Me a Code", exact: true }).click();
       const real = await env.code(email, sentAt);
       const wrong = real === "123456" ? "654321" : "123456";
       const id = flowIdOf(page);
@@ -2038,7 +2225,7 @@ const liveChecks: LiveCheck[] = [
       }, { id, wrong });
       await page.getByRole("textbox", { name: /digit 1 of 6/ }).click();
       await page.keyboard.type(wrong);
-      await expect(page.getByText(/Locked\. Try again in 0:[0-5]\d\./).first()).toBeVisible();
+      await expect(page.getByText(/Incorrect code\. Please check/).first()).toBeVisible();
       await expect(page.getByRole("textbox", { name: /digit 1 of 6/ })).toBeDisabled();
       await expect(page.getByText(/\d{4}-\d{2}-\d{2}T/)).toHaveCount(0);
       await context.close();
@@ -2064,11 +2251,11 @@ const liveChecks: LiveCheck[] = [
       await page.goto(env.authorize("legacy-crm"));
       await page.getByRole("textbox", { name: "Email" }).fill(email);
       const sentAt = Date.now() - 2000;
-      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      await page.getByRole("button", { name: "Send Me a Code", exact: true }).click();
       await page.getByRole("textbox", { name: /digit 1 of 6/ }).click();
       await page.keyboard.type(await env.code(email, sentAt));
       await expect(heading(page, "Finish setting up your account")).toBeVisible({ timeout: 8000 });
-      await expect(page.getByRole("textbox", { name: "Display name" })).toHaveValue("Ivy Imported");
+      await expect(page.getByRole("textbox", { name: "Your name" })).toHaveValue("Ivy Imported");
       await expect(page.getByRole("textbox", { name: "Your CarbonID" })).toHaveValue(handle);
       await page.getByRole("button", { name: "Finish setup" }).click();
       await expect(heading(page, "Share your details with Legacy CRM")).toBeVisible({ timeout: 8000 });
@@ -2090,7 +2277,7 @@ const liveChecks: LiveCheck[] = [
  * loading the local site under test; real apps are public pages talking to a public site, so the checks turn them off.
  */
 function launch(engine: "chromium" | "webkit"): Promise<Browser> {
-  return engine === "webkit" ? webkit.launch() : chromium.launch({ args: ["--disable-features=LocalNetworkAccessChecks"] });
+  return engine === "webkit" ? webkit.launch() : chromium.launch({ channel: process.env.CHROME_CHANNEL, args: ["--disable-features=LocalNetworkAccessChecks"] });
 }
 
 /** With CHECKS_SHOTS=<dir>, a failed check leaves a screenshot of every page it had open there. */

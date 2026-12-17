@@ -65,7 +65,7 @@ async fn an_apps_cli_signs_a_carbon_in_with_a_code() {
     // The tool names its app, without a secret, and asks for the optional timezone.
     let r = start(
         &ctx,
-        json!({"client_id": app.app_id, "scope": "timezone", "client_label": "Notes CLI on build-box"}),
+        json!({"client_id": app.app_id, "scope": "timezone", "client_label": "Notes CLI on build-box", "device_os":"linux", "device_timezone":"Asia/Kolkata"}),
     )
     .await;
     assert_eq!(r.status, 200, "{}", r.json);
@@ -94,6 +94,8 @@ async fn an_apps_cli_signs_a_carbon_in_with_a_code() {
     assert!(r.json["app"]["branding"].is_object());
     assert_eq!(r.json["scopes"], json!(["profile", "email", "timezone"]));
     assert_eq!(r.json["client_label"], "Notes CLI on build-box");
+    assert_eq!(r.json["device_os"], "linux");
+    assert_eq!(r.json["device_timezone"], "Asia/Kolkata");
 
     let r = send(
         &ctx,

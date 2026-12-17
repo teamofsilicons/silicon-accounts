@@ -47,7 +47,7 @@ async function tryEmail(page: Page, email: string): Promise<string | null> {
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   const deadline = Date.now() + 20_000;
   while (Date.now() < deadline) {
-    if (await page.getByRole("group", { name: /^Code from the/ }).first().isVisible().catch(() => false)) return null;
+    if (await page.getByRole("group", { name: /^Enter 6-digit code/ }).first().isVisible().catch(() => false)) return null;
     const alert = page.locator("[data-error-code]").first();
     if (await alert.isVisible().catch(() => false)) return `${await alert.getAttribute("data-error-code")}: ${(await alert.innerText()).replace(/\s+/g, " ")}`;
     if ((await field.getAttribute("aria-invalid").catch(() => null)) === "true") {

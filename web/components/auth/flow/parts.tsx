@@ -6,7 +6,7 @@
  * cooldown) and the email/phone form. Everything uses Arc components and semantic tokens, so the app's branding
  * paints it.
  */
-import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { AnimatePresence, motion, useReducedMotion, type Transition, type Variants } from "motion/react";
 import { Check, KeyRound, Mail, Smartphone } from "lucide-react";
 import { Alert } from "@teamofsilicons/silicon-ui/alert";
@@ -17,12 +17,15 @@ import { motionTokens } from "@teamofsilicons/silicon-ui/motion-tokens";
 import { OtpInput } from "@teamofsilicons/silicon-ui/otp-input";
 import type { ApiError } from "@/lib/api/errors";
 import type { AccountSummary, FlowChallenge, SigninMethod } from "@/lib/api/types";
+import { useCarbonPicture } from "@/lib/carbon-avatar";
 import { formatCountdown } from "@/lib/format";
 import type { ActionResult } from "./controller";
 import { carbonError, describe, type ErrorContext, type ErrorLike } from "./errors";
 import { useFinePointer, useNow } from "./hooks";
+import { ExpiredCode, incorrectCode } from "./code-copy";
 import { guessCountry } from "@/components/foundation/phone-field/phone-data";
 import { PhoneField, type PhoneFieldValue } from "@/components/foundation/phone-field/phone-field";
+import { StepActions } from "./hosted-frame";
 import styles from "./flow.module.css";
 
 const { blur, duration, ease, spring } = motionTokens;
@@ -84,7 +87,7 @@ const noteRise: Variants = {
  * A line under a field: a hint, a status or an error. The row opens its height on a spring and the words rise in,
  * the way Arc's own field messages do; errors are announced.
  */
-export function FieldNote({ id, text, tone = "hint", alert }: { id?: string; text: string | null | undefined; tone?: "hint" | "error" | "status"; alert?: boolean }) {
+export function FieldNote({ id, text, tone = "hint", alert }: { id?: string; text: ReactNode; tone?: "hint" | "error" | "status"; alert?: boolean }) {
   const reduce = !!useReducedMotion();
   const open: Transition = reduce ? { duration: 0 } : { height: spring.smooth, opacity: { duration: duration.fast } };
   return (
@@ -92,29 +95,10 @@ export function FieldNote({ id, text, tone = "hint", alert }: { id?: string; tex
       {text ? (
         <motion.span key="note" className={styles.noteSlot} initial={reduce ? false : { height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0, transition: reduce ? { duration: 0 } : { height: spring.smooth, opacity: { duration: duration.instant } } }} transition={open}>
           <AnimatePresence mode="popLayout" initial={false} custom={reduce}>
-            <motion.span key={text} id={id} className={styles.note} data-tone={tone} role={alert ? "alert" : tone === "status" ? "status" : undefined} custom={reduce} variants={noteRise} initial="enter" animate="center" exit="exit" transition={{ duration: reduce ? duration.instant : duration.standard, ease: [...ease.enter] }}>
+            <motion.span key={typeof text === "string" ? text : "content"} id={id} className={styles.note} data-tone={tone} role={alert ? "alert" : tone === "status" ? "status" : undefined} custom={reduce} variants={noteRise} initial="enter" animate="center" exit="exit" transition={{ duration: reduce ? duration.instant : duration.standard, ease: [...ease.enter] }}>
               {text}
             </motion.span>
           </AnimatePresence>
-        </motion.span>
-      ) : null}
-    </AnimatePresence>
-  );
-}
-
-/**
- * "Locked. Try again in 0:59." while code entry is paused. The row opens once, as FieldNote's do, and the time then
- * changes in place: no new note, entrance or announcement every second. It is a timer, which screen readers read when
- * asked and never announce on each tick; the code field's error (an alert) says once that entry is paused.
- */
-export function LockNote({ seconds }: { seconds: number | null }) {
-  const reduce = !!useReducedMotion();
-  const open: Transition = reduce ? { duration: 0 } : { height: spring.smooth, opacity: { duration: duration.fast } };
-  return (
-    <AnimatePresence initial={false}>
-      {seconds !== null ? (
-        <motion.span key="lock" className={styles.noteSlot} initial={reduce ? false : { height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0, transition: reduce ? { duration: 0 } : { height: spring.smooth, opacity: { duration: duration.instant } } }} transition={open}>
-          <span className={styles.note} data-tone="status" role="timer">{`Locked. Try again in ${formatCountdown(seconds)}.`}</span>
         </motion.span>
       ) : null}
     </AnimatePresence>
@@ -220,9 +204,10 @@ export function useStepErrors(carried: ErrorLike | null | undefined) {
  * are never cut short (the action moves under them when they need the room).
  */
 export function AccountRow({ account, action, size = "md", detail, blocked }: { account: AccountSummary; action?: ReactNode; size?: "sm" | "md"; detail?: ReactNode; blocked?: boolean }) {
+  const picture = useCarbonPicture(account);
   return (
     <div data-sq="surface" className={styles.accountRow} data-account={account.uuid} data-size={size} data-blocked={blocked ? "" : undefined}>
-      <Avatar name={account.display_name} src={account.pfp_url || undefined} size={size === "sm" ? "md" : "lg"} />
+      <Avatar name={account.display_name} src={picture?.src || undefined} size={size === "sm" ? "md" : "lg"} />
       <span className={styles.accountText}>
         <span className={styles.accountName}>{account.display_name}</span>
         <span className={styles.accountId}>{account.id ?? account.uuid}</span>
@@ -411,6 +396,7 @@ export function ResendButton({ availableAt, onResend, label = "Resend code" }: R
 /* ------------------------------------------------------------------------------------------------------------------ */
 
 export interface CodeEntryProps {
+  pinned?: boolean;
   challenge: FlowChallenge;
   verify: (code: string) => Promise<ActionResult>;
   resend: () => Promise<ActionResult>;
@@ -423,15 +409,17 @@ export interface CodeEntryProps {
 
 /**
  * The 6 digit code: digits pop into their slots and the code is checked as soon as the last one lands. A wrong code
- * shakes the row and says how many tries are left; the tenth locks entry with a countdown (LockNote); an expired code
+ * shows a warning for the last three attempts. The server can pause entry. An expired code
  * asks for a new one, and says that it expired. "Resend code" waits for the server's resend time.
  */
-export function CodeEntry({ challenge, verify, resend, label, submitLabel, aside }: CodeEntryProps) {
+export function CodeEntry({ pinned, challenge, verify, resend, label, submitLabel, aside }: CodeEntryProps) {
+  const formId = useId();
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [lockedUntil, setLockedUntil] = useState<number | null>(null);
   const [expired, setExpired] = useState(false);
+  const [sending, setSending] = useState(false);
   const [resendError, setResendError] = useState<string | null>(null);
   const [resent, setResent] = useState(false);
   const [challengeKey, setChallengeKey] = useState(challenge.expires_at);
@@ -469,7 +457,7 @@ export function CodeEntry({ challenge, verify, resend, label, submitLabel, aside
   }, [locked]);
 
   const submit = async (value: string) => {
-    if (pending || locked) return;
+    if (pending || locked || stale || sending) return;
     if (value.length < 6) {
       setError("Enter all 6 digits of the code.");
       return;
@@ -483,17 +471,20 @@ export function CodeEntry({ challenge, verify, resend, label, submitLabel, aside
     if (failure.code === "verification_locked" || (failure.code === "invalid_code" && failure.remainingAttempts === 0)) {
       const seconds = failure.retryAfter ?? 60;
       setLockedUntil(Date.now() + seconds * 1000);
-      setError(describe(failure));
+      setError(incorrectCode(challenge.destination));
       return;
     }
     if (failure.code === "code_expired") setExpired(true);
-    setError(describe(failure));
+    else setError(failure.code === "invalid_code" ? incorrectCode(challenge.destination, failure.remainingAttempts) : describe(failure));
     refocus();
   };
 
   const askAgain = async () => {
+    if (sending || pending) return;
+    setSending(true);
     setResendError(null);
     const failure = await resend();
+    setSending(false);
     if (failure) {
       setResendError(failure.code === "rate_limited" && failure.retryAfter ? `${describe(failure)} Try again in ${formatCountdown(failure.retryAfter)}.` : describe(failure));
       return;
@@ -503,28 +494,26 @@ export function CodeEntry({ challenge, verify, resend, label, submitLabel, aside
     setExpired(false);
   };
 
-  /** The code ran out by the clock before the server said anything (a lock says more, and comes first). */
-  const status = !locked && timeUp && !error ? "This code expired. Send a new one." : null;
-
   return (
     <div className={styles.codeEntry}>
-      <form ref={form} className={styles.form} noValidate onSubmit={(event: FormEvent) => { event.preventDefault(); void submit(code); }}>
+      <form id={formId} ref={form} className={styles.form} noValidate onSubmit={(event: FormEvent) => { event.preventDefault(); void submit(code); }}>
         <OtpInput
           className={styles.otp}
-          label={label ?? "Verification code"}
+          label={label ?? "Enter 6-digit code"}
           value={code}
           onChange={value => {
             setCode(value);
             if (error && value && !locked) setError(null);
             if (value.length === 6 && !pending && !locked) void submit(value);
           }}
-          error={error ?? undefined}
-          disabled={locked || pending}
+          error={stale ? undefined : error ?? undefined}
+          disabled={locked || pending || stale || sending}
           autoFocus={fine}
         />
-        <LockNote seconds={locked ? lockLeft : null} />
-        <FieldNote text={status} tone="status" />
-        <Button type="submit" className={styles.wide} loading={pending} disabled={locked}>{submitLabel ?? "Verify"}</Button>
+        {stale && !locked ? <ExpiredCode sending={sending} onRequest={askAgain} /> : null}
+        <StepActions inline={!pinned}>
+          <Button type="submit" form={formId} className={styles.wide} loading={pending} disabled={locked || stale || sending}>{submitLabel ?? "Verify"}</Button>
+        </StepActions>
       </form>
       <div className={styles.resendRow} data-aside={aside ? "" : undefined}>
         {aside}
@@ -543,6 +532,7 @@ export function CodeEntry({ challenge, verify, resend, label, submitLabel, aside
 export type ContactKind = "email" | "phone";
 
 export interface ContactFormProps {
+  pinned?: boolean;
   /** Which kinds to offer (both: one "Email or phone" field). */
   kinds: ContactKind[];
   initialKind?: ContactKind;
@@ -585,7 +575,8 @@ const regionName = (iso: string): string => {
  * likely country (guessCountry), which the line under the field names, with "Choose Country" opening PhoneField's
  * country picker for anyone abroad. One kind alone keeps its own field.
  */
-export function ContactForm({ kinds, initialKind, initialEmail, initialPhone, submitLabel, onSubmit, autoFocus, note, errorContext, passkeyAutofill }: ContactFormProps) {
+export function ContactForm({ pinned, kinds, initialKind, initialEmail, initialPhone, submitLabel, onSubmit, autoFocus, note, errorContext, passkeyAutofill }: ContactFormProps) {
+  const formId = useId();
   const both = kinds.includes("email") && kinds.includes("phone");
   const [kind] = useState<ContactKind>(() => (initialKind && kinds.includes(initialKind) ? initialKind : kinds[0] ?? "email"));
   const [email, setEmail] = useState(initialEmail ?? "");
@@ -654,7 +645,7 @@ export function ContactForm({ kinds, initialKind, initialEmail, initialPhone, su
   );
 
   return (
-    <form className={styles.form} noValidate onSubmit={event => void submit(event)}>
+    <form id={formId} className={styles.form} noValidate onSubmit={event => void submit(event)}>
       {both && !picking ? (
         <div className={styles.fieldWithSwitch}>
           <Input
@@ -726,9 +717,11 @@ export function ContactForm({ kinds, initialKind, initialEmail, initialPhone, su
           }) : null}
         </div>
       )}
-      <Button type="submit" className={styles.wide} loading={pending} disabled={waiting > 0}>
-        {waiting > 0 ? `Try Again in ${formatCountdown(waiting)}` : submitLabel}
-      </Button>
+      <StepActions inline={!pinned}>
+        <Button type="submit" form={formId} className={styles.wide} loading={pending} disabled={waiting > 0}>
+          {waiting > 0 ? `Try Again in ${formatCountdown(waiting)}` : submitLabel}
+        </Button>
+      </StepActions>
     </form>
   );
 }

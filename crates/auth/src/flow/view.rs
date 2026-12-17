@@ -43,6 +43,8 @@ pub struct FlowView {
     pub review: Option<ReviewView>,
     /// Where to send the browser (steps `complete` and `failed`).
     pub redirect_to: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub shared_scopes: Vec<String>,
     pub error: Option<FlowError>,
     /// `prompt` as given to /authorize (canonical order), e.g. `select_account`.
     pub prompt: Option<String>,
@@ -217,6 +219,7 @@ pub async fn build(
         details,
         review,
         redirect_to,
+        shared_scopes: flow.extras.shared_scopes.clone(),
         error: flow.extras.error.clone(),
         prompt: flow.prompt.to_stored(),
         intent: flow.extras.intent,

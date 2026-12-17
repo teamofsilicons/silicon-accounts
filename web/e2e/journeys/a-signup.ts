@@ -30,7 +30,7 @@ export const journey: Journey = {
     await page.getByRole("button", { name: "Send Me a Code", exact: true }).click();
     const code = await codeFor(env, email, after);
     results.check("the code reached the mock email server", /^\d{6}$/.test(code), code);
-    await page.getByRole("group", { name: /Code from the email/ }).waitFor({ timeout: 15_000 });
+    await page.getByRole("group", { name: /Enter 6-digit code/ }).waitFor({ timeout: 15_000 });
     await page.keyboard.type(code, { delay: 30 });
 
     const idField = page.getByRole("textbox", { name: "Your CarbonID" });

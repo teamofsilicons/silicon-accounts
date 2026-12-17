@@ -311,7 +311,7 @@ export async function sendOnPage(env: Env, page: Page, field: "email" | "phone",
  * "Send a new code").
  */
 export async function typeCode(page: Page, code: string): Promise<void> {
-  const group = page.getByRole("group", { name: /^Code from the/ }).first();
+  const group = page.getByRole("group", { name: /^Enter 6-digit code/ }).first();
   await group.waitFor({ timeout: 15_000 });
   const inside = await group.evaluate(element => element.contains(document.activeElement)).catch(() => false);
   if (!inside) await group.locator("input:not(:disabled)").first().click({ timeout: 10_000 });

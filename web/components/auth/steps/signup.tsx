@@ -1,27 +1,21 @@
 "use client";
 
-/**
- * signup, as the prototype draws it (Anil, 2026-11-12: "Name and CarbonID"): the photo in its ring, "Welcome to
- * {app}", "This is how people and Silicons will see you in every app.", then only Your name and Your CarbonID (checked
- * live, with free ids offered when it is taken) and Create Account. The timezone the browser reported, the default date
- * of birth (UNDERSTANDING.md: exactly 18 years ago) and the photo the sign-up was prefilled with go with it as they are;
- * all three change later in Personal info. "Not You?" stays above the form: the verified address is someone's, and the
- * next person must never finish a sign-up on it. Finishing an account an app imported keeps the app's data and its id
- * unless the Carbon picks another.
- */
-import { useState, type FormEvent } from "react";
-import { Mail, Smartphone } from "lucide-react";
-import { Avatar } from "@teamofsilicons/silicon-ui/avatar";
+import { useId, useState, type FormEvent } from "react";
+import { Mail, Shuffle, Smartphone } from "lucide-react";
+import { ReadyImage } from "@/components/foundation/ready-image";
 import { Button } from "@teamofsilicons/silicon-ui/button";
 import { Input } from "@teamofsilicons/silicon-ui/input";
-import type { ApiError } from "@/lib/api/errors";
+import { PixelAvatar } from "@/components/foundation/avatar/pixel-avatar";
+import { avatarPng, choiceFromSeed } from "@/lib/pixel-avatar";
+import { ApiError } from "@/lib/api/errors";
 import type { FlowSignup, SignupSubmit } from "@/lib/api/types";
 import { isValidTimezone, modernTimezone } from "@/lib/timezones";
 import type { FlowController } from "../flow/controller";
 import { cleanHandle, handleProblem, useIdCheck } from "../flow/id-check";
 import { IdField } from "../flow/id-field";
-import { destinationName, importerName, type HostedFlow } from "../flow/model";
+import { IMPORT_COPY, destinationName, type HostedFlow } from "../flow/model";
 import { AppleMark, DestinationRow, FlowAlert, GoogleMark, StepHeading, useStepErrors } from "../flow/parts";
+import { StepActions } from "../flow/hosted-frame";
 import styles from "../flow/flow.module.css";
 
 export interface SignupProps {
@@ -39,12 +33,11 @@ export function Signup(props: SignupProps) {
 function SignupForm({ flow, ctl, notice, prefill }: SignupProps & { prefill: FlowSignup }) {
   const app = flow.app;
   const destination = destinationName(app);
-  /**
-   * Who added the Carbon, when finishing an import: the app whose import created the account, which need not be the
-   * app being signed into (legacy-crm imported them, they first sign into briefcase). Never the flow's app by default.
-   */
-  const importer = importerName(prefill.imported_by?.name);
-  const importedHere = !!prefill.imported_by && prefill.imported_by.app_id === app.app_id;
+  const formId = useId();
+  const [variation, setVariation] = useState(0);
+  const avatar = choiceFromSeed(`${flow.id}-${variation}`);
+  const useAvatar = variation > 0 || !prefill.pfp_url || prefill.pfp_url.includes("/pfp/carbon?");
+  const [savedVariation, setSavedVariation] = useState<number | null>(null);
   const [name, setName] = useState(prefill.display_name);
   const [handle, setHandle] = useState(cleanHandle(prefill.id));
   // Some browsers report legacy zone names (Asia/Calcutta): the account gets the name people know (Asia/Kolkata).
@@ -84,13 +77,13 @@ function SignupForm({ flow, ctl, notice, prefill }: SignupProps & { prefill: Flo
   const idDescription = (() => {
     switch (ids.status) {
       case "own":
-        return importer ? `This is the CarbonID ${importer} set up for you. Keep it, or pick another.` : "This is the CarbonID set up for you when you were added. Keep it, or pick another.";
+        return "This is your public carbon id";
       case "checking":
         return `Checking c:${handle}\u2026`;
       case "available":
-        return `${ids.message ?? `c:${handle} is available.`} Others type it to find you; you can change it later in Personal info.`;
+        return <><span className={styles.ok}>{`c:${handle} is available.`}</span><br />This is your public carbon id</>;
       default:
-        return "Others type this to find you. Suggested from your name; you can change it later in Personal info.";
+        return "This is your public carbon id";
     }
   })();
 
@@ -108,12 +101,25 @@ function SignupForm({ flow, ctl, notice, prefill }: SignupProps & { prefill: Flo
     setFieldErrors(local);
     if (Object.keys(local).length) return;
 
-    // The date of birth and photo are left to the server: the default date and the prefilled photo (an imported
-    // account keeps its own). The timezone is the browser's.
     const body: SignupSubmit = { display_name: name.trim(), id: `c:${handle}` };
     if (timezone && isValidTimezone(timezone)) body.timezone = timezone;
 
     setPending(true);
+    // Persist the exact mascot the user saw. Reuse a successful upload on validation retries.
+    if (useAvatar && (variation > 0 || !prefill.finishing_import) && savedVariation !== variation) {
+      try {
+        const result = await ctl.uploadSignupPhoto(await avatarPng(avatar, 12));
+        if (result instanceof ApiError) throw result;
+        setSavedVariation(variation);
+      } catch (reason) {
+        // A failed default image must not prevent account creation. Keep an explicit choice for retry.
+        if (variation > 0) {
+          setProblem(ApiError.from(reason));
+          setPending(false);
+          return;
+        }
+      }
+    }
     const failure = await ctl.signup(body);
     setPending(false);
     if (!failure) return;
@@ -150,16 +156,18 @@ function SignupForm({ flow, ctl, notice, prefill }: SignupProps & { prefill: Flo
 
   return (
     <>
-      <span className={styles.welcomeRing} aria-hidden="true">
-        <Avatar name={name.trim() || "New Carbon"} src={prefill.pfp_url ?? undefined} size="xl" />
-      </span>
+      <div className={styles.avatarChoice}>
+        <span className={styles.welcomeRing}>
+          <ReadyImage key={useAvatar ? "avatar" : prefill.pfp_url} className={styles.signupPhoto}
+            src={useAvatar ? null : prefill.pfp_url} fallback={<PixelAvatar choice={avatar} animate={useAvatar} size={88} label="Your avatar" />} />
+        </span>
+        <Button size="sm" variant="link" disabled={pending || leaving} onClick={() => setVariation(value => value + 1)}>
+          <Shuffle size={14} aria-hidden="true" /> Change Avatar
+        </Button>
+      </div>
       <StepHeading
-        title={prefill.finishing_import ? "Finish setting up your account" : `Welcome to ${destination}`}
-        description={prefill.finishing_import
-          ? importedHere && importer
-            ? `${importer} added you to Silicon Accounts. Check the details it gave us, then continue.`
-            : `${importer ?? "An app you use"} added you to Silicon Accounts. Check the details it gave us, then continue to ${destination}.`
-          : "This is how people and Silicons will see you in every app."}
+        title={prefill.finishing_import ? IMPORT_COPY.title : `Welcome to ${destination}`}
+        description={prefill.finishing_import ? IMPORT_COPY.subtitle : undefined}
       />
       <FlowAlert error={errors.current} app={app.name} onSwitch={() => ctl.switchAccount()} />
       <DestinationRow
@@ -169,7 +177,7 @@ function SignupForm({ flow, ctl, notice, prefill }: SignupProps & { prefill: Flo
         note={prefill.provider ? `Verified by ${providerName}` : "Verified with a code"}
         action={<Button variant="ghost" size="sm" loading={leaving} disabled={pending} onClick={() => void notYou()} aria-label="Not you? Use another account">Not You?</Button>}
       />
-      <form className={styles.form} noValidate onSubmit={event => void submit(event)}>
+      <form id={formId} className={styles.form} noValidate onSubmit={event => void submit(event)}>
         <Input
           label="Your name"
           autoComplete="name"
@@ -201,9 +209,11 @@ function SignupForm({ flow, ctl, notice, prefill }: SignupProps & { prefill: Flo
 
         <FlowAlert error={problem} title="Your account was not created" app={app.name} onSwitch={() => ctl.switchAccount()} />
 
-        <Button type="submit" className={styles.wide} loading={pending} disabled={leaving}>
-          {prefill.finishing_import ? "Finish Setup" : "Create Account"}
-        </Button>
+        <StepActions>
+          <Button type="submit" form={formId} className={styles.wide} loading={pending} disabled={leaving}>
+            {prefill.finishing_import ? "Finish Setup" : "Create Account"}
+          </Button>
+        </StepActions>
       </form>
     </>
   );

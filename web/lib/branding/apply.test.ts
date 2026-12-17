@@ -63,8 +63,8 @@ describe("the Silicon Accounts look", () => {
   it("takes the site's faces only when the app kept every default colour and the default font", () => {
     const defaults = normalizeBranding({ light: LEGACY_LIGHT, dark: LEGACY_DARK, font_family: "Geist" });
     assert.equal(isSiliconLook(defaults), true);
-    assert.match(brandingVariables(defaults, "light")["--font-display"]!, /^"BDO Grotesk"/);
-    assert.match(brandingVariables(defaults, "dark")["--font-body"]!, /^-apple-system/);
+    assert.match(brandingVariables(defaults, "light")["--font-display"]!, /--font-allo/);
+    assert.match(brandingVariables(defaults, "dark")["--font-body"]!, /--font-allo/);
     assert.equal(brandingAttributes(defaults, "light")["data-look"], "silicon");
     for (const own of [
       { ...defaults, font_family: "Inter" as const },
