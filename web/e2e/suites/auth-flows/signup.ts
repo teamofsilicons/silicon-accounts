@@ -118,7 +118,7 @@ const prefillBrowser: Journey = {
     await field.fill(address);
     await page.getByRole("button", { name: "Send Me a Code", exact: true }).click();
     const code = await codeFor(env, address, after);
-    await page.getByRole("group", { name: /Code from the email/ }).waitFor({ timeout: 15_000 });
+    await page.getByRole("group", { name: /Enter 6-digit code/ }).waitFor({ timeout: 15_000 });
     await page.keyboard.type(code, { delay: 25 });
     const idField = page.getByRole("textbox", { name: "Your CarbonID" });
     await idField.waitFor({ timeout: 20_000 });
@@ -222,7 +222,7 @@ const expiry: Journey = {
     await field.fill(shown);
     await page.getByRole("button", { name: "Send Me a Code", exact: true }).click();
     const code = await codeFor(env, shown, after);
-    await page.getByRole("group", { name: /Code from the email/ }).waitFor({ timeout: 15_000 });
+    await page.getByRole("group", { name: /Enter 6-digit code/ }).waitFor({ timeout: 15_000 });
     await page.keyboard.type(code, { delay: 25 });
     await page.getByRole("button", { name: /^Create account$/i }).waitFor({ timeout: 20_000 });
     await sql(env, `update signup_sessions set expires_at = now() - interval '1 second' where verified_email = '${shown}'`);

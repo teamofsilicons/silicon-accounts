@@ -742,8 +742,8 @@ export async function chooseMockIdentity(env: Env, page: Page, email: string, na
   await page.locator('#new-identity button[data-action="use-another"]').click();
 }
 
-/** The code group of the step on screen ("Code from the email", "Code from the text message"). */
-const codeGroup = (page: Page) => page.getByRole("group", { name: /^Code from the/ }).first();
+/** The code group of the step on screen ("Enter 6-digit code"). */
+const codeGroup = (page: Page) => page.getByRole("group", { name: /^Enter 6-digit code/ }).first();
 
 /** The methods page's field: "Email or phone" when the app offers both (one field since 2026-11-12), else "Email". */
 const contactField = (page: Page) => page.getByRole("textbox", { name: /^(Email or phone|Email)$/ });

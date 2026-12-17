@@ -10,6 +10,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@teamofsilicons/silicon-ui/button";
 import { Input } from "@teamofsilicons/silicon-ui/input";
+import { CodeSent, ExpiredCode, incorrectCode } from "@/components/auth/flow/code-copy";
 import { OtpInput } from "@teamofsilicons/silicon-ui/otp-input";
 import { PhoneField, type PhoneFieldValue } from "@/components/foundation/phone-field/phone-field";
 import { ApiError } from "@/lib/api/errors";
@@ -126,7 +127,8 @@ export function ContactAdder({ channel, existing, defaultCountry = "US", startOp
         focusField();
       }
       // A wrong code is answered next to the code; everything else (a cooldown, a taken address) is also toasted.
-      setError(failure.code === "invalid_code" ? describeError(failure) : reportFailure(failure, `The ${noun} was not added`));
+      setError(failure.code === "invalid_code" || failure.code === "verification_locked" ? incorrectCode(step.challenge.destination || shown(step.value), failure.remainingAttempts)
+        : failure.code === "code_expired" ? null : reportFailure(failure, `The ${noun} was not added`));
       // The code was cleared: the next try starts in the first slot.
       if (failure.code === "invalid_code" && failure.remainingAttempts !== 0) requestAnimationFrame(() => codeBox.current?.querySelector<HTMLInputElement>("input")?.focus());
     }
@@ -135,7 +137,8 @@ export function ContactAdder({ channel, existing, defaultCountry = "US", startOp
   const resendIn = step.kind === "code" && step.challenge.resend_available_at ? Math.max(0, (Date.parse(step.challenge.resend_available_at) - now) / 1000) : 0;
   const lockLeft = Math.max(0, (lockedUntil - now) / 1000);
   const expiresIn = step.kind === "code" ? Math.max(0, (Date.parse(step.challenge.expires_at) - now) / 1000) : 0;
-  const codeError = lockLeft > 0 ? `${error ?? "Too many wrong codes."} You can try again in ${formatCountdown(lockLeft)}.` : error ?? undefined;
+  const stale = expired || expiresIn <= 0;
+  const codeError = error ?? undefined;
 
   return (
     <HeightFrame morphKey={step.kind} className={styles.adderFrame}>
@@ -181,12 +184,11 @@ export function ContactAdder({ channel, existing, defaultCountry = "US", startOp
       ) : (
         <div className={styles.adder}>
           <p className={styles.sentTo}>
-            Enter the 6-digit code sent to <strong>{step.challenge.destination || shown(step.value)}</strong>.
-            {expiresIn > 0 && !expired ? <> It works for {formatCountdown(expiresIn)} more.</> : <> It has expired; send a new one.</>}
+            <CodeSent destination={step.challenge.destination || shown(step.value)} />
           </p>
           <div ref={codeBox}>
           <OtpInput
-            label="Verification code"
+            label="Enter 6-digit code"
             value={code}
             onChange={next => {
               setCode(next);
@@ -194,18 +196,19 @@ export function ContactAdder({ channel, existing, defaultCountry = "US", startOp
               if (next.length === 6) void check(next);
             }}
             autoFocus
-            disabled={lockLeft > 0 || expired}
-            error={codeError}
+            disabled={lockLeft > 0 || stale || sending}
+            error={stale ? undefined : codeError}
           />
           </div>
+          {stale ? <ExpiredCode sending={sending} onRequest={send} /> : null}
           <div className={styles.codeActions}>
             <Button type="button" variant="link" size="sm" onClick={() => { setStep({ kind: "enter" }); setError(null); focusField(); }}>
               Use a Different {noun === "email" ? "Email" : "Number"}
             </Button>
             <span className={styles.codeRight}>
-              {resendIn > 0 && !expired ? <span className={styles.resendNote}>New code in {formatCountdown(resendIn)}</span> : null}
+              {resendIn > 0 && !stale ? <span className={styles.resendNote}>New code in {formatCountdown(resendIn)}</span> : null}
               <Button type="button" variant="ghost" size="sm" onClick={close}>Cancel</Button>
-              <Button type="button" variant="secondary" size="sm" onClick={() => void send()} loading={sending} disabled={resendIn > 0 && !expired}>Send a New Code</Button>
+              <Button type="button" variant="secondary" size="sm" onClick={() => void send()} loading={sending} disabled={resendIn > 0 && !stale}>Send a New Code</Button>
             </span>
           </div>
           <span className="sr-only" role="status">{verify.isPending ? "Checking the code" : ""}</span>

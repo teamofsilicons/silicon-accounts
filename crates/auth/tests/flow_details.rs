@@ -303,7 +303,7 @@ async fn a_flow_walks_its_pages_in_order_and_reviews_before_finishing() {
 }
 
 #[tokio::test]
-async fn returning_carbons_see_what_they_shared_ticked_and_can_untick_it() {
+async fn skip_existing_grant_but_explicit_consent_requires_fresh_opt_in() {
     let ctx = TestContext::new().await;
     let carbon = ctx.carbon().await;
     let email = email_of(&carbon);
@@ -332,7 +332,8 @@ async fn returning_carbons_see_what_they_shared_ticked_and_can_untick_it() {
     .await;
     assert_eq!(grant.scopes, vec!["profile", "email", "timezone"]);
 
-    // prompt=consent shows the page again, with what was shared ticked.
+    assert_eq!(f["shared_scopes"], json!(["profile", "email", "timezone"]));
+    // An explicit review starts with optional fields off.
     let mut fresh = Browser::new(&ctx);
     let (id, f) = code_sign_in(
         &ctx,
@@ -347,13 +348,14 @@ async fn returning_carbons_see_what_they_shared_ticked_and_can_untick_it() {
         page_fields(&f),
         vec![
             row("email", "required", true, false),
-            row("timezone", "optional", true, false),
+            row("timezone", "optional", false, false),
         ]
     );
     assert_eq!(f["details"]["fields"][1]["previously_granted"], true);
-    // Unticking stops sharing it.
+    // Leaving it off stops sharing it.
     let r = continue_page(&ctx, &mut fresh, &id, &[]).await;
     assert_eq!(r.json["flow"]["step"], "complete", "{}", r.json);
+    assert_eq!(r.json["flow"]["shared_scopes"], json!(["profile", "email"]));
     assert_eq!(
         granted(&ctx, &app.app_id, &carbon.uuid).await,
         vec!["profile", "email"]

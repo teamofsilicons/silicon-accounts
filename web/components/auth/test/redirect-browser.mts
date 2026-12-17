@@ -7,6 +7,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { chromium } from "@playwright/test";
+import { handoffTiming } from "../steps/handoff-motion";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const dir = await mkdtemp(join(tmpdir(), "accounts-redirect-"));
@@ -16,12 +17,12 @@ await build({
     contents: `import React from 'react'; import {createRoot} from 'react-dom/client';
       import {Complete} from './components/auth/steps/complete';
       const flow = {id:'fixture', step:'complete', prompt:null, redirect_to:location.origin+'/callback',
-        app:{app_id:'dm', name:'DM'}, signed_in_as:null};
+        app:{app_id:'dm', name:'DM'}, shared_scopes:['profile','email'], signed_in_as:null};
       createRoot(document.getElementById('root')).render(<Complete flow={flow as any}/>);`,
     resolveDir: root, sourcefile: "fixture.tsx", loader: "tsx",
   },
   outfile: join(dir, "fixture.js"), bundle: true, format: "iife", platform: "browser", jsx: "automatic",
-  tsconfig: join(root, "tsconfig.json"), loader: { ".css": "empty" }, logLevel: "silent",
+  tsconfig: join(root, "tsconfig.json"), external: ["/banner/*", "*.woff2"], logLevel: "silent",
   banner: { js: 'window.process={env:{NODE_ENV:"production"}};' }, define: { "process.env.NODE_ENV": '"production"' },
 });
 const script = await readFile(join(dir, "fixture.js"));
@@ -42,7 +43,7 @@ await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
 const address = server.address();
 assert.ok(address && typeof address !== "string");
 const origin = `http://127.0.0.1:${address.port}`;
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, channel: process.env.CHROME_CHANNEL });
 try {
   for (const scenario of ["click", "double-click", "timer-first", "automatic", "reduced-motion", "storage-blocked"]) {
     calls = 0;
@@ -59,7 +60,7 @@ try {
       assert.ok(element);
       if (scenario === "timer-first") {
         // Schedule before navigation begins: Playwright otherwise waits for that navigation to finish.
-        await element.evaluate(node => { window.setTimeout(() => (node as HTMLAnchorElement).click(), 800); });
+        await element.evaluate((node, ms) => { window.setTimeout(() => (node as HTMLAnchorElement).click(), ms); }, handoffTiming(2, 1).redirectAfter + 100);
       } else if (scenario === "double-click") await element.evaluate(node => { (node as HTMLAnchorElement).click(); (node as HTMLAnchorElement).click(); });
       else if (scenario !== "automatic") await link.click({ noWaitAfter: true });
       await page.waitForURL(`${origin}/callback`);

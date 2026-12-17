@@ -35,7 +35,7 @@ import { brandingAttributes, brandingVariables, resolveBrandTheme, type PaintThe
 import { isSiliconLook, normalizeBranding } from "@/lib/branding/defaults";
 import { loadBrandingFonts } from "@/lib/branding/fonts";
 import {
-  AUTHORIZE_PARAMS, INTENT_LABEL, METHOD_LABEL, METHOD_MARK, POWERED_BY_HREF, POWERED_MARK, isButtonIntent, primaryMethod, visibleIntents, visibleMethods,
+  AUTHORIZE_PARAMS, INTENT_LABEL, METHOD_LABEL, METHOD_MARK, POWERED_BY_HREF, POWERED_MARK, isButtonIntent, visibleIntents, visibleMethods,
   type ButtonIntent, type ButtonMethod,
 } from "@/sdk/methods";
 import styles from "./embed.module.css";
@@ -210,8 +210,7 @@ export function EmbedButtons({ query, framingAllowed }: EmbedButtonsProps) {
     else params.delete("intent");
     return `/authorize?${params.toString()}`;
   };
-  const primary = primaryMethod(methods);
-  const groupLabel = !app.data ? "" : intents ? app.data.name : intent === "signup" ? `Sign up for ${app.data.name}` : `Sign in to ${app.data.name}`;
+  const groupLabel = !app.data ? "" : intents ? app.data.name : intent === "signup" ? `Sign up to ${app.data.name}` : `Sign in to ${app.data.name}`;
 
   return (
     <main
@@ -225,10 +224,14 @@ export function EmbedButtons({ query, framingAllowed }: EmbedButtonsProps) {
     >
       {problem ? (
         <div data-sq="surface" className={styles.problem} role="alert" data-error-code={problem.code}>
-          <strong>These sign-in buttons are not set up correctly</strong>
-          <p>{problem.message}</p>
-          {problem.hint ? <p className={styles.hint}>{problem.hint}</p> : null}
-          <code>{problem.code}</code>
+          <strong>Sign-in unavailable</strong>
+          <p>Reload the page or try again later.</p>
+          <details>
+            <summary>Technical details</summary>
+            <p>{problem.message}</p>
+            {problem.hint ? <p className={styles.hint}>{problem.hint}</p> : null}
+            <code>{problem.code}</code>
+          </details>
         </div>
       ) : !app.data ? (
         <div data-sq="surface" className={styles.skeleton} aria-hidden="true" />
@@ -241,7 +244,7 @@ export function EmbedButtons({ query, framingAllowed }: EmbedButtonsProps) {
               </a>
             ))
             : methods.map(method => (
-              <a key={method} data-sq="surface" className={styles.button} href={authorizeHref({ method })} target="_top" data-method={method} data-variant={method === primary ? "primary" : "secondary"}>
+              <a key={method} data-sq="surface" className={styles.button} href={authorizeHref({ method })} target="_top" data-method={method} data-variant="secondary">
                 <Mark svg={METHOD_MARK[method]} />
                 <span>{METHOD_LABEL[method]}</span>
               </a>

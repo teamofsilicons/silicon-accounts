@@ -1,32 +1,19 @@
 "use client";
 
-/**
- * details: one page of the app's flow (UNDERSTANDING.md "What's shared with the app" and "Flows"). An app picks the
- * details it wants, each required or optional, and its flow decides which of them are asked on which page, with the
- * page's own title, subtitle, continue label and layout (FlowView.details). An app without a flow of its own gets one
- * page with every detail: the what's-shared screen.
- *
- * - Required details are always shared (a lock says so). A required email or phone the account does not have yet is
- *   added right here, with a 6 digit code, before the page can continue.
- * - Optional details have a checkbox, unticked until the Carbon ticks it (a Carbon who shared it before finds it
- *   ticked). A missing optional email or phone can be added here too.
- * - The first page also shows who is signing in (with "Switch account") and the profile every app sees.
- * - Back returns to the previous page with its choices; Cancel ends the sign-in and the app gets nothing.
- */
 import { useId, useRef, useState } from "react";
-import { Lock } from "lucide-react";
-import { Badge } from "@teamofsilicons/silicon-ui/badge";
+import { CodeSent } from "../flow/code-copy";
 import { Button } from "@teamofsilicons/silicon-ui/button";
 import { Checkbox } from "@teamofsilicons/silicon-ui/checkbox";
 import type { ApiError } from "@/lib/api/errors";
 import type { ContactField, FlowChallenge, FlowDetailField, FlowDetails } from "@/lib/api/types";
 import { formatDate } from "@/lib/format";
-import { isValidTimezone, timezoneLabel, utcOffset } from "@/lib/timezones";
+import { isValidTimezone, timezoneLabel } from "@/lib/timezones";
 import type { ActionResult, FlowController } from "../flow/controller";
 import { useFinePointer } from "../flow/hooks";
 import type { HostedFlow } from "../flow/model";
 import { StepMorph } from "../flow/morph";
-import { AccountRow, CodeEntry, ContactForm, DestinationRow, FieldNote, FlowAlert, StepHeading, useStepErrors, type ContactKind } from "../flow/parts";
+import { CodeEntry, ContactForm, FieldNote, FlowAlert, StepHeading, useStepErrors, type ContactKind } from "../flow/parts";
+import { StepActions } from "../flow/hosted-frame";
 import styles from "../flow/flow.module.css";
 
 export interface DetailsProps {
@@ -37,7 +24,7 @@ export interface DetailsProps {
 
 /** Labels when the server sends none. */
 export const DETAIL_LABEL: Record<ContactField | "profile", string> = {
-  profile: "Name, id and profile photo",
+  profile: "Name, Carbon ID and photo",
   email: "Email address",
   phone: "Phone number",
   dob: "Date of birth",
@@ -63,7 +50,7 @@ function firstField(root: HTMLElement | null): HTMLInputElement | null {
 export function detailValue(field: string, value: string | null): string | null {
   if (value === null) return null;
   if (field === "dob" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return formatDate(value);
-  if (field === "timezone" && isValidTimezone(value)) return `${timezoneLabel(value)} (UTC${utcOffset(value)})`;
+  if (field === "timezone" && isValidTimezone(value)) return timezoneLabel(value);
   return value;
 }
 
@@ -138,14 +125,15 @@ function DetailsPage({ flow, ctl, notice, details }: DetailsProps & { details: F
   const addKind: ContactKind | null = challengeFor ?? (adding && fields.some(field => field.field === adding && field.missing) ? adding : missingRequired[0] ?? null);
   const codeMode = !!challenge && !changing && challengeFor === addKind && !!addKind;
   const addingRequired = !!addKind && missingRequired.includes(addKind);
-  // "New" follows the server's rule (FlowDetailField.new): only details the Carbon hasn't answered before, so an
-  // optional detail they were offered and left unticked isn't badged again. A first sign-in (everything new) shows no badges.
+  // A request for additional information gets its own heading.
   const asksAgain = fields.some(field => field.new) && fields.some(field => !field.new);
-  const isNew = (field: FlowDetailField) => asksAgain && field.new;
   const first = details.index === 0;
   const last = details.index >= details.count - 1;
   const title = details.title?.trim() || defaultTitle(details, fields, app, asksAgain);
-  const description = details.subtitle?.trim() || `${app} sees these now and whenever they change. You can remove its access at any time in your account.`;
+  const options = fields.filter(field => field.mode === "optional" && !field.missing);
+  const all = options.every(field => ticked.has(field.field));
+  const description = details.subtitle?.trim() || (options.some(field => field.previously_granted)
+    ? "Select the details you want to keep sharing." : undefined);
   // The last page of a flow with a review page goes there first: nothing is shared until the Carbon approves it.
   const continueLabel = details.continue_label?.trim() || (details.review_next ? "Review" : last ? "Share and continue" : "Continue");
   const locked = !!pending;
@@ -216,30 +204,32 @@ function DetailsPage({ flow, ctl, notice, details }: DetailsProps & { details: F
     void act("continue", () => ctl.detailsContinue(share));
   };
 
-  const profileValue = account ? `${account.display_name}${account.id ? ` (${account.id})` : ""}` : null;
+  const profileValue = account ? `${account.display_name}${account.id ? `, ${account.id}` : ""}` : null;
 
   return (
     <>
       {details.count > 1 ? <PageProgress index={details.index} count={details.count} /> : null}
       <StepHeading title={title} description={description} noFocus={codeMode && fine} />
       <FlowAlert error={errors.current} app={app} onSwitch={() => ctl.switchAccount()} />
-      {first && account ? (
-        <AccountRow
-          account={account}
-          size="sm"
-          action={<Button variant="ghost" size="sm" loading={pending === "switch"} disabled={locked && pending !== "switch"} onClick={() => void act("switch", () => ctl.switchAccount())}>Switch Account</Button>}
-        />
+      {(first && account) || options.length ? (
+        <div className={styles.shareToolbar}>
+          {first && account ? (
+            <Button variant="link" size="sm" loading={pending === "switch"} disabled={locked && pending !== "switch"} onClick={() => void act("switch", () => ctl.switchAccount())}>Switch Account</Button>
+          ) : null}
+          {options.length ? (
+            <Button variant="link" size="sm" disabled={locked} onClick={() => setTicked(new Set(all ? [] : options.map(item => item.field)))}>
+              {all ? "Deselect all" : "Select all"}
+            </Button>
+          ) : null}
+        </div>
       ) : null}
       <ul data-sq="surface" className={styles.shareList} aria-label={`Details shared with ${app}`}>
         {first && profileValue ? (
           <li className={styles.shareRow} data-field="profile" data-required="">
+            <Checkbox checked disabled aria-label={DETAIL_LABEL.profile} />
             <span className={styles.shareText}>
-              <span className={styles.shareLabel}>{DETAIL_LABEL.profile}</span>
-              <span className={styles.shareValue}>{profileValue}</span>
-            </span>
-            <span className={styles.shareLock} title="Always shared">
-              <Lock size={14} strokeWidth={2} aria-hidden="true" />
-              <span>Always</span>
+              <span className={styles.shareLabel}>{profileValue}</span>
+              <span className={styles.shareValue}>{DETAIL_LABEL.profile}</span>
             </span>
           </li>
         ) : null}
@@ -247,7 +237,6 @@ function DetailsPage({ flow, ctl, notice, details }: DetailsProps & { details: F
           <DetailRow
             key={field.field}
             field={field}
-            isNew={isNew(field)}
             ticked={ticked.has(field.field)}
             onToggle={on => toggle(field.field, on)}
             disabled={locked}
@@ -259,28 +248,19 @@ function DetailsPage({ flow, ctl, notice, details }: DetailsProps & { details: F
       {addKind ? (
         <div ref={adder} className={styles.adder} data-adding={addKind}>
           <div className={styles.adderHead}>
-            <p className={styles.adderTitle}>{addingRequired ? `Add your ${DETAIL_NAME[addKind]}` : `Add ${A_DETAIL[addKind]}`}</p>
-            <p className={styles.adderText}>
-              {addingRequired
-                ? `${app} needs ${A_DETAIL[addKind]} on your account. We ${addKind === "phone" ? "text" : "email"} a 6 digit code to make sure it is yours.`
-                : `It joins your account, ticked to share with ${app} (untick it to keep it to yourself). We ${addKind === "phone" ? "text" : "email"} a 6 digit code to make sure it is yours.`}
-            </p>
+            <p className={styles.adderTitle}>{changing ? "Request a new code" : addingRequired ? `Add your ${DETAIL_NAME[addKind]}` : `Add ${A_DETAIL[addKind]}`}</p>
+            {codeMode ? <p className={styles.adderText}><CodeSent destination={challenge.destination} /></p> : null}
           </div>
           {/* The field and the code morph into each other, like the sign-in steps. */}
           <StepMorph view={codeMode ? `code:${addKind}` : `form:${addKind}`} order={["form", "code"]}>
             {view =>
               view.startsWith("code") && challenge ? (
                 <div className={styles.stack}>
-                  <DestinationRow
-                    channel={challenge.channel}
-                    destination={challenge.destination}
-                    action={<Button variant="ghost" size="sm" onClick={() => setChanging(true)} aria-label={`Change the ${challenge.channel === "email" ? "email address" : "phone number"} the code goes to`}>Change</Button>}
-                  />
                   <CodeEntry
                     challenge={challenge}
                     verify={verify}
                     resend={resend}
-                    label={challenge.channel === "email" ? "Code from the email" : "Code from the text message"}
+                    aside={<Button variant="link" size="sm" onClick={() => setChanging(true)}>{challenge.channel === "email" ? "Use a Different Email" : "Use a Different Number"}</Button>}
                     submitLabel={challenge.channel === "email" ? "Add email" : "Add phone number"}
                   />
                 </div>
@@ -293,11 +273,10 @@ function DetailsPage({ flow, ctl, notice, details }: DetailsProps & { details: F
                     submitLabel="Send Code"
                     onSubmit={send}
                     autoFocus={fine && first && !challenge}
-                    note={view.endsWith("phone") ? "We text a 6 digit code to this number." : "We email a 6 digit code to this address."}
                     errorContext={{ app }}
                     kindsLabel="Add"
                   />
-                  {changing && challenge ? <button type="button" className={styles.textButton} onClick={() => setChanging(false)}>Back to the code</button> : null}
+                  {changing && challenge ? <button type="button" className={styles.textButton} onClick={() => setChanging(false)}>Back to {challenge.destination}</button> : null}
                   {!addingRequired && !challengeFor ? <button type="button" className={styles.textButton} onClick={() => setAdding(null)}>Not now</button> : null}
                 </div>
               )
@@ -307,7 +286,7 @@ function DetailsPage({ flow, ctl, notice, details }: DetailsProps & { details: F
       ) : null}
       <FieldNote text={blocked} tone="error" alert />
       <FlowAlert error={problem} app={app} onSwitch={() => ctl.switchAccount()} />
-      <div className={styles.actions}>
+      <StepActions>
         {/* One primary action per page: while a detail is being added, adding it is the primary one. */}
         <Button variant={addKind ? "secondary" : "primary"} className={styles.wide} loading={pending === "continue"} disabled={locked && pending !== "continue"} onClick={proceed}>
           {continueLabel}
@@ -326,7 +305,7 @@ function DetailsPage({ flow, ctl, notice, details }: DetailsProps & { details: F
             </button>
           </>
         )}
-      </div>
+      </StepActions>
     </>
   );
 }
@@ -347,7 +326,6 @@ export function PageProgress({ index, count }: { index: number; count: number })
 
 interface DetailRowProps {
   field: FlowDetailField;
-  isNew: boolean;
   ticked: boolean;
   onToggle: (on: boolean) => void;
   disabled: boolean;
@@ -357,41 +335,23 @@ interface DetailRowProps {
   onAdd?: () => void;
 }
 
-/** One detail: a lock for a required one, a checkbox for an optional one, and "Add" for a missing email or phone. */
-function DetailRow({ field, isNew, ticked, onToggle, disabled, adding, onAdd }: DetailRowProps) {
+function DetailRow({ field, ticked, onToggle, disabled, adding, onAdd }: DetailRowProps) {
   const id = useId();
-  const label = field.label?.trim() || DETAIL_LABEL[field.field] || field.field;
-  const value = detailValue(field.field, field.value);
+  const label = field.label?.trim() || DETAIL_LABEL[field.field];
   const required = field.mode === "required";
-  const missingText = required ? "Not added yet. Add it below to continue." : "You have not added one, so nothing is shared.";
-  const addButton = onAdd && !adding ? <Button variant="ghost" size="sm" onClick={onAdd} disabled={disabled} aria-label={required ? `Add your ${DETAIL_NAME[field.field]}` : `Add ${A_DETAIL[field.field]}`}>Add</Button> : null;
-  const newBadge = isNew ? <Badge tone="info" size="sm">New</Badge> : null;
-  if (required) {
-    return (
-      <li className={styles.shareRow} data-field={field.field} data-required="" data-missing={field.missing || undefined}>
-        <span className={styles.shareText}>
-          <span className={styles.shareLabel}>{label}{newBadge}</span>
-          <span className={styles.shareValue} data-missing={field.missing || undefined}>{field.missing ? (adding ? "Adding it below." : missingText) : value}</span>
-        </span>
-        {addButton}
-        <span className={styles.shareLock} title="Always shared">
-          <Lock size={14} strokeWidth={2} aria-hidden="true" />
-          <span>Required</span>
-        </span>
-      </li>
-    );
-  }
+  const unavailable = field.missing || disabled || required;
   return (
-    <li className={styles.shareRow} data-field={field.field} data-optional="" data-missing={field.missing || undefined}>
+    <li className={styles.shareRow} data-field={field.field} data-required={required ? "" : undefined}
+      data-optional={required ? undefined : ""} data-missing={field.missing || undefined}>
       <span className={styles.shareCheck}>
-        {/* Named by the row's label (Arc's own fallback name, "Checkbox", would win over a <label for>). */}
-        <Checkbox id={id} checked={!field.missing && ticked} disabled={field.missing || disabled} onCheckedChange={next => onToggle(next === true)} aria-labelledby={`${id}-label`} aria-describedby={`${id}-value`} />
+        <Checkbox id={id} checked={required || ticked} disabled={unavailable}
+          aria-label={label} onCheckedChange={next => onToggle(next === true)} />
       </span>
-      <label htmlFor={id} className={styles.shareText} data-disabled={field.missing || undefined}>
-        <span id={`${id}-label`} className={styles.shareLabel}>{label}{newBadge}<span className={styles.shareOptional}>Optional</span></span>
-        <span id={`${id}-value`} className={styles.shareValue}>{field.missing ? (adding ? "Adding it below." : missingText) : value}</span>
+      <label htmlFor={id} className={styles.shareText} data-disabled={unavailable || undefined}>
+        <span className={styles.shareLabel}>{detailValue(field.field, field.value) ?? label}</span>
+        <span className={styles.shareValue}>{field.missing ? (adding ? "Add below" : "Not added") : label}</span>
       </label>
-      {addButton}
+      {onAdd && !adding ? <Button variant="ghost" size="sm" onClick={onAdd} disabled={disabled} aria-label={`Add ${A_DETAIL[field.field]}`}>Add</Button> : null}
     </li>
   );
 }

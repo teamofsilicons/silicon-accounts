@@ -16,7 +16,7 @@ export interface IdFieldProps {
   value: string;
   onChange: (value: string) => void;
   status: IdStatus;
-  description?: string | null;
+  description?: ReactNode;
   error?: string | null;
   /** Free handles (without c:) to offer. */
   suggestions?: string[];

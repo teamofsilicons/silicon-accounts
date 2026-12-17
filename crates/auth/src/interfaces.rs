@@ -367,7 +367,7 @@ async fn begin_interface(
                 })?;
                 tx.commit().await?;
                 return Ok(response(
-                    json!({"flow_id":flow,"interface":{"interface_id":c.interface_id,"name":c.name,"logo_url":c.logo_url,"branding":c.branding},"apps":display,"consent_required":c.kind!="trusted"}),
+                    json!({"flow_id":flow,"interface":{"interface_id":c.interface_id,"name":c.name,"logo_url":c.logo_url,"branding":c.branding},"interface_scopes":signin.extras.interface_scopes,"apps":display,"consent_required":c.kind!="trusted"}),
                 ));
             }
             interface_scopes = signin.extras.interface_scopes;
@@ -386,7 +386,7 @@ async fn begin_interface(
     }
     tx.commit().await?;
     Ok(response(
-        json!({"flow_id":flow,"interface":{"interface_id":c.interface_id,"name":c.name,"logo_url":c.logo_url,"branding":c.branding},"apps":display,"consent_required":c.kind!="trusted"}),
+        json!({"flow_id":flow,"interface":{"interface_id":c.interface_id,"name":c.name,"logo_url":c.logo_url,"branding":c.branding},"interface_scopes":interface_scopes,"apps":display,"consent_required":c.kind!="trusted"}),
     ))
 }
 
@@ -394,8 +394,41 @@ async fn begin_interface(
 #[serde(deny_unknown_fields)]
 struct Decision {
     approve: bool,
+    /// Older clients approve the full list. An explicit subset limits this grant and refreshes.
+    approved_app_ids: Option<Vec<String>>,
     #[serde(default)]
     optional_scopes: std::collections::BTreeMap<String, Vec<String>>,
+}
+
+fn approved_apps(
+    offered: &[String],
+    descriptors: &Value,
+    selection: Option<&[String]>,
+) -> ApiResult<(Vec<String>, Value)> {
+    let Some(ids) = selection else {
+        return Ok((offered.to_owned(), descriptors.clone()));
+    };
+    // Preserve registry order so comparison on exchange and retries is deterministic.
+    let selected: Vec<_> = offered
+        .iter()
+        .filter(|id| ids.contains(id))
+        .cloned()
+        .collect();
+    if selected.len() != ids.len() || (selected.is_empty() && !offered.is_empty()) {
+        return Err(ApiError::invalid_request(
+            "Choose one or more apps from this sign-in, without duplicates.",
+        ));
+    }
+    let mut review = descriptors.clone();
+    let apps = review
+        .as_array_mut()
+        .ok_or_else(|| ApiError::internal("The app review is invalid."))?;
+    apps.retain(|app| {
+        app["app_id"]
+            .as_str()
+            .is_some_and(|id| selected.iter().any(|item| item == id))
+    });
+    Ok((selected, review))
 }
 
 fn base_descriptors(value: &Value) -> Value {
@@ -492,8 +525,12 @@ async fn decide(
             "The interface changed during sign-in. Start again.",
         ));
     }
-    let approved_descriptors =
-        select_optional_scopes(&row.app_descriptors, &input.optional_scopes)?;
+    let (app_ids, reviewed) = approved_apps(
+        &row.app_ids,
+        &row.app_descriptors,
+        input.approved_app_ids.as_deref(),
+    )?;
+    let approved_descriptors = select_optional_scopes(&reviewed, &input.optional_scopes)?;
     if let Some(decision) = row.decision {
         if (decision == "approved") != input.approve
             || (input.approve && approved_descriptors != row.app_descriptors)
@@ -511,8 +548,8 @@ async fn decide(
         return Ok(response(json!({"redirect_to":url})));
     }
     if input.approve {
-        let current = descriptors(&mut tx, &state, &c, &who.account, &row.app_ids).await?;
-        if json!(current) != base_descriptors(&row.app_descriptors) {
+        let current = descriptors(&mut tx, &state, &c, &who.account, &app_ids).await?;
+        if json!(current) != base_descriptors(&reviewed) {
             return Err(ApiError::conflict(
                 "app_requirements_changed",
                 "An app's sign-in requirements changed. Start again to review them.",
@@ -536,8 +573,8 @@ async fn decide(
         ],
     );
     let sealed = state.keys.keyring.encrypt_str(&redirect)?;
-    sqlx::query("update interface_login_flows set decision=$2,code_hash=$3,code_expires_at=case when $3::bytea is null then null else now()+interval '2 minutes' end,result_sealed=$4,app_descriptors=$5 where id=$1")
-        .bind(&flow).bind(if input.approve {"approved"} else {"denied"}).bind(code.as_deref().map(|v|state.keys.pepper.hash(v))).bind(sealed).bind(approved_descriptors).execute(&mut *tx).await?;
+    sqlx::query("update interface_login_flows set decision=$2,code_hash=$3,code_expires_at=case when $3::bytea is null then null else now()+interval '2 minutes' end,result_sealed=$4,app_descriptors=$5,app_ids=$6 where id=$1")
+        .bind(&flow).bind(if input.approve {"approved"} else {"denied"}).bind(code.as_deref().map(|v|state.keys.pepper.hash(v))).bind(sealed).bind(approved_descriptors).bind(&app_ids).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(response(json!({"redirect_to":redirect})))
 }

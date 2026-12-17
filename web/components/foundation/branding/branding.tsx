@@ -121,7 +121,7 @@ export const POWERED_BY_HREF = "https://accounts.teamofsilicons.com";
 export function PoweredBy({ theme, overlay, className }: PoweredByProps) {
   return (
     <div className={cx(styles.powered, overlay && styles.overlay, theme === "dark" && styles.dark, className)} data-powered-by="">
-      <p className={styles.pill}>
+      <p data-sq="surface" className={styles.pill}>
         <svg className={styles.mark} viewBox="0 0 200 200" aria-hidden="true">
           <rect width="200" height="200" rx="48" fill="#E3E3E3" />
           <g transform="translate(100 100) scale(1.3) translate(-100.46 -99.5)">

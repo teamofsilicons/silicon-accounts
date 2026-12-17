@@ -99,7 +99,7 @@ const CASES = {
 } as const satisfies Record<string, { label: string; scenario: Scenario }>;
 
 /** D's heading for each state. "Sign up with…" is a proposal, to confirm. */
-const ACCOUNT_HEADING = { signin: "Sign in with your Team of Silicons account", signup: "Sign up with your Team of Silicons account", continue: "Sign in with your Team of Silicons account", accounts: "Choose your account", details: "Share your details" } as const;
+const ACCOUNT_HEADING = { signin: "Sign in to", signup: "Sign up to", continue: "Sign in to", accounts: "Choose your account", details: "Share your details" } as const;
 
 /** The icons Connected Apps uses for each detail. */
 const DETAIL_ICON: Record<string, ReactNode> = { email: <Mail size={16} strokeWidth={2} />, phone: <Phone size={16} strokeWidth={2} />, dob: <Cake size={16} strokeWidth={2} />, timezone: <Clock size={16} strokeWidth={2} /> };
@@ -281,7 +281,7 @@ function Sections({ flow }: { flow: HostedFlow }) {
       {split ? null : <AppSection flow={flow} />}
       <section className={styles.signinSection}>
         <div className={styles.signinHead}>
-          <h1 className={styles.signinTitle}>Sign in with your Team of Silicons account</h1>
+          <h1 className={styles.signinTitle}>Sign in to {flow.app.name}</h1>
           <p className={styles.appLine}>New here? Signing in makes your account.</p>
         </div>
         <Methods flow={flow} />
@@ -318,7 +318,7 @@ function IconRows({ flow, panel, quiet, state = "signin" }: { flow: HostedFlow; 
         </section>
       )}
       <section className={panel ? styles.signinPanel : styles.signinGroup} data-sq={panel ? "surface" : undefined}>
-        <MarkRow heading quiet={quiet} mark={null} title={ACCOUNT_HEADING[state]} line={null} />
+        <MarkRow heading quiet={quiet} mark={null} title={state === "accounts" || state === "details" ? ACCOUNT_HEADING[state] : `${ACCOUNT_HEADING[state]} ${flow.app.name}`} line={null} />
         {state === "details" ? <ShareDetails flow={flow} /> : state === "accounts" ? <AccountChoices flow={flow} /> : state === "continue" && flow.signed_in_as ? (
           // A browser already signed in: the account and its two choices, the real step's words.
           // The sign-in group's rhythm: 16 between the account and its choices, 8 between the two choices.

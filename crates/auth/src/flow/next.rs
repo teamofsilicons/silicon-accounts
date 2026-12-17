@@ -216,6 +216,11 @@ pub async fn complete(
         },
     )
     .await?;
+    flow.extras.shared_scopes = if fa.interface_id.is_some() {
+        flow.extras.interface_scopes.clone()
+    } else {
+        accounts_core::models::scope_strings(&scopes)
+    };
     let redirect = with_query(
         &flow.redirect_uri,
         &[("code", Some(&code)), ("state", flow.state.as_deref())],

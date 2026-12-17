@@ -506,6 +506,65 @@ Your Accounts now uses the same profile pictures as the top-right picker. Work r
 - 2026-11-28 wip page bar: every page's bar is Silicon UI 0.7.2's PageBar (parent link via Breadcrumb includesCurrent={false}); parts/page-bar.tsx and its CSS, with the li:last-child hack, are gone. Typecheck and lint pass; /__apps-empty checked at 1440.
 - 2026-11-28 release: PRs 29 and 30 (AppShell, AccountMenu, PageBar) merged into main and live as accounts-web-pr30-782b373 (deploy/README.md); compact's 2834cf6 not released. Account screens wait for a visible dialog (`[role='dialog']:visible`): the closed account menu is a role=dialog popover, which timed out the 1440 dialog screens (components/account/screens.ts)
 
+## 2026-12-14 · OAuth journeys
+
+Updated app, interface, terminal, verification and recovery screens, including the SDK and embeds. Added
+server-side app selection, approved scope names for the handoff and optional terminal metadata. Reviewed Chrome
+screens at 390 and 1440 in both theme settings and checked narrow rows at 320. Tested the one-use redirect,
+late logos, permission changes, and server grants across exchange and refresh.
+- 2026-12-14 wip · Interface approval now uses equal-height headers and larger uncropped logos. Checked real
+  Briefcase and DM artwork at 320, 390 and 1440px and tested height through selection and expansion.
+- 2026-12-14 wip · Hosted completion uses a shared liquid outline, spreading color and a centered check-to-lock
+  morph. Default hosted and embedded sign-in uses Allo, with a small font subset for the SDK and callback.
+
+## 2026-12-15 · One line
+
+Replaced the liquid study with the approved SVG animation. The header and sender use the same mark, including the
+standalone provider error header. Checked the transfer with one through five apps and up to seven fields in Chrome.
+Released `3aa3398` after preflight. Checked the public header at 390 and 1440 px, the provider error page and
+one to five receiving apps on the public build with simulated approvals. All 61 mock browser checks and 25 local
+API journeys passed, including terminal metadata, cancellation and a handoff limited to approved fields.
+
+## 2026-12-15 · Give the approved details time to register
+
+Added a staggered fade to the One line opening. All the cards are visible by 700 ms and hold until
+1.1 seconds. The countdown and automatic return now follow the last lock. It closes around 4.2 seconds
+and stays closed for 1.5 seconds. Without cards, the opening is skipped. Checked one through seven
+cards, one through four receiving apps, the countdown and the single callback. Reduced motion is unchanged.
+
+Released `e5fc921` and checked the live animation with simulated approvals for one through four apps.
+The final lock closed 1.5 seconds before the single redirect in each case.
+
+## 2026-12-15 · Interface permission hierarchy
+
+Nested the permission rows under the app logo and kept separators between apps. Each group is named
+for its app. Checked collapsed and expanded views at 320, 390 and 1440 px. Recorded how the current
+Interface and app permissions interact and a [proposal for changing access](interface-permissions.md).
+Approval defaults, API behavior and the account settings page are unchanged.
+Aligned the check with the first line of wrapped labels. The global media rule had narrowed the 18 px
+checkbox SVG to 16 px, shifting its center left by 1 px. Excluded checkbox glyphs from that rule and
+added a narrow-screen check for both axes.
+
+## 2026-12-15 · Fit hosted sign-in to the screen
+
+Reserved separate space for the step’s controls and the attribution. Kept short forms together and
+gave longer lists a scrollable middle. The Interface account row uses the small avatar. Adjusted the
+standalone provider error page to keep the return link visible when technical details are open.
+Added checks for scrolling an expanded Interface list and a long form across card, minimal and split
+layouts, including submit buttons linked to their original forms.
+- 2026-12-15 · Used the soft variant for Deny on Interface and terminal approvals. Kept the attribution
+  outside the card and applied the shared squircle surface to support browsers without native smoothing.
+- 2026-12-15 · Reduced single-line permissions under each app from 44 to 36 px in default sign-in,
+  preserving the checkbox column and first-line alignment in both collapsed and expanded groups.
+- 2026-12-15 · Added 8 px between the last visible permission and the divider before the next app.
+
+## 2026-12-15 · Hosted sign-in layout release
+
+Released `d3d3d5d`. Compared collapsed and expanded permissions on the published site with the
+local build at 320, 390 and 1440 px using simulated accounts. All six screenshots matched. The
+buttons and attribution stayed in view on short screens. Both provider error templates kept
+the return link visible with technical details open. Permission grants are unchanged.
+
 ## 2026-12-15. Interface consent playground
 - Added a development-only Beetle preview with four layouts, shared selections, expandable disclosures and simulated account switching and decisions. The preview assumes name, ID and photo are required and groups optional contact details. Confirm scopes against the live flow before shipping.
 - The lab uses Silicon UI Avatar, DropdownMenu, Badge, Accordion, Button, Checkbox and SegmentedControl. App rows separate selection from the permissions button.
@@ -586,3 +645,5 @@ Your Accounts now uses the same profile pictures as the top-right picker. Work r
 - 2026-12-16 Opened `/__interface` for public review. Added production routing checks for demo identity, noindex, cookies and the private sign-in playground.
 
 - 2026-12-16 Encoded the same Pastel Cloud Painting as WebP for the public Column preview to reduce download size.
+
+- 2026-12-17 Integrated the deployed sign-in screens with Silicon UI 0.9.0. The separate `/__interface` preview keeps its sample accounts and simulated approvals.

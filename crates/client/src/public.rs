@@ -266,10 +266,31 @@ impl AccountsClient {
         &self,
         client_label: Option<&str>,
     ) -> Result<DeviceAuthorization> {
-        let body = match client_label {
-            Some(label) => json!({ "client_label": label }),
-            None => json!({}),
-        };
+        self.device_authorize_with_info(None, None, client_label, None, None)
+            .await
+    }
+
+    /// Start a device sign-in with the requesting terminal's optional display details.
+    pub async fn device_authorize_with_info(
+        &self,
+        app_id: Option<&str>,
+        scope: Option<&str>,
+        client_label: Option<&str>,
+        device_os: Option<&str>,
+        device_timezone: Option<&str>,
+    ) -> Result<DeviceAuthorization> {
+        let mut body = json!({});
+        for (key, value) in [
+            ("client_id", app_id.map(str::trim)),
+            ("scope", scope),
+            ("client_label", client_label),
+            ("device_os", device_os),
+            ("device_timezone", device_timezone),
+        ] {
+            if let Some(value) = value {
+                body[key] = json!(value);
+            }
+        }
         self.send_json(
             Method::POST,
             self.endpoint(&["v1", "device", "authorize"]),
@@ -296,21 +317,8 @@ impl AccountsClient {
         scope: Option<&str>,
         client_label: Option<&str>,
     ) -> Result<DeviceAuthorization> {
-        let mut body = json!({ "client_id": app_id.trim() });
-        if let Some(scope) = scope {
-            body["scope"] = json!(scope);
-        }
-        if let Some(label) = client_label {
-            body["client_label"] = json!(label);
-        }
-        self.send_json(
-            Method::POST,
-            self.endpoint(&["v1", "device", "authorize"]),
-            Auth::None,
-            &body,
-            None,
-        )
-        .await
+        self.device_authorize_with_info(Some(app_id), scope, client_label, None, None)
+            .await
     }
 
     /// Polls the token endpoint once for a device sign-in of your app's tool (`client_id`

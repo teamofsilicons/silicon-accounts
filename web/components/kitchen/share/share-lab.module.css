@@ -14,7 +14,7 @@
 .sheet1 { --sq-r: var(--radius-surface); --sq-fill: var(--surface); --sq-stroke: var(--border); width: min(100%, 28rem); overflow: hidden; background: var(--sq-fill); box-shadow: 0 0 0 1px var(--sq-stroke); }
 .providerBar { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-5); border-bottom: 1px solid var(--border); color: var(--text-secondary); font: var(--small); letter-spacing: var(--small-tracking); }
 .glyph { display: grid; place-items: center; color: var(--foreground); }
-.glyph svg { width: auto; height: 10px; }
+.glyph svg { width: var(--space-5); height: var(--space-5); }
 .sheet1Body { display: grid; gap: var(--space-8); padding: var(--space-8) var(--space-8) var(--space-6); }
 .center { display: grid; justify-items: center; gap: var(--space-3); text-align: center; }
 .title1 { margin: 0; font: var(--h1); letter-spacing: var(--h1-tracking); text-wrap: balance; }

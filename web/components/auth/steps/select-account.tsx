@@ -14,6 +14,7 @@ import type { ApiError } from "@/lib/api/errors";
 import type { FlowController } from "../flow/controller";
 import type { HostedFlow } from "../flow/model";
 import { AccountRow, FlowAlert, StepHeading } from "../flow/parts";
+import { StepActions } from "../flow/hosted-frame";
 import styles from "../flow/flow.module.css";
 
 export function SelectAccount({ flow, ctl, notice }: { flow: HostedFlow; ctl: FlowController; notice: ApiError | null }) {
@@ -72,7 +73,9 @@ export function SelectAccount({ flow, ctl, notice }: { flow: HostedFlow; ctl: Fl
           </section>
         );
       })}
-      <Button variant="ghost" disabled={!!pending} onClick={() => void ctl.switchAccount()}>Sign in to Another Account</Button>
+      <StepActions>
+        <Button variant="ghost" disabled={!!pending} onClick={() => void ctl.switchAccount()}>Sign in to Another Account</Button>
+      </StepActions>
     </>
   );
 }

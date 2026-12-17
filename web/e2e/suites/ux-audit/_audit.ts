@@ -687,7 +687,7 @@ export async function sendEmailCode(env: Env, page: Page, email: string): Promis
   await field.fill(email);
   await page.getByRole("button", { name: "Send Me a Code", exact: true }).click();
   const code = await codeFor(env, email, after);
-  await page.getByRole("group", { name: /Code from the email/ }).waitFor({ timeout: 20_000 });
+  await page.getByRole("group", { name: /Enter 6-digit code/ }).waitFor({ timeout: 20_000 });
   return code;
 }
 

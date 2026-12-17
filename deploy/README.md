@@ -337,6 +337,47 @@ on macOS ARM64 gave `silicon-accounts 0.8.0`. `silicon-accounts-client` 0.9.0 an
 crates.io from the same commit. The service was not touched. Receipt:
 [verification-cli-0.8.0-2026-12-12.json](verification-cli-0.8.0-2026-12-12.json).
 
+## Hosted sign-in and terminal approval · 2026-12-15
+
+Release `accounts-hosted-sign-in-3aa3398` updates the account site, API and migration runner.
+The [cutover](hosted-sign-in-cutover.py) verified the backup, preflighted the web build on loopback,
+applied 0046 and restarted the API before the web client. The prior build's 796 static files remain
+available for open tabs. The developer site, Caddy, Node, runtime settings and published CLI are unchanged.
+Older clients can omit the new terminal fields.
+
+To roll back, point `/opt/accounts/current` at the previous release `accounts-app-silicons-a727fc5`
+and restart `accounts-web` and `accounts-api`. Both new columns are nullable and the previous code ignores
+them. See the [release receipt](verification-hosted-sign-in-2026-12-15.json) for checksums, backup and checks.
+
+## Sign-in animation timing · 2026-12-15
+
+The [web overlay](web-cutover.py) for `accounts-sign-in-entry-e5fc921` changes how approved details
+appear and returns to the app 1.5 seconds after the last lock closes. Only `accounts-web` restarted.
+The outgoing process exceeded the 45-second stop timeout. Caddy recorded eight HTTP 502 responses during
+the switch. The new build passed all 16 public checks. See the [release receipt](verification-sign-in-entry-2026-12-15.json)
+for the affected routes and verification results.
+
+To roll back this change, point `/opt/accounts/current` at `accounts-hosted-sign-in-3aa3398` in the
+releases directory and restart `accounts-web`. The API and schema are unchanged.
+
+## Hosted sign-in layout · 2026-12-15
+
+The [release of `accounts-sign-in-layout-d3d3d5d`](verification-sign-in-layout-2026-12-15.json)
+groups Interface permissions under each app and keeps the current actions and attribution visible.
+The only API change is the HTML and CSS for a provider error without a valid flow. Schema 46 and
+the permission model are unchanged.
+
+The [cutover](sign-in-layout-cutover.py) served a temporary copy of both services during the restart.
+Build both copies of the site from the same source with the same public URLs. The regular build uses
+`http://127.0.0.1:8589` for `ACCOUNTS_API_URL` and the temporary build uses `http://127.0.0.1:18589`.
+The archive includes the temporary build’s changed files in `warm/`. Caddy served this build on
+port 18590 with the temporary API’s workers disabled. The switch took 6.8 seconds.
+Both temporary services stopped after routing returned to the primary services. All 17 public
+checks passed and the proxy journal showed no gateway errors during the switch.
+
+To roll back, restore `/opt/accounts/current` to `/opt/accounts/releases/accounts-sign-in-entry-e5fc921`
+and restart `accounts-api` and `accounts-web`. No migration is needed.
+
 ## Public consent preview — 2026-12-16
 
 [The consent demo](https://accounts.teamofsilicons.com/__interface) runs separately from the account site.

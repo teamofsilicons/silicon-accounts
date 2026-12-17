@@ -1,5 +1,5 @@
-/* CLI device approval: the code to compare, set large in the mono face, and the facts about who is asking. */
-.codeInput { font-family: var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
+/* CLI device approval: the code to compare, set large with tabular digits, and the facts about who is asking. */
+.codeInput { font-variant-numeric: tabular-nums; letter-spacing: .08em; text-transform: uppercase; }
 .codeCard {
   --sq-r: var(--radius-panel);
   --sq-fill: var(--surface-muted);
@@ -15,7 +15,6 @@
 .codeLabel { color: var(--text-secondary); font-size: var(--text-xs); }
 .code {
   color: var(--foreground);
-  font-family: var(--font-mono);
   font-size: var(--text-3xl);
   font-variant-numeric: tabular-nums;
   letter-spacing: .06em;

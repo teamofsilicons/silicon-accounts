@@ -222,6 +222,38 @@ The profile menu adds independent personal accounts and their linked work accoun
 
 The requested Your Accounts layout gives the person and organization distinct places in each work row. The account picture leads the row and the organization logo accompanies its name.
 
+## Hosted OAuth · 2026-12-14
+
+- Category 6, requested in session. The painted sign-in card extends to terminal, problem and loading states.
+  The centered mascot, shorter verification and migration text, equal method buttons, compact value-first lists,
+  app-level sharing and animated return supersede the earlier layouts.
+- Category 2, components adapted to the flow. Silicon UI checkboxes retain their touch areas. Inset separators
+  follow the labels. Reduced motion uses a static confirmation and delayed artwork keeps its fallback.
+- Kept by request (2026-12-14). Compact Interface app headers reserve three lines and use 44px logos.
+  The permission list expands separately, so the header stays in place when selections change.
+- Category 6, requested on 2026-12-14. The completion enters in place, with a liquid transfer and a check
+  that becomes a lock. Allo replaces the remaining system and monospace defaults in sign-in.
+- Category 6, approved on 2026-12-15. One line supersedes the liquid version. Use the supplied Team of
+  Silicons logo on the header and sender and the selected apps on the receiving side.
+- Category 6, requested on 2026-12-15. On sign-in completion the cards fade into place one by one
+  and stay still together before folding into the Team of Silicons logo. The app or Interface opens
+  1.5 seconds after the last lock closes.
+- Category 6, requested on 2026-12-15. Interface checkboxes for details, actions and per-app Select all
+  align under each app logo. Only adjacent app groups have a divider.
+- Category 8, 2026-12-15. The proposed Interface editor needs grants by source and an update operation.
+  Connected Apps currently supports removing an Interface. See [API gaps](api-gaps.md).
+- Category 6, requested on 2026-12-15. A wrapped permission uses the first line for checkbox alignment.
+  The site’s media reset now preserves Silicon UI’s original glyph size.
+- Category 6, requested on 2026-12-15. The hosted sign-in and provider error pages scroll inside the
+  card. The current step’s actions and Powered by Silicon Accounts stay visible. Short screens use
+  tighter spacing and put buttons side by side when they fit.
+- Category 6, requested on 2026-12-15. Deny has a soft gray fill. The Powered by mark keeps its
+  separate position and uses the shared squircle fallback.
+- Category 6, requested on 2026-12-15. The default sign-in uses 36 px nested permission rows and
+  adds 8 px before the next app’s divider. App headers and Select all apps keep their existing spacing.
+
+## Consent preview · 2026-12-16
+
 - 2026-12-16 — /__interface (composition). The consent lab explores a grouped Profile permission outside v7. Its field picker uses Silicon UI components. Photo remains mandatory in hosted sign-in.
 
 - 2026-12-16 — Checkbox sizing (token and global styles). Removed the Accounts width cap that narrowed the 18px Silicon UI checkmark to 16px. No component override.

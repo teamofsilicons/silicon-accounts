@@ -39,11 +39,6 @@
       "count": 1
     }
   },
-  "components/auth/steps/review.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "components/docs/code-actions.tsx": {
     "no-restricted-syntax": {
       "count": 1

@@ -13,9 +13,8 @@ import { FONT_STACKS } from "./fonts";
 
 export type PaintTheme = "light" | "dark";
 
-/** The site's faces (styles/tokens.css), for the Silicon Accounts look: BDO Grotesk headings, SF Pro system text. */
-const SILICON_DISPLAY = '"BDO Grotesk", -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif';
-const SILICON_BODY = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "BDO Grotesk", system-ui, sans-serif';
+/** Defaults match the site's preloaded text and display face, including on a forced-theme embed. */
+const SILICON_FONT = 'var(--font-allo, "Allo"), system-ui, sans-serif';
 
 /** The theme a branded page should paint: the branding's forced theme, else the visitor's theme. */
 export function resolveBrandTheme(mode: ThemeMode | undefined, visitorTheme: PaintTheme): PaintTheme {
@@ -123,8 +122,8 @@ export function brandingVariables(input: Branding | Partial<Branding> | null | u
     "--radius-panel": px(radius * (26 / 18)),
     "--radius-surface": px(radius * (34 / 18)),
     // The Silicon Accounts look takes the site's own faces (styles/tokens.css); an app's choice is used as it is.
-    "--font-body": silicon ? SILICON_BODY : FONT_STACKS[branding.font_family],
-    "--font-display": silicon ? SILICON_DISPLAY : FONT_STACKS[branding.heading_font_family ?? branding.font_family],
+    "--font-body": silicon ? SILICON_FONT : FONT_STACKS[branding.font_family],
+    "--font-display": silicon ? SILICON_FONT : FONT_STACKS[branding.heading_font_family ?? branding.font_family],
     "--brand-logo-height": px(branding.logo_height),
     "--brand-pad": compact ? "24px" : "32px",
     "--brand-gap": compact ? "12px" : "16px",

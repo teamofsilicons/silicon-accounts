@@ -33,7 +33,7 @@ import ChipGroup from "@teamofsilicons/silicon-ui/chip-group";
 import SegmentedControl from "@teamofsilicons/silicon-ui/segmented-control";
 import { Switch } from "@teamofsilicons/silicon-ui/switch";
 import { AppMark } from "@/components/account/parts/app-mark";
-import { AccountsGlyph } from "@/components/foundation/shell/brand-mark";
+import { TeamMark } from "@/components/auth/flow/team-mark";
 import styles from "./share-lab.module.css";
 
 /* ------------------------------------------------------------------------------------------------ sample data */
@@ -99,7 +99,7 @@ function ProviderSheet() {
     <div className={styles.stage1}>
       <div className={styles.sheet1} data-sq="surface">
         <div className={styles.providerBar}>
-          <span className={styles.glyph} aria-hidden="true"><AccountsGlyph /></span>
+          <span className={styles.glyph} aria-hidden="true"><TeamMark /></span>
           Sign in with Team of Silicons
         </div>
         <div className={styles.sheet1Body}>
@@ -164,7 +164,7 @@ function ProviderCut() {
     <div className={styles.stage1}>
       <div className={styles.sheet1} data-sq="surface">
         <div className={styles.providerBar}>
-          <span className={styles.glyph} aria-hidden="true"><AccountsGlyph /></span>
+          <span className={styles.glyph} aria-hidden="true"><TeamMark /></span>
           Sign in with Team of Silicons
         </div>
         <div className={styles.cutBody}>

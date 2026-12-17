@@ -1033,6 +1033,8 @@ export interface FlowReview {
 
 /** The state of a hosted sign-in, driven by `step`. */
 export interface FlowView {
+  /** Names only, after successful approval. */
+  shared_scopes?: string[];
   accounts?: LinkedAccount[];
   id: string;
   step: FlowStep;
@@ -1132,6 +1134,8 @@ export interface DeviceApp {
  * look like its sign-in) and what it will see (`scopes`). Older servers send neither (the CLI's sign-in).
  */
 export interface DeviceRequest {
+  device_os?: string | null;
+  device_timezone?: string | null;
   user_code: string;
   client_label: string | null;
   created_at: Timestamp;

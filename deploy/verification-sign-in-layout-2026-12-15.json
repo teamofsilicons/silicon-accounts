@@ -1,0 +1,78 @@
+{
+  "release": "accounts-sign-in-layout-d3d3d5d",
+  "revision": "d3d3d5df9fedb40f292a750029da39f6dcc23785",
+  "baseline": "accounts-sign-in-entry-e5fc921",
+  "bucket": "silicon-accounts-production-backups-zgctnskyqqre",
+  "web_build_id": "1jdhS7FaC6yLW08umzKjf",
+  "schema_version": 46,
+  "backup_key": "backups/predeploy-sign-in-layout-20261215T125328Z.dump",
+  "backup_sha256": "063b8837777902a5719abf2f7798abc4d41b0cea7de1154ea41f373e90c7c5f0",
+  "api_sha256": "a790503dabcbb0ec8f9fbd4c00efcdff0553cc7e8908a9bf40e0892abe32e849",
+  "prior_static_files_kept": 828,
+  "unchanged_outside_overlay": true,
+  "unchanged_configuration": true,
+  "loopback_preflight": [
+    18589,
+    18590
+  ],
+  "proxy_restored": true,
+  "warm_web_build_id": "4p6aFRF3NjOiEsHJF31-V",
+  "restarted_units": [
+    "accounts-api",
+    "accounts-web"
+  ],
+  "served_assets_verified": true,
+  "cutover_seconds": 6.8,
+  "health": "passed",
+  "verified_at": "2026-12-15T12:53:50.728942+00:00",
+  "artifact": {
+    "archive": "s3://silicon-accounts-production-backups-zgctnskyqqre/releases/accounts-sign-in-layout-d3d3d5d.tar.gz",
+    "sha256": "53d9ee05282c7cae8fa6d689289b3cd6f85f3e9f254ca5156e96f171cbd8f53d",
+    "size": 71793843,
+    "overlay_files": 2859,
+    "warm_files": 24,
+    "motion_chunk": ".next/static/chunks/2bazd0bah_lo2.js",
+    "layout_chunk": ".next/static/chunks/2wzpqdn5h9mu0.js"
+  },
+  "baseline_api_sha256": "06f6395611217511e6a36ded65bd2a7f661ee731cfc3d9f00a2839d38cfc9bab",
+  "baseline_web_build_id": "Xts4l037eB2B1i9KUdZQF",
+  "ssm_command_id": "cb3470df-2879-43e1-b4c1-4d46066c2ebb",
+  "verify_command_id": "186766bd-cf36-4ff7-8c51-2c0681086d8b",
+  "proxy_counts_command_id": "fe628920-19db-4e0b-a405-6826f47bc9e8",
+  "public_http": {
+    "https://accounts.teamofsilicons.com/": 200,
+    "https://accounts.teamofsilicons.com/sign-in": 200,
+    "https://accounts.teamofsilicons.com/device": 200,
+    "https://accounts.teamofsilicons.com/interface-authorize": 200,
+    "https://accounts.teamofsilicons.com/readyz": 200,
+    "https://accounts.teamofsilicons.com/v1/meta": 200,
+    "https://accounts.teamofsilicons.com/v1/capabilities": 200,
+    "https://accounts.teamofsilicons.com/.well-known/openid-configuration": 200,
+    "https://accounts.teamofsilicons.com/.well-known/jwks.json": 200,
+    "https://accounts.teamofsilicons.com/v1/federation/providers": 200,
+    "https://accounts.teamofsilicons.com/sdk/v1.js": 200,
+    "https://accounts.teamofsilicons.com/sdk/signin-v1.woff2": 200,
+    "https://accounts.teamofsilicons.com/_next/static/chunks/2bazd0bah_lo2.js": 200,
+    "https://accounts.teamofsilicons.com/_next/static/chunks/2wzpqdn5h9mu0.js": 200,
+    "https://developers.teamofsilicons.com/": 200,
+    "https://developers.teamofsilicons.com/auth/session": 200,
+    "https://developers.teamofsilicons.com/docs/accounts": 200
+  },
+  "public_monitor": {
+    "paths": [
+      "/sign-in",
+      "/v1/meta"
+    ],
+    "rounds": 17,
+    "start": "2026-12-15T12:53:03Z",
+    "end": "2026-12-15T12:53:53Z",
+    "all_status": 200
+  },
+  "public_browser": "Verified the published Interface UI with simulated approvals at 320, 390 and 1440 px, collapsed and expanded. Checked alignment, the 8 px gap, fixed actions, squircle attribution and scrolling. Tested one to four receivers and a single redirect 1.5 seconds after the last lock using an intercepted callback. Both missing-state provider pages returned HTTP 400 with the return link in view. No real third-party sign-in was performed.",
+  "local_validation": "1,116 Rust workspace tests, 39 web tests, 61 sign-in browser checks, six redirect cases, 90 viewport checks, production routing, lint, typecheck and builds passed.",
+  "scope": "Web and API overlay. The only API change is the standalone provider error template. Permission grants, Developer, host configuration and schema 46 are unchanged.",
+  "rollback": "Restore /opt/accounts/current to /opt/accounts/releases/accounts-sign-in-entry-e5fc921 and restart accounts-api and accounts-web. No schema changes.",
+  "host_after": "All four services active. No service errors or stop timeouts. Restored Caddy configuration matches disk. Both temporary services stopped.",
+  "cutover_impact": "No 502, 503 or 504 responses in the proxy journal during the switch or in the first 53 seconds after restart. All sampled sign-in and metadata requests returned 200.",
+  "layout_validation": "Six published Interface screenshots matched the local build byte for byte. The published sign-in, code, signup, sharing, terminal approval and error screens also passed 18 viewport checks with simulated accounts."
+}

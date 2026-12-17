@@ -27,8 +27,8 @@
 //!
 //! **Details.** Required details are always shared; a missing email or phone must be added on
 //! the page (`…/details/add` + `…/details/verify`, a 6-digit code) before continuing. Optional
-//! details are checkboxes, unticked unless the Carbon ticks them; one they shared with the app
-//! before starts ticked, and an email or phone they add on the page starts ticked. Details the
+//! details start unchecked even on a fresh review of an existing grant. Back preserves choices,
+//! and an email or phone added on the page starts checked. Details the
 //! `scope` parameter asks for that the app doesn't request are optional details of the last
 //! step. The Carbon's answers are kept per detail (each detail is on exactly one step), so going
 //! back keeps them.
@@ -643,7 +643,7 @@ pub struct DetailField {
     /// page (`…/details/add`).
     pub missing: bool,
     /// The checkbox: always true for required details; for optional ones the Carbon's answer,
-    /// else whether they shared it before (unticked the first time).
+    /// else false. The previous grant is reported separately.
     pub shared: bool,
     /// The account granted this app the detail before.
     pub previously_granted: bool,
@@ -702,14 +702,7 @@ fn detail_field(
     let previously_granted = standing.granted(field);
     let shared = match mode {
         FieldMode::Required => true,
-        FieldMode::Optional => {
-            !missing
-                && flow
-                    .extras
-                    .details
-                    .choice(field)
-                    .unwrap_or(previously_granted)
-        }
+        FieldMode::Optional => !missing && flow.extras.details.choice(field).unwrap_or(false),
     };
     DetailField {
         field,
