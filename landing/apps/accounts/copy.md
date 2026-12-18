@@ -87,3 +87,18 @@ left out too, because section 2 already covers it.
 Snippet sample values: you@example.com, you@work.example, +91 98765 43210, c:you,
 Briefcase/DM/Commit. All illustrative. The "Available" check is the c:id availability
 endpoint (§ Identifiers).
+
+## 2026-12-14 · Audience draft
+
+Current story text is in web/components/marketing/stories.ts. Walkthroughs are in web/components/guides/topics.ts.
+
+| Claim | Source | Limits |
+| --- | --- | --- |
+| Passwordless options, basic profile and optional details | web/components/account/security/passkeys.tsx, web/components/account/apps, docs/start/sign-in-config.md | Existing account for passkeys. No per-field switches after sign-in. |
+| Creation, custody, access, handover and STK rotation | docs/start/custodians.md, web/components/account/silicons/silicon-page.tsx | 14 days to accept a request. App restrictions and removal are different CLI actions. |
+| Single-use app tokens, separate CLI homes and CI | docs/start/silicon-sign-in-to-apps.md, docs/start/ci-and-cloud.md | Two-minute token per app. Workload trust per Silicon. |
+| Work accounts, ownership, team rules, logs and closure | docs/reference/api/work-accounts.md, ../silicon-organizations/docs/model.md, docs/start/tokens.md | Offline token checks can continue until expiry. All names and app examples are illustrative. |
+
+## 2026-12-16 · Reading section
+
+Both paragraphs in web/components/landing/reading-page.tsx use Anil's revised copy with light grammar edits. The first paragraph uses “While our spheres” and “is fundamental for both.” The inline Cloudflare mark links to the supplied [post](https://x.com/eastdakota/status/2062212701414187452), and the ecosystem mark links to [Team of Silicons](https://teamofsilicons.com). The post is a user-supplied reference whose contents were not independently verified.

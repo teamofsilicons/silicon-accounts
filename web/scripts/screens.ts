@@ -80,7 +80,7 @@ const foundationScreens: ScreenSpec[] = [
   { name: "kitchen", path: "/__kitchen", waitFor: "[data-kitchen-ready]", settle: 1200 },
   { name: "kitchen-compare", path: "/__kitchen?compare=1", waitFor: "[data-kitchen-ready]", widths: [1440], themes: ["light"], settle: 1200 },
   { name: "kitchen-squircle-fallback", path: "/__kitchen?squircle=fallback", waitFor: "[data-kitchen-ready]", widths: [1440], themes: ["light"], settle: 1200 },
-  { name: "landing", path: "/", as: "signed-out" },
+  { name: "landing", path: "/", as: "signed-out", fullPage: false },
   { name: "shell-home", path: "/", waitFor: "[data-home]" },
   { name: "shell-palette", path: "/personal", waitFor: "#personal-profile", widths: [1440], fullPage: false, prepare: async page => {
     const trigger = page.locator("button[aria-keyshortcuts]").filter({ visible: true }).first();

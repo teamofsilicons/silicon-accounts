@@ -22,6 +22,19 @@ back to its decision, so it never says more than we've agreed.
 
 ## The page, as a whole
 
+The [Accounts opening](apps/accounts/decisions.md) starts with two paragraphs. Scrolling farther
+opens the portal onto the product description and [Duet](apps/accounts/rounds/courier-studies.jpg).
+Center the opening on the fuchsia and keep both birds visible on phones. Stopping holds the
+portal in place and reversing closes it. Hover or touch briefly trades the birds’ dots and
+squares near the pointer. The letters keep their idle rhythm.
+With reduced motion, show the complete still illustration below the same words.
+
+For the [current Accounts navbar](apps/accounts/decisions.md), keep the bare brand left and two
+separate account buttons right. Center the links and standalone GitHub mark as a group. Fade
+scrolling text into the white background below the controls. As space narrows, tighten
+the gaps and labels, then move the links into the menu, followed by the account actions. Check
+both sides of each breakpoint with the menu open. The original layout below predates this change.
+
 **Given** a Silicon app with one primary audience and an understanding doc.
 
 **Use**

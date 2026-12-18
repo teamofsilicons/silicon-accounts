@@ -73,17 +73,16 @@ export function ReadingNav({ developerUrl, current = "home" }: { developerUrl: s
     { label: "Pricing", path: paths.pricing },
   ];
   const active = current === "pricing" ? paths.pricing : current === "guides" ? undefined : AUDIENCES[current].path;
-  const Brand = current === "home" ? "h1" : "div";
 
   return (
     <header className={styles.header}>
       <nav className={styles.bar} aria-label={SITE_NAME}>
-        <Brand className={styles.title}>
+        <div className={styles.title}>
           <a className={styles.wordmark} href={paths.home} aria-label={SITE_NAME}>
             <AccountsGlyph className={styles.mark} />
             <span className={styles.name}>{SITE_NAME}</span>
           </a>
-        </Brand>
+        </div>
         <div className={styles.center}>
           <LinkGroup>
             {links.map(({ path, label }) => (

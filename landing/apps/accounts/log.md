@@ -363,3 +363,37 @@ One block per round, newest at the bottom.
 - Screens: web/public/landing-lab/, from web/scripts/landing-shots.ts on the mock API at 2x (sample people Saket Dev, Scout; sample values you@example.com, briefcase.example).
 - Screenshots: rounds/lab-account-look-1440.png, rounds/lab-account-look-390.png.
 - Outcome: _pending Anil_.
+
+## Audience pages · local draft (2026-12-14)
+
+- User direction: four audiences with developer material in the existing portal.
+- Implementation: web/components/marketing/audience-page.tsx and stories.ts, eleven /guides pages using web/components/guides/topics.ts. The ten /poweruser bookmarks redirect. Earlier drafts remain in the repository.
+- Visual proposal for review: Alex and Scout sign in separately, Scout and Atlas work side by side, Studio keeps Scout when Alex leaves. Original pixel landscape and portraits. No Figma decision or production deployment.
+- Checked locally: desktop, tablet and narrow mobile layouts, guide navigation, all route and redirect destinations, sitemap and developer links. Authenticated workflows are outside this review.
+
+## Reading section · local draft (2026-12-16)
+
+- Replaced the signed-out home composition with the two supplied paragraphs. The small header keeps sign-in visible and the menu holds account creation, the other audiences and the three personal guides. No second section yet.
+- Used Reboot Studio for the reading measure and scroll rhythm. The first clause is in ink. Later words and inline artwork start gray and regain color with scroll. The text stays in place. Reduced-motion, high-contrast and script-free readers get the full-color text.
+- Draft details for review include the globe, cursors and ID drawings, alongside the requested linked Cloudflare and Team of Silicons marks. No changes to the authenticated home or other audience pages.
+- Checked the signed-out page from 320 to 1440 px, the mobile and desktop scroll sequence, keyboard menu behavior and the return from a personal guide. Typecheck, lint and 40 unit tests passed. No Figma or release decision.
+- Anil chose the site's Allo settings over the Hanken draft. The opening uses the medium weight and reading line height. The header uses Silicon UI buttons and navigation rows. The menu and linked marks use the shared squircle surface.
+- Applied Anil's revised paragraphs with light grammar edits. Tested the Silicon UI spring on both linked marks, the globe, cursors and ID card. The hover lasts 320 ms and the return lasts 400 ms, with a slightly slower second cursor. The reading position controls the color independently.
+- Updated the first paragraph to “While our spheres” and “is fundamental for both.” Previewed Spark, Spin and Pop as interactive click and new-tab arrow options in chat. The landing page keeps its existing hover behavior while Anil chooses.
+- Anil picked Orbit, High five, Fan out and Cloudflare’s Lift off from the interactive chat preview. Applied Lift off to both logo links with separate accent colors. Checked the effects in the paragraphs at 320–1440 px and verified both new-tab destinations.
+- Refined Fan out by removing its star. Replaced the header menu with the three groups from Anil’s screenshots. After trying two rows on phones and an inline pricing answer, switched to the requested mobile menu and a dedicated `/pricing` page.
+- Removed the guides dropdown and the selected state from the wordmark. Made the navbar sticky, used Silicon UI’s Tabs hover code and compared the rendered corners with `/__tabs`. Verified the home, pricing, power user and enterprise links at desktop and phone widths.
+- Moved the brand and actions apart and centered the links with a GitHub squircle. Checked the live layout from 260 to 1920 px, including an open menu during resize. Matched the browser canvas to the white reading page after Anil spotted a darker strip during bounce.
+- Removed the side tab backgrounds. Paired the bare mark and name with independent Silicon UI buttons. Reduced the top gap to 16–24 px and checked the fade to white at several scroll positions on desktop and phone.
+- Applied Anil’s “and discover interactions” ending to the second paragraph. Checked wrapping and scroll color at five widths from 320 to 1440 px.
+
+## Portal preview (2026-12-18)
+- Studied the first five seconds of the [Mixpanel recording](https://cdn.recent.design/items/c0g5ulz/website/recording/1440.mp4). Anil wanted the reading section first and the portal to follow the visitor’s scroll.
+- Centered the opening on the exchange between the human and agent. Checked that the same scroll position restores the same frame on desktop and phone. Reduced motion skips the transition.
+
+## Duet · 2026-12-18
+- Anil chose Duet from the [six Courier studies](rounds/courier-studies.jpg) in the interactive preview. The other options were Handoff, The right fit, Signature, Many hands and Courier. The studies were drawn in code.
+- The portal opens on the fuchsia. The two birds stay in frame at 320–1920 px. The forward and reverse frames matched at 47% scroll. Checked idle motion, pointer and touch release, reduced motion and JavaScript off.
+- The weakest layout was the headline disappearing under the sticky bar at 320 × 480. The compact layout now leaves 42 px below the bar. The next section is still open.
+- Softened the pointer response to a local color change. In 18 paired frames, the letters, their positions and opacity matched the idle animation. Checked the fade on mouse leave and touch release.
+- Anil chose Color exchange from [five interactive studies](rounds/duet-hover.jpg) with Shimmer, Ripple, ASCII trail and Flutter. Compared the exchanged marks on both birds and the flower against the preview. Checked the fade after mouse and touch release and identical lettering in 55 paired frames.

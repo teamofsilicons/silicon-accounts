@@ -8,7 +8,11 @@ html:has(.page), body:has(.page) { background-color: var(--surface); }
   background: var(--surface);
   color: var(--foreground);
   min-height: 100svh;
-  padding-bottom: 38svh;
+}
+
+.page > main {
+  scroll-margin-top: calc(var(--space-16) + var(--nav-fade) + env(safe-area-inset-top, 0px));
+  outline: none;
 }
 
 .story {
@@ -21,7 +25,6 @@ html:has(.page), body:has(.page) { background-color: var(--surface); }
   font-weight: var(--weight-medium);
   letter-spacing: var(--body-tracking);
   line-height: var(--leading-read);
-  outline: none;
 }
 
 .story p + p { margin-top: 1lh; }

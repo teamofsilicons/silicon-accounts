@@ -27,3 +27,23 @@ Format: `- <decision>. Why: <reason>. (YYYY-MM-DD)`
 - The hero is done. Both backdrops are kept, and the page continues on the Columns frame
   (`72:39`). Why: Anil: "let's keep both for now but continue to develop with the
   columns". (2026-10-19)
+
+- Split the public site into Personal (/), Power users (/poweruser), Enterprise (/enterprise) and Developers (the Accounts docs in the developer portal). Why: people using accounts, operators running Silicons, company admins and app developers need different instructions. Keep the signed-in account home unchanged. (2026-12-14)
+- Start the signed-out home with the two supplied paragraphs on white, keeping every word and image present from the first paint. Why: the visitor should be able to read ahead as scroll restores the color. (2026-12-16)
+- Use the Accounts Allo settings, Silicon UI components and squircle corners throughout the landing page. Anil wants the opening and future sections to share the product's visual language. (2026-12-16)
+- Animate both entry and return for inline illustrations. Keep the pointer cursor for links so readers can tell which marks open a destination. (2026-12-16)
+- Use Orbit for the globe, High five for the cursors and Fan out for the ID card. Each click celebrates the illustration and settles back into its hover pose. (2026-12-16)
+- Give every inline logo link the same Lift off motion and ↗ badge so the new-tab cue is consistent. Change the accents to match the mark, orange for Cloudflare and Silicon blue for Team of Silicons. (2026-12-16)
+- Keep the card fan to the cards alone. Anil asked to remove the blue star so the cards carry the interaction. (2026-12-16)
+- Keep the signed-out navbar sticky. On phones, keep the mark and as much of the wordmark as fits beside a three-bar menu. Create an account is primary. (2026-12-16)
+- Match Silicon UI Tabs with a moving gray hover and blue text only for the current destination. Silicon Accounts stays neutral and links home. Keep personal guides out of the navbar. (2026-12-16)
+- Send Pricing to `/pricing` for the one-sentence answer that Silicon Accounts is free to use. (2026-12-16)
+- Keep the brand and account actions at opposite edges. Center the destinations and a separate GitHub icon together so the wider account controls don’t pull the links off center. (2026-12-16)
+- Tighten spacing and type before moving links into the menu. Keep account actions in sight as long as they fit comfortably. (2026-12-16)
+- Keep the Silicon Accounts mark and name bare. Use separate primary and secondary buttons for Create an account and Log in so the tab treatment belongs to the center links. (2026-12-16)
+- Reduce the space above the navbar and fade scrolling text smoothly into white so it clears the controls without a hard edge. (2026-12-16)
+- End the opening with the invitation to “discover interactions that honor each kind’s strengths.” (2026-12-16)
+- Keep the two paragraphs first. Scrolling farther opens nested colored squares to reveal the illustration and “Extensible auth infra for human-agent collaboration”. Stopping holds the frame and scrolling back closes the squares. (2026-12-18)
+- Use Duet in the portal. The coral hummingbird is drawn in dots and the blue one in squares, including their beaks. Sharing a fuchsia shows how a person and an agent can work together while keeping distinct identities. Anil chose subtle ASCII motion with a local pointer response and no stars. (2026-12-18)
+- Keep Duet’s letters on their idle rhythm. Hover and touch tint a few nearby pixels and fade on release. The earlier burst of extra letters drew too much attention. (2026-12-18)
+- Use Color exchange for Duet. Hover or touch gives the coral bird blue squares, the blue bird coral dots and the flower both. The earlier tint was hard to see. Trading colors keeps the letters on their idle rhythm. (2026-12-18)

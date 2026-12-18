@@ -644,3 +644,32 @@ Each work row in Your Accounts leads with that work profile’s picture. Its org
 ## 2026-11-19: Team of Silicons' default sign-in card ships
 - An app that kept the default look signs in on Team of Silicons' card: vertical (one column, 30rem), the bar "Sign in with Team of Silicons" across its top, over the cloud painting (Painted; Anil confirms the licence), Help, Privacy and Terms under it, Powered by at the foot. Why: Anil chose /__accounts-signin's Default style ("let's ship the default"; vertical, but the playground keeps horizontal). (2026-11-19)
 - Companies keep their own design: an app with its own branding keeps its colours, fonts, logo, layout and background (UNDERSTANDING.md "Making the pages your own"); /__accounts-signin's "App's own" style shows Acme Notes' split, dark page as the example. Why: the contract; Anil, 2026-11-19. (2026-11-19)
+
+## Signed-out home · 2026-12-16
+
+- Use the site's Allo type roles, Silicon UI controls and squircle surfaces on the landing page.
+  Anil wants the first section and subsequent sections to match the account site.
+- Keep the reading area still while illustrations react and settle back. Only the linked logos get
+  a pointer cursor. Decorative artwork stays outside the tab order.
+- Use the same Lift off motion and ↗ badge on every inline logo link. Match the accent to the
+  logo so the action stays recognizable across brands.
+- The sticky navbar uses Silicon UI’s Tabs hover and corner tokens. Gray follows the pointer.
+  Only the current destination gets blue text. The home link stays neutral. On phones the
+  three-bar menu holds the account actions and four destinations. Create an account comes first.
+- Keep only the cards in the ID fan. The two cursors keep their spark.
+- Center the four links and a separate GitHub mark between the brand and account controls.
+  Reduce spacing and label size first. Below 52rem the links move into the menu. Below 38rem
+  the account actions follow. Match the document canvas to the reading page during overscroll.
+- Keep the wordmark bare and use separate Silicon UI buttons for the two account actions.
+  Let the text fade into white below the controls. Keep focus outlines above the fade.
+- The second paragraph invites technologists and designers to discover interactions that honor
+  each kind’s strengths.
+
+## Signed-out portal · 2026-12-18
+
+- Start with the two paragraphs. Below them, use scroll position to open and close the squares
+  around the person and agent. Show the finished section directly for reduced motion.
+- Anil chose [Duet](../../landing/apps/accounts/rounds/courier-studies.jpg). A shared flower
+  connects the two birds while round dots and square pixels distinguish their identities.
+  Use Color exchange on hover and touch. The birds borrow each other’s dots and squares
+  while the lettering keeps its idle rhythm.

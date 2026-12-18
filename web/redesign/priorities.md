@@ -5,12 +5,14 @@ move done items to Done (with the commit), add what came up, keep Now to one ite
 Decisions are in [decisions.md](decisions.md); every change is in [log.md](log.md). The product contract is
 `../../understanding/UNDERSTANDING.md` (never edited); the design brief is `../../Silicon Accounts Redesign Design Review.md`.
 
-Last updated: 2026-11-28
+Last updated: 2026-12-18
 
 ## Now
 1. developer-site e2e suites still use the old hosted sign-in words ("Email", "Create account": j-pages, b-bff-session,
    f-signin-tab, h-details, i-flows); auth-flows-oidc needs openid-client installed.
 ## Next
+0. Decide what follows Duet on the signed-out home. Preserve Color exchange, the sticky navbar,
+   fade to white and inline motions in landing/apps/accounts/decisions.md.
 1. The developer site's vendored Silicon UI: bring in #30 and #31 (6 of the overlays audit's last 7 failures; its ⌘K
    menu and docs search can then drop direct Radix).
 2. Clear the remaining tolerated exceptions (eslint-suppressions.json, CSS baseline) as each screen is rebuilt.

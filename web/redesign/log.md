@@ -505,3 +505,44 @@ Your Accounts now uses the same profile pictures as the top-right picker. Work r
 - 2026-11-28 decision: menu and list option rows stay at Silicon UI 0.7's 32 px (were 36 on 0.6); Anil: "32px it is" (redesign/{decisions,prototype-differences,priorities}.md)
 - 2026-11-28 wip page bar: every page's bar is Silicon UI 0.7.2's PageBar (parent link via Breadcrumb includesCurrent={false}); parts/page-bar.tsx and its CSS, with the li:last-child hack, are gone. Typecheck and lint pass; /__apps-empty checked at 1440.
 - 2026-11-28 release: PRs 29 and 30 (AppShell, AccountMenu, PageBar) merged into main and live as accounts-web-pr30-782b373 (deploy/README.md); compact's 2834cf6 not released. Account screens wait for a visible dialog (`[role='dialog']:visible`): the closed account menu is a role=dialog popover, which timed out the 1440 dialog screens (components/account/screens.ts)
+
+## 2026-12-16 · Signed-out home
+
+The opening paragraphs use Allo with Silicon UI's roundness, tracking and reading line height.
+Sign in and Menu use ButtonLink and Button. NavList sits inside the native popover so personal
+guides can still link to `/#guides`. The menu and inline logo tiles use the shared squircle runtime.
+
+Revised the opening copy and separated scroll color from movement. The two linked tiles straighten
+on hover or focus. The globe, cursor pair and ID card respond inside fixed bounds. The artwork
+stays still under reduced motion. Verified hover and return in the local preview.
+
+Applied Orbit to the globe, High five to the cursors and Fan out to the ID card. Both links use
+Lift off and show a ↗ badge on hover or keyboard focus. Tested clicks, new tabs and the return
+to the reading page on localhost. Tightened the orbit and card fan to clear adjacent letters.
+
+Replaced the signed-out header with a sticky navbar and a compact phone menu. The brand links
+home, and the pricing link opens `/pricing`. Removed the personal guide menu and sent personal
+guide back links to `/`. Checked the tab radii against `/__tabs` and used Silicon UI's fluid hover
+directly. Verified both local account entry screens, keyboard focus, and mobile navigation.
+Removed the star from the ID card animation.
+
+Moved the brand and account actions to opposite edges. Centered the links with a standalone
+GitHub button and added GitHub to the menu. Checked the links, focus, touch and resizing through
+both breakpoints. Verified the root, body and page share the same white on `/` and `/pricing`.
+
+Removed the tab backgrounds from both sides of the navbar. The brand links home and Log in
+uses the secondary ButtonLink. Reduced top spacing to 16–24 px and checked the white gradient
+at three scroll positions, including the phone menu’s focus outline.
+
+Updated the opening’s last clause to “and discover interactions that honor each kind’s strengths.”
+Checked the rendered text and scroll color on desktop, tablet and phone.
+
+## 2026-12-18 · Signed-out portal
+
+Kept the two opening paragraphs and added an illustrated section below them. Scrolling opens
+the portal and scrolling back closes it. The screen runner captures the text, portal and final
+illustration separately at the device's viewport size.
+
+Duet replaces the landscape in the portal. Anil picked Color exchange for mouse and touch.
+The birds trade a few colored marks while the letters keep the same timing and density.
+Verified that both birds fit on phones and that the still print works without JavaScript.

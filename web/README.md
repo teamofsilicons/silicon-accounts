@@ -662,8 +662,13 @@ The eleven guides at `/guides/<guide>` use `components/guides/topics.ts` and How
 `lib/audiences.ts` maps each audience to its guides. `lib/public-pages.ts` keeps the original ten
 `/poweruser/<guide>` bookmarks as redirects. The previous drafts are preserved but no longer served.
 
-**2026-12-16, signed-out home.** `/` now renders `components/landing/reading-page.tsx`. The opening
-paragraphs use the site's Allo settings and regain color on scroll. The signed-out pages share
+**2026-12-18, signed-out home.** `/` renders `components/landing/reading-page.tsx`. The opening
+paragraphs use the site's Allo settings and regain color on scroll. Below them, `reading-progress.tsx`
+maps scroll position to the nested squares in `portal-hero.module.css`. Scrolling back closes the
+opening. The birds and flower are a single print in `public/reading/duet.webp`. As the portal
+opens, `duet.ts` samples its colors once and animates a few characters over the print.
+Reduced motion and JavaScript off both show the still artwork and headline directly.
+The signed-out pages share
 `components/landing/reading-nav.tsx`. The four links and GitHub mark share the center of the
 sticky navbar and use Silicon UI's fluid hover. Below 52rem they move into Popover and NavList.
 Below 38rem the account actions join them. The wordmark and personal guide pages link home.

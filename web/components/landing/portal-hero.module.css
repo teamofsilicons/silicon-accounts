@@ -1,0 +1,141 @@
+.stage {
+  position: relative;
+  isolation: isolate;
+}
+
+.hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 100dvh;
+  overflow: clip;
+  background: var(--surface);
+  text-align: center;
+}
+
+.content {
+  /* Trim only the blank edges of the 5:2 print on narrow screens. */
+  --art-height: min(46vw, 48svh);
+  --foot: clamp(var(--space-related), 10svh - var(--space-12), var(--space-block));
+  display: flex;
+  flex-direction: column;
+  padding-bottom: var(--foot);
+}
+
+.copy {
+  padding: clamp(var(--space-24), 16svh, calc(var(--space-24) + var(--space-16))) var(--edge) 4svh;
+}
+
+.copy h1 {
+  max-width: 13em;
+  margin-inline: auto;
+  font: var(--h1);
+  font-size: clamp(var(--text-3xl), min(6.35vw, 8.4svh), calc(var(--text-5xl) + var(--space-inset)));
+  font-weight: var(--weight-medium);
+  line-height: 1.04;
+  letter-spacing: var(--tracking-display);
+  text-wrap: balance;
+}
+
+.copy h1 > span { display: block; color: var(--accent-ink); }
+.copy h1 span span { white-space: nowrap; }
+.copy p {
+  max-width: 25em;
+  margin: min(var(--space-block), 3svh) auto 0;
+  font: var(--body);
+  font-size: clamp(var(--text-base), min(1.55vw, 2.6svh), var(--text-xl));
+  color: var(--text-secondary);
+  letter-spacing: var(--body-tracking);
+  text-wrap: balance;
+}
+
+.duet {
+  position: relative;
+  align-self: center;
+  height: var(--art-height);
+  aspect-ratio: 5 / 2;
+}
+
+.duet img { width: 100%; }
+.duet canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+@media (width < 36rem) {
+  .copy { padding-block: var(--space-24) 6svh; }
+  .copy h1 { font-size: clamp(calc(var(--text-2xl) + var(--space-1)), min(10.8vw, 6svh), var(--text-4xl)); }
+  .copy p { max-width: 22em; font-size: clamp(var(--text-base), 2.25svh, var(--text-lg)); }
+}
+
+@media (height < 36rem) {
+  .content { --art-height: min(43vw, 38svh); --foot: var(--space-related); }
+  .copy { padding-block: var(--space-24) var(--space-related); }
+  .copy h1 { font-size: clamp(var(--text-2xl), 8.5svh, var(--text-3xl)); }
+  .copy p { max-width: 30em; margin-top: var(--space-related); font-size: var(--text-base); }
+}
+
+@media (height < 23rem) {
+  .content { --art-height: 30svh; }
+}
+
+.portal { display: none; }
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  :global(html[data-js]) .track::after {
+    content: "";
+    display: block;
+    height: 120svh;
+  }
+  :global(html[data-js]) .stage {
+    position: sticky;
+    top: 0;
+    --size: min(86vw, 90svh);
+    --open: clamp(0, (var(--progress, 0) - .2) / .8, 1);
+    --radius: calc(var(--size) * .19 + (56svmax - var(--size) * .19) * var(--open) * var(--open));
+  }
+
+  :global(html[data-js]) .portal {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    overflow: clip;
+  }
+
+  .portal span {
+    --sq-r: 15%;
+    --sunset: color-mix(in oklch, var(--accent), var(--silicon-mark-2-from) min(100%, var(--i) * 14.3%));
+    --travel: max(0, var(--progress, 0) - var(--i) * .015);
+    position: absolute;
+    width: var(--size);
+    aspect-ratio: 1;
+    background: color-mix(in oklab, var(--sunset), var(--surface) max(0%, (var(--i) - 7) * 16%));
+    transform: scale(calc(1 - var(--i) * .05 + var(--travel) * var(--travel) * 3.3));
+  }
+
+  :global(html[data-js]) .hero {
+    clip-path: inset(calc(50% - var(--radius)) round calc(var(--radius) * .3));
+  }
+
+  :global(html[data-js]) .content {
+    /* Center the flower in the opening, then ease the whole composition into place. */
+    --drop: clamp(0, (var(--progress, 0) - .36) / .52, 1);
+    transform: translateY(calc((var(--art-height) / 2 + var(--foot) - 50%) * (1 - var(--drop) * var(--drop) * (3 - 2 * var(--drop)))));
+  }
+
+  :global(html[data-js]) .duet {
+    opacity: clamp(0, (var(--progress, 0) - .22) * 4, 1);
+  }
+
+  :global(html[data-js]) .copy {
+    --show: clamp(0, (var(--progress, 0) - .76) / .2, 1);
+    opacity: var(--show);
+    transform: translateY(calc(var(--space-block) * (1 - var(--show))));
+  }
+}
