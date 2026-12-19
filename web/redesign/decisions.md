@@ -673,3 +673,18 @@ Each work row in Your Accounts leads with that work profile’s picture. Its org
   connects the two birds while round dots and square pixels distinguish their identities.
   Use Color exchange on hover and touch. The birds borrow each other’s dots and squares
   while the lettering keeps its idle rhythm.
+
+## Signed-out portal · 2026-12-19
+
+- Use the shared squircle geometry for the portal, including its opening. Offset the
+  colored bands from one curve so they stay parallel. Keep the scroll distance, let
+  the portal cover the navbar, and keep keyboard focus visible above it.
+- Anil chose Pixel bloom. Let scrolling form the flower and both birds from their dots
+  and squares. Use the same marks at any given scroll position so reversing retraces
+  the reveal. Keep the existing lettering and Color exchange on the finished illustration.
+- Pre-render the bloom and prepare the glyphs before interaction. Scrolling and pointer
+  movement target 120 Hz. Keep the slow lettering on its own schedule so moving the
+  pointer only repaints Color exchange. (2026-12-19)
+- Match the bloom to Duet’s grid. Blend colors under one vector stencil so the marks
+  keep their edges through the zoom. Size the print and interactive layers for the
+  display, up to the 4800-pixel artwork. (2026-12-19)

@@ -397,3 +397,20 @@ One block per round, newest at the bottom.
 - The weakest layout was the headline disappearing under the sticky bar at 320 × 480. The compact layout now leaves 42 px below the bar. The next section is still open.
 - Softened the pointer response to a local color change. In 18 paired frames, the letters, their positions and opacity matched the idle animation. Checked the fade on mouse leave and touch release.
 - Anil chose Color exchange from [five interactive studies](rounds/duet-hover.jpg) with Shimmer, Ripple, ASCII trail and Flutter. Compared the exchanged marks on both birds and the flower against the preview. Checked the fade after mouse and touch release and identical lettering in 55 paired frames.
+
+## Portal and hero entrance · 2026-12-19
+
+- The portal starts smaller and passes over the navbar. Eight bands follow a single Silicon squircle. The reading section and the length of the scroll stay the same.
+- Anil chose Pixel bloom from [five interactive studies](rounds/hero-reveals.jpg) with Pull back, Rendezvous, Type first and Dot and square.
+- The page passed forward and reverse checks at eight viewport sizes, including 320 × 480 and 2560 × 1080. The navbar is usable again at the end. Reduced motion and JavaScript off both give the finished hero.
+- Checked the chosen entrance at 560 px as well. The top leaf clears the caption as it appears. The bloom holds still between scrolls and returns to the same pixels on reversal. Color exchange works on both birds after the reveal.
+
+## Pixel bloom performance · 2026-12-19
+
+- Compared drawing each mark on scroll, blending canvases and blending pre-rendered WebP tiles. Chose the tiles. The browser can reuse the print and interpolate between 18 frames. On a standard-density laptop the sheet and smaller print together weigh 229 KiB.
+- The 120 Hz target allows 8.33 ms per frame. Check the first entry, reverse scroll and pointer separately. The reference machine is a fifth-generation Core i3 with 2 GB of RAM. The local tests use CPU throttling on a Mac and cannot certify that hardware.
+
+## Pixel bloom detail · 2026-12-19
+
+- Anil flagged the soft flower and beaks during the zoom and asked for Pro Display XDR quality. Compared a larger bitmap, a coarse grid and a vector stencil aligned to the final marks. The aligned grid kept the flower sharp through the transition to Duet.
+- Inspected the reveal at 30% scroll and the finished illustration at 6016 × 3384 in Chromium and WebKit. The original drawing now has a 4800-pixel export for large displays. Smaller screens can still load the 1200- or 2400-pixel prints.

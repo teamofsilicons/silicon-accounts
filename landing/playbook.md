@@ -24,9 +24,14 @@ back to its decision, so it never says more than we've agreed.
 
 The [Accounts opening](apps/accounts/decisions.md) starts with two paragraphs. Scrolling farther
 opens the portal onto the product description and [Duet](apps/accounts/rounds/courier-studies.jpg).
-Center the opening on the fuchsia and keep both birds visible on phones. Stopping holds the
-portal in place and reversing closes it. Hover or touch briefly trades the birds’ dots and
-squares near the pointer. The letters keep their idle rhythm.
+Leave a full viewport around the small squircle. Draw the bands from one contour so each
+stays the same width through the corners. Expand over the navbar and let it return as the
+hero settles. In [Pixel bloom](apps/accounts/rounds/hero-reveals.jpg), dots and squares spread
+from the fuchsia through both birds as the illustration settles below the heading. Bring the
+two parts of the heading into focus in order, then the caption. Check both wingtips on a phone.
+Stopping holds the bloom in place and reversing closes it. Hover or touch briefly trades the birds’ dots and
+squares near the pointer. The letters keep their idle rhythm. Pre-render the bloom frames and
+check the first scroll on a cold page as well as the return trip.
 With reduced motion, show the complete still illustration below the same words.
 
 For the [current Accounts navbar](apps/accounts/decisions.md), keep the bare brand left and two

@@ -41,7 +41,6 @@ html:has(.page), body:has(.page) { background-color: var(--surface); }
     --ink: 0;
     --gray: color-mix(in srgb, var(--neutral-6) 48%, var(--neutral-7));
     color: color-mix(in srgb, var(--tone, var(--foreground)) calc(100% * var(--ink)), var(--gray));
-    transition: color var(--duration-standard) var(--ease-standard);
   }
   :global(html[data-js]) [data-word] :is(.art, .source) {
     --color: max(var(--ink), var(--engaged));

@@ -8,10 +8,43 @@ export const screens: ScreenSpec[] = [
     },
   },
   {
+    name: "landing-portal-cover", path: "/", as: "signed-out", fullPage: false,
+    prepare: async page => {
+      await page.locator("[data-portal]").evaluate(portal => {
+        const { top, height } = portal.getBoundingClientRect();
+        window.scrollBy(0, top + (height - innerHeight) * 2 / 3);
+      });
+      await page.waitForFunction(() => {
+        const brand = document.querySelector("header a")!.getBoundingClientRect();
+        return document.elementFromPoint(brand.left + brand.width / 2, brand.top + brand.height / 2)?.closest("[data-portal]");
+      });
+      await page.locator("[data-bloom]").evaluate(async bloom => {
+        const sheet = new Image(), stencil = new Image();
+        sheet.src = "/reading/duet-bloom.webp";
+        stencil.src = "/reading/duet-stencil.svg";
+        await Promise.all([sheet.decode(), stencil.decode()]);
+        const { backgroundImage, backgroundPositionY, opacity, imageRendering } = getComputedStyle(bloom);
+        if (imageRendering !== "pixelated" || !getComputedStyle(bloom, "::after").backgroundImage.includes("duet-stencil.svg")) {
+          throw new Error("Pixel bloom needs unfiltered colors and a vector stencil");
+        }
+        if (!backgroundImage.includes("duet-bloom.webp") || parseFloat(backgroundPositionY) < 0 || +opacity <= 0 || +opacity >= 1) {
+          throw new Error("Pixel bloom should be blending into Duet");
+        }
+      });
+    },
+  },
+  {
     name: "landing-hero", path: "/", as: "signed-out", fullPage: false,
     prepare: async page => {
       await page.locator("[data-portal]").evaluate(portal => portal.scrollIntoView({ block: "end" }));
       await page.locator("[data-duet] img").evaluate((image: HTMLImageElement) => image.decode());
+      await page.waitForFunction(() => {
+        if (matchMedia("(prefers-reduced-motion: reduce)").matches) return true;
+        const art = document.querySelector<HTMLElement>("[data-duet]")!;
+        const pixels = Math.min(4800, Math.round(art.clientWidth * devicePixelRatio));
+        return [...art.querySelectorAll("canvas")].every(layer => layer.width === pixels);
+      });
+      await page.locator("header a").first().click({ trial: true });
     },
   },
   { name: "landing-pricing", path: "/pricing", as: "signed-out" },

@@ -40,6 +40,9 @@ where each line came from.
       candidate for one. _(seed)_
 
 ## Craft
+- [ ] **Nested squircles.** Follow one band from a straight edge through a corner at rest
+      and halfway through the motion. Its width should stay constant, with a smaller curve
+      on the inside. _(Accounts portal, 2026-12-19)_
 - [ ] **Edges are visible at 1×.** Check borders and rings at 1× and 4×. An inside gradient
       stroke close to the fill colour reads as no border at all. _(from R8: Anil spotted
       buttons with no visible border)_
@@ -66,7 +69,8 @@ where each line came from.
 - [ ] **Contrast.** Text is at least 4.5:1, large display text at least 3:1. _(seed)_
 - [ ] **Reduced motion.** Every animation has a still equivalent. _(seed)_
 - [ ] **Illustration detail.** Check small details at full resolution and both edges on a phone.
-      The birds’ beaks share the pixel texture of their feathers. _(Accounts Duet, 2026-12-18)_
+      Pause midway through a zoom at 2× density. Look for distinct dots and squares in the
+      birds’ beaks and the flower as well as in the finished print. _(Accounts Duet, 2026-12-19)_
 - [ ] **Hover and return.** Check both directions while scrolling. Only actionable elements should
       show the pointer cursor. _(Accounts reading section, 2026-12-16)_
 - [ ] **Light and dark.** Both themes are checked. _(seed)_

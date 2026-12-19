@@ -38,7 +38,8 @@
   text-wrap: balance;
 }
 
-.copy h1 > span { display: block; color: var(--accent-ink); }
+.copy h1 > span { display: block; }
+.copy h1 > span:last-child { color: var(--accent-ink); }
 .copy h1 span span { white-space: nowrap; }
 .copy p {
   max-width: 25em;
@@ -58,7 +59,8 @@
 }
 
 .duet img { width: 100%; }
-.duet canvas {
+.bloom, .duet canvas {
+  display: none;
   position: absolute;
   inset: 0;
   width: 100%;
@@ -93,49 +95,81 @@
   :global(html[data-js]) .stage {
     position: sticky;
     top: 0;
-    --size: min(86vw, 90svh);
-    --open: clamp(0, (var(--progress, 0) - .2) / .8, 1);
-    --radius: calc(var(--size) * .19 + (56svmax - var(--size) * .19) * var(--open) * var(--open));
-  }
-
-  :global(html[data-js]) .portal {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    pointer-events: none;
     overflow: clip;
   }
 
-  .portal span {
-    --sq-r: 15%;
-    --sunset: color-mix(in oklch, var(--accent), var(--silicon-mark-2-from) min(100%, var(--i) * 14.3%));
-    --travel: max(0, var(--progress, 0) - var(--i) * .015);
+  /* In document order the portal paints over the sticky bar until the white center clears it. */
+  :global(html[data-js]) .track:not([data-open]) .stage {
+    z-index: var(--layer-sticky);
+    pointer-events: none;
+  }
+
+  :global(html[data-js]) .track:not([data-open]) .portal {
     position: absolute;
-    width: var(--size);
-    aspect-ratio: 1;
-    background: color-mix(in oklab, var(--sunset), var(--surface) max(0%, (var(--i) - 7) * 16%));
-    transform: scale(calc(1 - var(--i) * .05 + var(--travel) * var(--travel) * 3.3));
+    z-index: var(--layer-raised);
+    top: 50%;
+    left: 50%;
+    translate: -50% -50%;
+    display: block;
+    scale: 0;
+    max-width: none;
+    pointer-events: none;
   }
 
-  :global(html[data-js]) .hero {
-    clip-path: inset(calc(50% - var(--radius)) round calc(var(--radius) * .3));
+  .portal use {
+    --sunset: color-mix(in oklch, var(--accent), var(--silicon-mark-2-from) min(100%, var(--i) * 20%));
+    stroke: color-mix(in oklab, var(--sunset), var(--surface) max(0%, (var(--i) - 5) * 24%));
+    pointer-events: visibleStroke;
   }
 
-  :global(html[data-js]) .content {
-    /* Center the flower in the opening, then ease the whole composition into place. */
-    --drop: clamp(0, (var(--progress, 0) - .36) / .52, 1);
-    transform: translateY(calc((var(--art-height) / 2 + var(--foot) - 50%) * (1 - var(--drop) * var(--drop) * (3 - 2 * var(--drop)))));
+  :global(html[data-js]) .track:not([data-open]) .hero {
+    pointer-events: auto;
   }
 
-  :global(html[data-js]) .duet {
-    opacity: clamp(0, (var(--progress, 0) - .22) * 4, 1);
+  :global(html[data-js]) .track:not([data-open]) :is(.portal, .duet) {
+    will-change: transform;
   }
 
-  :global(html[data-js]) .copy {
-    --show: clamp(0, (var(--progress, 0) - .76) / .2, 1);
-    opacity: var(--show);
-    transform: translateY(calc(var(--space-block) * (1 - var(--show))));
+  :global(html[data-js]) .track:not([data-open]) .bloom > div {
+    will-change: opacity;
+  }
+
+  :global(html[data-js]) .duet canvas {
+    display: block;
+  }
+
+  .duet canvas[data-letters] { pointer-events: none; }
+
+  :global(html[data-js]) .bloom, :global(html[data-js]) .bloom > div {
+    display: block;
+    height: 100%;
+    background: var(--surface) url("/reading/duet-bloom.webp") no-repeat 0 -100% / 300% 600%;
+    image-rendering: pixelated;
+    pointer-events: none;
+  }
+
+  /* Align cell centers with the print, then cut the same dots and squares out of both frames. */
+  :global(html[data-js]) .bloom {
+    translate: calc(-50% / 240) calc(-50% / 96);
+  }
+
+  :global(html[data-js]) .bloom::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: url("/reading/duet-stencil.svg") no-repeat center / 100% 100%;
+    image-rendering: auto;
+  }
+
+  :global(html[data-js]) .track:not([data-open]) .copy h1 > span {
+    --fade: calc(1 - var(--show, 0));
+    opacity: var(--show, 0);
+    transform: translateY(calc(2svh * var(--fade))) scale(calc(1 + .034 * var(--fade)));
+    filter: blur(calc(var(--space-related) * var(--fade)));
+  }
+
+  :global(html[data-js]) .track:not([data-open]) .copy p {
+    opacity: var(--show, 0);
+    filter: blur(calc(var(--space-related) * .625 * (1 - var(--show, 0))));
   }
 }

@@ -5,7 +5,7 @@ function progress(t: number, start: number, end: number) {
   return Math.max(0, Math.min(1, (t - start) / (end - start)));
 }
 
-function smooth(t: number, start: number, end: number) {
+export function smooth(t: number, start: number, end: number) {
   const x = progress(t, start, end);
   return x * x * (3 - 2 * x);
 }

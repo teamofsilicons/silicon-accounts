@@ -8,6 +8,9 @@
   background: var(--surface);
 }
 
+/* Keep keyboard focus visible even while the portal crosses the bar. */
+.header:has(:focus-visible) { z-index: calc(var(--layer-sticky) + 1); }
+
 .header::after {
   content: "";
   position: absolute;
