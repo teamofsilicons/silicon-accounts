@@ -221,3 +221,11 @@ Silicon's activity, automation, cloud services, per-field sharing.
 The profile menu adds independent personal accounts and their linked work accounts. Home shows one pending item at a time with the full count, and keeps the introduction visible while both Apps and Silicons are empty. Personal info shows both contact editors even before an address has been added. These changes follow the requested behavior.
 
 The requested Your Accounts layout gives the person and organization distinct places in each work row. The account picture leads the row and the organization logo accompanies its name.
+
+## Signed-out home · 2026-12-19
+
+- Category 6, kept. Anil chose Pixel bloom for the signed-out landing page, which sits
+  outside the account prototype. The squircle opens over the navbar and reveals Duet.
+
+- Category 6, requested on 2026-12-20. The signed-out home now uses Silk split to
+  frame Pixel bloom. This change stays outside the account prototype.

@@ -1,30 +1,15 @@
 import Image from "next/image";
-import { useId, type CSSProperties } from "react";
-import { squirclePath } from "@/lib/squircle/core";
+import type { CSSProperties } from "react";
 import styles from "./portal-hero.module.css";
 
-// Stroke one smoothed contour outwards so every band stays the same width through a bend.
-const bands = 8;
-const inset = 180;
-const opening = squirclePath({ x: inset, y: inset, width: 1000 - 2 * inset, height: 1000 - 2 * inset, radius: 90, smoothing: 1 });
-
 export function PortalHero() {
-  const frame = useId();
   return (
     <div data-portal="" className={styles.track}>
-      <div className={styles.stage} style={{ "--opening": .5 - inset / 1000 } as CSSProperties}>
-        <svg className={styles.portal} width="1000" height="1000" viewBox="0 0 1000 1000" aria-hidden="true">
-          <defs>
-            <path id={frame} d={opening} />
-            <clipPath id={`${frame}-rim`}>
-              <path clipRule="evenodd" d={`M0 0H1000V1000H0Z${opening}`} />
-            </clipPath>
-          </defs>
-          <g clipPath={`url(#${frame}-rim)`} fill="none">
-            {Array.from({ length: bands }, (_, i) => (
-              <use key={i} href={`#${frame}`} strokeWidth={2 * inset * (1 - i / bands)} style={{ "--i": i } as CSSProperties} />
-            ))}
-          </g>
+      <div className={styles.stage}>
+        <svg className={styles.portal} width="100%" height="100%" aria-hidden="true">
+          {Array.from({ length: 8 }, (_, i) => (
+            <path key={i} style={{ "--i": i } as CSSProperties} />
+          ))}
         </svg>
         <section className={styles.hero}>
           <div className={styles.content}>

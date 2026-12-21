@@ -662,10 +662,11 @@ The eleven guides at `/guides/<guide>` use `components/guides/topics.ts` and How
 `lib/audiences.ts` maps each audience to its guides. `lib/public-pages.ts` keeps the original ten
 `/poweruser/<guide>` bookmarks as redirects. The previous drafts are preserved but no longer served.
 
-**2026-12-18, signed-out home.** `/` renders `components/landing/reading-page.tsx`. The opening
-paragraphs use the site's Allo settings and regain color on scroll. Below them, `reading-progress.tsx`
-maps scroll position to the nested squares in `portal-hero.module.css`. Scrolling back closes the
-opening. The birds and flower are a single print in `public/reading/duet.webp`. As the portal
+**2026-12-20, signed-out home.** `/` renders `components/landing/reading-page.tsx`. The opening
+paragraphs use the site's Allo settings and regain color on scroll. Below the last line,
+`reading-progress.tsx` drives Silk split. `silk-split.ts` draws the eight bands and clips the
+hero to their opening. Scrolling back folds them into a small squircle.
+The birds and flower are a single print in `public/reading/duet.webp`. As the portal
 opens, `duet.ts` samples its colors once and animates a few characters over the print.
 Reduced motion and JavaScript off both show the still artwork and headline directly.
 The signed-out pages share

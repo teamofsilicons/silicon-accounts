@@ -4,7 +4,27 @@ export const screens: ScreenSpec[] = [
   {
     name: "landing-portal", path: "/", as: "signed-out", fullPage: false,
     prepare: async page => {
-      await page.locator("[data-portal]").evaluate(portal => portal.scrollIntoView());
+      await page.locator("[data-portal]").evaluate(portal => {
+        window.scrollBy(0, portal.getBoundingClientRect().top - innerHeight * .12);
+      });
+      await page.waitForFunction(() => {
+        const mark = document.querySelector("[data-portal] svg path")!.getBoundingClientRect();
+        return mark.width >= 15 && mark.width < 24 && Math.abs(mark.width - mark.height) < 1;
+      });
+    },
+  },
+  {
+    name: "landing-portal-split", path: "/", as: "signed-out", fullPage: false,
+    prepare: async page => {
+      await page.locator("[data-portal]").evaluate(portal => {
+        const { top, height } = portal.getBoundingClientRect();
+        window.scrollBy(0, top + (height - innerHeight) * .42);
+      });
+      await page.waitForFunction(() => {
+        const bands = document.querySelectorAll("[data-portal] svg path");
+        return bands.length === 8 && bands[0].getBoundingClientRect().height > innerHeight
+          && document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest("[data-duet]");
+      });
     },
   },
   {

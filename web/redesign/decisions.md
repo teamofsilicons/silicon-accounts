@@ -688,3 +688,9 @@ Each work row in Your Accounts leads with that work profile’s picture. Its org
 - Match the bloom to Duet’s grid. Blend colors under one vector stencil so the marks
   keep their edges through the zoom. Size the print and interactive layers for the
   display, up to the 4800-pixel artwork. (2026-12-19)
+
+## Signed-out portal · 2026-12-20
+
+- Anil chose [Silk split](../../landing/apps/accounts/rounds/portal-choreography-1.jpg).
+  Place a small eight-color squircle below the last sentence. Stretch it into two ribbons
+  that part around Pixel bloom. Preserve the page length and let scroll position control both directions.

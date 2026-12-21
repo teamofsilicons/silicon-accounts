@@ -24,9 +24,10 @@ back to its decision, so it never says more than we've agreed.
 
 The [Accounts opening](apps/accounts/decisions.md) starts with two paragraphs. Scrolling farther
 opens the portal onto the product description and [Duet](apps/accounts/rounds/courier-studies.jpg).
-Leave a full viewport around the small squircle. Draw the bands from one contour so each
-stays the same width through the corners. Expand over the navbar and let it return as the
-hero settles. In [Pixel bloom](apps/accounts/rounds/hero-reveals.jpg), dots and squares spread
+Place the [Silk split](apps/accounts/rounds/portal-choreography-1.jpg) mark just below the
+last line. Start with a closed squircle even on tall displays. Let it rise to the center,
+stretch over the navbar and part in two. The navbar returns as the hero settles.
+In [Pixel bloom](apps/accounts/rounds/hero-reveals.jpg), dots and squares spread
 from the fuchsia through both birds as the illustration settles below the heading. Bring the
 two parts of the heading into focus in order, then the caption. Check both wingtips on a phone.
 Stopping holds the bloom in place and reversing closes it. Hover or touch briefly trades the birds’ dots and

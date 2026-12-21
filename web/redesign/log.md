@@ -583,3 +583,16 @@ Checked the flower, beaks, lettering and pointer in Chromium and WebKit at a sim
 In three uncapped 1366 × 768 Chromium runs with software rendering and 6× CPU throttling,
 the average interval was 4.7 ms forward and 5.4 ms backward. Some intervals exceeded
 8.33 ms. These timings measure browser callbacks on the development Mac.
+
+## 2026-12-20 · Silk split
+
+The small squircle follows the last sentence. Eight SVG contours stretch and part
+around Pixel bloom, then stop updating once the bands clear the viewport. Reversing
+the scroll retraces the same curves. The still version skips the scroll track.
+
+Checked 16 viewport sizes in Chromium and WebKit, including portrait and landscape
+phones. Inspected the opening, split and finished print in 6016 × 3384 captures.
+Keyboard focus, touch, mouse, reduced motion, print and JavaScript off passed.
+In three uncapped Chromium runs at 1366 × 768 with software rendering and 6× CPU
+throttling, callbacks averaged 6.7 ms forward and 6.9 ms backward. The 95th percentiles
+were 10.2 ms and 10.5 ms. The requested i3 and physical XDR remain untested.

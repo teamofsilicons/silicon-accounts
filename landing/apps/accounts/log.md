@@ -414,3 +414,14 @@ One block per round, newest at the bottom.
 
 - Anil flagged the soft flower and beaks during the zoom and asked for Pro Display XDR quality. Compared a larger bitmap, a coarse grid and a vector stencil aligned to the final marks. The aligned grid kept the flower sharp through the transition to Duet.
 - Inspected the reveal at 30% scroll and the finished illustration at 6016 × 3384 in Chromium and WebKit. The original drawing now has a 4800-pixel export for large displays. Smaller screens can still load the 1200- or 2400-pixel prints.
+
+## Portal print marks · 2026-12-20
+
+- Anil asked how small the mark at the end of the reading section could be. The [four studies](rounds/portal-marks.jpg) start with a row of CMYK dots (Press dots), the paragraph’s final period (Full stop), a grid of four squircles (Four corners) or a printer’s registration mark (Overprint). Each opens into Pixel bloom. Selection is open.
+- Checked forward and reverse motion, wheel, drag, keyboard and reduced motion in Chromium and WebKit at widths from 320 to 1024 px. The screenshots show the end of the paragraph and three close-ups of the transition.
+
+## Tiny marks in motion · 2026-12-20
+
+- Anil clarified that the CMYK example was about the mark’s scale. All twelve studies use the eight colors sampled from the portal on the local page. The first six are [Silk split, Crossflight, Paper fan, Pixel flock, Shuffle and Undertow](rounds/portal-choreography-1.jpg). The next six are [Skipping stone, Pleats, Petals, High tide, Weave and Relay](rounds/portal-choreography-2.jpg).
+- Checked all twelve at 320, 390, 736 and 1024 px in Chromium and WebKit. Pausing or dragging the slider holds the same point when switching designs. The choice of motion is open.
+- Anil chose Silk split from the twelve interactive studies. The signed-out home uses the original eight colors and keeps the previous scroll distance. Checked the mark, split and return in Chromium and WebKit from 320 px to simulated 6K. The mark stays closed on load even when the whole story fits on screen.
