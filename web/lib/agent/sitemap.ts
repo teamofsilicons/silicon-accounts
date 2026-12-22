@@ -1,8 +1,10 @@
 /**
- * /sitemap.xml: every public address of the account site with its last change: the landing page and the agent files
- * (llms.txt, llms-full.txt, the API's OpenAPI description). Account pages and sign-in pages are not pages to index.
+ * /sitemap.xml: every public address of the account site with its last change: the landing pages, pricing, the how-to
+ * guides (lib/audiences.ts) and the agent files (llms.txt, llms-full.txt, the API's OpenAPI description). Account
+ * pages and sign-in pages are not pages to index.
  */
 import { LLMS_FULL_TXT_MODIFIED, LLMS_TXT_MODIFIED } from "@/lib/agent/generated/llms";
+import { guides, topicPath } from "@/lib/audiences";
 import { CANONICAL_ORIGIN } from "@/lib/site";
 
 interface Entry {
@@ -14,14 +16,19 @@ interface Entry {
 
 const escapeXml = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 
-/** When the landing page last changed: the newer of its words' sources (the llms files are written with it). */
-export const LANDING_MODIFIED = "2026-10-10T00:00:00.000Z";
+/** Last content changes to the audience guides and the signed-out home and pricing page. */
+export const LANDING_MODIFIED = "2026-12-14T00:00:00.000Z";
+const HOME_MODIFIED = "2026-12-16T00:00:00.000Z";
 
 const newest = (...dates: Array<string | null>) => dates.filter((date): date is string => Boolean(date)).sort().at(-1) ?? null;
 
 export function sitemapEntries(): Entry[] {
   return [
-    { path: "/", modified: newest(LANDING_MODIFIED, LLMS_TXT_MODIFIED), priority: 1, changefreq: "weekly" },
+    { path: "/", modified: newest(HOME_MODIFIED, LLMS_TXT_MODIFIED), priority: 1, changefreq: "weekly" },
+    { path: "/poweruser", modified: LANDING_MODIFIED, priority: 0.8, changefreq: "weekly" },
+    { path: "/enterprise", modified: LANDING_MODIFIED, priority: 0.8, changefreq: "weekly" },
+    { path: "/pricing", modified: HOME_MODIFIED, priority: 0.7, changefreq: "monthly" },
+    ...guides.map(slug => ({ path: topicPath(slug), modified: LANDING_MODIFIED, priority: 0.6, changefreq: "monthly" as const })),
     { path: "/llms.txt", modified: LLMS_TXT_MODIFIED, priority: 0.6, changefreq: "weekly" },
     { path: "/llms-full.txt", modified: LLMS_FULL_TXT_MODIFIED ?? LLMS_TXT_MODIFIED, priority: 0.5, changefreq: "weekly" },
     { path: "/openapi.json", modified: null, priority: 0.4, changefreq: "weekly" },

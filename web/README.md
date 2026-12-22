@@ -660,6 +660,27 @@ for app builders. No FAQ, no illustration. The header is the wordmark, Docs and 
 The mark (a rounded square beside a circle) is drawn in `components/foundation/shell/brand-mark.tsx`; the icons and
 `og.png` come from `scripts/brand` (`pnpm brand`).
 
+**2026-12-14, audience pages.** Signed-out `/`, `/poweruser` and `/enterprise` use
+`components/marketing/audience-page.tsx` and `stories.ts`. The signed-in root still opens the account.
+Developers goes to the Accounts documentation on the configured developer portal.
+The eleven guides at `/guides/<guide>` use `components/guides/topics.ts` and HowTo JSON-LD.
+`lib/audiences.ts` maps each audience to its guides. `lib/public-pages.ts` keeps the original ten
+`/poweruser/<guide>` bookmarks as redirects. The previous drafts are preserved but no longer served.
+
+**2026-12-20, signed-out home.** `/` renders `components/landing/reading-page.tsx`. The opening
+paragraphs use the site's Allo settings and regain color on scroll. Below the last line,
+`reading-progress.tsx` drives Silk split. `silk-split.ts` draws the eight bands and clips the
+hero to their opening. Scrolling back folds them into a small squircle.
+The birds and flower are a single print in `public/reading/duet.webp`. As the portal
+opens, `duet.ts` samples its colors once and animates a few characters over the print.
+Reduced motion and JavaScript off both show the still artwork and headline directly.
+The signed-out pages share
+`components/landing/reading-nav.tsx`. The four links and GitHub mark share the center of the
+sticky navbar and use Silicon UI's fluid hover. Below 52rem they move into Popover and NavList.
+Below 38rem the account actions join them. The wordmark and personal guide pages link home.
+`paths.pricing` in `lib/navigation.ts` points to the public `app/pricing` page. The home and pricing
+pages mount SquircleRuntime directly because they live outside the account providers.
+
 The notes below describe the 2026-10-09 layout; the redesign replaced its header menu, theme choice, FAQ and cards.
 
 Keyboard (2026-10-09, from the ux-audit suite): the header menu's close button carries `autofocus`, so opening the
@@ -699,7 +720,7 @@ arrow after the last word. The footer change is this site's only difference from
 | --- | --- |
 | `/llms.txt`, `/llms-full.txt` | the Carbon's `web/llms/llms.md` (and `llms-full.md` when it exists, else llms.md again), exactly as written; bundled at build time by `lib/agent/build-llms.ts` into the git-ignored `lib/agent/generated/llms.ts` (`pnpm build:llms`, run by dev, build, typecheck and test). Never edit the .md files from code |
 | `/robots.txt` | `lib/agent/robots.ts`: everything public allowed, AI crawlers named and welcome; account pages, `/sign-in`, `/authorize`, `/device`, `/embed/`, `/v1/`, `/api/` disallowed |
-| `/sitemap.xml` | `lib/agent/sitemap.ts`: the landing page, the llms files and the OpenAPI description, with lastmod |
+| `/sitemap.xml` | `lib/agent/sitemap.ts` lists the landing pages, pricing, guides (`lib/audiences.ts`), llms files and OpenAPI description with lastmod |
 | `/.well-known/security.txt` | the same as the developer site's (the one `/.well-known` path not forwarded to the API) |
 | `/manifest.webmanifest` | name, colours and icons |
 

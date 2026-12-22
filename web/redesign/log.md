@@ -647,3 +647,94 @@ the return link visible with technical details open. Permission grants are uncha
 - 2026-12-16 Encoded the same Pastel Cloud Painting as WebP for the public Column preview to reduce download size.
 
 - 2026-12-17 Integrated the deployed sign-in screens with Silicon UI 0.9.0. The separate `/__interface` preview keeps its sample accounts and simulated approvals.
+
+## 2026-12-16 · Signed-out home
+
+The opening paragraphs use Allo with Silicon UI's roundness, tracking and reading line height.
+Sign in and Menu use ButtonLink and Button. NavList sits inside the native popover so personal
+guides can still link to `/#guides`. The menu and inline logo tiles use the shared squircle runtime.
+
+Revised the opening copy and separated scroll color from movement. The two linked tiles straighten
+on hover or focus. The globe, cursor pair and ID card respond inside fixed bounds. The artwork
+stays still under reduced motion. Verified hover and return in the local preview.
+
+Applied Orbit to the globe, High five to the cursors and Fan out to the ID card. Both links use
+Lift off and show a ↗ badge on hover or keyboard focus. Tested clicks, new tabs and the return
+to the reading page on localhost. Tightened the orbit and card fan to clear adjacent letters.
+
+Replaced the signed-out header with a sticky navbar and a compact phone menu. The brand links
+home, and the pricing link opens `/pricing`. Removed the personal guide menu and sent personal
+guide back links to `/`. Checked the tab radii against `/__tabs` and used Silicon UI's fluid hover
+directly. Verified both local account entry screens, keyboard focus, and mobile navigation.
+Removed the star from the ID card animation.
+
+Moved the brand and account actions to opposite edges. Centered the links with a standalone
+GitHub button and added GitHub to the menu. Checked the links, focus, touch and resizing through
+both breakpoints. Verified the root, body and page share the same white on `/` and `/pricing`.
+
+Removed the tab backgrounds from both sides of the navbar. The brand links home and Log in
+uses the secondary ButtonLink. Reduced top spacing to 16–24 px and checked the white gradient
+at three scroll positions, including the phone menu’s focus outline.
+
+Updated the opening’s last clause to “and discover interactions that honor each kind’s strengths.”
+Checked the rendered text and scroll color on desktop, tablet and phone.
+
+## 2026-12-18 · Signed-out portal
+
+Kept the two opening paragraphs and added an illustrated section below them. Scrolling opens
+the portal and scrolling back closes it. The screen runner captures the text, portal and final
+illustration separately at the device's viewport size.
+
+Duet replaces the landscape in the portal. Anil picked Color exchange for mouse and touch.
+The birds trade a few colored marks while the letters keep the same timing and density.
+Verified that both birds fit on phones and that the still print works without JavaScript.
+
+## 2026-12-19 · Portal corners and navbar
+
+Reduced the initial portal to the smaller of 58% of the viewport width and half the
+small viewport height. Eight strokes follow the same squircle path. The screen runner
+checks that the portal covers the wordmark and that the link works again at the end.
+Anil picked Pixel bloom from the [five entrance studies](../../landing/apps/accounts/rounds/hero-reveals.jpg).
+The screen runner checks the bloom while the portal covers the navbar.
+
+## 2026-12-19 · Pixel bloom performance
+
+The browser blends two frames from a WebP sheet. After replacing the Duet print, run
+`node scripts/brand/duet.mjs` from `web` to regenerate the sheet and standard-density print.
+The portal scales a single SVG. Color exchange redraws while its dots are changing.
+The lettering prepares its glyphs during idle time and updates separately every 80 ms.
+
+In a local Chromium production build at 1366 × 768, with software rendering and 6× CPU
+throttling, average main-thread work per forward scroll step fell from 17.6 to 4.9 ms.
+Three uncapped runs gave 95th percentile frame intervals of 7.2 ms forward, 8.7 ms
+backward and 9.1 ms during pointer movement. These measure animation callbacks on a Mac.
+Delivered frames on the target i3 still need verification. Chromium and WebKit passed the scroll,
+mouse, touch, delayed image, reduced motion and JavaScript-off checks.
+
+## 2026-12-19 · Sharpness through the portal
+
+The old sheet enlarged four pixels across each mark. The new sheet stores one lossless
+color per mark and uses one SVG stencil for all 18 frames. The decoded color sheet fell
+from 9.2 MiB to 1.6 MiB. The 240 × 96 grid lines up with the finished print. The browser
+chooses a 1200-, 2400- or 4800-pixel print and sizes the letters and hover colors for it.
+The largest version came from the original Duet drawing at 4×. Keep it alongside the
+2400-pixel original. The brand script regenerates the small print, sheet and stencil.
+
+Checked the flower, beaks, lettering and pointer in Chromium and WebKit at a simulated
+6016 × 3384. Also checked resizing during image loading, phone layouts and reverse scroll.
+In three uncapped 1366 × 768 Chromium runs with software rendering and 6× CPU throttling,
+the average interval was 4.7 ms forward and 5.4 ms backward. Some intervals exceeded
+8.33 ms. These timings measure browser callbacks on the development Mac.
+
+## 2026-12-20 · Silk split
+
+The small squircle follows the last sentence. Eight SVG contours stretch and part
+around Pixel bloom, then stop updating once the bands clear the viewport. Reversing
+the scroll retraces the same curves. The still version skips the scroll track.
+
+Checked 16 viewport sizes in Chromium and WebKit, including portrait and landscape
+phones. Inspected the opening, split and finished print in 6016 × 3384 captures.
+Keyboard focus, touch, mouse, reduced motion, print and JavaScript off passed.
+In three uncapped Chromium runs at 1366 × 768 with software rendering and 6× CPU
+throttling, callbacks averaged 6.7 ms forward and 6.9 ms backward. The 95th percentiles
+were 10.2 ms and 10.5 ms. The requested i3 and physical XDR remain untested.

@@ -438,7 +438,21 @@ export const journeys: Journey[] = [
         collectConsole(page, DEVELOPER_EXPECTED);
         await page.goto(`${env.site}/`);
         await page.locator("main").first().waitFor({ timeout: 30_000 });
-        await walkStep(ctx, page, findings, `keyboard-pages landing ${width}`, [/^Sign in$/, /Create your account/], false);
+        const compact = width === 390;
+        await walkStep(ctx, page, findings, `keyboard-pages landing ${width}`, [
+          /Silicon Accounts/,
+          ...(compact ? [/^Menu$/] : [/^Power users$/, /^Enterprise$/, /^Developers$/, /^Pricing$/, /GitHub repository/, /^Create an account$/, /^Log in$/]),
+          /Cloudflare/, /Team of Silicons/,
+        ], false);
+        if (compact) {
+          await page.getByRole("button", { name: "Menu" }).press("Enter");
+          const first = page.getByRole("dialog", { name: "Menu" }).getByRole("link", { name: "Create an account" });
+          await first.waitFor();
+          results.check("the phone menu focuses Create an account", await first.evaluate(link => link === document.activeElement));
+        }
+        await page.getByRole("link", { name: "Pricing", exact: true }).press("Enter");
+        await page.getByRole("heading", { name: "Silicon Accounts is free to use." }).waitFor();
+        results.check("the pricing link reaches the public page", new URL(page.url()).pathname === "/pricing");
         await page.goto(`${env.developer}/sign-in`);
         await page.getByRole("link", { name: /Continue with Silicon Accounts/ }).waitFor({ timeout: 30_000 });
         await walkStep(ctx, page, findings, `keyboard-pages developer sign-in ${width}`, [/Continue with Silicon Accounts/], false);

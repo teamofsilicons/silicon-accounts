@@ -717,3 +717,53 @@ Show one compact, borderless Permissions list with selectable rows first and loc
 - 2026-12-16 Publish only the consent preview at `/__interface`. It uses demo accounts and simulated decisions. Hosted consent stays separate.
 
 - 2026-12-17 · Keep the shared SVG sizing rule from the consent preview. It also centers the hosted sign-in checkbox marks.
+
+## Signed-out home · 2026-12-16
+
+- Use the site's Allo type roles, Silicon UI controls and squircle surfaces on the landing page.
+  Anil wants the first section and subsequent sections to match the account site.
+- Keep the reading area still while illustrations react and settle back. Only the linked logos get
+  a pointer cursor. Decorative artwork stays outside the tab order.
+- Use the same Lift off motion and ↗ badge on every inline logo link. Match the accent to the
+  logo so the action stays recognizable across brands.
+- The sticky navbar uses Silicon UI’s Tabs hover and corner tokens. Gray follows the pointer.
+  Only the current destination gets blue text. The home link stays neutral. On phones the
+  three-bar menu holds the account actions and four destinations. Create an account comes first.
+- Keep only the cards in the ID fan. The two cursors keep their spark.
+- Center the four links and a separate GitHub mark between the brand and account controls.
+  Reduce spacing and label size first. Below 52rem the links move into the menu. Below 38rem
+  the account actions follow. Match the document canvas to the reading page during overscroll.
+- Keep the wordmark bare and use separate Silicon UI buttons for the two account actions.
+  Let the text fade into white below the controls. Keep focus outlines above the fade.
+- The second paragraph invites technologists and designers to discover interactions that honor
+  each kind’s strengths.
+
+## Signed-out portal · 2026-12-18
+
+- Start with the two paragraphs. Below them, use scroll position to open and close the squares
+  around the person and agent. Show the finished section directly for reduced motion.
+- Anil chose [Duet](../../landing/apps/accounts/rounds/courier-studies.jpg). A shared flower
+  connects the two birds while round dots and square pixels distinguish their identities.
+  Use Color exchange on hover and touch. The birds borrow each other’s dots and squares
+  while the lettering keeps its idle rhythm.
+
+## Signed-out portal · 2026-12-19
+
+- Use the shared squircle geometry for the portal, including its opening. Offset the
+  colored bands from one curve so they stay parallel. Keep the scroll distance, let
+  the portal cover the navbar, and keep keyboard focus visible above it.
+- Anil chose Pixel bloom. Let scrolling form the flower and both birds from their dots
+  and squares. Use the same marks at any given scroll position so reversing retraces
+  the reveal. Keep the existing lettering and Color exchange on the finished illustration.
+- Pre-render the bloom and prepare the glyphs before interaction. Scrolling and pointer
+  movement target 120 Hz. Keep the slow lettering on its own schedule so moving the
+  pointer only repaints Color exchange. (2026-12-19)
+- Match the bloom to Duet’s grid. Blend colors under one vector stencil so the marks
+  keep their edges through the zoom. Size the print and interactive layers for the
+  display, up to the 4800-pixel artwork. (2026-12-19)
+
+## Signed-out portal · 2026-12-20
+
+- Anil chose [Silk split](../../landing/apps/accounts/rounds/portal-choreography-1.jpg).
+  Place a small eight-color squircle below the last sentence. Stretch it into two ribbons
+  that part around Pixel bloom. Preserve the page length and let scroll position control both directions.

@@ -22,6 +22,25 @@ back to its decision, so it never says more than we've agreed.
 
 ## The page, as a whole
 
+The [Accounts opening](apps/accounts/decisions.md) starts with two paragraphs. Scrolling farther
+opens the portal onto the product description and [Duet](apps/accounts/rounds/courier-studies.jpg).
+Place the [Silk split](apps/accounts/rounds/portal-choreography-1.jpg) mark just below the
+last line. Start with a closed squircle even on tall displays. Let it rise to the center,
+stretch over the navbar and part in two. The navbar returns as the hero settles.
+In [Pixel bloom](apps/accounts/rounds/hero-reveals.jpg), dots and squares spread
+from the fuchsia through both birds as the illustration settles below the heading. Bring the
+two parts of the heading into focus in order, then the caption. Check both wingtips on a phone.
+Stopping holds the bloom in place and reversing closes it. Hover or touch briefly trades the birds’ dots and
+squares near the pointer. The letters keep their idle rhythm. Pre-render the bloom frames and
+check the first scroll on a cold page as well as the return trip.
+With reduced motion, show the complete still illustration below the same words.
+
+For the [current Accounts navbar](apps/accounts/decisions.md), keep the bare brand left and two
+separate account buttons right. Center the links and standalone GitHub mark as a group. Fade
+scrolling text into the white background below the controls. As space narrows, tighten
+the gaps and labels, then move the links into the menu, followed by the account actions. Check
+both sides of each breakpoint with the menu open. The original layout below predates this change.
+
 **Given** a Silicon app with one primary audience and an understanding doc.
 
 **Use**

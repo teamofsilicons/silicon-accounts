@@ -112,26 +112,26 @@ const scope: Journey = {
     await page.keyboard.press("Escape");
     await page.setViewportSize({ width: 1440, height: 900 });
 
-    // Signed out: the landing page (redesigned 2026-11) has no footer; its header's "Team of Silicons" nav leads to the
-    // developer site ("Developers"), and "Create your account" opens the sign-up page. The header's link is the
-    // production address written into the page, not developer_url; both are accepted here and the difference is noted.
+    // Signed out: both account actions and the developer handoff are visible in the header.
     const context = await newContext(ctx.browser);
     const visitor = await context.newPage();
     results.watch(visitor, "acct-scope-landing");
     await visitor.goto(`${env.site}/`);
-    const header = visitor.getByRole("navigation", { name: "Team of Silicons" });
+    const header = visitor.getByRole("navigation", { name: "Silicon Accounts" });
     await header.waitFor({ timeout: 30_000 });
-    const developersHref = await header.getByRole("link", { name: "Developers", exact: true }).getAttribute("href", { timeout: 10_000 }).catch(() => null);
-    results.check("the signed-out landing page's header links to the developer site", developersHref === env.developer || developersHref === "https://developers.teamofsilicons.com", `${developersHref}${developersHref === env.developer ? "" : " (the production address, not developer_url)"}`);
-    const create = visitor.getByRole("link", { name: "Create your account", exact: true });
-    const createHref = await create.getAttribute("href", { timeout: 10_000 }).catch(() => null);
     await shot(env, visitor, "acct-scope-04-landing");
+    const developersHref = await header.getByRole("link", { name: "Developers", exact: true }).getAttribute("href", { timeout: 10_000 }).catch(() => null);
+    results.check("the signed-out header links to the Accounts docs", developersHref === `${env.developer}/docs/accounts` || developersHref === "https://developers.teamofsilicons.com/docs/accounts", String(developersHref));
+    const create = header.getByRole("link", { name: "Create an account", exact: true });
+    const login = header.getByRole("link", { name: "Log in", exact: true });
+    results.check("the landing gives sign-up priority and keeps Log in visible", await create.getAttribute("data-variant") === "primary" && await login.isVisible() && await login.getAttribute("href") === "/sign-in");
+    const createHref = await create.getAttribute("href", { timeout: 10_000 }).catch(() => null);
     await create.click();
     await visitor.waitForURL(url => url.pathname.startsWith("/authorize/flow/"), { timeout: 30_000 }).catch(() => undefined);
     const title = await until(async () => hostedTitle(visitor, 5_000).catch(error => `no heading: ${String(error).slice(0, 80)}`), heading => heading === "Create your account", 15_000);
     await sleep(400);
     await shot(env, visitor, "acct-scope-05-signup");
-    results.check("the landing's \"Create your account\" opens the account site's sign-up page (intent=signup: \"Create your account\")", createHref === "/sign-in?intent=signup" && title === "Create your account", `${createHref} → ${visitor.url()}: "${title}"`);
+    results.check("Create an account opens the account site's sign-up page", createHref === "/sign-in?intent=signup" && title === "Create your account", `${createHref} → ${visitor.url()}: "${title}"`);
     await context.close();
     await carbon.context.close();
   },

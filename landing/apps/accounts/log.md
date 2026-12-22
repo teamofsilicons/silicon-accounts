@@ -363,3 +363,65 @@ One block per round, newest at the bottom.
 - Screens: web/public/landing-lab/, from web/scripts/landing-shots.ts on the mock API at 2x (sample people Saket Dev, Scout; sample values you@example.com, briefcase.example).
 - Screenshots: rounds/lab-account-look-1440.png, rounds/lab-account-look-390.png.
 - Outcome: _pending Anil_.
+
+## Audience pages · local draft (2026-12-14)
+
+- User direction: four audiences with developer material in the existing portal.
+- Implementation: web/components/marketing/audience-page.tsx and stories.ts, eleven /guides pages using web/components/guides/topics.ts. The ten /poweruser bookmarks redirect. Earlier drafts remain in the repository.
+- Visual proposal for review: Alex and Scout sign in separately, Scout and Atlas work side by side, Studio keeps Scout when Alex leaves. Original pixel landscape and portraits. No Figma decision or production deployment.
+- Checked locally: desktop, tablet and narrow mobile layouts, guide navigation, all route and redirect destinations, sitemap and developer links. Authenticated workflows are outside this review.
+
+## Reading section · local draft (2026-12-16)
+
+- Replaced the signed-out home composition with the two supplied paragraphs. The small header keeps sign-in visible and the menu holds account creation, the other audiences and the three personal guides. No second section yet.
+- Used Reboot Studio for the reading measure and scroll rhythm. The first clause is in ink. Later words and inline artwork start gray and regain color with scroll. The text stays in place. Reduced-motion, high-contrast and script-free readers get the full-color text.
+- Draft details for review include the globe, cursors and ID drawings, alongside the requested linked Cloudflare and Team of Silicons marks. No changes to the authenticated home or other audience pages.
+- Checked the signed-out page from 320 to 1440 px, the mobile and desktop scroll sequence, keyboard menu behavior and the return from a personal guide. Typecheck, lint and 40 unit tests passed. No Figma or release decision.
+- Anil chose the site's Allo settings over the Hanken draft. The opening uses the medium weight and reading line height. The header uses Silicon UI buttons and navigation rows. The menu and linked marks use the shared squircle surface.
+- Applied Anil's revised paragraphs with light grammar edits. Tested the Silicon UI spring on both linked marks, the globe, cursors and ID card. The hover lasts 320 ms and the return lasts 400 ms, with a slightly slower second cursor. The reading position controls the color independently.
+- Updated the first paragraph to “While our spheres” and “is fundamental for both.” Previewed Spark, Spin and Pop as interactive click and new-tab arrow options in chat. The landing page keeps its existing hover behavior while Anil chooses.
+- Anil picked Orbit, High five, Fan out and Cloudflare’s Lift off from the interactive chat preview. Applied Lift off to both logo links with separate accent colors. Checked the effects in the paragraphs at 320–1440 px and verified both new-tab destinations.
+- Refined Fan out by removing its star. Replaced the header menu with the three groups from Anil’s screenshots. After trying two rows on phones and an inline pricing answer, switched to the requested mobile menu and a dedicated `/pricing` page.
+- Removed the guides dropdown and the selected state from the wordmark. Made the navbar sticky, used Silicon UI’s Tabs hover code and compared the rendered corners with `/__tabs`. Verified the home, pricing, power user and enterprise links at desktop and phone widths.
+- Moved the brand and actions apart and centered the links with a GitHub squircle. Checked the live layout from 260 to 1920 px, including an open menu during resize. Matched the browser canvas to the white reading page after Anil spotted a darker strip during bounce.
+- Removed the side tab backgrounds. Paired the bare mark and name with independent Silicon UI buttons. Reduced the top gap to 16–24 px and checked the fade to white at several scroll positions on desktop and phone.
+- Applied Anil’s “and discover interactions” ending to the second paragraph. Checked wrapping and scroll color at five widths from 320 to 1440 px.
+
+## Portal preview (2026-12-18)
+- Studied the first five seconds of the [Mixpanel recording](https://cdn.recent.design/items/c0g5ulz/website/recording/1440.mp4). Anil wanted the reading section first and the portal to follow the visitor’s scroll.
+- Centered the opening on the exchange between the human and agent. Checked that the same scroll position restores the same frame on desktop and phone. Reduced motion skips the transition.
+
+## Duet · 2026-12-18
+- Anil chose Duet from the [six Courier studies](rounds/courier-studies.jpg) in the interactive preview. The other options were Handoff, The right fit, Signature, Many hands and Courier. The studies were drawn in code.
+- The portal opens on the fuchsia. The two birds stay in frame at 320–1920 px. The forward and reverse frames matched at 47% scroll. Checked idle motion, pointer and touch release, reduced motion and JavaScript off.
+- The weakest layout was the headline disappearing under the sticky bar at 320 × 480. The compact layout now leaves 42 px below the bar. The next section is still open.
+- Softened the pointer response to a local color change. In 18 paired frames, the letters, their positions and opacity matched the idle animation. Checked the fade on mouse leave and touch release.
+- Anil chose Color exchange from [five interactive studies](rounds/duet-hover.jpg) with Shimmer, Ripple, ASCII trail and Flutter. Compared the exchanged marks on both birds and the flower against the preview. Checked the fade after mouse and touch release and identical lettering in 55 paired frames.
+
+## Portal and hero entrance · 2026-12-19
+
+- The portal starts smaller and passes over the navbar. Eight bands follow a single Silicon squircle. The reading section and the length of the scroll stay the same.
+- Anil chose Pixel bloom from [five interactive studies](rounds/hero-reveals.jpg) with Pull back, Rendezvous, Type first and Dot and square.
+- The page passed forward and reverse checks at eight viewport sizes, including 320 × 480 and 2560 × 1080. The navbar is usable again at the end. Reduced motion and JavaScript off both give the finished hero.
+- Checked the chosen entrance at 560 px as well. The top leaf clears the caption as it appears. The bloom holds still between scrolls and returns to the same pixels on reversal. Color exchange works on both birds after the reveal.
+
+## Pixel bloom performance · 2026-12-19
+
+- Compared drawing each mark on scroll, blending canvases and blending pre-rendered WebP tiles. Chose the tiles. The browser can reuse the print and interpolate between 18 frames. On a standard-density laptop the sheet and smaller print together weigh 229 KiB.
+- The 120 Hz target allows 8.33 ms per frame. Check the first entry, reverse scroll and pointer separately. The reference machine is a fifth-generation Core i3 with 2 GB of RAM. The local tests use CPU throttling on a Mac and cannot certify that hardware.
+
+## Pixel bloom detail · 2026-12-19
+
+- Anil flagged the soft flower and beaks during the zoom and asked for Pro Display XDR quality. Compared a larger bitmap, a coarse grid and a vector stencil aligned to the final marks. The aligned grid kept the flower sharp through the transition to Duet.
+- Inspected the reveal at 30% scroll and the finished illustration at 6016 × 3384 in Chromium and WebKit. The original drawing now has a 4800-pixel export for large displays. Smaller screens can still load the 1200- or 2400-pixel prints.
+
+## Portal print marks · 2026-12-20
+
+- Anil asked how small the mark at the end of the reading section could be. The [four studies](rounds/portal-marks.jpg) start with a row of CMYK dots (Press dots), the paragraph’s final period (Full stop), a grid of four squircles (Four corners) or a printer’s registration mark (Overprint). Each opens into Pixel bloom. Selection is open.
+- Checked forward and reverse motion, wheel, drag, keyboard and reduced motion in Chromium and WebKit at widths from 320 to 1024 px. The screenshots show the end of the paragraph and three close-ups of the transition.
+
+## Tiny marks in motion · 2026-12-20
+
+- Anil clarified that the CMYK example was about the mark’s scale. All twelve studies use the eight colors sampled from the portal on the local page. The first six are [Silk split, Crossflight, Paper fan, Pixel flock, Shuffle and Undertow](rounds/portal-choreography-1.jpg). The next six are [Skipping stone, Pleats, Petals, High tide, Weave and Relay](rounds/portal-choreography-2.jpg).
+- Checked all twelve at 320, 390, 736 and 1024 px in Chromium and WebKit. Pausing or dragging the slider holds the same point when switching designs. The choice of motion is open.
+- Anil chose Silk split from the twelve interactive studies. The signed-out home uses the original eight colors and keeps the previous scroll distance. Checked the mark, split and return in Chromium and WebKit from 320 px to simulated 6K. The mark stays closed on load even when the whole story fits on screen.

@@ -271,3 +271,11 @@ The requested Your Accounts layout gives the person and organization distinct pl
 - 2026-12-16 — Consent lab (composition). Column uses Pastel Cloud Painting behind a 448px card with 32px list rows and no Preview badge. The labels and checkbox squares align with the account picker's edges. One Silicon UI ScrollArea holds the title, labelled account picker and both lists between the fixed header and actions. Its overlay scrollbar hides at rest. Ghost Deny sits to the left of Continue, with the note beneath them. Both become available once the end is visible. This applies only to the preview.
 - 2026-12-16 — Consent lab (composition). The preview uses a 22px sign-in title, 16px secondary labels and 14px primary checklist text in compact density. Permissions and Apps remain level-two headings. Each muted description sits 4px below its heading and 8px above its list.
 - 2026-12-16 — Consent lab (brand decision). Only the Column preview uses the accent fill for Continue and accent text for the ghost Deny button. Hosted sign-in retains its existing palette.
+
+## Signed-out home · 2026-12-19
+
+- Category 6, kept. Anil chose Pixel bloom for the signed-out landing page, which sits
+  outside the account prototype. The squircle opens over the navbar and reveals Duet.
+
+- Category 6, requested on 2026-12-20. The signed-out home now uses Silk split to
+  frame Pixel bloom. This change stays outside the account prototype.

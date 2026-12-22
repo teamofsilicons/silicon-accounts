@@ -1,0 +1,174 @@
+.header {
+  --top-gap: clamp(var(--space-inset), 2.75svh, var(--space-block));
+  position: sticky;
+  top: 0;
+  z-index: var(--layer-sticky);
+  padding-top: max(var(--top-gap), env(safe-area-inset-top, 0px));
+  padding-inline: clamp(var(--space-inset), 5vw - var(--space-6), var(--space-16));
+  background: var(--surface);
+}
+
+/* Keep keyboard focus visible even while the portal crosses the bar. */
+.header:has(:focus-visible) { z-index: calc(var(--layer-sticky) + 1); }
+
+.header::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 100% 0 auto;
+  height: var(--nav-fade, var(--space-10));
+  /* Ease into the white of the header and out to the page without a visible edge. */
+  background: linear-gradient(
+    to top,
+    transparent 0%,
+    color-mix(in srgb, var(--surface) 10%, transparent) 20%,
+    color-mix(in srgb, var(--surface) 90%, transparent) 80%,
+    var(--surface) 100%
+  );
+  pointer-events: none;
+}
+
+.bar {
+  /* Equal side columns keep the links and the repository centered together. */
+  display: grid;
+  grid-template-columns: 1fr max-content 1fr;
+  justify-items: start;
+  align-items: center;
+  gap: var(--space-group);
+}
+
+.center, .actions, .menuActions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-related);
+}
+.actions { justify-self: end; }
+
+.title { font: inherit; }
+.wordmark {
+  display: flex;
+  align-items: center;
+  gap: var(--space-related);
+  min-width: var(--control-height-lg);
+  min-height: var(--control-height-md);
+  color: var(--foreground);
+  font: var(--label);
+  font-size: var(--text-base);
+  font-weight: var(--weight-title);
+  letter-spacing: var(--label-tracking);
+  white-space: nowrap;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+.mark { width: 1.5em; }
+
+.group, .toggle {
+  /* Silicon UI's corner tokens already include the native squircle adjustment. */
+  --sq-k: 1;
+  --sq-r: var(--radius-control);
+  --sq-fill: var(--surface-muted);
+  --sq-stroke: var(--border);
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: var(--space-tight);
+  padding: var(--space-hair);
+  border: 1px solid var(--sq-stroke);
+  background: var(--sq-fill);
+}
+
+/* The library draws one moving highlight below the links and the current-page tile. */
+.highlight {
+  z-index: -1;
+  border-radius: calc(var(--radius-control) - var(--space-hair));
+  background: color-mix(in oklab, var(--foreground) 5%, transparent);
+}
+
+.item {
+  --sq-r: calc(var(--radius-control) - var(--space-hair));
+  --sq-fill: transparent;
+  --sq-stroke: transparent;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--control-height-sm);
+  padding-inline: clamp(var(--space-tight), 4vw - var(--space-8), var(--space-group));
+  border: 1px solid var(--sq-stroke);
+  background: var(--sq-fill);
+  color: var(--text-muted);
+  font: var(--label);
+  letter-spacing: var(--label-tracking);
+  white-space: nowrap;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .item:hover { color: var(--foreground); }
+  .wordmark:hover { color: var(--foreground); opacity: .8; }
+}
+
+.wordmark:active { opacity: .65; }
+.item:active, .item:focus-visible { color: var(--foreground); }
+.item[aria-current="page"] {
+  --sq-fill: var(--surface);
+  --sq-stroke: var(--border);
+  box-shadow: var(--shadow-resting);
+}
+.item[aria-current="page"], .current { color: var(--accent-strong); }
+
+.item:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.github { padding: 0; width: var(--control-height-sm); color: var(--foreground); }
+.github svg { width: var(--text-lg); height: var(--text-lg); }
+.toggle, .menuActions { display: none; }
+.menu { max-height: var(--radix-popover-content-available-height); overflow-y: auto; }
+.links { margin-bottom: var(--space-related); }
+
+@media (prefers-reduced-motion: reduce) {
+  .item, .wordmark { transition: none; }
+}
+
+/* Tighten gaps and labels before moving the destinations into the menu. */
+@media (52rem <= width < 59rem) {
+  .bar { gap: var(--space-related); }
+  .actions { gap: var(--space-tight); }
+  .group { gap: var(--space-hair); }
+  .center .item { font-size: clamp(calc((var(--text-sm) + var(--text-xs)) / 2), 1.5vw, var(--text-sm)); }
+}
+
+@media (width < 52rem) {
+  .header {
+    --top-gap: var(--space-inset);
+    padding-inline: clamp(var(--space-6), 6vw, var(--space-16));
+  }
+  .bar { display: flex; gap: var(--space-related); }
+  .center { display: none; }
+  .title { margin-right: auto; }
+  .toggle {
+    display: grid;
+    place-items: center;
+    width: var(--control-height-lg);
+    height: var(--control-height-lg);
+    color: var(--foreground);
+    cursor: pointer;
+  }
+  .toggle:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+  .toggle:is(:active, [data-state="open"]) { --sq-fill: var(--surface-pressed); }
+}
+
+@media (width < 38rem) {
+  .actions { display: none; }
+  .menuActions { display: flex; }
+  .links { margin-top: var(--space-related); }
+}
+
+@media (max-width: 350px) {
+  .header { padding-inline: var(--space-inset); }
+}
+@media (max-width: 17rem) {
+  .name { display: none; }
+}

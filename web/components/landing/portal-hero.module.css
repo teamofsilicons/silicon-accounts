@@ -1,0 +1,181 @@
+.stage {
+  position: relative;
+  isolation: isolate;
+}
+
+.hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 100dvh;
+  overflow: clip;
+  background: var(--surface);
+  text-align: center;
+}
+
+.content {
+  /* Trim only the blank edges of the 5:2 print on narrow screens. */
+  --art-height: min(46vw, 48svh);
+  --foot: clamp(var(--space-related), 10svh - var(--space-12), var(--space-block));
+  display: flex;
+  flex-direction: column;
+  padding-bottom: var(--foot);
+}
+
+.copy {
+  padding: clamp(var(--space-24), 16svh, calc(var(--space-24) + var(--space-16))) var(--edge) 4svh;
+}
+
+.copy h1 {
+  max-width: 13em;
+  margin-inline: auto;
+  font: var(--h1);
+  font-size: clamp(var(--text-3xl), min(6.35vw, 8.4svh), calc(var(--text-5xl) + var(--space-inset)));
+  font-weight: var(--weight-medium);
+  line-height: 1.04;
+  letter-spacing: var(--tracking-display);
+  text-wrap: balance;
+}
+
+.copy h1 > span { display: block; }
+.copy h1 > span:last-child { color: var(--accent-ink); }
+.copy h1 span span { white-space: nowrap; }
+.copy p {
+  max-width: 25em;
+  margin: min(var(--space-block), 3svh) auto 0;
+  font: var(--body);
+  font-size: clamp(var(--text-base), min(1.55vw, 2.6svh), var(--text-xl));
+  color: var(--text-secondary);
+  letter-spacing: var(--body-tracking);
+  text-wrap: balance;
+}
+
+.duet {
+  position: relative;
+  align-self: center;
+  height: var(--art-height);
+  aspect-ratio: 5 / 2;
+}
+
+.duet img { width: 100%; }
+.bloom, .duet canvas {
+  display: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+@media (width < 36rem) {
+  .copy { padding-block: var(--space-24) 6svh; }
+  .copy h1 { font-size: clamp(calc(var(--text-2xl) + var(--space-1)), min(10.8vw, 6svh), var(--text-4xl)); }
+  .copy p { max-width: 22em; font-size: clamp(var(--text-base), 2.25svh, var(--text-lg)); }
+}
+
+@media (height < 36rem) {
+  .content { --art-height: min(43vw, 38svh); --foot: var(--space-related); }
+  .copy { padding-block: var(--space-24) var(--space-related); }
+  .copy h1 { font-size: clamp(var(--text-2xl), 8.5svh, var(--text-3xl)); }
+  .copy p { max-width: 30em; margin-top: var(--space-related); font-size: var(--text-base); }
+}
+
+@media (height < 23rem) {
+  .content { --art-height: 30svh; }
+}
+
+.portal { display: none; }
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  /* Bring the mark up to the last line without extending the page. */
+  :global(html[data-js]) .track {
+    margin-top: -60svh;
+  }
+  :global(html[data-js]) .track::after {
+    content: "";
+    display: block;
+    height: 180svh;
+  }
+  :global(html[data-js]) .stage {
+    position: sticky;
+    top: 0;
+    overflow: clip;
+  }
+
+  /* In document order the portal paints over the sticky bar until the white center clears it. */
+  :global(html[data-js]) .track:not([data-open]) .stage {
+    z-index: var(--layer-sticky);
+  }
+
+  :global(html[data-js]) .track:not([data-open], [data-cover]) .stage {
+    pointer-events: none;
+  }
+
+  :global(html[data-js]) .track:not([data-split]) .portal {
+    position: absolute;
+    inset: 0;
+    display: block;
+    pointer-events: none;
+  }
+
+  .portal path {
+    --sunset: color-mix(in oklch, var(--accent), var(--silicon-mark-2-from) min(100%, var(--i) * 20%));
+    fill: color-mix(in oklab, var(--sunset), var(--surface) max(0%, (var(--i) - 5) * 24%));
+  }
+
+  :global(html[data-js]) .track:not([data-split]) .hero {
+    clip-path: inset(50%);
+  }
+
+  :global(html[data-js]) .track[data-split] .hero {
+    background: transparent;
+  }
+
+  :global(html[data-js]) .track:not([data-open]) .duet {
+    pointer-events: auto;
+    will-change: transform;
+  }
+
+  :global(html[data-js]) .track:not([data-open]) .bloom > div {
+    will-change: opacity;
+  }
+
+  :global(html[data-js]) .duet canvas {
+    display: block;
+  }
+
+  .duet canvas[data-letters] { pointer-events: none; }
+
+  :global(html[data-js]) .bloom, :global(html[data-js]) .bloom > div {
+    display: block;
+    height: 100%;
+    background: var(--surface) url("/reading/duet-bloom.webp") no-repeat 0 -100% / 300% 600%;
+    image-rendering: pixelated;
+    pointer-events: none;
+  }
+
+  /* Align cell centers with the print, then cut the same dots and squares out of both frames. */
+  :global(html[data-js]) .bloom {
+    translate: calc(-50% / 240) calc(-50% / 96);
+  }
+
+  :global(html[data-js]) .bloom::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: url("/reading/duet-stencil.svg") no-repeat center / 100% 100%;
+    image-rendering: auto;
+  }
+
+  :global(html[data-js]) .track:not([data-open]) .copy h1 > span {
+    --fade: calc(1 - var(--show, 0));
+    opacity: var(--show, 0);
+    transform: translateY(calc(2svh * var(--fade))) scale(calc(1 + .034 * var(--fade)));
+    filter: blur(calc(var(--space-related) * var(--fade)));
+  }
+
+  :global(html[data-js]) .track:not([data-open]) .copy p {
+    opacity: var(--show, 0);
+    filter: blur(calc(var(--space-related) * .625 * (1 - var(--show, 0))));
+  }
+}

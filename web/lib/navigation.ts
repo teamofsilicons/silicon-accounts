@@ -41,6 +41,7 @@ export function developerDocsUrl(developerUrl: string = DEFAULT_DEVELOPER_URL): 
 /** Every route of the web app. */
 export const paths = {
   home: "/",
+  pricing: "/pricing",
   signIn: "/sign-in",
   authorize: "/authorize",
   flow: (id: string) => `/authorize/flow/${encodeURIComponent(id)}`,
