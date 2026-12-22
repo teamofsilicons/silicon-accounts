@@ -401,3 +401,18 @@ in both `/etc/accounts/Caddyfile` and `/etc/accounts-caddy/Caddyfile`. The previ
 `Caddyfile.before` and `Caddyfile.active` for comparison. Preserve later edits. Validate the active file
 with Caddy, reload `accounts-caddy`, verify the main site and disable and stop `accounts-consent-preview`.
 See the [release receipt](verification-consent-preview-2026-12-16.json).
+
+## Signed-out landing pages · 2026-12-22
+
+[The landing release](verification-landing-2026-12-22.json) serves the reading page, Silk split,
+Duet, pricing, audience pages and guides. Only the web service restarted. The API, database,
+Developer and separate consent preview stayed in place.
+
+The archive combines the file checks in `web-cutover.py` with the warm handoff in
+`sign-in-layout-cutover.py`. Keep the preflight site on port 18590 serving during the restart.
+Use the live Caddy JSON for the temporary route and check that only the web upstream changes.
+Adapting a Caddyfile at a different path also changes the consent preview's file hiding rules.
+Restore the original proxy before stopping the temporary site.
+
+To roll back, restore `/opt/accounts/current` to `/opt/accounts/releases/accounts-sign-in-layout-d3d3d5d`
+and restart `accounts-web`. Both releases use schema 46.

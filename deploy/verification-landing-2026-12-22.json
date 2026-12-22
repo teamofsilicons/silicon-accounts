@@ -1,0 +1,44 @@
+{
+  "release": "accounts-landing-55d9e99-2",
+  "revision": "55d9e99bc3e3be8fa90717da2deeb365170eb5af",
+  "baseline": "accounts-sign-in-layout-d3d3d5d",
+  "web_build_id": "7fNVgFh-QdT9MyRWB_AnJ",
+  "schema_version": 46,
+  "prior_static_files_kept": 984,
+  "unchanged_outside_web": true,
+  "unchanged_configuration": true,
+  "proxy_restored": true,
+  "loopback_preflight": 18590,
+  "restarted_units": [
+    "accounts-web"
+  ],
+  "cutover_seconds": 6.9,
+  "health": "passed",
+  "verified_at": "2026-12-22T15:13:45.675657+00:00",
+  "previous_web_build_id": "1jdhS7FaC6yLW08umzKjf",
+  "artifact": {
+    "archive": "s3://silicon-accounts-production-backups-zgctnskyqqre/releases/accounts-landing/55d9e99bc3e3be8fa90717da2deeb365170eb5af-b0fface6f806.tar.gz",
+    "sha256": "b0fface6f8064fd3e8eb53a3efd58857960d93043481f9b77cbd38fb0bb26330",
+    "size": 59906623,
+    "overlay_files": 2988
+  },
+  "ssm_command_id": "7821740b-a2cf-47eb-808e-88caf88ce848",
+  "verify_command_id": "c10f1f96-3ac8-4c0d-a8b4-cc494f984662",
+  "preflight": "The first run stopped before changing traffic. Adapting a temporary Caddyfile changed two file server hide rules. The second run kept the live JSON identical except for the account web upstream during the restart.",
+  "gateway_errors_during_switch": {
+    "502": 0,
+    "503": 0,
+    "504": 0
+  },
+  "public_checks": {
+    "ok": 43,
+    "permanent_redirects": 10,
+    "scope": "Signed-out home, pricing, power users, enterprise, eleven guides, ten old guide redirects, developer docs, Duet assets, SDK, sitemap, robots, sign-in pages, consent preview, service readiness and discovery."
+  },
+  "browser_checks": [
+    "Chromium 1440 × 900",
+    "WebKit 390 × 844",
+    "Public build ID, indexing, Silk split in both directions, Duet, navigation, account action destinations and pricing."
+  ],
+  "rollback": "Restore the previous release symlink and restart accounts-web. Schema 46 is unchanged."
+}
