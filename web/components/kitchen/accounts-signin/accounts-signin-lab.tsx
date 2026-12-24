@@ -24,6 +24,8 @@ import SegmentedControl from "@teamofsilicons/silicon-ui/segmented-control";
 import { LinkItem, Row, Section, Tile } from "@/components/account/parts/rows";
 import { AppleMark, GoogleMark, OrDivider } from "@/components/auth/flow/parts";
 import { TeamMark } from "@/components/auth/flow/team-mark";
+import { FIRST_PARTY, sampleFlow } from "@/components/auth/mocks/flows";
+import { VerifyCode } from "@/components/auth/steps/verify-code";
 import { AppMark } from "@/components/account/parts/app-mark";
 import { BrandingScope, PoweredBy } from "@/components/foundation/branding/branding";
 import type { Branding } from "@/lib/api/types";
@@ -70,7 +72,7 @@ const LookContext = createContext<Look>("plain");
 const SeedContext = createContext(0.5);
 const APP_ICON = { app_id: "briefcase", name: APP_DEFAULT, logo_url: "/icons/briefcase/web/icon-512-maskable.png" };
 
-/** Which flow the lab is walking: where "Next" on the code page goes. */
+/** The active flow determines the next step after verification. */
 const FlowContext = createContext<"signin" | "signup">("signin");
 const ME = { name: "Saket Dev", id: "c:saket", email: "s***@gmail.com" };
 const noop = () => undefined;
@@ -99,12 +101,19 @@ function Backdrop({ look }: { look: Look }) {
   return null;
 }
 
-function Screen({ left, children }: { left: ReactNode; children: ReactNode }) {
+function Screen({ left, children }: { left?: ReactNode; children: ReactNode }) {
   const layout = useContext(LayoutContext);
   const style = useContext(StyleContext);
   const own = style === "app";
   const look = useContext(LookContext);
   const links = own ? ACME_LINKS : TOS_LINKS;
+  // The hosted verification step already supplies its own heading and form.
+  const content = left === undefined ? children : (
+    <>
+      <div className={own ? styles.splitHead : styles.left}>{left}</div>
+      <div className={styles.right}>{children}</div>
+    </>
+  );
   const policies = (
     <nav className={styles.under} aria-label="Help and policies">
       <a href={links.help}>Help</a>
@@ -131,10 +140,7 @@ function Screen({ left, children }: { left: ReactNode; children: ReactNode }) {
               </div>
             </aside>
             <div className={styles.splitMain}>
-              <div className={styles.splitForm}>
-                <div className={styles.splitHead}>{left}</div>
-                <div className={styles.right}>{children}</div>
-              </div>
+              <div className={styles.splitForm}>{content}</div>
               {policies}
             </div>
           </div>
@@ -152,10 +158,7 @@ function Screen({ left, children }: { left: ReactNode; children: ReactNode }) {
               <span className={styles.glyph} aria-hidden="true"><TeamMark /></span>
           Sign in with Team of Silicons
         </div>
-        <div className={styles.cols}>
-          <div className={styles.left}>{left}</div>
-          <div className={styles.right}>{children}</div>
-        </div>
+        <div className={styles.cols}>{content}</div>
       </div>
       {policies}
     </div>
@@ -191,17 +194,25 @@ function SignIn() {
   );
 }
 
+const sampleVerification = () => sampleFlow(FIRST_PARTY, "verify_code");
+
 function EnterCode() {
   const go = useContext(GoContext);
   const flow = useContext(FlowContext);
+  const [verification, setVerification] = useState(sampleVerification);
+  // Keep all actions in the lab. Any six digits advance the selected walkthrough.
   return (
-    <Screen left={<><h1 className={styles.title}>Check your email</h1></>}>
-      <p className={styles.text}>We sent a 6 digit code to <strong>{ME.email}</strong>. Valid for 10 mins</p>
-      <div className={styles.group}>
-        <Input label="Enter 6-digit code" inputMode="numeric" maxLength={6} autoComplete="one-time-code" />
-        <Button variant="link" size="sm" onClick={noop}>Send a New Code</Button>
-      </div>
-      <div className={styles.actions}><Button variant="ghost" onClick={() => go(flow === "signup" ? "signup" : "signin")}>Try Another Way</Button><Button onClick={() => go(flow === "signup" ? "create" : "choose")}>Next</Button></div>
+    <Screen>
+      <VerifyCode
+        flow={verification}
+        notice={null}
+        onChange={() => go(flow)}
+        ctl={{
+          verify: async () => { go(flow === "signup" ? "create" : "choose"); return null; },
+          resend: async () => { setVerification(sampleVerification()); return null; },
+          switchAccount: async () => { go(flow); return null; },
+        }}
+      />
     </Screen>
   );
 }

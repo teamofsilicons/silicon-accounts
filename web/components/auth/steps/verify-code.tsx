@@ -10,7 +10,7 @@ import { CodeEntry, FlowAlert, StepHeading, useStepErrors } from "../flow/parts"
 
 export interface VerifyCodeProps {
   flow: HostedFlow;
-  ctl: FlowController;
+  ctl: Pick<FlowController, "verify" | "resend" | "switchAccount">;
   notice: ApiError | null;
   onChange: () => void;
 }

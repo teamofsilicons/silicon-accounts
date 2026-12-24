@@ -71,8 +71,8 @@
 /* Vertical: one column in a narrower card, the heading block centred over the form. */
 .stage[data-layout="vertical"] .card, .stage[data-layout="vertical"] .under { width: min(100%, 30rem); }
 .stage[data-layout="vertical"] .cols { grid-template-columns: 1fr; gap: var(--space-10); padding: var(--space-12); }
-.stage[data-layout="vertical"] .left { justify-items: center; gap: var(--space-3); text-align: center; }
-.stage[data-layout="vertical"] .title { font-size: var(--text-2xl); }
+.stage[data-layout="vertical"] .cols > :first-child { justify-items: center; text-align: center; }
+.stage[data-layout="vertical"] .cols h1 { font-size: var(--text-2xl); }
 
 /* ------------------------------------------------------------ Looks: a backdrop under the stage, the card on top. */
 .stage { position: relative; isolation: isolate; }
