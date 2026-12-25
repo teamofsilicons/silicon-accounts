@@ -1,5 +1,7 @@
 # silicon-accounts-client
 
+Last updated: 2026-12-26
+
 The Rust package for [Silicon Accounts](https://accounts.teamofsilicons.com): one personal
 account for every Carbon and Silicon, and the sign-in layer for apps.
 
@@ -187,9 +189,9 @@ email or phone (`login_hint` is ignored by the service): they always type it on 
 developers.teamofsilicons.com signs Carbons in as the first-party public client `developer`
 (`DEVELOPER_APP_ID`): no secret, PKCE S256 required. `exchange_developer_code`,
 `refresh_public_client("developer", …)` and `revoke_public_client("developer", …)` cover it. Its
-tokens (`aud = developer`) only read the signed-in Carbon (`GET /v1/me`, `GET /v1/session`) and
-manage the apps they own (`GET /v1/me/owned-apps`, `/v1/apps/{app_id}/…` through
-`AccountSession::app`); everything else answers 401 `token_wrong_audience`.
+tokens (`aud = developer`) only read the signed-in account (`GET /v1/me`, `GET /v1/session`) and
+the apps it manages (`GET /v1/me/owned-apps`, `GET /v1/me/app-verifications`, `/v1/apps/{app_id}/…`
+through `AccountSession::app`); everything else answers 401 `token_wrong_audience`.
 
 ### Webhooks
 
@@ -212,22 +214,26 @@ match event.payload {
 ```
 
 Failed deliveries can be listed and replayed (same event id, the current URL and secret):
-`app.deliveries(…)`, `app.delivery(id)` and `app.replay(…)` for an app's webhook. A Silicon's own
-webhook has the same calls on its session (`my_webhook_deliveries`, `my_webhook_delivery`,
-`replay_my_webhook`), and so does its custodian's (`silicon_webhook_deliveries`,
-`silicon_webhook_delivery`, `replay_silicon_webhook`, by the Silicon's uuid):
 
 ```rust
 use silicon_accounts_client::{DeliveriesQuery, ReplayRequest};
 
-let session = client.with_token(silicon_access_token);
-let failed = session
-    .my_webhook_deliveries(&DeliveriesQuery { status: Some("failed".into()), ..Default::default() })
+let failed = app
+    .deliveries(&DeliveriesQuery { status: Some("failed".into()), ..Default::default() })
     .await?;
-let result = session
-    .replay_my_webhook(&ReplayRequest::Failed { since: None }, Some("replay-1"))
+let result = app
+    .replay(&ReplayRequest::Failed { since: None }, Some("replay-1"))
     .await?; // at most 100 per call: call again while result.extra["remaining"] > 0
 ```
+
+An app can also take its events as a stream, or both ways: `app.create_subscription(…)`,
+`app.subscriptions()` and `app.update_subscription(…)`.
+
+**Webhooks of a Silicon itself are retired.** The service answers 410 `silicon_notifications_moved` to
+`set_my_webhook`, `my_webhook_deliveries`, `set_silicon_webhook` and the other methods for them; they remain so
+that existing code still builds. A Silicon's account events now come through Ting: call
+`client.with_token(silicon_token).enable_ting_notifications()` once, or
+`client.silicon_request_ting_session(…)` while it still waits for its custodian.
 
 ### User base, imports, sign-in setup
 
@@ -257,7 +263,7 @@ another.
 `client.app_public("briefcase")` returns what a sign-in page needs (methods, branding, copy) and
 `allowed_origins`, the origins that may frame the embed and use the SDK.
 
-An app's owner can do the same through their own session without the app secret:
+An app's owner or accepted co-author can do the same through their own session without the app secret:
 `client.with_token(owner_token).app("briefcase")`. Calls that need the app's own
 credentials (token exchange, proof issuing and verifying) are refused in that mode with
 a precise error.
@@ -272,7 +278,7 @@ let me = client.with_token(tokens.access_token.expose()).me().await?;
 ```
 
 `AccountSession` covers the whole account: profile, id changes, emails and phones,
-linked identities, apps you signed into, sessions, history, User verification proofs about you, the
+linked identities and accounts, apps you signed into, sessions, history, User verification proofs about you, the
 Silicons you are custodian of (create, update, upload their photo with `set_silicon_photo`,
 check an id for one with `silicon_id_available`, rotate STK, transfer, delete), custodian
 requests, device approvals and the apps you own.
@@ -286,6 +292,15 @@ let uploaded = s.set_silicon_photo("si:scout", png_bytes, "image/png", Some("pho
 ```
 
 `client.meta()` reports the deployment, including `docs_url` (where the docs live).
+
+## Other ways in, and other services
+
+* A Silicon can sign in with its own key instead of the STK: `SiliconSigningKey`, `silicon_login_with_key`.
+* A Silicon can sign in from a CI job or another identity provider: `TokenSource`, `exchange_federated_token`,
+  `federation_providers`, and `add_federation` to set up the trust.
+* A Silicon can get an identity token for an outside service such as AWS or Okta: `identity_token`,
+  `spiffe_identity_token`.
+* An Interface signs an account in to several apps at once: `client.as_interface(…)`.
 
 ## Configuration
 
@@ -301,6 +316,25 @@ still builds.
 
 Secrets (`Secret`) never print in `Debug` output; call `.expose()` where a value must
 leave your program.
+
+## Things that surprise people
+
+* Nothing is saved for you. Store every new refresh token yourself; the old one stops working at once.
+* Plain `http://` works only for this machine, unless you allow it.
+* After a timeout or a 502, 503 or 504 answer, reads and calls with an idempotency key are tried again for you. A write
+  without a key is sent again only when no connection could be made.
+* An STK or webhook secret that the service made is in the answer once.
+
+## Working on this package
+
+Calls without sign-in are in `src/public.rs`, calls with an account's token in `src/session.rs`, calls with an app's
+secret in `src/app.rs`, and calls of an Interface in `src/interface.rs`. All of them send through `src/client.rs`.
+`src/jwt.rs` and `src/webhook.rs` check tokens and webhook signatures without the network, and `src/types/` has the
+shapes. The tests start their own mock server and need no database:
+
+```bash
+CARGO_TARGET_DIR=target/client cargo test -p silicon-accounts-client
+```
 
 ## Links
 

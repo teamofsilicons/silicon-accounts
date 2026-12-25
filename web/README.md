@@ -1,11 +1,76 @@
 # Silicon Accounts: the account site
 
-The public site of Silicon Accounts (accounts.teamofsilicons.com): the account pages Carbons and Silicons use, the
-hosted sign-in pages apps send people to, the embeddable sign-in buttons and the SDK script. Documentation for
-Silicon Accounts and Silicon Apps is shared at `https://developers.teamofsilicons.com/docs`.
+Last updated: 2026-12-26
 
-Production runs on Vercel (project `silicon-accounts-web`): **merging to `main` publishes this site.** The host's Caddy keeps
-the API and passes page requests on; see "Front ends on Vercel" in `../deploy/README.md`.
+## What this is
+
+The web site at https://accounts.teamofsilicons.com, built with Next.js. It has four parts: the pages where Carbons and
+Silicons manage their account, the sign-in pages that every app sends people to, the sign-in buttons and the `/sdk/v1.js`
+script that apps put on their own pages, and the public pages for visitors who are not signed in. Browsers call it.
+Everything for people who build apps is on the developer site
+([silicon-developers](https://github.com/teamofsilicons/silicon-developers)); this site only links there.
+
+## How it works
+
+1. `proxy.ts` sees each page request first. It adds the security headers, sends old `/developer` and `/docs` addresses to
+   the developer site, and shows the landing page at `/` to visitors who are not signed in.
+2. The page comes from `app/`: account pages in `app/(app)/(shell)/`, sign-in pages in `app/(app)/(auth)/`, the landing
+   page in `app/landing/`. Their parts are in `components/`.
+3. Pages get data only through the hooks in `lib/query/`, which call the API on this same address.
+4. `next.config.ts` passes `/v1/*`, `/openapi.json` and `/.well-known/*` (but `security.txt`) to the Rust server. In
+   production Caddy on the server's host already answers those paths, so Vercel gets only the pages.
+5. A hosted sign-in is a flow the server drives: the page reads the next step from the API and draws it
+   (`components/auth/flow-page.tsx` and `components/auth/flow/`).
+
+## How to run and test it
+
+Node 24 or newer and pnpm. From the repository root, `scripts/dev.sh` starts everything this site needs. In this folder:
+
+```sh
+pnpm install
+pnpm dev                 # http://localhost:8590; needs the API on 127.0.0.1:8589
+pnpm typecheck
+pnpm lint
+pnpm test
+pnpm build               # then: pnpm test:production-routing
+../scripts/e2e.sh        # the browser tests on a stack of their own (guide: e2e/README.md)
+```
+
+## Settings and addresses
+
+| Name | What it does |
+| --- | --- |
+| `ACCOUNTS_API_URL` | Where the Rust server is. The build fixes it for the passed-on paths; the pages also read it while running |
+| `ACCOUNTS_PUBLIC_URL` | This site's public address |
+| `ACCOUNTS_DEVELOPER_URL`, `ACCOUNTS_ORGANIZATIONS_URL` | Those sites' addresses when the API does not say |
+| `ACCOUNTS_IRIS_BASE_URL`, `INTERFACES_API_URL` | Local image servers the page may load from |
+| `ACCOUNTS_KITCHEN` | `1` opens the design labs in a production build |
+| `ACCOUNTS_ISOLATED_PREVIEW`, `NEXT_DIST_DIR`, `PORT` | A separate preview build, the build folder, the port |
+
+`lib/site.ts` holds the public addresses and `lib/navigation.ts` the site's own paths. Production's settings are in its
+Vercel project.
+
+## Where data is kept
+
+Not here. Accounts, sessions and photos are in the API's Postgres. The browser keeps the sign-in cookies, which page
+code cannot read, and a few display choices in local storage.
+
+## Things that surprise people
+
+- **Merging to `main` publishes this site.** The Rust server is released by hand, so release a new API route first.
+- Changing `ACCOUNTS_API_URL` after a build does not move the passed-on paths. Build again.
+- `scripts/dev-live.sh` runs this site against the production API. Every edit there changes real accounts.
+- The site itself is light only, but an app's own sign-in page can be dark. It records no telemetry.
+- The old docs pages in `app/(app)/(docs)/` are still in the code, but `/docs` always goes to the developer site.
+- `pnpm checks:account` and `pnpm checks:auth` are out of date. Use `scripts/e2e.sh`.
+
+## Details
+
+The sections below hold the detail behind the overview. Many are dated notes: they record what changed on that day, and
+some name files that have since moved or gone. Where a dated note and the code disagree, the code is right.
+
+Production runs on Vercel (project `silicon-accounts-web`). The host's Caddy keeps the API and passes page requests on;
+see "Front ends on Vercel" in `../deploy/README.md`.
 
 Building apps is not done here. Everything about an app's sign-in (its methods, Google and Apple, details and flows,
 page styling, redirect URLs, user base and imports, webhooks, App verification proofs, embed snippets) lives on the developer site,
@@ -18,8 +83,8 @@ sidebar's Developers and Docs, the landing page's footer and the apps page lead 
 > tsconfig.json and eslint skip them (one line each) until they are rewritten. The end-to-end walk (`e2e/`) is current
 > with v2 and type-checked and linted with the rest of the site; `pnpm screens` is current.
 
-Next.js 16 (App Router, Turbopack) with React 19 and TypeScript in strict mode, pnpm, Silicon UI installed from its registry with the shadcn
-CLI, TanStack Query for data. The product contract is `understanding/UNDERSTANDING.md`; nothing here overrides it.
+Next.js 16 (App Router, Turbopack) with React 19 and TypeScript in strict mode, pnpm, Silicon UI from npm
+(`@teamofsilicons/silicon-ui`), TanStack Query for data. The product contract is `understanding/UNDERSTANDING.md`; nothing here overrides it.
 
 ```
 pnpm install
@@ -40,7 +105,7 @@ breaking changes (`proxy.ts` instead of `middleware.ts`, async `params`/`searchP
 
 The sidebar's account switcher is Silicon UI's AccountMenu in the Switcher layout (2026-11-28, `AccountRow` in `account-shell.tsx`), in AppShell's `account` slot: a native popover the row's width beside the page, its rows listed in place in the phone sheet. Each profile shows its name and handle, with a check beside the current account.
 
-## Topology
+### Topology
 
 The account site uses `silicon-accounts` as its first-party app ID. Existing browser cookies and saved return paths remain valid through the rename.
 
@@ -84,7 +149,7 @@ original fragment because `Location` does not replace it. Unknown deep paths rea
 The account sidebar's foot (beside the page or in the phone sheet), the command palette ("Other sites") and the signed-out landing
 link directly to the developer site and its `/docs` (`ELSEWHERE` in `lib/navigation.ts`), using `developer_url` rather
 than an obsolete account-site docs address. They are never sections: the sidebar's sections are only this site's pages
-(number keys 1 to 4). Account pages, API rewrites, hosted sign-in and
+(number keys 1 to 7). Account pages, API rewrites, hosted sign-in and
 the embed remain on the Accounts origin.
 
 The embed page `/embed/v1/buttons` is the one page other sites may frame: `proxy.ts` reads the app's
@@ -92,7 +157,7 @@ The embed page `/embed/v1/buttons` is the one page other sites may frame: `proxy
 unreachable: `'none'` plus `X-Frame-Options: DENY`). The page renders on a transparent document, reports its height to
 the parent (`{type: "silicon-accounts:resize", height}`) and its buttons navigate the top window to `/authorize`.
 
-## Local stack
+### Local stack
 
 From the repository root, `scripts/dev.sh` runs everything: Postgres on 127.0.0.1:5444, migrations, the testkit apps
 (`testkit/fake-apps.json`), the mocks, accounts-api on 8589 and this site on http://localhost:8590.
@@ -103,8 +168,8 @@ PORT=8590 ACCOUNTS_API_URL=http://127.0.0.1:8589 pnpm -C web dev
 ```
 
 `scripts/dev.sh --prod` builds the site (`pnpm -C web build`, with `ACCOUNTS_API_URL` baked into the rewrites) and runs
-what production runs: the standalone server, `node .next/standalone/server.js`, with `.next/static` and `public/`
-copied beside it (`next start` only remains as a fallback for a build without `output: "standalone"`).
+the production build as a standalone server, `node .next/standalone/server.js`, with `.next/static` and `public/`
+copied beside it; production itself runs the same build on Vercel (`next start` only remains as a fallback for a build without `output: "standalone"`).
 
 Rust binaries share one target directory: `CARGO_TARGET_DIR=target/integration scripts/dev.sh --no-build` reuses
 binaries that are already built there. A second stack on other ports (`ACCOUNTS_PORT=8690 ACCOUNTS_API_PORT=8689
@@ -113,7 +178,7 @@ builds this site into `.next-8690` (`NEXT_DIST_DIR`), so it never touches the de
 `NEXT_DIST_DIR=.next-8690 PORT=8690 ACCOUNTS_API_URL=http://127.0.0.1:8689 pnpm build` (or `pnpm dev`). Next allows
 one `next dev` per build directory at a time. `scripts/e2e.sh` stacks work the same way (`e2e/README.md`).
 
-## Local frontend with live data
+### Local frontend with live data
 
 Run `scripts/dev-live.sh` from the repository root, then open `http://localhost:9100`.
 This starts only the frontend, with an isolated `.next-live-9100` build directory and
@@ -131,26 +196,27 @@ same reason. Production Secure/HttpOnly cookies are preserved (use a browser tha
 Secure cookies on the trusted `localhost` origin); no production cookies are copied from the
 hosted site, and sign-in is separate on localhost.
 
-## Who owns what
+### Who owns what
 
 Routes live in `app/`, grouped by area; an area's components live in `components/<area>/`. The foundation built the
 shared parts and a first version of each route; each area's builder owns its routes and components from there.
 
 | Area | Routes | Code |
 | --- | --- | --- |
-| web-account | `/` (identity home when signed in), `/sign-in-methods`, `/apps`, `/silicons`, `/proofs`, `/activity`, `/privacy`, `/privacy/delete` (`/settings` redirects to `/privacy`) | `app/(app)/(shell)/(account)/`, `components/account/` |
-| public | `/` when signed out (the landing page, rewritten by `proxy.ts` to `app/landing`), the agent files | `app/landing/`, `components/landing/`, `components/site/`, `app/*.txt`, `lib/agent/` |
-| web-auth | `/sign-in`, `/authorize`, `/authorize/flow/[id]`, `/device`, `/embed/v1/buttons` (polish) | `app/(app)/(auth)/`, `components/auth/` |
+| web-account | `/` (identity home when signed in), `/personal`, `/linked-accounts`, `/sign-in-methods`, `/apps`, `/apps/[id]`, `/silicons`, `/silicons/new`, `/silicons/[uuid]`, `/silicons/requests/[id]`, `/proofs`, `/activity`, `/privacy`, `/privacy/delete` (`/settings` redirects to `/privacy`) | `app/(app)/(shell)/(account)/`, `components/account/`, `components/work-accounts/` |
+| public | `/` when signed out (the landing page, rewritten by `proxy.ts` to `app/landing`), `/pricing`, `/poweruser`, `/enterprise`, `/guides/[guide]`, the agent files | `app/landing/`, `app/pricing/`, `app/(app)/{poweruser,enterprise,guides}/`, `components/landing/`, `components/guides/`, `components/site/`, `app/*.txt`, `lib/agent/` |
+| web-auth | `/sign-in`, `/authorize`, `/authorize/flow/[id]`, `/interface-authorize`, `/work-invitations/[ticket]`, `/device`, `/goodbye`, `/embed/v1/buttons` | `app/(app)/(auth)/`, `components/auth/` |
 | legacy web-docs | former docs routes redirect through `proxy.ts`; the old renderer and generated build remain temporarily as source, while silicon-developers owns the public docs | `app/(app)/(docs)/`, `components/docs/`, `lib/docs/` (guide: `lib/docs/README.md`), `lib/docs-redirects.ts` |
 | foundation | root layout, providers, shell, sidebar, command palette, theme, squircles, branding runtime, API client and hooks, SDK, `proxy.ts`, `/__kitchen`, screens | `app/layout.tsx`, `components/foundation/`, `components/kitchen/`, `lib/`, `styles/`, `sdk/`, `scripts/` |
-| Silicon UI | the installed components (local edits below) | `components/silicon-ui/` |
+| Silicon UI | the design system, from npm; only two copied blocks are left here | `@teamofsilicons/silicon-ui`, `components/silicon-ui/blocks/` |
 
 `app/(app)/layout.tsx` mounts the client providers for everything under it (one query cache across the account pages
 and the hosted pages); the root layout and the public landing load none. `app/(app)/(shell)/layout.tsx` wraps the
-account pages in the account shell (sidebar, ⌘K palette, sign-in gate). The shell is Silicon UI's AppShell since 0.7.0 (2026-11-28); it is full height (2026-11-17): from 900px there is no top bar, and the sidebar holds the brand and Search at its head and the account switcher at its foot (AccountMenu, 2026-11-18: every account signed in on this browser, Add another account, Your accounts, Sign out; listed in place in the phone sheet); under 900px a top bar shows the brand and a Menu button that opens the sidebar in a bottom sheet. While the session loads, the shell draws the page it is about to show (`PageSkeleton`): the page bar with the title when the path names a section or a page reached from one (a crumb line on nested pages), then sections on the page column, so nothing moves when the page arrives. `app/(app)/(auth)/` pages render bare (the hosted card and the branding runtime). `/__kitchen` (the style guide) is
-development only: production answers 404 unless the server runs with `ACCOUNTS_KITCHEN=1`.
+account pages in the account shell (sidebar, ⌘K palette, sign-in gate). The shell is Silicon UI's AppShell since 0.7.0 (2026-11-28); it is full height (2026-11-17): from 900px there is no top bar, and the sidebar holds the brand and Search at its head and the account switcher at its foot (AccountMenu, 2026-11-18: every account signed in on this browser, Add another account, Your accounts, Sign out; listed in place in the phone sheet); under 900px a top bar shows the brand and a Menu button that opens the sidebar in a bottom sheet. While the session loads, the shell draws the page it is about to show (`PageSkeleton`): the page bar with the title when the path names a section or a page reached from one (a crumb line on nested pages), then sections on the page column, so nothing moves when the page arrives. `app/(app)/(auth)/` pages render bare (the hosted card and the branding runtime). `/__kitchen` (the style guide)
+and the other `/__…` design labs are development only: production answers 404 unless the server runs with
+`ACCOUNTS_KITCHEN=1`. The exception is `/__interface`, a public demo (see "Silicon UI").
 
-## Conventions
+### Conventions
 
 - **Words.** Accounts are Carbons and Silicons, in copy, docs and comments alike; no other words for them or for
   groups of them (the vocabulary of UNDERSTANDING.md). Name parts of the system by what they are: the account site,
@@ -158,8 +224,8 @@ development only: production answers 404 unless the server runs with `ACCOUNTS_K
   (`message` + `hint`).
 - **Styling.** CSS modules next to each component, tokens from `styles/tokens.css` (the brand mapped onto Arc's
   semantic roles), no Tailwind. A neutral `#FCFCFC` page and Silicon UI's grey scale (no beige since 2026-10-18), ink
-  `#1E1E1C`, Silicon UI's fonts only (Geist for titles and the wordmark, Hanken Grotesk for text, the system monospace
-  for code; no serif or pixel face since 2026-10-18), the current item on the grey `--surface-pressed`. Icons are
+  `#1E1E1C`, Allo for text and titles (`--font-body` in `styles/tokens.css`) and the system monospace for code,
+  the current item on the grey `--surface-pressed`. Icons are
   lucide-react; only brand marks (Google, Apple, GitHub, our own) and diagrams are hand-drawn SVG. Filled primary
   actions use `--primary*`; `--accent` is for indicators, `--accent-ink` for accent-coloured text.
 - **Theme (2026-10-11).** The site is light only. `lib/theme.ts` keeps its exports so callers compile, but the boot
@@ -183,7 +249,7 @@ development only: production answers 404 unless the server runs with `ACCOUNTS_K
   `useCreateAppVerification` are secret mutations.
 - **Telemetry (off since 2026-10-11).** The site records none and has no setting: `lib/telemetry.ts` sends
   `X-Accounts-Telemetry: off` on every API call from the first request on, and sets the `sa_telemetry=off` cookie for
-  requests without headers (photos, the hosted sign-in pages). The silicon-accounts CLI keeps its own switch.
+  requests without headers (photos, the hosted sign-in pages). The CLI and the server record none either.
 - **Navigation.** `lib/navigation.ts` has every path and the sidebar's sections. Page changes use View Transitions
   (`router.push(href, { transitionTypes: ["page-forward"] })`); the sidebar (Silicon UI NavList) glides its marker.
 - **Unsaved work** asks before it is lost through the navigation guard (`lib/navigation-guard.ts`): a page registers
@@ -206,15 +272,13 @@ development only: production answers 404 unless the server runs with `ACCOUNTS_K
   Latin subset and its OFL licence from `/sdk/` for the standalone provider error and Shadow DOM buttons.
   The SDK starts that font in parallel with the app request. Hosts that block it with `font-src` still
   get working buttons in their local fallback. See `assets/fonts/allo/README.md` for the subset recipe.
-- **Allo on trial** (2026-11-18): `--font-body` (and so `--font-display`) is Allo, self-hosted from
-  `assets/fonts/allo` as `--font-allo` in `app/fonts.ts`, with the system font behind it. The note below is the shipped type.
-- **Typography** (`styles/tokens.css`, `app/fonts.ts`, 2026-11-09): Silicon UI's typography as it ships, in Hanken
-  Grotesk for text and titles (preloaded; Silicon UI ships Geist for titles). Its tokens are untouched: `--text-xs` to
-  `--text-5xl` (12, 14, 16, 18, 22, 28, 36, 52, 72 px), `--tracking-display` -.03em and `--tracking-body` -.01em,
-  `--leading-display` 1.1 and `--leading-body` 1.4; ours adds `--weight-title` 600, `--weight-medium` 500 and
-  `--weight-regular` 400. Eight roles are built on them, each a `font` shorthand with its tracking beside it
-  (`font: var(--h1); letter-spacing: var(--h1-tracking);`): display 36, h1 28, h2 22 (title weight), h3 18 (medium,
-  Silicon UI's card titles), body 16, label 14 (medium), small 14, caption 12 (medium), hint 12 (a field's hint, since 2026-11-10). The roles are declared once on
+- **Allo** (2026-11-18): `--font-body` (and so `--font-display`) is Allo, self-hosted from
+  `assets/fonts/allo` as `--font-allo` in `app/fonts.ts`, with the system font behind it.
+- **Typography** (`styles/tokens.css`, `app/fonts.ts`): the sizes, weights and roles are Silicon UI's own. Its tokens
+  `--text-xs` to `--text-5xl` are 12, 14, 16, 18, 22, 28, 36, 52 and 72 px. Nine roles are built on them, each a `font`
+  shorthand with its tracking beside it (`font: var(--h1); letter-spacing: var(--h1-tracking);`): display 28, h1 22,
+  h2 18 (title weight), h3 16 (medium), body 16, label 14 (medium), small 14, caption 12 (medium), hint 12. The
+  comfortable density steps the four headings up to 36, 28, 22 and 18. The roles are declared once on
   `:root`, so changing a token changes every role and every Silicon UI component. Use a role, never a raw size; a family
   set after `font:` (mono, the story serif) keeps the role's size and line. Silicon UI's components keep fixed weights
   (500, 400): `redesign/prototype-differences.md`. Colours are ours: #FCFCFC, Silicon UI's greys, the blue accent.
@@ -234,7 +298,7 @@ development only: production answers 404 unless the server runs with `ACCOUNTS_K
 - **Arc rules.** One primary action per surface; destructive actions ask in place (ConfirmMorph) or need a hold;
   focus is shown by borders and fills, never rings; toasts are for background work.
 
-### Hooks (`lib/query/`)
+#### Hooks (`lib/query/`)
 
 | File | Hooks |
 | --- | --- |
@@ -248,7 +312,7 @@ development only: production answers 404 unless the server runs with `ACCOUNTS_K
 `notify.update`). `lib/format.ts` formats dates, relative times, phones and scopes, and reads the service's times in
 its sentences (`readableTimes`, `durationText`); `lib/timezones.ts` lists zones.
 
-## Squircles
+### Squircles
 
 Every rounded surface is a squircle (Figma-style corner smoothing). Mark the element and style it through variables:
 
@@ -279,7 +343,7 @@ Every rounded surface is a squircle (Figma-style corner smoothing). Mark the ele
 - Branded pages may opt out (`corner_style` rounded or sharp): `[data-corner]` on the branding scope overrides both
   paths.
 
-## Branding runtime
+### Branding runtime
 
 `lib/branding/` maps an app's `Branding` (palette per theme, radius, corner and button style, fonts, density, layout,
 background, logos) onto Arc's tokens for one subtree: `brandingVariables(branding, theme)` and
@@ -307,7 +371,7 @@ with its own fixed palette, so an app can neither restyle nor hide it. Every hos
 page, the code pages, sign-up, every details page and the review. Its mark sits below the sign-in card
 and uses the shared squircle surface so browsers without native corner smoothing keep the same shape.
 
-## SDK
+### SDK
 
 `sdk/v1.ts` → `public/sdk/v1.js` (esbuild, IIFE, ES2019, ≤ 12 KB gzipped, checked by `sdk/build.mjs`;
 `node sdk/build.mjs --watch` while working on it). `window.SiliconAccounts` offers `authorizeUrl`, `signIn` (PKCE),
@@ -336,14 +400,14 @@ someone clicked sign-in while the buttons were still loading. The cut can come b
 `network_error`) or after its headers, while the body is still on its way (the status says 200, reading the body
 fails: it used to read "could not be loaded (HTTP 200)"); both are tried again.
 
-## Previous Arc installation (historical)
+### Previous Arc installation (historical)
 
 Installed with the shadcn CLI from the `@uiarc` registry (`components.json`), every free item: React components with
 CSS modules, Motion and Radix. They are local source: edit them in place, and do not re-add one with `--overwrite`
 without re-applying the edits below. `theme-switch` covers both the reveal and the eclipse variants (the page
 animation is `lib/theme.ts`).
 
-### Local edits
+#### Local edits
 
 All edits are of four kinds, and keep Arc's look and motion:
 
@@ -402,7 +466,7 @@ All edits are of four kinds, and keep Arc's look and motion:
 | calendar | keyboard focus (web-foundation fix round): a day takes the hover fill under an inner accent edge, the selected day's disc deepens and takes an inner paper edge, the month arrows and Today their hover fill and an inner accent edge (an arrow that cannot move brightens a little); days of the next and previous month are no longer dimmed below 4.5:1 (they stay choosable, so they keep `--text-muted`) |
 | checkbox | a caller's `aria-describedby` is kept beside the description's id instead of being replaced by it (the hosted details page describes each optional detail's box by the value it would share); "Checkbox" is the fallback name only when neither a label nor `aria-labelledby` names the box |
 
-## Style guide and screens
+### Style guide and screens
 
 `/__kitchen` shows every installed Arc component with sample data in the brand, the shell's building blocks, the
 branding runtime and the embed/SDK. `?compare=1` renders each specimen in a light and a dark pane side by side;
@@ -462,7 +526,7 @@ export const screens: ScreenSpec[] = [
 ];
 ```
 
-## End-to-end walk
+### End-to-end walk
 
 `e2e/` walks every journey of the product (UNDERSTANDING.md v2) in a real browser against a running stack: this site,
 the developer site (silicon-developers) and accounts-api behind them. The core suite (`e2e/journeys`): a first-party sign-up;
@@ -501,10 +565,11 @@ pass and no Turbopack build cache, so concurrent builds share nothing; see the c
 loopback `http://` `ACCOUNTS_IRIS_BASE_URL` origin to the CSP's `img-src` (the testkit's mock Iris; production's
 https Iris is covered by `https:` already). `sdk/build.mjs` writes `public/sdk/v1.js` through a rename.
 
-## Notes
+### Notes
 
-- `output: "standalone"`: deploy `.next/standalone` with `.next/static` and `public/` copied beside it (what
-  `scripts/dev.sh --prod` runs). `next start` still works locally (it prints a warning).
+- `output: "standalone"`: the build can also run by itself, `.next/standalone` with `.next/static` and `public/` copied
+  beside it. `scripts/dev.sh --prod` and `pnpm test:production-routing` run it that way; production is on Vercel.
+  `next start` still works locally (it prints a warning).
 - Every route renders per request (the nonce CSP needs it).
 - `.screens/`, `public/sdk/`, `.next/`, `.next-*/` (and their `.next-*.tsconfig.json`) are build output and
   git-ignored.
@@ -515,7 +580,7 @@ https Iris is covered by `https:` already). `sdk/build.mjs` writes `public/sdk/v
   own through /sign-in, so they need the API's dev outbox, as scripts/dev.sh and scripts/e2e.sh stacks have it). The
   developer area's checks went with the developer pages to the developer site.
 
-### Integration round: shared changes (2026-10-07)
+#### Integration round: shared changes (2026-10-07)
 
 Every shared-foundation request from the area builders, resolved in the shared code:
 
@@ -557,7 +622,7 @@ Every shared-foundation request from the area builders, resolved in the shared c
   The aside has no percentage height (the grid stretches it to its row): a `min-height: 100%` there made WebKit keep
   the taller step's height after the card shrank, pushing Powered by below the fold.
 
-### Fix round: shared changes (web-developer, 2026-10-07)
+#### Fix round: shared changes (web-developer, 2026-10-07)
 
 - **Hosted type** (2026-11-13, `styles/branding.css`, `components/auth/flow/flow.module.css`): every hosted text uses a type role with its tracking; `.sa-brand` declares the roles again (same formulas as tokens.css, keep them in step) so they resolve with the app's fonts.
 - **Team of Silicons' sign-in card** (2026-11-19, `components/auth/flow/hosted-frame.tsx` `useTosFrame`, `flow.module.css` "Team of Silicons' card"): an app that kept the default look (isSiliconLook, theme auto: Briefcase) signs in on a 30rem card over the cloud painting (`/banner/bg-110.webp`), headed by a bar "Sign in with Team of Silicons", with Team of Silicons' Help, Privacy and Terms under it and Powered by at the foot; the step's headings are centred and choose_method heads itself "Sign in" / "Sign up" "to continue to {app}". It always uses the card layout. Apps with their own branding, and Silicon Accounts' own pages, are unchanged. On phones the page is all card (no painting). Designed in `/__accounts-signin` (Default style, vertical).
@@ -577,9 +642,9 @@ Every shared-foundation request from the area builders, resolved in the shared c
   hold-to-confirm fill drawn instead of written), squircles on the sort button, the dropzone sheets and tab triggers
   (see Local edits).
 
-### v2: the understanding of 2026-10-07 (web-accounts)
+#### v2: the understanding of 2026-10-07 (web-accounts)
 
-What changed on this site for UNDERSTANDING.md v2 (build spec 06-v2.md):
+What changed on this site for UNDERSTANDING.md v2:
 
 - **accounts.teamofsilicons.com**: every address of this site in code, copy, the SDK and the docs renderer
   (`lib/docs/site.ts` `CANONICAL_ORIGIN`) is the plural host; "Powered by Silicon Accounts" links to
@@ -606,7 +671,7 @@ What changed on this site for UNDERSTANDING.md v2 (build spec 06-v2.md):
 - `StepMorph` orders numbered sub-views ("details:0" → "details:1" slides forward, Back slides back);
   `HostedFrame` takes a page's own `layout`.
 
-### Fix round: shared changes (web-foundation, round 1, 2026-10-07)
+#### Fix round: shared changes (web-foundation, round 1, 2026-10-07)
 
 - **Skip link** (`<SkipLink>` in `components/foundation/layout`, `styles/base.css`): a squircle (`data-sq`, `--sq-r`,
   `--sq-fill`) instead of `border-radius`; the account shell uses it. A skip link without `data-sq` now has square
@@ -620,11 +685,11 @@ What changed on this site for UNDERSTANDING.md v2 (build spec 06-v2.md):
   the docs frame with the theme boot script. The Markdown files, the search index and client-side navigations (RSC
   requests, where the catch-all's `notFound()` renders as before) pass through.
 
-### Verification terminology (2026-10-08)
+#### Verification terminology (2026-10-08)
 
-The shared account navigation, phone sheet and command palette call `/proofs` **User verification**. Page metadata, cards, activity filters and related copy use the same name; the route, query keys, API values and revoke behavior remain unchanged. Root `docs/` supplies the updated App verification and User verification titles to the developer site's docs navigation and search. The central managed-app history lives at `https://developers.teamofsilicons.com/app-verification`; it retains events, never raw token values.
+The shared account navigation, phone sheet and command palette call `/proofs` **User verification**. Page metadata, cards, activity filters and related copy use the same name; the route, query keys, API values and revoke behavior remain unchanged. The developer site's docs navigation and search use the same titles, from its own copy of `docs/`. The central managed-app history lives at `https://developers.teamofsilicons.com/app-verification`; it retains events, never raw token values.
 
-### The Silicon look and the public site (2026-10-09)
+#### The Silicon look and the public site (2026-10-09)
 
 The account site, the hosted pages' default look and the developer site (silicon-developers) are one family now (shared
 brief: fonts SF Pro and BDO Grotesk; light #F7F8FA / #292929, dark #02040A / #F7F8FA, brand blue #1F5FB8).
@@ -653,7 +718,7 @@ brief: fonts SF Pro and BDO Grotesk; light #F7F8FA / #292929, dark #02040A / #F7
   (`app`, `first_party`, `scopes`); an app's own command-line tool is shown in the app's look ("Sign in to {app}?",
   what it will see, "Powered by"), the silicon-accounts CLI keeps the Silicon Accounts look.
 
-### The public landing page (2026-10-09, redesigned 2026-10-11)
+#### The public landing page (2026-10-09, redesigned 2026-10-11)
 
 `/` for anyone not signed in is `components/landing/` (server components only: the copy buttons are the one island,
 `components/site/enhancer.tsx`). Since 2026-10-11 it is one calm column in the store's style: a pixel kicker over a
@@ -717,11 +782,11 @@ arrow after the last word. The footer change is this site's only difference from
   source?", and the application JSON-LD names the license (`LINKS.accountsLicense` in `lib/site.ts`). The footer's
   Ecosystem column also links the developer site's status page (`developer_url` + `/status`).
 
-### Agent entry points (2026-10-09)
+#### Agent entry points (2026-10-09)
 
 | Path | What |
 | --- | --- |
-| `/llms.txt`, `/llms-full.txt` | the Carbon's `web/llms/llms.md` (and `llms-full.md` when it exists, else llms.md again), exactly as written; bundled at build time by `lib/agent/build-llms.ts` into the git-ignored `lib/agent/generated/llms.ts` (`pnpm build:llms`, run by dev, build, typecheck and test). Never edit the .md files from code |
+| `/llms.txt`, `/llms-full.txt` | the Carbon's `web/llms/llms.md`, exactly as written (`/llms-full.txt` uses `llms-full.md` when it exists; today there is none, so both serve llms.md); bundled at build time by `lib/agent/build-llms.ts` into the git-ignored `lib/agent/generated/llms.ts` (`pnpm build:llms`, run by dev, build, typecheck and test). Never edit the .md files from code |
 | `/robots.txt` | `lib/agent/robots.ts`: everything public allowed, AI crawlers named and welcome; account pages, `/sign-in`, `/authorize`, `/device`, `/embed/`, `/v1/`, `/api/` disallowed |
 | `/sitemap.xml` | `lib/agent/sitemap.ts` lists the landing pages, pricing, guides (`lib/audiences.ts`), llms files and OpenAPI description with lastmod |
 | `/.well-known/security.txt` | the same as the developer site's (the one `/.well-known` path not forwarded to the API) |
@@ -733,15 +798,15 @@ browser either. The A2A agent card is the API's (`/.well-known/agent.json`); thi
 `pnpm test` runs `tests/*.test.ts` (redirects, proxy surfaces, agent files, no MCP server), the branding tests and the
 hosted pages' unit tests; `pnpm test:production-routing` (after a build) also checks that `/mcp` answers 404.
 
-## Production routing
+### Production routing
 
 `next.config.ts` sets `skipProxyUrlNormalize: true`. Behind Caddy, the standalone server sees `X-Forwarded-Proto: https`;
 without the setting Next rewrites an internal path (the signed-out `/` to `/landing`) to `https://localhost:8590/...`
-and the request fails against the plain HTTP listener. `pnpm build && pnpm test:production-routing` runs the deployed
-entry point with those headers and checks the landing, the agent files and `/sign-in` (and that neither page registers
+and the request fails against the plain HTTP listener. `pnpm build && pnpm test:production-routing` runs that standalone
+server with those headers and checks the landing, the agent files and `/sign-in` (and that neither page registers
 tools in the browser).
 
-## Silicon UI (2026-10-12)
+### Silicon UI (2026-10-12)
 
 `/__interface` is a public, noindex demo. It accepts up to 16 fictitious accounts in its URL. Continue and Deny only change the demo. For a separate deployment beside an existing account site, build with `ACCOUNTS_ISOLATED_PREVIEW=1` and serve its static chunks under `/__interface/_next/static/`.
 
@@ -770,7 +835,7 @@ documented in the library: https://github.com/teamofsilicons/silicon-ui/tree/mai
   A redesigned file leaves both. The repository's `.claude/settings.json` runs the same checks after every Claude Code
   edit, so an agent fixes drift before moving on. Agent rules: `AGENTS.md`, "Silicon UI".
 
-### The account home and navigation (2026-10-12)
+#### The account home and navigation (2026-10-12)
 
 Per "Silicon Accounts Redesign Design Review" (repository root):
 
@@ -790,7 +855,7 @@ Per "Silicon Accounts Redesign Design Review" (repository root):
 - The public landing page keeps its design on tokens; the copy-button script island is gone (the code blocks use
   Silicon UI's CopyButton).
 
-### Silicon UI 0.3, Hanken and the Security pillar (2026-10-17)
+#### Silicon UI 0.3, Hanken and the Security pillar (2026-10-17)
 
 Working notes are in `redesign/` (priorities, decisions, log).
 
@@ -803,7 +868,7 @@ Working notes are in `redesign/` (priorities, decisions, log).
   signed in" (moved from Settings: `components/account/security/sessions.tsx`) and a way to Activity. Settings keeps
   Local time and Delete account.
 
-### The prototype's shell: sidebar and top bar (2026-10-29)
+#### The prototype's shell: sidebar and top bar (2026-10-29)
 
 The lead designer's prototype v7, built on Silicon UI screen by screen (`redesign/prototype-map.md`; parts with no API
 in `redesign/api-gaps.md`).
@@ -884,7 +949,7 @@ in `redesign/api-gaps.md`).
 - **Providers**: `SiliconProvider link={Link}` (next/link), so links Silicon UI components render move inside the app.
 - **Tokens**: `--dock-height` and `--dock-clearance` are gone; `--page-end` is the room under a page's last content.
 
-### Home and Personal info (2026-10-29)
+#### Home and Personal info (2026-10-29)
 
 - **Home** (`/`, `components/account/overview/`): the prototype's home. A greeting with your id, Needs you (custodian
   requests, on `--warning`) or "You're all set", a dismissible introduction (remembered in this browser), Your Silicons
@@ -943,7 +1008,7 @@ in `redesign/api-gaps.md`).
 
 Silicon UI local keyboard fix: ConfirmMorph preserves its pointer re-arming delay, but a separate keyboard activation can confirm immediately. This retains the established revocation flow and is covered by the developer app-verification keyboard regression. Hosted branding also maps round/sharp/squircle corners to Silicon UI tokens and keeps soft/outline primary actions.
 
-## Work accounts and organizations (2026-11-03)
+### Work accounts and organizations (2026-11-03)
 
 The hosted flow renders the server-driven `select_account` step before sharing details. Personal and work identities are grouped, and blocked work identities show the server’s reason. `/linked-accounts` reads the main account and linked work accounts, switches the first-party cookie session, and starts a separate authenticated linking flow. A work-only Carbon main account can create its personal account there. A personal Silicon needs its own Carbon custodian and independent account-link approval. Pending link request IDs survive page reloads; cancelling or finishing clears the saved ID and completion query. The identity and settings pages leave work-handle changes and work-account closure to Organizations. Shared API types, endpoints and query hooks were extended for these flows; no auth token is placed in browser storage.
 
@@ -953,25 +1018,23 @@ Your Accounts and the top-right profile menu share `components/foundation/avatar
 
 Work-invitation pages permit form handoff to the exact configured Organizations HTTP origin only when it is loopback; the value comes from trusted API metadata or `ACCOUNTS_ORGANIZATIONS_URL`. Other pages keep their existing form policy. Invitation pages send `Referrer-Policy: strict-origin`: only the Accounts origin reaches Organizations, preserving the Origin check without leaking the invitation ticket path.
 
-## Silicon notification migration
+### Silicon notification migration
 
 Silicon creation and management use Ting notification setup in place of own webhook URLs and secrets.
 See `../docs/start/silicon-notifications.md` for anonymous approval receivers, authenticated account delivery,
 and migration behavior. App webhook management remains on the developer site.
 
-## Browser profile switching
+### Browser profile switching
 
 The header and Your Accounts load the browser’s independently authenticated profiles and their linked work accounts from `GET /v1/session/accounts`. Switching through `POST /v1/session/accounts/switch` opens Home with a fresh page cache. Account-page requests include the UUID rendered by the tab in `X-Accounts-Profile` so an old tab cannot apply a change to a different active account. App logos come from the app record. An empty account keeps the Home introduction visible.
 
-## Hosted sign-in artwork
+### Hosted sign-in artwork
 
 `components/foundation/ready-image.tsx` keeps an image fallback in place until decoding finishes. The hosted
 frame warms the active logo and desktop artwork. The Interface review and confirmation share a
 `DecodedImageProvider` so approved logos already on screen stay sharp through the transition.
 The handoff uses inline vectors and CSS, with a static final state for reduced motion.
 Use `CHROME_CHANNEL=chrome` for the hosted checks and redirect test with a local Chrome installation.
-Deploy `0046_terminal_details.sql` before the API changes. Deploy the API before the web client so interface
-decisions can include `approved_app_ids`.
 
 The media rule in `styles/base.css` leaves checkbox SVGs at the size Silicon UI gives them. They
 span the border as well as the content box. Capping their width to the content shifts both the check

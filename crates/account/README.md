@@ -1,9 +1,74 @@
 # silicon-accounts-account (`accounts_account`)
 
-Account management for a signed-in Carbon or Silicon, plus the account lookups. Built on
-`accounts_core` (see `crates/core/README.md`); the server merges `accounts_account::router()`
-and starts `accounts_account::spawn_background(state)` (an hourly sweep of id reservations that
-ended over a day ago).
+Last updated: 2026-12-26
+
+## What this is
+
+What a signed-in account can do with itself: name, photo, id, emails and phones, sign-in methods, connected apps,
+sign-ins, history and deletion. It also answers "who is this account?" for apps, and holds the work accounts that Silicon
+Organizations manages. The account site, the `silicon-accounts` tool, apps and Silicon Organizations call it.
+
+## How it works
+
+| Address | What it does |
+|---|---|
+| `GET /v1/ids/available`, `/v1/accounts/{uuid}`, `/v1/accounts/by-id/{id}`, `/v1/accounts/{uuid}/silicons` | look up an id or an account |
+| `/v1/me`, `/v1/me/id`, `/v1/me/photo`, `GET /v1/photos/{id}` | profile, id, photo, deletion |
+| `/v1/me/emails…`, `/v1/me/phones…`, `/v1/me/identities…`, `/v1/me/passkeys…` | contacts and ways to sign in |
+| `/v1/me/apps…`, `/v1/me/sessions…`, `GET /v1/me/history` | connected apps, sign-ins, one timeline |
+| `/v1/me/linked-accounts…`, `POST /v1/me/personal-account` | link a personal and a work account and switch between them |
+| `/v1/work-invitations/{ticket}…` | accept an invitation to an organization |
+| `/v1/interface-accounts/me…` | profile, id and photo for an Interface acting for the account |
+| `/v1/internal/organizations/…` | only for Silicon Organizations: create and manage work accounts |
+
+A change, from start to end: the route in `src/lib.rs` calls its file (`profile.rs`, `contacts.rs`, `photos.rs` and so
+on). The file checks the input, opens a transaction, locks the account's row, writes the change with the shared code in
+`crates/core/src/repo/`, stores the events for apps in the same transaction, and answers with the new state. Every
+minute a sweep in `src/lib.rs` deletes accounts whose 10 days of waiting are over, and old id reservations.
+
+All routes are in [crates/server/openapi.json](../server/openapi.json).
+
+## How to run and test it
+
+It runs inside `accounts-api`; `scripts/dev.sh` starts everything. Tests:
+
+```bash
+scripts/dev-db.sh   # Postgres on 127.0.0.1:5444
+CARGO_TARGET_DIR=target/account cargo test -p silicon-accounts-account
+```
+
+## Settings and addresses
+
+Read in `crates/core/src/config.rs`, except the last one, which this crate reads itself:
+
+- `ACCOUNTS_PUBLIC_URL`: the base of photo and invitation links.
+- `ACCOUNTS_IRIS_BASE_URL`: the service that draws the default photo.
+- `ACCOUNTS_PROFILE_DIRECTORY_APP_IDS`: the apps whose lookups also show names and photos, and that may list a Carbon's
+  Silicons.
+- `ACCOUNTS_TING_URL`: where notifications for linked accounts are sent.
+- `ACCOUNTS_ORGANIZATIONS_URL`: the Silicon Organizations site; invitations may only lead back there.
+
+## Where data is kept
+
+In Postgres: `accounts`, `account_emails`, `account_phones`, `photos` (the image bytes too), `handle_reservations`,
+`handle_history`, `account_links`, `account_link_requests`, `organization_projections` and `organization_invitations`.
+History is read from `signin_history`, `audit_log` and the other history tables.
+
+## Things that surprise people
+
+- Deleting an account does not delete it at once. It is archived for 10 days, and signing in with a code brings it back.
+  Apps hear about it only after the 10 days.
+- One verified email may be on several accounts, as long as it is the primary address of only one.
+- An old id stays reserved for its account for 10 days. An account can change its id 5 times in 24 hours.
+- An app that looks up an account sees its uuid, id, kind and status. Names and photos come with a
+  sign-in, except for the few apps in `ACCOUNTS_PROFILE_DIRECTORY_APP_IDS`.
+- A Silicon cannot delete itself. Its custodian does that (see `crates/silicons`).
+
+## Details
+
+Built on `accounts_core` (see `crates/core/README.md`); the server merges `accounts_account::router()`
+and starts `accounts_account::spawn_background(state)`: every minute it deletes the Carbons archived
+more than 10 days ago and the id reservations that ended over a day ago.
 
 Auth: **session** = the `sa_session` cookie (mutations need an allowed `Origin`) or
 `Authorization: Bearer <access token with aud=silicon-accounts>`. **app** = `Authorization: Basic
@@ -11,22 +76,23 @@ base64(app_id:app_secret)`. Errors use the standard body `{"error":{"code","mess
 Timestamps are RFC 3339 UTC with milliseconds. Lists are `{"items":[…],"next_cursor":…}`
 (`?limit=1..200&cursor=`).
 
-## Lookups
+### Lookups
 
 | route | auth | response |
 |---|---|---|
 | `GET /v1/ids/available?id=c:saket` | public, 120/min per IP (429 `rate_limited`) | `{"id","available","reason":"taken"\|"reserved"\|"reserved_word"\|"invalid"\|null,"message","reclaimable","suggestions":[…]}`; `suggestions` holds up to 3 free ids close to the one asked for (empty when it is available or has no prefix); with a session, an id reserved for the caller is `available:true, reclaimable:true`; a custodian adds `&for=<uuid or si:id>` of one of its Silicons to ask for that Silicon (an id reserved for it is `available:true, reclaimable:true`, and the message names the Silicon; another Carbon's Silicon → 404 `silicon_not_found`; no session → 401 `unauthenticated`; a blank `for` is ignored); invalid ids are a 200 answer; missing `id` → 400 `invalid_query` |
-| `GET /v1/accounts/{uuid}` | app or session; 600 per minute per app or per account, both lookup routes together (429 `rate_limited`) | session: AccountSummary `{"uuid","kind","id","display_name","pfp_url","status"}`; Silicons add `"custodian": AccountSummary\|null`. app: the public identity only, `{"uuid","kind","id","status"}`; Silicons add `"custodian": {"uuid","id"}\|null` (never a display name or photo: an account shares those with an app by signing in to it and takes them back by removing its access, so apps read them from their user base, `GET /v1/apps/{app_id}/users/{uuid}`). 400 `invalid_uuid` (the hint points to by-id when given an id), 404 `account_not_found`, 404 `account_deleted` |
+| `GET /v1/accounts/{uuid}` | app or session; 600 per minute per app or per account, both lookup routes together (429 `rate_limited`) | session: AccountSummary `{"uuid","kind","id","display_name","pfp_url","status"}`; Silicons add `"custodian": AccountSummary\|null`. app: the public identity only, `{"uuid","kind","id","status"}`; Silicons add `"custodian": {"uuid","id"}\|null` (no display name or photo: an account shares those with an app by signing in to it and takes them back by removing its access, so apps read them from their user base, `GET /v1/apps/{app_id}/users/{uuid}`; only the apps in `ACCOUNTS_PROFILE_DIRECTORY_APP_IDS` also get `display_name` and `pfp_url` of active accounts here). 400 `invalid_uuid` (the hint points to by-id when given an id), 404 `account_not_found`, 404 `account_deleted` |
 | `GET /v1/accounts/by-id/{id}` | app or session; same limit | same view; current ids only. 400 `invalid_id`, 404 `account_not_found` (hint says when the id was released recently) |
+| `GET /v1/accounts/{uuid}/silicons` | an app in `ACCOUNTS_PROFILE_DIRECTORY_APP_IDS` (403 `directory_app_only`); same limit | the Silicons of one of that app's own active members, a page at a time, each as its lookup answers |
 
-## Profile and id (`session`, Carbons and Silicons)
+### Profile and id (`session`, Carbons and Silicons)
 
 - `GET /v1/me` → Me (core `MeView`: Carbon `emails`, `phones`, `identities` (with `subject`),
   `custodian_of`; Silicon `custodian`, `webhook_url`, `stk_rotated_at`).
 - `PATCH /v1/me` `{"display_name"?,"timezone"?,"dob"?,"pfp_url"?}` → Me. Only real changes are
   written; `version` bumps; member apps (live memberships with a webhook) get `account.updated`
   with only the changed fields their granted scopes can see (apps that can see none are
-  skipped); a Silicon's own webhook gets `silicon.updated`. `"pfp_url": null` = default photo.
+  skipped); a Silicon hears about it through Ting (`silicon.updated`). `"pfp_url": null` = default photo.
   A new `pfp_url` on this service must be the caller's own upload, written exactly as
   `POST /v1/me/photo` returned it: `{PUBLIC_URL}/v1/photos/{photo_id}` with a lowercase id and
   no query string, `#fragment` or extra path. Any other spelling is a 422 whose message gives
@@ -39,7 +105,7 @@ Timestamps are RFC 3339 UTC with milliseconds. Lists are `{"items":[…],"next_c
   `dob_immutable` (sending the current value is fine). Accepts `Idempotency-Key`.
 - `POST /v1/me/id` `{"id":"c:new"}` (bare handle → the account's prefix) → Me. Old id reserved
   10 days for this account; reclaiming one's own reserved id removes that reservation. Apps get
-  `account.id_changed`, a Silicon `silicon.id_changed`. At most 5 id changes per account in any
+  `account.id_changed`, a Silicon `silicon.id_changed` through Ting. At most 5 id changes per account in any
   24 hours (`ID_CHANGES_PER_DAY`, enforced by core's `accounts::change_id` for every caller, so
   `POST /v1/me/silicons/{uuid}/id` shares it), counting every change of the account's id by
   anyone (a Silicon's custodian too) and reclaims. Asking for the current id again is a no-op and always
@@ -49,7 +115,7 @@ Timestamps are RFC 3339 UTC with milliseconds. Lists are `{"items":[…],"next_c
   `id_taken` (`details.suggestions`), 409 `id_reserved` (`details.reserved_until`). Accepts
   `Idempotency-Key`.
 
-## Photos
+### Photos
 
 - `POST /v1/me/photo` — (the reading rules live in core's `photo_upload`, shared with a custodian's
   `POST /v1/me/silicons/{uuid}/photo` and the sign-up page's `POST /v1/flows/{id}/signup/photo`)
@@ -74,7 +140,7 @@ Timestamps are RFC 3339 UTC with milliseconds. Lists are `{"items":[…],"next_c
   default-src 'none'; sandbox`, `Cross-Origin-Resource-Policy: cross-origin`. 404
   `photo_not_found` (also for a revalidation of a removed photo).
 
-## Emails and phones (`session`, Carbons only — Silicons get 403 `carbon_only`)
+### Emails and phones (`session`, Carbons only — Silicons get 403 `carbon_only`)
 
 | route | response |
 |---|---|
@@ -84,13 +150,17 @@ Timestamps are RFC 3339 UTC with milliseconds. Lists are `{"items":[…],"next_c
 | `POST /v1/me/emails/{email}/primary` | the updated list. 404 `email_not_found`, 409 `email_not_verified` |
 | `DELETE /v1/me/emails/{email}` | the updated list. 409 `cannot_remove_primary`, 404 `email_not_found` |
 
+An email may be on several accounts as a secondary address. `email_in_use` means that it would become this account's
+primary while it already is another account's primary, or that an unfinished import or an archived account holds it
+(core's `contacts::check_other_owner`). A phone number belongs to one account.
+
 Phones: the same under `/v1/me/phones` with `{"phone","country"?}` (E.164, or a local number
 with an ISO country), purpose `add_phone`, errors `phone_*` / `invalid_phone` /
 `invalid_country`. A new primary (including the first one added), or an unverified (imported)
 primary that gets verified (apps see `email_verified` / `phone_verified` change), bumps
 `version` and sends `account.updated` (`email` / `phone`) to apps holding that scope.
 
-## Identities, apps, sessions
+### Identities, apps, sessions
 
 - `GET /v1/me/identities` (Carbon) → `{"items":[{"provider","subject","email","created_at","last_used_at"}],"next_cursor":null}`.
   Connecting one from the account site is the auth crate's `POST /v1/me/identities/{provider}`
@@ -122,7 +192,7 @@ primary that gets verified (apps see `email_verified` / `phone_verified` change)
 - `DELETE /v1/me/sessions/{id}` → 204; revoking the calling cookie session also clears the
   cookie. 404 `session_not_found` (unknown, another account's, or another app's sign-in).
 
-## History
+### History
 
 `GET /v1/me/history?kind=signin|id_change|custodian|proof|app_access|security&limit&cursor` →
 items `{"id","kind","at","title","detail","app":AppSummary|null,"meta":{…}}`, newest first,
@@ -160,7 +230,7 @@ sign-in was signed out" (detail "Silicon Developer (developers.teamofsilicons.co
 `oauth.token_revoked` of a first-party sign-in → "Signed out of a CLI sign-in" (the family's
 label as detail, never the internal `code:…` marker) or "Signed out of the developer site".
 
-## Deleting the account
+### Deleting the account
 
 `DELETE /v1/me` `{"confirm":"c:saket"}` (Carbons; case-insensitive, bare handle accepted) → 204
 (+ cookie cleared for cookie sessions). 422 `confirmation_required` / `confirmation_mismatch`;
@@ -178,16 +248,30 @@ deleted, the apps' imported personal data about the account dropped (`imported_p
 already in flight waits for the first and answers 204 without doing anything, so the email goes
 out once. If the id changed while the request waited, it answers 422
 `confirmation_mismatch` and nothing is deleted. Self-created Silicons still waiting for this
-Carbon to accept are released (id free at once) and get `silicon.custodian.declined`
+Carbon to accept are released (id free at once), with the event `silicon.custodian.declined`
 `{uuid,id,request_id,custodian,decided_at,reason:"custodian_account_deleted",released:true}`
-(core's `events::silicon_custodian_declined`, the payload the silicons crate sends), with the
-`silicon.custodian_request.closed` audit entry. Their webhook URL/secret are kept so that notice
-can be delivered. The `account.deleted` audit entry lists `released_silicons` and
-`deleted_photos`.
+(core's `events::silicon_custodian_declined`, the payload the silicons crate records) and the
+`silicon.custodian_request.closed` audit entry. A waiting Silicon that attached an anonymous Ting session
+to its request gets a short hint there to read the request again; nothing goes to a webhook. The
+`account.deleted` audit entry lists `released_silicons` and `deleted_photos`.
 
-## Tests
+### Work accounts and linked accounts
 
-```bash
-scripts/dev-db.sh   # Postgres on 127.0.0.1:5444
-CARGO_TARGET_DIR=target/account cargo test -p silicon-accounts-account
-```
+A work account is an account that belongs to an organization in Silicon Organizations. Its roles and teams stay there;
+here is only the account and the policy it must follow (`src/organizations.rs`, `src/work_invitations.rs`).
+
+- `/v1/internal/organizations/…` (app auth, only the `silicon-organizations` app; others get 403
+  `organizations_service_required`): `actor` and `linked-accounts` check a token of the person acting, `{org}` stores an
+  organization's name and logo, `{org}/accounts` creates a work account, `{org}/accounts/{uuid}/policy` sets its policy,
+  `{org}/accounts/{uuid}/{action}` acts on one (state, link requests, notifications), `{org}/invitations` and
+  `{org}/mail` send mail, `events` lists what happened to work accounts.
+- `GET /v1/me/linked-accounts` lists the accounts linked to the caller; `requests`, `link`, `link/start` and
+  `link/complete` make a link; `switch` signs the browser in to a linked account; `POST /v1/me/personal-account` makes a
+  personal account for somebody who only has a work account.
+- `GET /v1/work-invitations/{ticket}` shows an invitation; `/email-code` sends a code to the invited address and
+  `/verify` checks it, without making a personal account.
+
+### Interfaces
+
+`GET` and `PATCH /v1/interface-accounts/me`, `POST …/me/id` and `POST …/me/photo` do the same as the `/v1/me` routes for
+an Interface. They accept only a token made for the account management app (core's `InterfaceGrant`).

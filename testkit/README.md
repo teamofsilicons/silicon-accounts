@@ -1,7 +1,58 @@
 # Silicon Accounts testkit
 
-Local stand-ins for everything Silicon Accounts talks to, so the whole service can be developed and
-tested end to end on one machine, without real Google, Apple, Postmark, Twilio, Iris or Silicon Apps:
+Last updated: 2026-12-26
+
+## What this is
+
+Pretend versions of everything Silicon Accounts talks to, so the whole service can run and be tested on one machine:
+Google and Apple sign-in, the email and SMS providers, the default photos, and 15 example apps with their own servers.
+It also has a helper library and scripted walks through the product (journeys). `scripts/dev.sh`, `scripts/journeys.sh`
+and `scripts/e2e.sh` start it. Nothing here runs in production.
+
+## How it works
+
+1. `src/start.ts` reads the flags and calls `startTestkit` in `src/testkit.ts`. That starts four small servers and, when
+   asked, a fifth one that stands in for Silicon Apps.
+2. `pnpm -s -C testkit accounts-env` prints the settings that point `accounts-api` at these servers.
+3. `accounts-api` then sends its emails, texts and Google or Apple requests here. Each server checks a request the
+   way the real one does, keeps it in memory, and shows it to tests under addresses that start with `/_`, for example
+   `/_messages`.
+4. A test or journey uses `lib/` to sign in, read the code from the pretend mailbox and check the result.
+
+## How to run and test it
+
+```sh
+scripts/dev.sh                    # from the repository root: everything, the testkit included
+pnpm -C testkit install
+pnpm -C testkit start             # only the pretend servers
+pnpm -C testkit test              # its own tests; no database needed
+pnpm -C testkit typecheck
+scripts/journeys.sh               # the journeys against a new stack of their own
+```
+
+## Settings and addresses
+
+The ports are 8591 (Google and Apple), 8592 (email and SMS), 8593 (example apps), 8594 (photos) and 8596 (Silicon Apps),
+all on this machine. `MOCK_OIDC_PORT`, `MOCK_MESSAGING_PORT`, `FAKE_APPS_PORT`, `MOCK_IRIS_PORT` and
+`MOCK_SILICON_APPS_PORT` change them, `TESTKIT_HOST` the host. `ACCOUNTS_URL` says where Silicon Accounts is, and
+`ACCOUNTS_PUBLIC_URL` the address for browser links. `lib/env.ts` holds the settings printed for `accounts-api`.
+
+## Where data is kept
+
+Messages, sign-ins and events are only in memory and are gone when it stops. Three things are files:
+`dev-credentials.json` (made-up keys that only this testkit accepts), `fake-apps.json` (the example apps) and
+`fixtures/imports/` (files for the import tests).
+
+## Things that surprise people
+
+- Never edit `fake-apps.json` or the import files by hand. Change their source, run `pnpm -C testkit gen:apps` or
+  `gen:fixtures`, and check with `pnpm -C testkit check:generated`.
+- The servers show codes, tokens and secrets on purpose. Keep them on `127.0.0.1`.
+- `localhost` and `127.0.0.1` are different sites for a browser. Use `127.0.0.1:8593` for the example apps.
+- A Silicon's own webhook is retired in the service, which refuses to set one. `webhook_url` in `createSilicon` and
+  journey `c-cli-silicons` still use it and need an update.
+
+## Details
 
 | piece | port | what it is |
 |---|---|---|
@@ -17,7 +68,7 @@ tested end to end on one machine, without real Google, Apple, Postmark, Twilio, 
 
 Everything is TypeScript run with `tsx` on Node ≥ 24, state is in memory, and nothing needs Docker.
 
-## Quick start
+### Quick start
 
 `scripts/dev.sh` at the repo root starts everything (Postgres, migrations, the seeded fake apps, this
 testkit, accounts-api pointed at it on `127.0.0.1:8589`, and the account site on
@@ -39,13 +90,13 @@ PORT=8590 ACCOUNTS_API_URL=http://127.0.0.1:8589 pnpm -C web dev   # the site (o
 open http://127.0.0.1:8593/                  # the fake apps; sign in to any of them
 ```
 
-Run the testkit's own tests: `pnpm -C testkit test` (98 node:test tests, ~1 s) and `pnpm -C testkit typecheck`.
+Run the testkit's own tests: `pnpm -C testkit test` (node:test) and `pnpm -C testkit typecheck`.
 
-## Commands
+### Commands
 
 | command | does |
 |---|---|
-| `pnpm -C testkit start` (alias `mocks`) | starts all four servers on their default ports until SIGINT/SIGTERM, then stops them gracefully. Flags: `--host` (`TESTKIT_HOST`), `--oidc-port` (`MOCK_OIDC_PORT`), `--messaging-port` (`MOCK_MESSAGING_PORT`), `--fake-apps-port` (`FAKE_APPS_PORT`), `--iris-port` (`MOCK_IRIS_PORT`), `--silicon-apps-port` (`MOCK_SILICON_APPS_PORT`: also start the stand-in Silicon Apps API), `--accounts-url` (`ACCOUNTS_URL`, default accounts-api at `http://127.0.0.1:8589`; the public site works too), `--ready-file <path>` (writes the URLs as JSON once listening), `--log` (`TESTKIT_LOG=1`, one line per request on stderr), `--quiet`. Port `0` picks a free port. Always prints one line `testkit ready {"oidc":…,"messaging":…,"fake_apps":…,"iris":…}` when listening. |
+| `pnpm -C testkit start` (alias `mocks`) | starts all four servers on their default ports until SIGINT/SIGTERM, then stops them gracefully. Flags: `--host` (`TESTKIT_HOST`), `--oidc-port` (`MOCK_OIDC_PORT`), `--messaging-port` (`MOCK_MESSAGING_PORT`), `--fake-apps-port` (`FAKE_APPS_PORT`), `--iris-port` (`MOCK_IRIS_PORT`), `--silicon-apps-port` (`MOCK_SILICON_APPS_PORT`: also start the stand-in Silicon Apps API), `--accounts-url` (`ACCOUNTS_URL`, default accounts-api at `http://127.0.0.1:8589`; the public site works too), `--ready-file <path>` (writes the URLs as JSON once listening), `--log` (`TESTKIT_LOG=1`, one line per request on stderr), `--quiet`. Port `0` picks a free port. Always prints one line `testkit ready {"oidc":…,"messaging":…,"fake_apps":…,"iris":…,…}` when listening. |
 | `pnpm -s -C testkit accounts-env [--format dotenv\|shell\|json] [--oidc-url URL] [--messaging-url URL] [--iris-url URL] [--api-port N] [--public-url URL] [--no-topology]` | prints the `ACCOUNTS_*` variables that point Silicon Accounts at the mocks (below) and the local topology: `ACCOUNTS_BIND_ADDR=127.0.0.1:8589` (`--api-port`, `ACCOUNTS_API_PORT`), `ACCOUNTS_PUBLIC_URL=http://localhost:8590` (the site; `--public-url`, `ACCOUNTS_PUBLIC_URL`), `ACCOUNTS_TRUST_FORWARDED_FOR=true`; `--no-topology` leaves those three out |
 | `pnpm -C testkit test` | all unit/integration tests |
 | `pnpm -C testkit journeys [name…]` | the journeys against a running stack (default ports = `scripts/dev.sh`); `scripts/journeys.sh` starts a fresh isolated stack, runs them and tears it down |
@@ -56,7 +107,7 @@ Run the testkit's own tests: `pnpm -C testkit test` (98 node:test tests, ~1 s) a
 | `pnpm -C testkit gen:big [--rows N] [--seed N] [--tag T] [--phone-ratio R] [--out path]` | writes `fixtures/imports/big.csv` (100,000 rows by default, ~10 MB, git-ignored) |
 | `pnpm -C testkit gen:credentials [--force]` | (re)generates `dev-credentials.json`; after `--force` run `gen:apps` |
 
-## Pointing Silicon Accounts at the mocks
+### Pointing Silicon Accounts at the mocks
 
 `pnpm -s -C testkit accounts-env` prints exactly these values (from `dev-credentials.json`; ports follow
 `MOCK_OIDC_PORT` / `MOCK_MESSAGING_PORT` / `MOCK_IRIS_PORT` or `--oidc-url` / `--messaging-url` / `--iris-url`):
@@ -88,7 +139,7 @@ Programmatically: `accountsEnvForMocks({ oidcUrl, messagingUrl })` and
 `accountsTopologyEnv({ apiPort, publicUrl })` from `lib/env.ts`, or `startTestkit()` which returns
 `accountsEnv` (the mocks) for the ports it actually bound.
 
-## dev-credentials.json
+### dev-credentials.json
 
 Generated once by `scripts/generate-dev-credentials.ts` and committed. **Development only** — nothing
 but the testkit accepts these values; never use them in production. Google clients and Twilio account IDs use explicit mock prefixes so committed fixtures cannot be mistaken for live credentials.
@@ -106,7 +157,7 @@ but the testkit accepts these values; never use them in production. Google clien
 `startTestkit()` / `pnpm start` register the managed clients and both bring-your-own clients in
 mock-oidc, and configure mock-messaging with the Postmark/Twilio credentials.
 
-## mock-oidc (port 8591)
+### mock-oidc (port 8591)
 
 Issuers: `http://127.0.0.1:8591/google` and `http://127.0.0.1:8591/apple`
 (`{base}/{provider}`; when started elsewhere the issuer follows the base URL).
@@ -152,7 +203,7 @@ Default identities (for manual use; e2e tests should register random ones):
 | apple | q7x2m9k4p1@privaterelay.appleid.com | private relay (`is_private_email="true"`) |
 | apple | grace.hopper@university.test | same email as a Google identity (identity linking) |
 
-## mock-messaging (port 8592)
+### mock-messaging (port 8592)
 
 | endpoint | behaviour |
 |---|---|
@@ -168,7 +219,7 @@ Default identities (for manual use; e2e tests should register random ones):
 Faulted sends are not captured as messages. Codes are extracted from the subject, text and (tag-stripped)
 HTML: the first run of exactly six digits; `123 456` style only when no plain code exists.
 
-## The fake apps (fake-apps.json)
+### The fake apps (fake-apps.json)
 
 An object with the same shape as the `POST /v1/internal/apps/sync` body —
 `{"_comment","version","fake_app_server":"http://127.0.0.1:8593","apps":[SiliconAppsApp…]}` — generated
@@ -211,7 +262,7 @@ c:campus-it `it@university.test`, c:crm-dev `dev@legacy-crm.test`, c:orbit-dev `
 c:quill-dev `dev@quill-docs.test`. Every palette passes WCAG AA (≥ 4.5:1) for primary/foreground pairs,
 well above the server's 3:1 floor.
 
-## mock-iris (port 8594)
+### mock-iris (port 8594)
 
 | endpoint | does |
 |---|---|
@@ -223,7 +274,7 @@ well above the server's 3:1 floor.
 Answers carry `Access-Control-Allow-Origin: *` and `Cross-Origin-Resource-Policy: cross-origin`, and a day of
 caching. `irisSvg(kind, id)` (`src/mock-iris.ts`) gives the same SVG in code.
 
-## fake app server (port 8593)
+### fake app server (port 8593)
 
 One server hosts every app by path prefix. It calls Silicon Accounts server-to-server at `ACCOUNTS_URL`
 (default accounts-api at `http://127.0.0.1:8589`; the public site, which proxies `/v1/*`, works too) and builds browser links with `ACCOUNTS_PUBLIC_URL`, else `/v1/meta`'s
@@ -247,7 +298,7 @@ behave like separate sites.
 | `GET /<app>/_events?type=&uuid=&after=&include_rejected=1`, `GET /<app>/_events/wait?…&timeout_ms=`, `DELETE /<app>/_events` | received events (newest first, each with `payload`, `deliveries`, `duplicate_count`, `seq`), long-poll, clear |
 | `GET /<app>/_state[?include_tokens=1]`, `DELETE /<app>/_state`, `DELETE /_state` | everything the app holds: accounts (+tokens), callbacks (with errors), webhook stats, files, pings, proof checks |
 | `POST /<app>/_replay-last-code` | re-exchanges the last code (expect `invalid_grant`) |
-| `POST /hooks/<key>` (+ `/hooks/<key>/_webhook-secret`, `/_webhook-faults`, `/_events`, `/_events/wait`; `GET\|DELETE /hooks`) | **generic webhook sinks** with the same verification, dedupe, faults and recovery — for webhooks that are not an app's, e.g. a Silicon's own webhook: create the Silicon with `webhook_url = <fake apps>/hooks/<key>`, then register the `webhook_secret` from the create response; `silicon.created` (sent before the secret was known) is recovered at that moment. `uuid=` filters match `data.uuid` or the top-level `silicon`. Keys: 1-100 of `[A-Za-z0-9._:-]`. |
+| `POST /hooks/<key>` (+ `/hooks/<key>/_webhook-secret`, `/_webhook-faults`, `/_events`, `/_events/wait`; `GET\|DELETE /hooks`) | **generic webhook sinks** with the same verification, dedupe, faults and recovery, for webhooks that are not an app's. They were made for a Silicon's own webhook, which the service has retired. `uuid=` filters match `data.uuid` or the top-level `silicon`. Keys: 1-100 of `[A-Za-z0-9._:-]`. |
 | `POST /dm/actions/save-to-briefcase {uuid, filename, scopes?, access_ttl_seconds?}` | **User verification demo**: dm uses the stored access token of `uuid` as `subject_token` for `POST /v1/proofs/user-verification` (receiving_app briefcase), then calls `POST /briefcase/api/files` with `Authorization: Proof <proof_token>`; briefcase verifies with its own credentials at `/v1/proofs/verify`. Returns `200 {ok, file, proof (no tokens), verification, timings: {issue_ms, verify_ms, call_ms, total_ms}}` (502 with `stage` when issuing or verifying failed) |
 | `POST /commit/actions/notify {message?, audiences?, access_ttl_seconds?}` | **App verification demo**: an app verification proof is for exactly one app, so commit gets one proof for remind and another for waveform (in parallel), then `POST /remind/api/ping` and `/waveform/api/ping`, each with its own proof and verifying it. Returns `200 {ok, proofs: {remind, waveform}, results: {remind, waveform}, timings: {issue_ms: {…}, verify_ms: {…}, total_ms}}` |
 | `POST /<app>/api/files`, `POST /<app>/api/ping` | proof-protected endpoints (any app); invalid proofs → 403 `invalid_proof` with the verification |
@@ -258,7 +309,7 @@ behave like separate sites.
 Testing an iframe from a **disallowed origin**: open `http://localhost:8593/<app>/` — `localhost` and
 `127.0.0.1` are different origins, so `frame-ancestors http://127.0.0.1:8593` blocks the embed there.
 
-## Import fixtures
+### Import fixtures
 
 See [`fixtures/imports/README.md`](fixtures/imports/README.md) for every row of `clean.csv`,
 `dirty.csv` (BOM, CRLF, and every messy case the spec lists), `dirty.json`, `unknown-columns.csv/.json`,
@@ -266,7 +317,7 @@ with the expected outcome, id and messages. The same expectations are machine-re
 `fixtures/imports/expected.json` (`expectedImportOutcomes(file)`). `big.csv` (100k rows) comes from
 `pnpm -C testkit gen:big`.
 
-## The helper library (lib/)
+### The helper library (lib/)
 
 Import from `@silicon-accounts/testkit` (add `"@silicon-accounts/testkit": "link:../testkit"` to the e2e
 package and run under `tsx`) or directly from `testkit/lib/index.ts`. Everything is typed.
@@ -297,11 +348,7 @@ const { account, me } = await signUpCarbon({ accounts, messaging });
 // Webhooks reaching a fake app.
 const event = await fakeApps.waitForEvent('briefcase', { type: 'account.id_changed', uuid: tokens.account.uuid });
 
-// A Silicon's own webhook: point it at a sink, then register the secret it was given.
-const key = `scout-${Date.now()}`;
-const created = await account.createSilicon({ id: `si:${key}`, display_name: 'Scout', webhook_url: fakeApps.hookUrl(key) });
-await fakeApps.setHookSecret(key, created.webhook_secret!);
-await fakeApps.waitForHookEvent(key, { type: 'silicon.created' });
+
 
 // Latency of proof verification (p50/p95/p99).
 const stats = await measure(1000, 1, () => accounts.app('briefcase').verifyProof(proofToken));
@@ -322,12 +369,13 @@ const stats = await measure(1000, 1, () => accounts.app('briefcase').verifyProof
 | `lib/index.ts` | all of the above + `startMockOidc`, `startMockMessaging`, `startFakeAppServer`, `startTestkit`, `loadDevCredentials` |
 
 Each server module also exports `start(options) → {url, port, stop(), …}` (`src/mock-oidc.ts`,
-`src/mock-messaging.ts`, `src/fake-app-server.ts`); `startTestkit({oidcPort, messagingPort, fakeAppsPort,
-accountsUrl, accountsPublicUrl, host})` starts all three wired to the dev credentials and returns
-`{oidc, messaging, fakeApps, credentials, accountsEnv, stop()}`. Defaults are the standard ports; pass
-`0` for free ports.
+`src/mock-messaging.ts`, `src/fake-app-server.ts`, `src/mock-iris.ts`, `src/mock-silicon-apps.ts`);
+`startTestkit({oidcPort, messagingPort, fakeAppsPort, irisPort, siliconAppsPort, accountsUrl,
+accountsPublicUrl, host})` starts the first four wired to the dev credentials, and the Silicon Apps stand-in
+when `siliconAppsPort` is given. It returns `{oidc, messaging, fakeApps, iris, siliconApps, credentials,
+accountsEnv, stop()}`. Defaults are the standard ports; pass `0` for free ports.
 
-## Journeys (journeys/)
+### Journeys (journeys/)
 
 Scripts that walk through the product the way apps, Carbons and Silicons do, without a browser:
 the hosted-flow API (`BrowserSession`), the fake app server's own callbacks and proof demos, and
@@ -339,7 +387,7 @@ or all together (`pnpm -C testkit journeys`, which exits 1 when any check failed
 |---|---|
 | `a-hosted-signin` | sign-up through the hosted flow (briefcase, with a photo uploaded on the sign-up page that the new account keeps; the fake app exchanges the code), dm's custom details page (the missing phone added with a code, optional details unticked), ledgerly's two pages + review (sign-up intent, back keeps answers), "continue as" on another app, the details page skipped when everything was granted, "Not you?" at sign-up ends that sign-up |
 | `b-providers` | managed Google (interface), bring-your-own Google (acme-notes: mock saw acme's client_id), Apple form_post bring-your-own (orbit-games, cookieless POST → 303 → GET) and managed (waveform), `allowed_email_domains`, `allow_signup: false` |
-| `c-cli-silicons` | device flow approved with the browser session, `silicon create` (STK once), `login --silicon`, `login --app remind` + SLT exchange, self-create `--wait` accepted meanwhile, transfer + accept, STK rotation (old STK refused, apps signed out), Silicon webhook events on `/hooks/<key>` |
+| `c-cli-silicons` | device flow approved with the browser session, `silicon create` (STK once), `login --silicon`, `login --app remind` + SLT exchange, self-create `--wait` accepted meanwhile, transfer + accept, STK rotation (old STK refused, apps signed out). It still expects Silicon webhook events on `/hooks/<key>`, which the service no longer sends |
 | `d-proofs` | User verification dm → briefcase and App verification commit → remind and → waveform (one proof per app) through the fake apps (timings), a multi-app App verification request refused (`app_verification_single_app`), non-audience verification `{valid:false, expires_at:null}`, verify latency |
 | `e-import` | `silicon-accounts app import dirty.csv --wait` compared row by row with `expected.json`, then an imported Carbon finishes setup (`finishing_import`) and the membership turns active (needs a database dirty.csv was never imported into) |
 | `f-app-webhooks` | signed app webhooks: id change, scope-limited `account.updated`, primary email change, revoke → `membership.signed_out`, access removal |
@@ -360,7 +408,7 @@ with `ACCOUNTS_TRUST_FORWARDED_FOR=true`, and every `AccountsClient` sends `X-Fo
 `TESTKIT_FORWARDED_FOR` (`random` = its own 10.x address; `pnpm -C testkit journeys` sets it).
 `new AccountsClient(url, { forwardedFor, headers })` does the same in code.
 
-## Using it from the e2e harness
+### Using it from the e2e harness
 
 1. `pnpm -C testkit install --frozen-lockfile`.
 2. Start the testkit: `pnpm -C testkit start --ready-file e2e/.artifacts/testkit.json --accounts-url "$ACCOUNTS_URL" &`
@@ -381,11 +429,11 @@ hand out OTP codes, tokens (`?include_tokens=1`) and secrets on purpose. Never b
 interface (`--host`) or point a production Silicon Accounts at them; request logs on stderr carry
 only method, path and status (no query strings, bodies or credentials).
 
-## Layout
+### Layout
 
 ```
 testkit/
-  src/            mock-oidc.ts, mock-messaging.ts, fake-app-server.ts, mock-iris.ts, testkit.ts (startTestkit),
+  src/            mock-oidc.ts, mock-messaging.ts, fake-app-server.ts, mock-iris.ts, mock-silicon-apps.ts, testkit.ts (startTestkit),
                   start.ts (CLI), print-env.ts, credentials.ts, fake-apps/ (definitions, logos, pages,
                   types, load), shared/ (http router/server, page shell, utils)
   lib/            the e2e helper library (index.ts)
