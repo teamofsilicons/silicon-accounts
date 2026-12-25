@@ -518,10 +518,13 @@ fn cose_bytes(map: &[(ciborium::Value, ciborium::Value)], label: i64) -> Option<
     cose_entry(map, label).and_then(ciborium::Value::as_bytes)
 }
 
+/// The largest RSA passkey accepted: checking a signature gets slower with the size of the key.
+const MAX_RSA_BITS: usize = 4096;
+
 enum PublicKey {
     Es256(p256::ecdsa::VerifyingKey),
     EdDsa(ed25519_dalek::VerifyingKey),
-    Rs256(rsa::RsaPublicKey),
+    Rs256(rsa::PublicKey),
 }
 
 impl PublicKey {
@@ -569,9 +572,10 @@ impl PublicKey {
                 if n.len() < 256 {
                     return Err(WebauthnError::UnsupportedAlgorithm);
                 }
-                rsa::RsaPublicKey::new(
-                    rsa::BigUint::from_bytes_be(n),
-                    rsa::BigUint::from_bytes_be(e),
+                rsa::PublicKey::new_with_size_limits(
+                    rsa::BoxedUint::from_be_slice_vartime(n),
+                    rsa::BoxedUint::from_be_slice_vartime(e),
+                    rsa::PublicKey::MIN_SIZE..=MAX_RSA_BITS,
                 )
                 .map(PublicKey::Rs256)
                 .map_err(|_| WebauthnError::Malformed("COSE RSA key"))
@@ -604,6 +608,7 @@ impl PublicKey {
                     .map_err(|_| WebauthnError::BadSignature)
             }
             PublicKey::Rs256(key) => {
+                use rsa::sha2::{Digest as _, Sha256};
                 let digest = Sha256::digest(message);
                 key.verify(rsa::Pkcs1v15Sign::new::<Sha256>(), &digest, signature)
                     .map_err(|_| WebauthnError::BadSignature)
@@ -643,7 +648,7 @@ pub mod testing {
         }
 
         fn cose_key(&self) -> Vec<u8> {
-            let point = self.key.verifying_key().to_encoded_point(false);
+            let point = self.key.verifying_key().to_sec1_point(false);
             let map = ciborium::Value::Map(vec![
                 (1.into(), 2.into()),
                 (3.into(), ES256.into()),
@@ -914,14 +919,15 @@ mod tests {
     #[test]
     fn signs_in_with_eddsa_and_rs256_keys() {
         use ed25519_dalek::Signer as _;
+        use rsa::sha2::{Digest as _, Sha256};
         use rsa::traits::PublicKeyParts as _;
         let (ed, ed_cose) = ed25519();
-        let rsa_key = rsa::RsaPrivateKey::new(&mut rsa::rand_core::OsRng, 2048).expect("rsa");
+        let rsa_key = rsa::PrivateKey::new(&mut getrandom::SysRng, 2048).expect("rsa");
         let rsa_cose = cose(vec![
             (1, 3.into()),
             (3, RS256.into()),
-            (-1, ciborium::Value::Bytes(rsa_key.n().to_bytes_be())),
-            (-2, ciborium::Value::Bytes(rsa_key.e().to_bytes_be())),
+            (-1, ciborium::Value::Bytes(rsa_key.n().to_be_bytes().into_vec())),
+            (-2, ciborium::Value::Bytes(rsa_key.e().to_be_bytes_trimmed_vartime().into_vec())),
         ]);
         let sign_ed = |m: &[u8]| ed.sign(m).to_bytes().to_vec();
         let sign_rsa = |m: &[u8]| {

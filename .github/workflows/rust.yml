@@ -1,0 +1,69 @@
+name: Test the Rust services and packages
+
+on:
+  pull_request:
+    paths: ["crates/**", "migrations/**", "vendor/**", "testkit/**", "Cargo.*", "rust-toolchain.toml", ".github/workflows/rust.yml"]
+  push:
+    branches: [main]
+    paths: ["crates/**", "migrations/**", "vendor/**", "testkit/**", "Cargo.*", "rust-toolchain.toml", ".github/workflows/rust.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_INITDB_ARGS: --encoding=UTF8
+        ports: ["5444:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: "1.98.0"
+          components: clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install the stand-in identity providers
+        run: npx --yes pnpm@10.33.0 -C testkit install --frozen-lockfile
+      - name: Allow the tests' database connections
+        run: |
+          docker exec "${{ job.services.postgres.id }}" psql -U postgres -c "alter system set max_connections = 400"
+          docker restart "${{ job.services.postgres.id }}"
+          until docker exec "${{ job.services.postgres.id }}" pg_isready -U postgres; do sleep 1; done
+      - name: Test
+        run: cargo test --workspace --locked --no-fail-fast
+      - name: Lint
+        if: ${{ !cancelled() }}
+        run: cargo clippy --workspace --all-targets --locked
+
+  advisories:
+    name: Known security warnings
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          command: check advisories

@@ -8,6 +8,18 @@ use accounts_core::test_support::{Req, Resp, TestContext, call};
 use jsonwebtoken::{Algorithm, DecodingKey, Validation};
 use serde_json::{Value, json};
 
+/// Outside services remember the key by its id, and the id is a hash of `n` and `e` as published.
+/// The expected values were computed with OpenSSL and Python, not with the packages used here.
+#[test]
+fn a_stored_key_keeps_its_published_form_and_id() {
+    let pem = include_str!("fixtures/mock-issuer-rsa.pem");
+    let signer = accounts_core::identity_tokens::IdentitySigner::from_pkcs8_pem(pem).expect("key");
+    assert_eq!(signer.jwk()["e"], "AQAB");
+    let n = signer.jwk()["n"].as_str().expect("n");
+    assert_eq!(n.len(), 342, "2048 bits, no leading zeros");
+    assert_eq!(signer.kid(), "Yv9guMTlQ5zVMRWm-CBeGa3upOA_Jt_lftB9KYU9mrk");
+}
+
 async fn send(ctx: &TestContext, req: Req) -> Resp {
     call(accounts_server::build_router(ctx.state.clone()), req).await
 }

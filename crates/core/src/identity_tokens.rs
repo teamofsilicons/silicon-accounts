@@ -164,19 +164,19 @@ impl std::fmt::Debug for IdentitySigner {
 impl IdentitySigner {
     /// A signer from an RSA private key as PKCS#8 DER.
     pub fn from_pkcs8_der(der: &[u8]) -> Result<IdentitySigner, String> {
-        let key = rsa::RsaPrivateKey::from_pkcs8_der(der)
+        let key = rsa::PrivateKey::from_pkcs8_der(der)
             .map_err(|e| format!("the stored identity-token key isn't an RSA PKCS#8 key ({e})"))?;
         IdentitySigner::from_key(&key)
     }
 
     /// A signer from an RSA private key as a PKCS#8 PEM (tests and tooling).
     pub fn from_pkcs8_pem(pem: &str) -> Result<IdentitySigner, String> {
-        let key = rsa::RsaPrivateKey::from_pkcs8_pem(pem.trim())
+        let key = rsa::PrivateKey::from_pkcs8_pem(pem.trim())
             .map_err(|e| format!("not an RSA PKCS#8 PEM private key ({e})"))?;
         IdentitySigner::from_key(&key)
     }
 
-    fn from_key(key: &rsa::RsaPrivateKey) -> Result<IdentitySigner, String> {
+    fn from_key(key: &rsa::PrivateKey) -> Result<IdentitySigner, String> {
         if key.size() * 8 < RSA_BITS {
             return Err(format!(
                 "the identity-token key has {} bits; at least {RSA_BITS} are required",
@@ -187,8 +187,10 @@ impl IdentitySigner {
             .to_pkcs1_der()
             .map_err(|e| format!("could not encode the identity-token key ({e})"))?;
         let public = key.to_public_key();
-        let n = b64url(&public.n().to_bytes_be());
-        let e = b64url(&public.e().to_bytes_be());
+        // RFC 7518 §6.3.1: the smallest number of bytes, so no leading zeros. The key id is a hash
+        // of these two values.
+        let n = b64url(&public.n().to_be_bytes_trimmed_vartime());
+        let e = b64url(&public.e().to_be_bytes_trimmed_vartime());
         let kid = thumbprint(&n, &e);
         let decoding = DecodingKey::from_rsa_components(&n, &e)
             .map_err(|e| format!("could not read the identity-token public key ({e})"))?;
@@ -210,8 +212,7 @@ impl IdentitySigner {
 
     /// A new random RSA 2048 key: the signer and the key as PKCS#8 DER (to store sealed).
     pub fn generate() -> Result<(IdentitySigner, Vec<u8>), String> {
-        let mut rng = rsa::rand_core::OsRng;
-        let key = rsa::RsaPrivateKey::new(&mut rng, RSA_BITS)
+        let key = rsa::PrivateKey::new(&mut getrandom::SysRng, RSA_BITS)
             .map_err(|e| format!("could not generate the identity-token key ({e})"))?;
         let der = key
             .to_pkcs8_der()
