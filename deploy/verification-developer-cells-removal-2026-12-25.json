@@ -1,0 +1,58 @@
+{
+  "release": "accounts-developer-66fc6a3",
+  "revision": "66fc6a3ea099a73faac56c4c0dea19b653c78949",
+  "developer_build_id": "Blc70kWS2G12GXUISrNVD",
+  "previous": {
+    "release": "accounts-mcp-82c621d",
+    "revision": "82c621dc7ea47b0925be0e2e70dca68f70c43c1a",
+    "developer_build_id": "E2lS5ATkGYvFOOuK9BitB"
+  },
+  "artifact": {
+    "archive": "s3://silicon-accounts-production-backups-zgctnskyqqre/releases/accounts-developer/66fc6a3ea099a73faac56c4c0dea19b653c78949-6adc5d7547ae.tar.gz",
+    "sha256": "6adc5d7547ae7c16531e52b0cc68932b806243860ec0e8fbc3161c9e072b1259",
+    "size": 33686481
+  },
+  "ssm_commands": {
+    "stage_and_preflight": "e888825e-3d91-4cda-9784-02b46ea5f3a4",
+    "switch": "3c2ec653-1c47-452b-adf6-e834317131c2"
+  },
+  "loopback_preflight": 18600,
+  "restarted_units": [
+    "accounts-developer"
+  ],
+  "cutover_seconds": 2.0,
+  "public_502_seen_during_switch": 1,
+  "other_units_and_configuration_unchanged": true,
+  "prior_static_files_kept": 335,
+  "public_checks": {
+    "200": [
+      "/",
+      "/apps",
+      "/interfaces",
+      "/invitations",
+      "/organizations",
+      "/app-verification",
+      "/contacts",
+      "/docs",
+      "/docs/interfaces",
+      "/docs/accounts",
+      "/docs/apps",
+      "/openapi.json",
+      "/llms.txt",
+      "/status.json",
+      "/auth/session"
+    ],
+    "401": [
+      "/api/apps/apps/dm",
+      "/api/interfaces/interfaces"
+    ],
+    "404": [
+      "/cells",
+      "/cells/demo/files",
+      "/api/cells/people",
+      "/api/cells/cells"
+    ]
+  },
+  "signed_in_checks": "An existing browser session stayed signed in. Interfaces list, one interface and Invitations load with no Cells entry. An app's Sign-in tab was checked with mock data only.",
+  "verified_at": "2026-12-25T15:25:38Z"
+}

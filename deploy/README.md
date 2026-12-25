@@ -416,3 +416,16 @@ Restore the original proxy before stopping the temporary site.
 
 To roll back, restore `/opt/accounts/current` to `/opt/accounts/releases/accounts-sign-in-layout-d3d3d5d`
 and restart `accounts-web`. Both releases use schema 46.
+
+## Silicon Cells removed from the developer site · 2026-12-25
+
+Release `accounts-developer-66fc6a3` (source `66fc6a3`, main) takes the Cells pages, `/api/cells/*` and every Cells control out of
+the developer site (teamofsilicons/silicon-accounts#42). Only `accounts-developer` restarted.
+
+The developer site does not run from `/opt/accounts/current`. The systemd drop-in
+`/etc/systemd/system/accounts-developer.service.d/50-apps-mcp.conf` names its release directory, so switching `current` alone
+leaves it unchanged. Before this release it named `accounts-mcp-82c621d`, whose source matched main. Keep that directory:
+`accounts-apps-mail` still runs its API binary. `/etc/accounts/developer-interface-cells.env` is now ignored and kept for rollback.
+
+To roll back, copy `50-apps-mcp.conf.before` from the release directory over the drop-in, run `systemctl daemon-reload` and
+restart `accounts-developer`. See the [release receipt](verification-developer-cells-removal-2026-12-25.json).
