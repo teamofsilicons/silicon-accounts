@@ -1,7 +1,7 @@
 # The browser end-to-end walk
 
 `web/e2e` walks Silicon Accounts in a real browser (Playwright's Chromium or WebKit) against a whole local stack:
-the account site (a production build of this Next.js app), the developer site (`developer/`, its own production build),
+the account site (a production build of this Next.js app), the developer site ([silicon-developers](https://github.com/teamofsilicons/silicon-developers), checked out beside this repository or named by `ACCOUNTS_DEVELOPER_DIR`; its own production build),
 accounts-api behind them, Postgres, and the testkit's mock Google/Apple, mock email/SMS, mock Iris and fake apps. Every
 stack is isolated (its own ports, database and builds), so any number of them can run at the same time: one per suite,
 one per agent.
@@ -26,7 +26,7 @@ pnpm -C web e2e [options] [prefix…]    # against a stack that is already runni
 
 `scripts/e2e.sh` builds the Rust binaries (skip with `--no-build`), leases a port base, starts the stack with
 `scripts/dev.sh` (a new database `accounts_e2e_<base>`, migrations, the seeded fake apps, the testkit, accounts-api,
-the site built into `web/.next-<base>`, the developer site built into `developer/.next-<base>`), runs `e2e/run.ts`,
+the site built into `web/.next-<base>`, the developer site built into its `.next-<base>`), runs `e2e/run.ts`,
 copies the stack's logs into the artifacts, stops everything, drops the database and deletes both builds. Its exit code
 is 0 only when every selected journey passed. `--dev` serves both sites with `next dev` instead of production builds.
 Rust builds go to `CARGO_TARGET_DIR` (the CLI the journeys run is `$CARGO_TARGET_DIR/debug/silicon-accounts`).
@@ -191,7 +191,7 @@ same file:
 The standalone server runs from `web/.next-<port>/standalone/server.js` with `static/` and `public/` copied beside it,
 as production runs it.
 
-The developer site builds the same way into `developer/.next-<port>` (its own per-directory tsconfig, no type pass, a
+The developer site builds the same way into its `.next-<port>` (its own per-directory tsconfig, no type pass, a
 build slot of its own) and runs its standalone server on base + 5 with `ACCOUNTS_API_URL` (accounts-api, server to
 server), `ACCOUNTS_PUBLIC_URL` (the account site, where its sign-in goes), `ACCOUNTS_DEVELOPER_URL` =
 `DEVELOPER_PUBLIC_URL` = `http://localhost:<base+5>` (its redirect URI `{it}/auth/callback`, which accounts-api gets as

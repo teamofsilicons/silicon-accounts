@@ -173,5 +173,29 @@
   "HostedSignInVerification": "deploy/verification-hosted-sign-in-2026-12-15.json",
   "SignInEntryVerification": "deploy/verification-sign-in-entry-2026-12-15.json",
   "SignInLayoutVerification": "deploy/verification-sign-in-layout-2026-12-15.json",
-  "LandingVerification": "deploy/verification-landing-2026-12-22.json"
+  "LandingVerification": "deploy/verification-landing-2026-12-22.json",
+  "FrontEnds": {
+    "Host": "vercel",
+    "Team": "shubham-guptas-projects-7ecb7811",
+    "Region": "cle1",
+    "Since": "2026-12-26",
+    "accounts.teamofsilicons.com": {
+      "Project": "silicon-accounts-web",
+      "Repository": "teamofsilicons/silicon-accounts",
+      "Directory": "web",
+      "Branch": "main",
+      "ReachedThrough": "Caddy on this host (deploy/Caddyfile)"
+    },
+    "developers.teamofsilicons.com": {
+      "Project": "silicon-developers",
+      "Repository": "teamofsilicons/silicon-developers",
+      "Branch": "main",
+      "ReachedThrough": "DNS"
+    },
+    "StoppedHereKeptForRollback": [
+      "accounts-web",
+      "accounts-developer",
+      "accounts-consent-preview"
+    ]
+  }
 }

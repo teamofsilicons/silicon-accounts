@@ -156,7 +156,7 @@ export const journey: Journey = {
       // The live preview, page by page, in both themes and sizes; "Powered by" on each.
       const chips = panel.getByRole("group", { name: "Pages", exact: true }).getByRole("button");
       const names = await chips.allInnerTexts();
-      // Only the pages a Carbon can meet with the draft's methods are offered (developer/…/lib/preview-pages.ts): the
+      // Only the pages a Carbon can meet with the draft's methods are offered (silicon-developers/…/lib/preview-pages.ts): the
       // Opening and code pages follow the methods Browser has on.
       const methodOf: Record<string, keyof SigninConfigView["methods"]> = { "Opening Google": "google", "Opening Apple": "apple", "Email code": "email", "Phone code": "phone" };
       const offered = ["Sign in", "Sign up", "Opening Google", "Opening Apple", "Email code", "Phone code", "Set up account", "What's shared", "Embed buttons"].filter(name => !methodOf[name] || before.methods[methodOf[name]]);

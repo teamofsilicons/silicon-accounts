@@ -1,8 +1,8 @@
 /**
- * The harness checks its developer site: every stack runs its own (developer/, base + 5, its own build directory), wired
+ * The harness checks its developer site: every stack runs its own (silicon-developers, base + 5, its own build directory), wired
  * to this stack's accounts-api and account site, so a sign-in on one stack never lands on another. Fast, no browser.
  */
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Journey } from "../../context";
 import { REPO_ROOT, json } from "../../lib";
@@ -15,9 +15,11 @@ export const journey: Journey = {
     const developer = new URL(env.developer);
     results.check("the developer site is on base + 5 (http://localhost, its public origin)", developer.hostname === "localhost" && (env.base === 8590 ? developer.port === "8600" : developer.port === String(env.base + 5)), env.developer);
     if (env.base !== 8590) {
-      const build = join(REPO_ROOT, "developer", `.next-${env.base}`);
+      // scripts/dev.sh records where the checkout is and what it built there.
+      const record = join(REPO_ROOT, ".dev/run", String(env.base), "developer.dist");
+      const build = existsSync(record) ? readFileSync(record, "utf8").trim() : "";
       // A production build (standalone server) or `next dev` (scripts/e2e.sh --dev) in its own directory.
-      results.check("…built into its own directory (developer/.next-<base>)", existsSync(join(build, "standalone", "server.js")) || existsSync(join(build, "dev")) || existsSync(join(build, "BUILD_ID")), build);
+      results.check("…built into its own directory (.next-<base> in its checkout)", build.endsWith(`/.next-${env.base}`) && (existsSync(join(build, "standalone", "server.js")) || existsSync(join(build, "dev")) || existsSync(join(build, "BUILD_ID"))), build || "no developer.dist record");
     }
 
     // accounts-api knows it (the `developer` app's redirect rule, GET /v1/meta developer_url).

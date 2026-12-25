@@ -1,5 +1,5 @@
 /**
- * Helpers of the developer-site suite: developers.teamofsilicons.com (developer/, base + 5 on a stack) walked end to end
+ * Helpers of the developer-site suite: developers.teamofsilicons.com (silicon-developers, base + 5 on a stack) walked end to end
  * through its BFF. A helper file (its name starts with "_"), so run.ts never takes it for journeys; everything here is
  * built on e2e/lib.ts and nothing in it belongs to one journey.
  *
@@ -41,7 +41,7 @@ function sealKey(secret: string): Buffer {
   return key;
 }
 
-/** developer/lib/server/seal.ts: AES-256-GCM, the cookie's purpose as additional data, `v1.<base64url(iv‖ct‖tag)>`. */
+/** silicon-developers/lib/server/seal.ts: AES-256-GCM, the cookie's purpose as additional data, `v1.<base64url(iv‖ct‖tag)>`. */
 export function seal(value: unknown, purpose: string, secret: string): string {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", sealKey(secret), iv);
@@ -63,7 +63,7 @@ export function unseal<T>(sealed: string | null | undefined, purpose: string, se
   }
 }
 
-/** What the developer site's session cookie holds (developer/lib/server/session.ts StoredSession). */
+/** What the developer site's session cookie holds (silicon-developers/lib/server/session.ts StoredSession). */
 export interface DevSession {
   v: 1;
   /** Access token (aud=developer). */

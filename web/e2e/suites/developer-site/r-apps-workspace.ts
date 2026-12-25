@@ -6,8 +6,8 @@
  * Accounts accepts it (an Apps API that trusts another Accounts service, as a local stack's could). That 401 used to
  * read as "signed out": the shell sent the Carbon to /sign-in, the sign-in page found the session fine and sent them
  * back, and the two pages looped. Now the BFF asks Silicon Accounts (GET /v1/session) before it says signed out
- * (developer/lib/server/apps-refusal.ts), a refusal by Apps alone is 502 `apps_rejected_sign_in` shown in words on the
- * page, and the browser asks /auth/session and /v1/me again before it leaves (developer/lib/query/session.ts).
+ * (silicon-developers/lib/server/apps-refusal.ts), a refusal by Apps alone is 502 `apps_rejected_sign_in` shown in words on the
+ * page, and the browser asks /auth/session and /v1/me again before it leaves (silicon-developers/lib/query/session.ts).
  *
  * The stack's developer site publishes through the testkit's stand-in Silicon Apps API (scripts/dev.sh --apps=stand-in,
  * the default: testkit/src/mock-silicon-apps.ts, on base + 6), which this journey tells to refuse every token and to

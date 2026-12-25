@@ -40,7 +40,7 @@ pub const DEFAULT_DOCS_URL: &str = "https://developers.teamofsilicons.com/docs/a
 /// The developer platform in production unless ACCOUNTS_DEVELOPER_URL says otherwise.
 pub const DEFAULT_DEVELOPER_URL: &str = "https://developers.teamofsilicons.com";
 
-/// The developer platform's default outside production: `next dev` in developer/ on port 8600
+/// The developer platform's default outside production: silicon-developers on port 8600
 /// (scripts/dev.sh sets ACCOUNTS_DEVELOPER_URL for stacks on other ports).
 pub const DEV_DEVELOPER_URL: &str = "http://localhost:8600";
 

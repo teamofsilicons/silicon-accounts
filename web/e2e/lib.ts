@@ -25,7 +25,7 @@ export interface Env {
   /** The public origin: the account site, which proxies /v1 and /.well-known to accounts-api. */
   site: string;
   /**
-   * The developer site (developer/, http://localhost:<base+5>): a BFF whose Next server signs Carbons in through the
+   * The developer site (silicon-developers, http://localhost:<base+5>): a BFF whose Next server signs Carbons in through the
    * account site's hosted pages (first-party app `developer`) and proxies /api/accounts/* to accounts-api /v1/*.
    */
   developer: string;

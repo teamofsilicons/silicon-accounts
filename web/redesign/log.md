@@ -738,3 +738,5 @@ Keyboard focus, touch, mouse, reduced motion, print and JavaScript off passed.
 In three uncapped Chromium runs at 1366 × 768 with software rendering and 6× CPU
 throttling, callbacks averaged 6.7 ms forward and 6.9 ms backward. The 95th percentiles
 were 10.2 ms and 10.5 ms. The requested i3 and physical XDR remain untested.
+- 2026-12-26 commit hosting: the account site is built and served by Vercel (project silicon-accounts-web; merging to main publishes it), behind the Accounts server's Caddy, which keeps the API; unknown addresses show the site's own 404 there (#44); no page changed (deploy/Caddyfile, deploy/README.md, vercel.json, proxy.ts, app/[...missing]/page.tsx)
+- 2026-12-26 commit repo: the developer site left for teamofsilicons/silicon-developers; local stacks use a checkout beside this one (scripts/dev.sh, e2e/*)

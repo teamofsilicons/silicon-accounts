@@ -14,7 +14,7 @@ const FIELD: Record<string, string> = { email: "Email address", phone: "Phone nu
 const plural = (count: number, one: string, other = `${one}s`) => `${count.toLocaleString("en-US")} ${count === 1 ? one : other}`;
 const TABS: Array<[string, string]> = [["overview", "Overview"], ["sign-in", "Sign-in"], ["details", "Details"], ["flows", "Flows"], ["pages", "Pages"], ["users", "Users"], ["import", "Import"], ["webhooks", "Webhooks"], ["app-verification", "App verification"], ["embed", "Embed"]];
 
-/** What the Overview's setup cards say for a stored setup (developer/components/developer/tabs/overview.tsx). */
+/** What the Overview's setup cards say for a stored setup (silicon-developers/components/developer/tabs/overview.tsx). */
 function expectedCards(app: AppDetailView): Record<string, string[]> {
   const c = app.signin_config;
   const enabled = c.method_order.filter(method => c.methods[method as keyof typeof c.methods]);

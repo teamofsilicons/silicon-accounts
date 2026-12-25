@@ -1,9 +1,12 @@
 # Legacy Accounts docs renderer
 
-The public documentation now lives in `developer/`, together with Silicon Apps documentation at
+The public documentation lives in the [silicon-developers](https://github.com/teamofsilicons/silicon-developers) repository (its
+`docs/` and `docs-apps/`), together with Silicon Apps documentation at
 `https://developers.teamofsilicons.com/docs`. This renderer is retained as source during the migration, but
 `web/proxy.ts` permanently redirects its public routes before rendering. See `web/README.md` for the exact
-redirect mapping and runtime developer-origin configuration. New public docs behavior belongs in `developer/`.
+redirect mapping and runtime developer-origin configuration. **Edit the
+published docs in silicon-developers**: this repository's `docs/` is a copy that only this renderer builds, so a change
+made only here is not published. `docs/operations/` (runbooks) belongs here.
 
 The following describes the retained renderer, not routes still served by the Accounts site.
 

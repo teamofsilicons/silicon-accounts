@@ -639,7 +639,7 @@ export function viaBff<T = unknown>(env: Env, devJar: Jar | null, path: string, 
 /** The developer site's session secret on a stack started by scripts/dev.sh (its per-stack default). */
 export const stackDeveloperSecret = (env: Env) => process.env.DEVELOPER_SESSION_SECRET ?? `local-stack-${env.base}-developer-session-secret-not-for-production`;
 
-/** The public development secret the developer site falls back to outside production (developer/lib/server/config.ts). */
+/** The public development secret the developer site falls back to outside production (silicon-developers/lib/server/config.ts). */
 export const DEVELOPER_DEV_SECRET = "silicon-accounts-developer-site-dev-only-session-secret-0001";
 
 function sealKey(secret: string): Buffer {
@@ -647,7 +647,7 @@ function sealKey(secret: string): Buffer {
 }
 
 /**
- * Opens a value the developer site sealed (developer/lib/server/seal.ts: `v1.` + base64url(iv ‖ AES-256-GCM ‖ tag),
+ * Opens a value the developer site sealed (silicon-developers/lib/server/seal.ts: `v1.` + base64url(iv ‖ AES-256-GCM ‖ tag),
  * the cookie's purpose as additional data), or null when it was not sealed with `secret` for `purpose`.
  * The suite uses it to know exactly which tokens the browser must never see.
  */
@@ -673,7 +673,7 @@ export function sealDeveloper(value: unknown, purpose: string, secret: string): 
   return `v1.${base64url(Buffer.concat([iv, body, cipher.getAuthTag()]))}`;
 }
 
-/** What the developer site's session cookie holds (developer/lib/server/session.ts StoredSession). */
+/** What the developer site's session cookie holds (silicon-developers/lib/server/session.ts StoredSession). */
 export interface DeveloperSession {
   v: 1;
   at: string;
@@ -733,11 +733,11 @@ export function stackLog(env: Env, name = "accounts-api"): string | null {
   return existsSync(path) ? path : null;
 }
 
-/** The developer site's standalone production server of this stack (developer/.next-<base>/standalone/server.js), or null. */
+/** The developer site's standalone production server of this stack (.next-<base>/standalone/server.js in its checkout), or null. */
 export function developerServerJs(env: Env): string | null {
   const dist = join(ROOT, ".dev/run", String(env.base), "developer.dist");
-  const dir = existsSync(dist) ? readFileSync(dist, "utf8").trim() : join(ROOT, "developer", `.next-${env.base}`);
-  const path = join(dir, "standalone", "server.js");
+  if (!existsSync(dist)) return null;
+  const path = join(readFileSync(dist, "utf8").trim(), "standalone", "server.js");
   return existsSync(path) ? path : null;
 }
 
@@ -808,7 +808,7 @@ export function runBinary(env: Env, name: "accounts-api" | "accounts-migrate" | 
  */
 export function runDeveloperServer(env: Env, vars: Record<string, string>): Spawned {
   const serverJs = developerServerJs(env);
-  if (!serverJs) throw new Error(`the stack's developer-site build (developer/.next-${env.base}/standalone/server.js) is missing`);
+  if (!serverJs) throw new Error(`the stack's developer-site build (silicon-developers/.next-${env.base}/standalone/server.js) is missing`);
   const child = spawn(process.execPath, [serverJs], { cwd: dirname(serverJs), env: { ...bareEnv(), NEXT_TELEMETRY_DISABLED: "1", ...vars } as NodeJS.ProcessEnv, stdio: ["ignore", "pipe", "pipe"] });
   return track(child);
 }

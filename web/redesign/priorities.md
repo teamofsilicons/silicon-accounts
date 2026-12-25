@@ -5,7 +5,7 @@ move done items to Done (with the commit), add what came up, keep Now to one ite
 Decisions are in [decisions.md](decisions.md); every change is in [log.md](log.md). The product contract is
 `../../understanding/UNDERSTANDING.md` (never edited); the design brief is `../../Silicon Accounts Redesign Design Review.md`.
 
-Last updated: 2026-12-20
+Last updated: 2026-12-26
 
 ## Now
 1. developer-site e2e suites still use the old hosted sign-in words ("Email", "Create account": j-pages, b-bff-session,
@@ -51,7 +51,7 @@ methods there today); a deploy; a passkey's name is cut short beside Rename and 
 - Docs search on silicon-ui CommandPalette instead of direct Radix (the account command menu moves in phase 2).
 - Custom surfaces' squircle fallbacks vs silicon-ui corner tokens: decide one system.
 - Generalised decision inbox (custodian requests and account verification), once the API lists verification requests.
-- The developer portal (`../../developer`, ~24k lines on its own Arc UI copies): its own redesign, after this site.
+- The developer portal (teamofsilicons/silicon-developers, ~24k lines on its own Arc UI copies): its own redesign, after this site.
 
 - **Activity, parked until orgs** (Anil, 2026-11-12: "not yet ready, we'll get back to this with the complete context of the orgs"). Direction: combine the current design (the kind's icon) with B · Who leads from /__activity, because in an org an admin may make changes for a user, so a row must say who acted. One idea to draw then: the kind's icon and the actor's photo together. Playground: /__activity (components/kitchen/activity/).
 
