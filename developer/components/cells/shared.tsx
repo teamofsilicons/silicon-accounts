@@ -12,7 +12,8 @@ export function useCellData<T>(id:string,tail:string){
 }
 export function Failure({error}:{error:unknown}){
   if(error==null)return null;
-  const problem=ApiError.from(error);
+  // A plain Error is one of our own validation messages; show its words without the "reload and report" wrapper.
+  const problem=error instanceof Error&&error.constructor===Error?{message:error.message,hint:undefined}:ApiError.from(error);
   return <Alert tone="danger" title={problem.message}>{problem.hint}</Alert>;
 }
 /** Plain local state: secret inputs and one-time results never enter a query/mutation cache. */

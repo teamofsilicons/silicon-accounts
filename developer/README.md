@@ -343,3 +343,20 @@ repository’s `docs/functions.md` for `wasm32-wasip1`, `_start`, WASI Preview 1
 The Cells feature collection is in that repository’s `docs/README.md` and the
 versioned CLI guides. The public docs builder above still includes Accounts and
 Apps only; `/docs/cells` has not been published by this release.
+
+## Cells Ting 0.4 sessions
+
+The Cells History notification panel can explicitly opt into live updates.
+`POST /api/cells/cells/{cell}/notifications/live` is the sole new proxy route;
+it keeps the existing CSRF checks and sealed Accounts session. Cells opens and
+bounds the Ting receiver server-side. Only empty refresh hints return as SSE;
+private records are refetched through author-only routes. Polling resumes when
+the live connection ends, and stopping/unmounting cancels the stream. It does
+not grant the account a durable Ting subscription or change its preferences.
+
+Event Ting recipient configuration accepts account UUID lines and session JSON
+lines (`{"session_id":"recv_…","for":"ACCOUNT_UUID"}`). The backend preserves
+original targets and cancels old pending targets on replacement. The original
+recipient form is shown only in the explicit private delivery detail. See the
+Cells repository's `docs/ting-sessions.md` and `docs/ting-types.json` for the
+required catalog/migration and deployment boundary.

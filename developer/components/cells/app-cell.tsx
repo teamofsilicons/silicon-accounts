@@ -12,6 +12,7 @@ import { CopyField } from "@/components/developer/parts/copy-field";
 import { SecretReveal } from "@/components/developer/parts/secret-reveal";
 import { ApiError } from "@/lib/api/errors";
 import { cellsApi, type Credentials } from "@/lib/cells/api";
+import { useCellsLeaveGuard } from "./shared";
 import styles from "./cells.module.css";
 
 export function AppCellSection({appId}: {appId: string}) {
@@ -40,6 +41,7 @@ export function AppCellSection({appId}: {appId: string}) {
     },
     meta: {toast: false},
   });
+  useCellsLeaveGuard(enable.isPending || privateValues !== null, "Save your new cell credentials before leaving. They are shown only once.");
   const failure = enable.error ?? connection.error ?? list.error;
   const options = [
     ...(!cell ? [{value: "new", label: "Create a cell for this app"}] : []),

@@ -34,7 +34,6 @@ export async function cellsRequest<T>(path: string, options: {method?: string; b
 }
 export const cellsApi = {
   create: (name:string,cellId:string,key:string)=>cellsRequest<CreatedCell>("/cells",{method:"POST",body:{name,cell_id:cellId,linked_apps:[]},key}),
-  get: (cell:string,signal?:AbortSignal)=>cellsRequest<{cell:Cell}>(`/cells/${encodeURIComponent(cell)}`,{signal}),
   list: (signal?: AbortSignal) => cellsRequest<{cells: Cell[]}>("/cells", {signal}),
   app: (app: string, signal?: AbortSignal) => cellsRequest<AppCell>(`/apps/${encodeURIComponent(app)}/cell`, {signal}),
   enable: (app: string, cell: string | null, key: string) => cellsRequest<AppCell>(`/apps/${encodeURIComponent(app)}/cell`, {method: "POST", body: {cell_id: cell}, key}),
