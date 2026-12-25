@@ -40,6 +40,12 @@ Each project's variables are in its Vercel settings. The developer site keeps se
 `silicon-developers-uploads-234951665042` (files go after a day); it reaches both through the role `silicon-developers-web`,
 which only that project's production can take. `https://developers.teamofsilicons.com/api/ready` checks both.
 
+**Known risk: Vercel sees every account page coming from this host's one address.** A first visit to a sign-in page is
+about 49 requests. If Vercel's automatic protection ever takes that for an attack, it answers 403 with an
+`x-vercel-mitigated` header and nobody can open the sign-in pages; the API keeps working. The allow-list that prevents
+it (`vercel firewall system-bypass add 3.138.98.112 --project silicon-accounts-web`) needs the Pro plan; the team is on
+Hobby. Until then, "Go back to this host" below is the way out.
+
 **Undo a bad release:** in Vercel, open the project's Deployments and promote the previous one, or
 `vercel rollback --scope shubham-guptas-projects-7ecb7811`.
 
