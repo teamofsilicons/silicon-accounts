@@ -618,9 +618,9 @@ impl Ctx {
         }
         let (url, _) = self.url()?;
         match self.load_session()? {
-            Some(session)
-                if normalize_url(&session.url) == url && session.kind == AccountKind::Carbon =>
-            {
+            Some(session) if normalize_url(&session.url) == url => {
+                // Ownership and accepted authorship are server decisions for both
+                // Carbon and Silicon accounts. The local account kind is not authority.
                 let session = self.session().await?;
                 Ok(client
                     .with_token(session.access_token)
@@ -630,11 +630,11 @@ impl Ctx {
                 EXIT_AUTH,
                 "app_credentials_required",
                 format!(
-                    "No app secret for {} and you are not signed in as a Carbon, so there is no way to act for this app.",
+                    "No app secret for {} and no signed-in account session for this server, so there is no way to act for this app.",
                     selection.app_id
                 ),
                 format!(
-                    "Pass the secret (--app-secret-stdin or ACCOUNTS_APP_SECRET), store it with `silicon-accounts app use {} --secret-stdin`, or sign in as the app's owner with `silicon-accounts login`.",
+                    "Pass the secret (--app-secret-stdin or ACCOUNTS_APP_SECRET), store it with `silicon-accounts app use {} --secret-stdin`, or sign in as the app's owner or accepted author with `silicon-accounts login`.",
                     selection.app_id
                 ),
             )),

@@ -454,6 +454,88 @@ fn import_status_exits_1_for_a_failed_job_and_says_when_it_was_a_dry_run() {
 }
 
 #[test]
+fn silicon_app_owner_uses_session_without_secret_and_server_keeps_authority() {
+    let mock = Mock::start();
+    let env = Env::new();
+    let base = [
+        "--url",
+        mock.url.as_str(),
+        "--json",
+        "app",
+        "--app-id",
+        APP_ID,
+    ];
+    let missing = env
+        .cmd()
+        .args(base)
+        .args(["config", "get"])
+        .output()
+        .unwrap();
+    assert!(!missing.status.success());
+    assert_eq!(
+        stdout_json(&missing)["error"]["code"],
+        "app_credentials_required"
+    );
+    assert_eq!(mock.count("GET", "/v1/apps/briefcase"), 0);
+
+    assert!(silicon_login(&env, &mock, STK, &[]).status.success());
+    mock.state.lock().unwrap().app_owner_session = true;
+    let before = env
+        .cmd()
+        .args(base)
+        .args(["config", "get"])
+        .output()
+        .unwrap();
+    assert!(before.status.success(), "{}", stderr(&before));
+    let before = stdout_json(&before);
+    assert_eq!(before["signin_config"]["public_client"], false);
+    let result = env
+        .cmd()
+        .args(base)
+        .args([
+            "config",
+            "set",
+            "-",
+            "--expected-version",
+            "4",
+            "--idempotency-key",
+            "owner-config-test",
+        ])
+        .write_stdin(r#"{"public_client":true}"#)
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{}", stderr(&result));
+    let after = stdout_json(&result);
+    assert_eq!(after["signin_config"]["public_client"], true);
+    assert_eq!(
+        after["signin_config"]["redirect_uris"],
+        before["signin_config"]["redirect_uris"]
+    );
+    let requests = mock.requests("PATCH", "/v1/apps/briefcase/signin-config");
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].0.as_deref(), Some("Bearer at-1"));
+    assert_eq!(
+        serde_json::from_str::<Value>(&requests[0].1).unwrap(),
+        json!({"public_client":true,"expected_version":4})
+    );
+
+    // Removing server-side ownership denies the next mutation; local session kind
+    // never grants app authority and no secret is silently substituted.
+    mock.state.lock().unwrap().app_owner_session = false;
+    let denied = env
+        .cmd()
+        .args(base)
+        .args(["config", "set", "-", "--expected-version", "5"])
+        .write_stdin(r#"{"public_client":false}"#)
+        .output()
+        .unwrap();
+    assert!(!denied.status.success());
+    assert_eq!(stdout_json(&denied)["error"]["code"], "not_app_owner");
+    assert!(mock.state.lock().unwrap().public_client);
+    assert_eq!(mock.count("PATCH", "/v1/apps/briefcase/signin-config"), 2);
+}
+
+#[test]
 fn a_sign_in_setup_change_that_changes_nothing_says_so() {
     let mock = Mock::start();
     let env = Env::new();
