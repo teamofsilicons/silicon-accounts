@@ -481,7 +481,7 @@ async fn every_part_of_the_token_is_checked() {
     let hs = jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &json!({"iss": issuer.url, "exp": now() + 60}),
-        &EncodingKey::from_secret(b"secret"),
+        &EncodingKey::from_secret(b"secret").expect("secret"),
     )
     .expect("hs");
     let r = exchange(&ctx, &handle, &hs).await;

@@ -521,7 +521,7 @@ mod tests {
         let hs = jsonwebtoken::encode(
             &h,
             &claims(json!({})),
-            &EncodingKey::from_secret(RSA_N.as_bytes()),
+            &EncodingKey::from_secret(RSA_N.as_bytes()).expect("secret"),
         )
         .expect("hs");
         assert!(matches!(
