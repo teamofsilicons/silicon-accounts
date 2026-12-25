@@ -10,7 +10,7 @@ use accounts_core::test_support::{Req, Resp, TestContext, call, test_settings};
 use axum::routing::get;
 use base64::Engine as _;
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
-use p256::elliptic_curve::sec1::ToEncodedPoint;
+use p256::elliptic_curve::sec1::ToSec1Point;
 use p256::pkcs8::EncodePrivateKey;
 use rsa::pkcs8::DecodePrivateKey;
 use rsa::traits::PublicKeyParts;
@@ -39,7 +39,7 @@ struct IssuerKey {
 fn ec_key(seed: u8, kid: &str) -> IssuerKey {
     let secret = p256::SecretKey::from_slice(&[seed; 32]).expect("p256 key");
     let der = secret.to_pkcs8_der().expect("pkcs8");
-    let point = secret.public_key().to_encoded_point(false);
+    let point = secret.public_key().to_sec1_point(false);
     IssuerKey {
         kid: kid.into(),
         alg: Algorithm::ES256,
@@ -52,7 +52,7 @@ fn ec_key(seed: u8, kid: &str) -> IssuerKey {
 }
 
 fn rsa_key(kid: &str) -> IssuerKey {
-    let key = rsa::RsaPrivateKey::from_pkcs8_pem(RSA_PEM).expect("rsa pem");
+    let key = rsa::PrivateKey::from_pkcs8_pem(RSA_PEM).expect("rsa pem");
     let public = key.to_public_key();
     IssuerKey {
         kid: kid.into(),
@@ -60,7 +60,8 @@ fn rsa_key(kid: &str) -> IssuerKey {
         encoding: EncodingKey::from_rsa_pem(RSA_PEM.as_bytes()).expect("rsa encoding"),
         jwk: json!({
             "kty": "RSA", "kid": kid, "use": "sig", "alg": "RS256",
-            "n": b64(&public.n().to_bytes_be()), "e": b64(&public.e().to_bytes_be()),
+            "n": b64(&public.n().to_be_bytes_trimmed_vartime()),
+            "e": b64(&public.e().to_be_bytes_trimmed_vartime()),
         }),
     }
 }
@@ -480,7 +481,7 @@ async fn every_part_of_the_token_is_checked() {
     let hs = jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &json!({"iss": issuer.url, "exp": now() + 60}),
-        &EncodingKey::from_secret(b"secret"),
+        &EncodingKey::from_secret(b"secret").expect("secret"),
     )
     .expect("hs");
     let r = exchange(&ctx, &handle, &hs).await;

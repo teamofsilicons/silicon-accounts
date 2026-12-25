@@ -1,0 +1,8 @@
+# What the "Known security warnings" check accepts. Everything else fails it.
+[advisories]
+ignore = [
+  # Not vulnerabilities: the maintainers have stopped working on these two. The server uses them for
+  # time zones; silicon-accounts-client does not depend on them. Replacing them is separate work.
+  { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained; no replacement release" },
+  { id = "RUSTSEC-2026-0555", reason = "chrono-tz is unmaintained; no replacement release" },
+]

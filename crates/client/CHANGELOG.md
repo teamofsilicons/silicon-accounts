@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.1
+
+- Clears RUSTSEC-2026-0620 and RUSTSEC-2026-0387: `ed25519-dalek` 3 and `jsonwebtoken` 12. Tokens, sessions and saved
+  Silicon keys work as before.
+- Needs `serde_json` 1.0.157, `url` 2.5.9 and `tokio` 1.53.3 or newer, for their own security fixes.
+- New: `AccountsClient::device_authorize_with_info`, and `device_os` and `device_timezone` on `DeviceRequest`, so the
+  person approving a terminal sign-in sees what is asking.
+
+Coming from an older version? See [UPGRADING.md](UPGRADING.md).
+
 ## 0.7.0
 
 Adds the official Silicon Cells delegation APIs: current author and app checks,
