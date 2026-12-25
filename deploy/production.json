@@ -121,7 +121,7 @@
   "OpenSourceLicense": "MIT",
   "McpServersRemoved": true,
   "Telemetry": "none",
-  "DeveloperSourceRevision": "bab5156c3228942d3a604ea9ec869a4e6cd63795",
+  "DeveloperSourceRevision": "66fc6a3ea099a73faac56c4c0dea19b653c78949",
   "DeveloperRequiredReleaseTargets": [
     "linux-x86_64",
     "windows-x86_64",
