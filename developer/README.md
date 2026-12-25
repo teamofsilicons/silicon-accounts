@@ -29,11 +29,11 @@ instead of `middleware.ts`, async `params`, `PageProps`/`LayoutProps` from `next
 
 ## Organization ownership and resource settings
 
-Work accounts default to their home organization in the Apps, Interfaces and Cells creation forms. The organization needs to grant the signed-in account Create permission for that resource type. Select **Personal account** to choose a different publisher. Organization owners and admins can open the **Organization** navigation tab to configure grants for accounts and teams.
+Work accounts default to their home organization in the Apps and Interfaces creation forms. The organization needs to grant the signed-in account Create permission for that resource type. Select **Personal account** to choose a different publisher. Organization owners and admins can open the **Organization** navigation tab to configure grants for accounts and teams.
 
-On an app, open **Authors** and choose **Organization** next to **Person**. On a Cell, open **Authors → Organization authors**. On an interface, open **Creators → Organization authors**. Enter the recipient organization ID and choose **Invite organization**. A recipient with Manage permission for the resource type can accept in **Invitations**. Members use their organization's current publishing permissions, and a host manager can remove the organization from the same tab. This workflow keeps the original publisher.
+On an app, open **Authors** and choose **Organization** next to **Person**. On an interface, open **Creators → Organization authors**. Enter the recipient organization ID and choose **Invite organization**. A recipient with Manage permission for the resource type can accept in **Invitations**. Members use their organization's current publishing permissions, and a host manager can remove the organization from the same tab. This workflow keeps the original publisher.
 
-App and interface managers can open **Settings**, type the resource ID and choose **Delete**. Each resource's home page lists deleted items and offers **Restore** for 30 days. The ID stays reserved. Cells use their existing **Settings** deletion and restore flow.
+App and interface managers can open **Settings**, type the resource ID and choose **Delete**. Each resource's home page lists deleted items and offers **Restore** for 30 days. The ID stays reserved.
 
 ## Topology: a BFF
 
@@ -105,7 +105,6 @@ Read at request time (`lib/server/config.ts`), never baked into the build:
 | Variable | Default | What |
 | --- | --- | --- |
 | `APPS_API_URL` | dev: `http://127.0.0.1:4310`; prod: `https://apps.teamofsilicons.com` | Silicon Apps upstream, server to server. It must trust the same Silicon Accounts as `ACCOUNTS_API_URL` (its `APPS_ACCOUNTS_URL` is that service's public URL), or it refuses this site's tokens and the pages say so. `scripts/dev.sh` sets it per stack (base + 6). |
-| `DEVELOPER_INTERFACE_CELLS_ENABLED` | dev: enabled; prod: disabled | Set exactly `true` to enable Interface Cell setup after the Cells upgrade is verified, or `false` to disable it. Other Cells features are unaffected. |
 | `INTERFACES_API_URL` | dev: `http://127.0.0.1:8670`; prod: `https://api.interfaces.teamofsilicons.com` | Silicon Interfaces upstream for authoring. The browser calls the same-origin `/api/interfaces/*` proxy and never receives the Accounts access token. |
 | `ACCOUNTS_API_URL` | `http://127.0.0.1:8589` | The Silicon Accounts API, server to server. |
 | `ACCOUNTS_PUBLIC_URL` | dev `http://localhost:8590`, prod `https://accounts.teamofsilicons.com` | The accounts site: hosted sign-in, the SDK. |
@@ -304,73 +303,3 @@ Interfaces are managed at `/interfaces`: creation and one-time secret display, i
 Components and their CSS now come from https://ui.teamofsilicons.com/r/{name}.json, with `silicon-foundation` imported once at the root. `components/silicon-ui/registry-manifest.json` records every upstream source checksum. The registry supplies native squircle geometry, semantic spacing and visible keyboard focus. Application tokens retain the configured brand colors. Local adaptations retain dialog focus return and nested Escape priority, combobox keyboard behavior, whole international phone-number entry, and timeline pagination announcements; they live beside the registry source and must survive future updates. Existing custom application surfaces retain their squircle fallback. Historical Arc notes above describe these original application adaptations.
 
 Silicon UI local keyboard fix: ConfirmMorph preserves its pointer re-arming delay, but a separate keyboard activation can confirm immediately. This retains the established revocation flow and is covered by the developer app-verification keyboard regression. Hosted branding also maps round/sharp/squircle corners to Silicon UI tokens and keeps soft/outline primary actions.
-
-## Cells workspace
-
-`CELLS_API_URL` points the server to the Cells control API. The existing sealed
-Accounts cookie is reused by `/api/cells/*`; no Accounts bearer token is sent to
-the browser. Author paths are allowlisted and every mutation requires the same
-origin. Control bodies are capped at 1 MiB; file parts stream with an enforced
-1 GiB ceiling and are not buffered by the proxy. A refresh after an upstream
-refusal asks the browser to resume the part instead of replaying a consumed body.
-
-`/cells` lists cells, creates them, displays initial credentials once, and accepts
-or declines author invitations. `/cells/[cellId]` provides overview, database,
-files, authors, settings and history. Database tools include table creation,
-row editing with primary-key and stale-row checks, column/relation/index controls,
-access presets, CSV/JSON import and result exports, encrypted saved queries, SQL,
-explicit migration source, API reference, extensions and TypeScript/Rust exports.
-Rows and source stay transient in component state; only metadata uses query caches.
-Settings cover origins, callbacks, keys, secrets, deletion and restoration.
-
-Files support paginated paths, download, copy/move/delete, expiring links,
-thirty-day trash and restoration, bucket settings and access presets, managed/S3 provider changes and migration
-retry. Storage connections can be repaired without retargeting files, including
-from a deleted cell’s Settings when erasure is blocked. Resuming an upload requires the original author session and original
-file; already persisted parts are checked before new parts are sent. No upload
-bearer capability is needed in this author UI. Uploaded active content is served
-as a sandboxed attachment through the BFF.
-
-`pnpm test` covers the proxy boundaries, streamed bodies, refresh behavior and
-resume safety. The adjacent Cells repository's
-`CELLS_PREVIEW=1 CELLS_PREVIEW_SMOKE=1 python3 scripts/test-auth.py` exercises a
-real local Accounts/Cells/Developer stack. Interactive browser validation is
-still pending; HTTP page rendering is not proof of client interactions or layout.
-The remaining Cells capabilities are tracked in that repository's `BUILD.md`.
-
-Cells History includes paginated Silicon Ting delivery records and retry controls.
-Registration uses explicit consent from the Cells CLI; the Developer bearer
-session cannot issue that proof. Files shows the latest storage permission check
-and outage state. A 2026-10-28 manual local browser pass retried a rejected
-notification and verified its transition to Accepted by Ting through a controlled
-receiver using real Accounts proofs. Production Ting catalog registration, explicit shared-Silicon self-delivery and
-Cells acceptance subsequently passed; see the Cells repository release record.
-
-
-Compiled functions can be uploaded through **Functions → Upload WebAssembly**.
-The browser accepts a compiled `.wasm` file directly, preserves its binary bytes,
-and checks the supported command ABI before sending it to the server for isolated
-runtime validation. It never compiles arbitrary source into Wasm. See the Cells
-repository’s `docs/functions.md` for `wasm32-wasip1`, `_start`, WASI Preview 1 and
-`cells.function.v1`. Existing JavaScript/TypeScript editing and versioning remain.
-
-The Cells feature collection is in that repository’s `docs/README.md` and the
-versioned CLI guides. The public docs builder above still includes Accounts and
-Apps only; `/docs/cells` has not been published by this release.
-
-## Cells Ting 0.4 sessions
-
-The Cells History notification panel can explicitly opt into live updates.
-`POST /api/cells/cells/{cell}/notifications/live` is the sole new proxy route;
-it keeps the existing CSRF checks and sealed Accounts session. Cells opens and
-bounds the Ting receiver server-side. Only empty refresh hints return as SSE;
-private records are refetched through author-only routes. Polling resumes when
-the live connection ends, and stopping/unmounting cancels the stream. It does
-not grant the account a durable Ting subscription or change its preferences.
-
-Event Ting recipient configuration accepts account UUID lines and session JSON
-lines (`{"session_id":"recv_…","for":"ACCOUNT_UUID"}`). The backend preserves
-original targets and cancels old pending targets on replacement. The original
-recipient form is shown only in the explicit private delivery detail. See the
-Cells repository's `docs/ting-sessions.md` and `docs/ting-types.json` for the
-required catalog/migration and deployment boundary.

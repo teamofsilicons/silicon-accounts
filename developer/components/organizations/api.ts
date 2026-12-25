@@ -1,6 +1,7 @@
 import {useSession} from "@/lib/query/session";
 import {useQuery} from "@tanstack/react-query";
 import {ApiError} from "@/lib/api/errors";
+// "cells" is only in policies saved before Silicon Cells closed; the editor keeps it but no longer offers it.
 export type ResourceKind = "apps" | "interfaces" | "cells";
 export type Permission = "create" | "read" | "edit" | "publish" | "manage";
 export type Subject = {type:"account" | "team"; id:string};

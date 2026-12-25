@@ -113,7 +113,6 @@ export function DeveloperShell({ children }: { children: ReactNode }) {
 
   useRegisterCommands(() => [
     { id: "go.apps", label: "Your apps", description: "Every app you own", group: "Go to", icon: <Boxes size={16} strokeWidth={1.75} />, keywords: ["apps", "home"], run: () => void go(paths.home) },
-    { id: "go.cells", label: "Your cells", description: "Databases, files and backend resources", group: "Go to", icon: <Boxes size={16} />, keywords: ["cells", "database", "files"], run: () => void go(paths.cells) },
     { id: "go.interfaces", label: "Your interfaces", description: "Create and publish interfaces", group: "Go to", icon: <Boxes size={16} />, keywords: ["interfaces", "publish"], run: () => void go("/interfaces") },
     ...(canConfigureOrg ? [{ id: "go.organization-publishing", label: "Organization publishing settings", group: "Go to", icon: <Boxes size={16}/>, keywords: ["organizations", "permissions", "teams"], run: () => void go("/organizations") }] : []),
     { id: "go.saved-contacts", label: "Manage saved contacts", group: "Go to", icon: <CircleUserRound size={16}/>, keywords: ["contacts", "address book", "trust"], run: () => void go("/contacts") },
@@ -157,7 +156,6 @@ export function DeveloperShell({ children }: { children: ReactNode }) {
               event.preventDefault();
               void go(paths.home, event.currentTarget);
             }}>Apps</Link>
-            <Link href={paths.cells} data-sq="surface" className={styles.navLink} aria-current={pathname===paths.cells||pathname.startsWith("/cells/")?"page":undefined}>Cells</Link>
             <Link href="/interfaces" data-sq="surface" className={styles.navLink} aria-current={pathname==="/interfaces"||pathname.startsWith("/interfaces/")?"page":undefined}>Interfaces</Link>
             {canConfigureOrg && <Link href="/organizations" data-sq="surface" className={styles.navLink} aria-current={pathname==="/organizations"?"page":undefined}>Organization</Link>}
             <Link href={paths.appVerification()} data-sq="surface" className={styles.navLink} aria-current={pathname === paths.appVerification() ? "page" : undefined}>App verification</Link>
