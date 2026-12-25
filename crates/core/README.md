@@ -1,13 +1,65 @@
 # silicon-accounts-core (`accounts_core`)
 
-The shared foundation of the Silicon Accounts service. Every server crate (auth, oauth, account,
-silicons, apps, proofs, worker, server) builds on it, and feature crates never depend on each
-other. Everything shared lives here: configuration, the database and migrations, the API error
-shape, account ids and uuids, cryptography, JWTs, models, views, input normalization,
-repositories, webhook events, email/SMS delivery, logging and the HTTP extractors. Silicon
-Accounts records no telemetry.
+Last updated: 2026-12-26
 
-Contract: `understanding/UNDERSTANDING.md`. Build spec: `00-overview.md`, `01-schema.sql`, `02-api.md`.
+## What this is
+
+The shared base of the Silicon Accounts server. It holds everything that more than one part needs: settings, the
+database and its migrations, the error format, ids, tokens and encryption, the queries, events, email and SMS, and the
+sign-in checks for routes. It is a library and serves no address itself. The crates `auth`, `oauth`, `account`,
+`silicons`, `apps`, `proofs`, `worker` and `server` build on it.
+
+## How it works
+
+What a request meets here, in order:
+
+1. `src/state.rs` made one `AppState` at start: database pool, settings, keys and the email and SMS senders. Every
+   handler gets it.
+2. `src/http/` checks who is calling (`AccountAuth`, `CarbonAuth`, `SiliconAuth`, `AppAuth`, `AppOrOwner`) and reads the
+   body, so a handler starts with checked input.
+3. `src/repo/` changes the data. The handler opens one transaction and passes it along.
+4. `src/events.rs` stores the events for that change in the same transaction. The worker sends them later: to apps by
+   webhook or stream, to Silicons through Ting.
+5. `src/error.rs` turns any problem into the one JSON error format.
+
+## How to run and test it
+
+```bash
+scripts/dev-db.sh
+CARGO_TARGET_DIR=target/core cargo test -p silicon-accounts-core
+```
+
+Other crates use its test helpers (feature `test-support`): each test gets a new, migrated database that is dropped at
+the end.
+
+## Settings and addresses
+
+`src/config.rs` reads all 58 `ACCOUNTS_*` settings of the server and knows their defaults; `VARIABLES` there is the list.
+[`.env.example`](../../.env.example) explains each one. Locally none is needed. In production the server refuses to
+start with development keys, `http://` addresses or test switches turned on, and lists every problem at once.
+
+The tests use `ACCOUNTS_TEST_ADMIN_URL`, the address of a Postgres where they may create databases.
+
+## Where data is kept
+
+In Postgres. [`migrations/`](../../migrations) holds the numbered SQL files; they are built into the program and run by
+`accounts-migrate`. Tokens and codes are stored as hashes. Secrets that must be read again are encrypted with the
+keyring (`ACCOUNTS_ENCRYPTION_KEYRING`).
+
+## Things that surprise people
+
+- Never change a migration that has already run. Add a new one.
+- A few functions save a failure even when the request fails, for example a wrong code. They take the pool and must not
+  be called inside your own transaction (see Conventions below).
+- One verified email may be on several accounts, as long as it is the primary address of only one. A phone number
+  belongs to one account.
+- Time is compared with the database's clock, not the server's.
+- The example under "A handler, end to end" is compiled by `tests/readme_example.rs`. Change both together.
+
+## Details
+
+The product contract is `understanding/UNDERSTANDING.md`. Feature crates share code through this
+crate rather than through each other; the exceptions are `silicons` and `worker`, which use `proofs`.
 
 ```toml
 # your crate's Cargo.toml
@@ -20,7 +72,7 @@ silicon-accounts-core = { workspace = true, features = ["test-support"] }
 tokio.workspace = true
 ```
 
-## A handler, end to end
+### A handler, end to end
 
 ```rust
 use accounts_core::http::{CarbonAuth, ClientMeta, IdempotencyKey, Json, Path};
@@ -65,7 +117,7 @@ async fn change_my_id(
 }
 ```
 
-## Conventions (read these)
+### Conventions (read these)
 
 - **Connections.** Repository functions take `&mut PgConnection`: pass `&mut tx` (from
   `state.db.begin()`) or `&mut conn` (from `state.db.acquire()`). Multi-statement functions open a
@@ -94,18 +146,18 @@ async fn change_my_id(
 - **Errors.** Return `ApiResult<T>` / `Result<_, ApiError>`. Messages say exactly what and why; add
   a `.hint(...)` with the next step. `?` converts `sqlx::Error` (500 or 503), `serde_json::Error`,
   `anyhow::Error`, `CryptoError`, `JwtError`, `ContactError` (422). `/v1/oauth/*` uses `OAuthError`.
-- **Events.** Emit webhooks with `events::*` inside the same transaction as the change.
+- **Events.** Emit events with `events::*` inside the same transaction as the change.
 - **Secrets.** Never log tokens, codes, STKs, secrets or Authorization headers. Store only
   `state.keys.pepper.hash(token)`; encrypt read-back secrets with `state.keys.keyring`.
 - **Vocabulary.** Carbons and Silicons; never "user/human/AI", "org/team", "frontend/backend" in
   copy, messages or docs.
 
-## Module map
+### Module map
 
 | module | what | key items |
 |---|---|---|
 | `config` | `ACCOUNTS_*` settings, dev defaults, production refusals | `Settings::from_env`, `Settings::for_tests`, `Settings::from_lookup`, `VARIABLES`, `RETIRED_VARIABLES` + `retired_variables_set` (old telemetry variables `accounts-api` warns about at boot), `DEV_*` |
-| `state` | shared state | `AppState { db, settings, keys, http, sender, app_cache, federation, identity_key }` (+ `identity_signer()`, `with_identity_key`), `Keys { pepper, keyring, jwt, stk }` |
+| `state` | shared state | `AppState { db, settings, keys, http, sender, sms_verifier, app_cache, federation, identity_key }` (+ `identity_signer()`, `with_identity_key`), `Keys { pepper, keyring, jwt, stk }` |
 | `db` | pool + embedded migrations | `connect`, `connect_url`, `migrate` → `MigrationReport`, `pending_migrations`, `ping`, `MIGRATOR` |
 | `error` | API errors | `ApiError`, `ApiResult`, `FieldErrors`, `OAuthError` |
 | `ids` | UUIDv4 generation, legacy identifier parsing, `c:`/`si:` ids, suggestions | `new_account_uuid`, `is_account_uuid`, `is_standard_account_uuid`, `uuid_for_number`, `number_for_uuid`, `AccountId`, `IdError`, `validate_handle`, `handle_candidates`, `pick_available`, `membership_id`, `validate_app_id` |
@@ -130,14 +182,23 @@ async fn change_my_id(
 | `repo::rate_limit` | fixed windows | `enforce`, `enforce_pool`, `hit`, `peek` (no count), `take` (weighted), `bucket`, `limits::*`, `purge` |
 | `repo::idempotency` | Idempotency-Key | `run` (sealed when secret-bearing), `scope`, `begin`/`complete`/`abandon`, `seal`/`unseal`, `request_hash`, `purge` |
 | `repo::audit` | history | `record(AuditEntry)`, `signin(SigninRecord)`, `handle_history`, `method::*`, `outcome::*` |
+| `repo::passkeys` | a Carbon's passkeys and the ones being added | `list_for_account`, `insert`, `rename`, `remove`, `open_registration`, `take_registration`, `MAX_PER_ACCOUNT` |
+| `repo::organizations` | work accounts, linked accounts and the policy copied from Silicon Organizations | `organization`, `require_work`, `check`, `update_policy`, `linked_accounts`, `link` |
+| `repo::publishing` | who in an organization may manage its apps | `permitted`, `manageable_apps` |
+| `repo::refresh_recovery`, `repo::exchange_recovery` | answering again when the reply to a refresh or a code exchange was lost | `REPLAY_SECONDS`, `purge` |
 | `access` | admitting a Carbon without the hosted pages | `carbon_may_sign_in` (domain rule, required details) |
-| `federation` | workload identity federation: trusted outside OIDC tokens (CI jobs) sign a Silicon in | `validate` (`NewFederation` → `ValidFederation`), `check_url` (https, public addresses; loopback only with `federation_allow_loopback`), `FederationClient` (SSRF-guarded fetch, JWKS cache: `discover`, `age_cache`, `clear`), `peek`, `verify` → `VerifiedToken` (`mismatch(trust)`), `sign_in` (the token exchange), `session_seconds`, `live_federations`, `is_federated_session`, `federated_session_refused`, `Federation`, `GITHUB_ACTIONS_ISSUER`, `GITLAB_ISSUER` |
+| `federation` | workload identity federation: trusted outside OIDC tokens (CI jobs) sign a Silicon in | `validate` (`NewFederation` → `ValidFederation`), `check_url` (https, public addresses; loopback only with `federation_allow_loopback`), `FederationClient` (SSRF-guarded fetch, JWKS cache: `discover`, `age_cache`, `clear`), `peek`, `verify` → `VerifiedToken` (`mismatch(trust)`), `sign_in` (the token exchange), `session_seconds`, `live_federations`, `is_federated_session`, `federated_session_refused`, `Federation` |
+| `identity_providers` | the outside identity providers known by name, and what a trust for each must pin | `PROVIDERS`, `by_id`, `detect`, `problems`, `GITHUB_ACTIONS_ISSUER`, `GITLAB_ISSUER` |
+| `webauthn` | the checks for passkeys | `RelyingParty`, `creation_options`, `request_options`, `verify_registration`, `verify_authentication` |
+| `ting` | a Silicon's notifications, queued for Ting | `TYPES`, `enqueue`, `enqueue_request`, `validate_session`, `retired` |
+| `timefmt` | time helpers and JSON formats | `format_rfc3339_ms`, `parse_rfc3339`, `today_in`, `rfc3339_ms`, `date` |
+| `uuid_migration` | the one-time offline change of account UUIDs | `prepare`, `apply`, `validate` |
 | `identity_tokens` | a Silicon's OIDC ID tokens for clouds (RS256) | `IdentitySigner` (`generate`, `from_pkcs8_der`, `sign`, `verify`, `jwk`, `kid`), `IdentityKeyCell`, `load_or_create` (made once, sealed with the keyring, stored in `signing_keys`), `IdentityClaims`, `validate_audience`, `is_identity_token`, `not_an_access_token`, `TOKEN_USE_IDENTITY` |
 | `silicon_keys` | Silicon key credentials | `parse_public_key`, `PublicKey::fingerprint`, `read_assertion`, `Assertion::signed_by`, `sign_in` (assertion to first-party tokens), `SiliconKey`, `audiences` |
 | `events` | webhooks and the event stream | `APP_UPDATE_CHOICES`, `DEFAULT_UPDATES`, `APP_EVENT_TYPES`, `SILICON_EVENT_TYPES`, `event_types_for_updates`, `ping_subscription`, `notify_id_changed`, `notify_profile_updated`, `account_deleted`, `membership_signed_out`, `signed_out_for_families`, `membership_access_removed`, `notify_custodian_changed`, `silicon_custodian_declined`, `silicon_custodian_expired`, `emit_to_app`, `emit_to_silicon`, `ping_app`, `new_webhook_secret`, `retry_delay_seconds`, `signout_reason::*`, `declined_reason::*`, header constants |
-| `delivery` | email/SMS | `enqueue`, `enqueue_otp`, `spawn_deliver`, `deliver_now`, `claim_due`, `deliver_claimed` (claim-checked), `CLAIM_SECONDS`, `Sender`, `PostmarkSender`, `TwilioSender`, `LocalSender`, `templates::*`, `extract_code` |
+| `delivery` | email/SMS | `enqueue`, `enqueue_otp`, `deliver_otp`, `sms_verifier_from_settings` (Twilio Verify), `spawn_deliver`, `deliver_now`, `claim_due`, `deliver_claimed` (claim-checked), `CLAIM_SECONDS`, `Sender`, `PostmarkSender`, `TwilioSender`, `LocalSender`, `templates::*`, `extract_code` |
 | `logging` | process logs | `init_logging` (JSON lines in production) |
-| `http` | extractors and helpers | `AccountAuth`, `CarbonAuth`, `SiliconAuth`, `AppAuth`, `AppOrOwner`, `authenticate_client`, `ClientMeta`, `IdempotencyKey`, `Json`, `Query`, `Path`, `parse_form_or_json`, `check_origin`, `cookies::*`, `pagination::*`, `request_id::middleware` |
+| `http` | extractors and helpers | `AccountAuth`, `CarbonAuth`, `SiliconAuth`, `AppAuth`, `AppOrOwner`, `InterfaceGrant`, `browser_profiles::BrowserProfiles` (the accounts signed in on one browser), `authenticate_client`, `ClientMeta`, `IdempotencyKey`, `Json`, `Query`, `Path`, `parse_form_or_json`, `check_origin`, `cookies::*`, `pagination::*`, `request_id::middleware` |
 | `test_support` (feature) | tests | `TestContext`, `TestDb`, `Req`, `call`, factories |
 
 Constants: `FIRST_PARTY_APP_ID = "silicon-accounts"`, `DEVELOPER_APP_ID = "developer"` (and
@@ -145,15 +206,17 @@ Constants: `FIRST_PARTY_APP_ID = "silicon-accounts"`, `DEVELOPER_APP_ID = "devel
 `VERSION`. Settings: `developer_url` (ACCOUNTS_DEVELOPER_URL), `developer_callback_url()`,
 `developer_redirect_allowed(uri)`.
 
-## config / state
+### config / state
 
-`Settings::from_env()` loads `.env` (unless the process env says production), reads all 51
+`Settings::from_env()` loads `.env` (unless the process env says production), reads all 58
 variables (`config::VARIABLES`, documented in `/.env.example`) and returns every problem at once.
 Without a `.env`, development uses built-in DEV ONLY secrets, so local runs work out of the box.
-Production refuses: missing/dev pepper, keyring or JWT key; `ACCOUNTS_DELIVERY=local`; no Postmark
-token; `ACCOUNTS_EXPOSE_DEV_OUTBOX=true`; `ACCOUNTS_WEBHOOK_ALLOW_PRIVATE=true` (the SSRF guard
-off); a non-https public URL; insecure cookies; non-contract TTLs (`OTP_TTL 600`, `OTP_LOCK 60`,
-`ACCESS_TOKEN_TTL 1800`).
+Production refuses: missing/dev pepper, keyring or JWT key; the published development values of
+`ACCOUNTS_INTERNAL_TOKEN` and `ACCOUNTS_INTERFACES_INTERNAL_TOKEN`, one shorter than 32 characters, or
+the same value for both; `ACCOUNTS_DELIVERY=local`; no Postmark token; `ACCOUNTS_EXPOSE_DEV_OUTBOX=true`;
+`ACCOUNTS_WEBHOOK_ALLOW_PRIVATE=true` (the SSRF guard off); `ACCOUNTS_FEDERATION_ALLOW_LOOPBACK=true`;
+a public, developer or Ting URL that is not https; insecure cookies; non-contract TTLs (`OTP_TTL 600`,
+`OTP_LOCK 60`, `ACCESS_TOKEN_TTL 1800`).
 
 Useful methods: `settings.issuer()`, `settings.url("/v1/photos/x")`, `settings.public_origin`,
 `settings.is_allowed_origin(o)`, `settings.allowed_origins()`, `settings.google.managed_configured()`,
@@ -165,7 +228,7 @@ Useful methods: `settings.issuer()`, `settings.url("/v1/photos/x")`, `settings.p
 redirects), the sender for the delivery mode and the app credential cache.
 `state.keys.pepper`, `state.keys.keyring`, `state.keys.jwt`, `state.keys.stk` (Argon2id params).
 
-## error
+### error
 
 ```rust
 ApiError::not_found("unknown_app", format!("No app with app_id '{id}' exists."))
@@ -187,7 +250,7 @@ Constructors: `bad_request`, `invalid_request`, `unauthenticated`, `forbidden`, 
 `authorization_pending`, `slow_down`, `access_denied`, `expired_token`, `server_error`.
 Responses always echo `X-Request-Id` (install `http::request_id::middleware`, the server does).
 
-## ids
+### ids
 
 - `new_account_uuid()` generates a random 128-bit (16-byte) UUIDv4 in canonical lowercase,
   hyphenated form. Account creation uses it; database constraints enforce uniqueness.
@@ -205,7 +268,7 @@ Responses always echo `X-Request-Id` (install `http::request_id::middleware`, th
   `base-NNNN`; `repo::accounts::suggest_id(s)` checks them against the database (taken + live
   reservations) in batches.
 
-## crypto / jwt
+### crypto / jwt
 
 ```rust
 let token = crypto::random_token(crypto::prefix::REFRESH);   // "sar_" + 43 chars
@@ -234,7 +297,7 @@ sign-in with an access token that already expired, never to authorize a request.
 Debug output of `TokenResponse`, `otp::CreatedChallenge` and `tokens::DeviceStart` redacts the
 tokens and codes they carry (like `Account`, `Pepper` and `Keyring`).
 
-## models
+### models
 
 All enums (`AccountKind`, `AccountStatus`, `AppStatus`, `AppSource`, `MembershipStatus`,
 `MembershipSource`, `TokenOrigin`, `VerifiedVia`, `Provider`, `Method`, `ContactField`, `Scope`,
@@ -250,7 +313,7 @@ the branding enums) serialize as their snake_case text in JSON and in Postgres (
   `AccountEmail`, `AccountPhone`, `Identity`.
 - `AccountField::required_scope()` says which scope sees a change (`None` = profile).
 
-### SigninConfig
+#### SigninConfig
 
 ```rust
 let row = repo::apps::signin_row(&mut conn, app_id).await?;           // stored doc + encrypted secrets
@@ -300,7 +363,7 @@ version and a `system` history entry). `#5B8FE0` remains an ink for links and ac
 surfaces, not a fill. The dark `danger` was `#F97066` (4.46:1 on the old `#353432` card); migration
 0004 moved stored configs that still paired it with that card to `#FF8A80`.
 
-## views
+### views
 
 - `AccountSummary::from_account(&a)` — `{uuid, kind, id, display_name, pfp_url, status}`.
 - `views::load_me(&mut conn, &account)` → `MeView` (Carbon: emails, phones, identities,
@@ -313,7 +376,7 @@ surfaces, not a fill. The dark `danger` was `#F97066` (4.46:1 on the old `#35343
 - `Page<T>` with `http::pagination::{PageParams, paginate, encode_cursor, decode_cursor}`: fetch
   `limit()+1` rows ordered by a stable key, then `paginate(rows, limit, |r| (r.created_at_str, r.id))`.
 
-## repo::accounts — ids and lifecycle
+### repo::accounts — ids and lifecycle
 
 - `create_carbon(&mut conn, &settings, NewCarbon { id, display_name, pfp_url: None, dob, timezone,
   status: Active|Unclaimed, emails: vec![NewContact { value, verified_via: Some(VerifiedVia::Code) }],
@@ -321,7 +384,7 @@ surfaces, not a fill. The dark `danger` was `#F97066` (4.46:1 on the old `#35343
   unverified, allowed only for an `Unclaimed` (imported) account. Errors: `invalid_id` (422),
   `email_limit_reached` / `phone_limit_reached` (422, more than 10 of a kind), `id_taken` (409,
   `details.suggestions` ×3), `id_reserved` (409, `details.reserved_until`), `email_in_use` /
-  `phone_in_use` (409).
+  `phone_in_use` (409; for an email see `repo::contacts`).
 - `create_silicon(&mut conn, &settings, NewSilicon { id, display_name, pfp_url, timezone, status:
   Active (with custodian_uuid) | PendingCustodian, custodian_uuid, stk_hash, webhook_url,
   webhook_secret_enc, actor })` — dob = today; `stk_rotated_at` = now.
@@ -348,14 +411,18 @@ surfaces, not a fill. The dark `danger` was `#F97066` (4.46:1 on the old `#35343
   status `active`, `version` bumps when an address changed. Profile/id changes and the webhooks
   (`notify_profile_updated` with `changed` + the profile fields) are the caller's. 409
   `account_not_unclaimed` when someone finished it already.
+- `archive_account(&mut conn, &settings, &carbon)` → `ArchivedAccount`: what `DELETE /v1/me` does first.
+  Status `archived`, sessions and sign-ins revoked, an email to the Carbon; its id, contacts and
+  memberships stay and apps hear nothing yet. Signing in with a code within `ARCHIVE_DAYS` (10) brings it
+  back (`restore_archived`); after that the account crate's sweep runs `delete_account`.
 - `delete_account(&mut conn, &settings, uuid, actor, reserve_id)` → `DeletedAccount { before, old_id,
   revoked_families, revoked_proofs, deleted_photos, released_silicons, deleted_now }`, one
   transaction: status deleted, handle null (reserved 10 days when `reserve_id`), emails/phones/
   identities removed, sessions + token families (`account_deleted`) + User verification proofs revoked (with
   `proof.revoked` audit rows), the photo back to the Iris default and uploads nobody else shows
   deleted, memberships kept as history without `imported_profile` (the app's `external_id` stays),
-  STK cleared, the Silicon webhook **kept** (events emitted before still reach it), pending custodian
-  requests cancelled, and `events::account_deleted` emitted. A Carbon who is still custodian of a
+  STK cleared, the old Silicon webhook columns left as they were (nothing is sent there any more),
+  pending custodian requests cancelled, and `events::account_deleted` emitted. A Carbon who is still custodian of a
   Silicon that isn't deleted is refused: 409 `custodian_of_silicons` (`details.silicons`), checked
   under its row lock. Self-created Silicons waiting for this Carbon are told
   (`silicon.custodian.declined`, reason `custodian_account_deleted`) and released
@@ -363,7 +430,7 @@ surfaces, not a fill. The dark `danger` was `#F97066` (4.46:1 on the old `#35343
   addressed to the account, then the account. Idempotent (`deleted_now: false`).
 - `release_silicon(&mut conn, uuid, actor)` → `Option<old id>`: a self-created Silicon that never
   became active (declined, expired, named Carbon deleted) is deleted with its id freed at once (no
-  reservation), its STK cleared, its webhook kept, still-pending requests cancelled. `None` (and
+  reservation), its STK cleared, still-pending requests cancelled. `None` (and
   nothing done) unless it is `pending_custodian`. Decline/expiry order: decide the request, emit
   `events::silicon_custodian_declined` / `_expired` (while it still has its id), then release.
 - Silicon sign-in lock: `begin_stk_attempt(&pool, uuid, MAX_STK_FAILURES, STK_LOCK_SECONDS)` →
@@ -372,10 +439,11 @@ surfaces, not a fill. The dark `danger` was `#F97066` (4.46:1 on the old `#35343
   `StkHasher::verify_async`; then `clear_stk_failures` on success or
   `stk_attempt_failed(&pool, uuid, attempt, 10, 60)` → `Some(locked_until)` when it locked.
 - Silicon helpers: `set_stk` (returns `stk_rotated_at` = `clock_timestamp()` under the row lock,
-  resets failures), `set_silicon_webhook(&mut conn, uuid, url, secret_enc)`, `set_custodian(&mut
-  conn, silicon, carbon, AccountStatus::Active)`, `set_status`.
+  resets failures), `set_silicon_webhook(&mut conn, uuid, url, secret_enc)` (only tests still call it:
+  Silicon webhooks are retired), `set_custodian(&mut conn, silicon, carbon, AccountStatus::Active)`,
+  `set_status`.
 
-## repo::contacts
+### repo::contacts
 
 Only the addresses an app import attached to an account nobody finished yet (`unclaimed`) are
 unverified. `lookup(&mut conn, ContactKind::Email, email)` → `Holder::{Free, Active(account),
@@ -387,6 +455,11 @@ once the Carbon proved the address, and first removes an unproven row (audit
 via)` → primary changed? (verified, added when missing, primary when the primary wasn't verified).
 `drop_unverified(&mut conn, uuid)` → fields whose primary changed.
 
+Since migration 0043 one verified email may be on several accounts. An email is refused with
+`email_in_use` only when it would become this account's primary while it is already another account's
+primary, or when an unfinished import or an archived account holds it (`check_other_owner`). A phone
+stays on one account.
+
 `check_can_add(&mut conn, ContactKind::Email, uuid, email)` before sending a code (409
 `email_in_use`, 409 `email_already_added`, 422 `email_limit_reached` at 10); after the code
 verifies, `add_verified(...)` / `add_verified_email(&mut conn, uuid, email, VerifiedVia::Code)` →
@@ -397,7 +470,7 @@ passes and becomes verified; an unproven row on another account passes and moves
 primary). `remove` (409 `cannot_remove_primary`). Error codes use `email`/`phone` prefixes. Values
 must be normalized first.
 
-## repo::photos
+### repo::photos
 
 A photo of this service is `{PUBLIC_URL}/v1/photos/{photo_id}` written exactly as
 `POST /v1/me/photo` returns it (`pfp::photo_ref`; `normalize::validate_pfp_url` refuses other
@@ -419,14 +492,14 @@ session_id, photo_id, account_uuid)` once the account exists (it becomes that ac
 upload). `discard_signup_photos` drops a session's uploads; `sweep_signup_photos(&pool)` deletes
 the uploads of sessions that expired or were used.
 
-## repo::apps — credentials
+### repo::apps — credentials
 
 `state.app_cache.verify(&state.db, &state.keys.pepper, app_id, secret)` → `App` or `AppAuthError`
 (`.to_api()` / `.to_oauth()`); successes are cached 60 s keyed by `(app_id, HMAC(secret))`. **Call
 `state.app_cache.invalidate(app_id)` whenever an app's secret or status changes.** The extractors
 use it for you.
 
-## repo::memberships
+### repo::memberships
 
 Every non-deleted Carbon and Silicon has a `silicon-accounts` membership from creation.
 Migration 0037 installs an `accounts` INSERT trigger and backfills missing memberships;
@@ -446,10 +519,11 @@ Other apps continue to require their own consent or import flow.
 - `remove_access(&mut conn, app_id, uuid, actor)` → `AccessRemoved` (membership `access_removed`,
   the app's families revoked, User verification proofs that app issued about the account revoked with
   `proof.revoked` audit rows). Then `events::membership_access_removed`.
-- `webhook_targets(&mut conn, uuid)` — live members (active/imported) of apps with a webhook, disabled apps
-  included (the worker holds their deliveries until the app is re-enabled).
+- `webhook_targets(&mut conn, uuid)`: one row per active subscription (webhook or stream) of each app the
+  account is a live member of (active/imported), plus the app's Cell links. Disabled apps are included (the
+  worker holds their deliveries until the app is re-enabled).
 
-## repo::tokens — grants
+### repo::tokens — grants
 
 ```rust
 // Any successful sign-in (code exchange, SLT, device, CLI code, Silicon login):
@@ -492,7 +566,7 @@ family, account }` with 401 `invalid_token` / `token_wrong_audience` / `token_re
 reason)` returns the revoked families → `events::signed_out_for_families(&mut tx, &families,
 signout_reason::STK_ROTATED)`. `family_for_refresh_token` for revoke/introspect.
 
-## repo::otp
+### repo::otp
 
 ```rust
 let created = otp::send(&mut tx, &state.keys.pepper, &state.settings, &otp::NewChallenge {
@@ -507,6 +581,9 @@ let ch = otp::verify(&state.db, &state.keys.pepper, &state.settings, challenge_i
     &otp::Expect { purpose: Some(OtpPurpose::Signin), flow_id: Some(&flow.id), ..Default::default() },
     Some(otp::Attempt { app_id, ip, user_agent })).await?;   // None for codes that don't sign in
 ```
+
+Code messages are stored without the code in clear text (the code is sealed, migration 0006). When
+`ACCOUNTS_TWILIO_VERIFY_SERVICE_SID` is set, SMS codes go through Twilio Verify instead of an ordinary SMS.
 
 Both limits count **per destination**, whatever flow, account or purpose sent the code. `send`
 serializes the sends to one address (an advisory lock held until your transaction ends), so a
@@ -523,7 +600,7 @@ a `failed` row to its sign-in history and audit `signin.locked`. A resend retire
 and carries the failure streak and cooldown. `challenge.masked_destination()`,
 `challenge.resend_available_at()` (UI hint, +30 s) for FlowView.
 
-## repo::rate_limit / idempotency / audit
+### repo::rate_limit / idempotency / audit
 
 - `rate_limit::enforce(&mut conn, &rate_limit::bucket("ids_available:ip", ip), rate_limit::limits::IDS_AVAILABLE_PER_IP, "id lookups from this network")`
   → 429 with `Retry-After`. Limits: `IDS_AVAILABLE_PER_IP` 120/min, `SILICON_SELF_CREATE_PER_IP`
@@ -543,9 +620,12 @@ and carries the failure streak and cooldown. `challenge.masked_destination()`,
   { account_uuid, app_id, method: audit::method::EMAIL, outcome: audit::outcome::SUCCESS, ip, user_agent })`.
   `handle_history` is written by the accounts repo.
 
-## events
+### events
 
-Call inside the transaction of the change. Each returns the `EmittedEvent`s it stored.
+Call inside the transaction of the change. App events become rows for each active subscription
+(`app_event_subscriptions`: one webhook and one stream per app) and Cell link; the calls return the webhook
+deliveries they queued. Silicon events are queued for Ting (`ting::enqueue`, table `silicon_tings`) and never
+make a webhook delivery, so `emit_to_silicon` always returns `None`.
 
 | change | call |
 |---|---|
@@ -569,7 +649,7 @@ returned (the SSRF guard); 2xx within 10 s = delivered; retry with
 or from `requeued_at` after a replay) → `failed`. New secrets:
 `events::new_webhook_secret(&state.keys.keyring)` → `(whsec_…, ciphertext)`.
 
-## delivery
+### delivery
 
 `enqueue(&mut tx, &settings, &NewMessage { channel, to, subject, text_body, html_body, purpose })`
 → id (status `local` in local mode — never sent, shown by the dev outbox; `pending` with
@@ -583,7 +663,7 @@ after another node claimed the message again records nothing (`DeliveryOutcome::
 Postmark posts to `{ACCOUNTS_POSTMARK_API_URL}/email`; Twilio to
 `{ACCOUNTS_TWILIO_API_URL}/2010-04-01/Accounts/{sid}/Messages.json`.
 
-## http
+### http
 
 - `AccountAuth` — cookie `sa_session` (`__Host-sa_session` when secure) or `Bearer` access token with
   `aud = silicon-accounts` and an active family. A developer platform token (`aud = developer`) is accepted
@@ -592,16 +672,20 @@ Postmark posts to `{ACCOUNTS_POSTMARK_API_URL}/email`; Twilio to
   `token_wrong_audience` naming the route. Cookie-authenticated POST/PUT/PATCH/DELETE must carry an
   allowed `Origin` (403 `origin_not_allowed`). `auth.uuid()`, `auth.kind()`, `auth.account`,
   `auth.session_id()`, `auth.family_id()`, `auth.is_cookie()`. `Option<AccountAuth>` for optional
-  auth (a dead cookie = anonymous; a bad Bearer = 401).
+  auth (a dead cookie = anonymous; a bad Bearer = 401). A browser may hold several signed-in accounts
+  (`http::browser_profiles`); a page can send `X-Accounts-Profile` to say which one it shows, and gets 409
+  `browser_account_changed` when another one is selected now.
 - `CarbonAuth` / `SiliconAuth` deref to `AccountAuth` (403 `carbon_only` / `silicon_only`).
 - `AppAuth { app }` — `Authorization: Basic base64(app_id:secret)`.
 - `authenticate_client(&state, &headers, form.client_id, form.client_secret)` → `ClientAuth { app,
-  public }` for `/v1/oauth/*` (Basic or body; `client_id=silicon-accounts` or `client_id=developer` alone =
-  a public first-party client: `silicon-accounts` only for the device-code and refresh grants, `developer`
-  only for the code grant with PKCE S256 and refresh; both may revoke their own tokens).
+  public }` for `/v1/oauth/*` (Basic or body; `client_id` alone = a public client: `silicon-accounts` only for
+  the device-code and refresh grants, `developer` only for the code grant with PKCE S256 and refresh, and any
+  app that turned on `device_flow` or `public_client` for what those settings allow; each may revoke its own
+  tokens).
 - `AppOrOwner { app, actor }` on routes with `{app_id}`: the app's credentials (403 `app_mismatch`
-  for another app) or its owner's session — cookie, `aud = silicon-accounts` or `aud = developer` Bearer
-  (403 `not_app_owner`, 404 `unknown_app`).
+  for another app) or the session of someone who manages it: its owner or an accepted co-author (`app_authors`), or,
+  for an app of an organization, a member with publishing rights (`repo::publishing::permitted`). A session is a cookie or a
+  Bearer token with `aud` `silicon-accounts`, `developer` or `silicon-apps` (403 `not_app_owner`, 404 `unknown_app`).
   `history_actor()` → `"app"` | owner uuid; `audit_actor()`.
 - `ClientMeta { ip, user_agent, ip_timezone, origin }` — serve with
   `into_make_service_with_connect_info::<SocketAddr>()`; with ACCOUNTS_TRUST_FORWARDED_FOR the IP is
@@ -615,7 +699,7 @@ Postmark posts to `{ACCOUNTS_POSTMARK_API_URL}/email`; Twilio to
 - `check_origin(&settings, &headers, &method)` for custom cookie-based endpoints.
 - `request_id::middleware` (layer once), `request_id::current()`, `RequestId` extractor.
 
-## test_support (feature `test-support`)
+### test_support (feature `test-support`)
 
 ```rust
 use accounts_core::test_support::{TestContext, Req, CarbonSpec};
@@ -647,7 +731,7 @@ The test state uses `Settings::for_tests()` (environment `test`, local delivery,
 off) and fast Argon2 parameters. Databases live on `ACCOUNTS_TEST_ADMIN_URL`
 (default `postgres://postgres@127.0.0.1:5444/postgres`; start it with `scripts/dev-db.sh`).
 
-## Commands
+### Commands
 
 ```bash
 scripts/dev-db.sh                                            # Postgres on 127.0.0.1:5444 + silicon_accounts
@@ -655,7 +739,7 @@ CARGO_TARGET_DIR=target/core cargo test -p silicon-accounts-core     # unit test
 cargo run -p silicon-accounts-server --bin accounts-migrate  # applies migrations/ and prints each version
 ```
 
-## Gotchas
+### Gotchas
 
 - `memberships.granted_scopes`, `token_families.scopes` etc. are `text[]`: bind `Vec<String>`
   (`scope_strings`) and read `Vec<String>` (`scopes_from_strings`).
@@ -665,12 +749,14 @@ cargo run -p silicon-accounts-server --bin accounts-migrate  # applies migration
 - The first-party apps `silicon-accounts` and `developer` (migration 0005) exist after migration; their
   redirect rules are applied in code (`SigninConfig::effective` + `redirect_allowed`: any URL on
   the public origin for `silicon-accounts`, exactly `{ACCOUNTS_DEVELOPER_URL}/auth/callback` for
-  `developer`) and they never show the details pages or record memberships.
+  `developer`), they never show the details pages, and signing in to them records no membership
+  (every account has its `silicon-accounts` membership from creation, see `repo::memberships`).
 - Contract numbers live in code: OTP 600 s / 60 s lock / 10 tries / 10 sends per 10 min (both per
   address); access token 1800 s; refresh 900 days; codes and SLTs 120 s; device codes 600 s (poll
   5 s); id reservations 10 days; 10 emails and 10 phones. Beyond the contract: 5 id changes per
   24 hours; 10 wrong STKs lock a Silicon's sign-in for 60 s.
-- Migrations: `0001_init` (the spec schema) and `0002_hardening` (removes unverified rows left on
+- Migrations: there are 46, `0001_init` to `0046_terminal_details`; the file names say what each is for.
+  The first five: `0001_init` (the first schema) and `0002_hardening` (removes unverified rows left on
   non-imported accounts, `browser_sessions.authenticated_at`, `authorization_codes.auth_time`,
   `token_families.auth_time`, `webhook_deliveries.requeued_at`, and indexes for proof listings and
   sweeps, photo pruning and webhook attempts) and `0003_signup_photos_and_dark_palette`

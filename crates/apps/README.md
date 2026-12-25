@@ -1,9 +1,68 @@
 # silicon-accounts-apps (`accounts_apps`)
 
-Everything Silicon Accounts does for apps except proofs (crate `proofs`) and the token endpoint
-(crate `oauth`): the public sign-in config, the sign-in setup and branding, the app's user base,
-user imports, the app webhook, and the Silicon Apps stand-in (sync endpoint + fake-app seeder).
-Contract: `understanding/UNDERSTANDING.md`; design: build spec `02-api.md` (`[apps]` sections).
+Last updated: 2026-12-26
+
+## What this is
+
+Everything an app can set up and see in Silicon Accounts: its sign-in page and branding, its users, user imports, its
+webhook and event stream, and the copy of app records that comes from Silicon Apps. App servers call it with their app
+secret. The developer site, the `silicon-accounts` tool and the people who manage an app call it with their own
+sign-in. Proofs are in `crates/proofs`, tokens in `crates/oauth`.
+
+## How it works
+
+1. A request for `/v1/apps/{app_id}/…` first passes `AppOrOwner` in `crates/core`: it must come from the app itself or
+   from somebody who manages the app.
+2. The file for that subject does the work: `src/signin_config.rs` (sign-in setup), `src/users.rs` (the app's users),
+   `src/webhooks.rs` and `src/subscriptions.rs` (where updates go), `src/imports/` (imports),
+   `src/account_verification.rs` (requests for a manual review). `src/apps.rs` lists an account's apps.
+3. An import is only stored during the request. A background worker (`src/imports/worker.rs`) then handles the rows in
+   order, 500 at a time, and records what happened to each.
+4. Apps themselves are created in Silicon Apps, which sends them to `POST /v1/internal/apps/sync` (`src/sync.rs`).
+   Interfaces come the same way through `/v1/internal/interfaces/…` (`src/interfaces.rs`).
+
+All routes are in [crates/server/openapi.json](../server/openapi.json).
+
+## How to run and test it
+
+It runs inside `accounts-api`; `scripts/dev.sh` starts everything, with 15 fake apps already loaded. Tests:
+
+```sh
+scripts/dev-db.sh   # Postgres on 127.0.0.1:5444
+CARGO_TARGET_DIR=target/apps cargo test -p silicon-accounts-apps
+CARGO_TARGET_DIR=target/apps cargo test -p silicon-accounts-apps --test imports_big -- --ignored --nocapture   # slow
+```
+
+## Settings and addresses
+
+Read in `crates/core/src/config.rs`:
+
+- `ACCOUNTS_INTERNAL_TOKEN`: the shared secret of the `/v1/internal/apps…` calls. Without it they are off.
+- `ACCOUNTS_INTERFACES_INTERNAL_TOKEN`: the same for `/v1/internal/interfaces/…`.
+- `ACCOUNTS_SILICON_APPS_URL`, `ACCOUNTS_DEVELOPER_URL`, `ACCOUNTS_PUBLIC_URL`: links in answers and emails.
+- `ACCOUNTS_REPORT_RECIPIENTS`: who gets the bug reports and review requests that Silicon Apps mails through here.
+- `ACCOUNTS_IRIS_BASE_URL`: the service that draws default photos.
+
+## Where data is kept
+
+In Postgres: `apps`, `app_authors`, `app_organization_publishers`, `app_signin_configs`, `app_config_history`,
+`app_event_subscriptions`, `import_jobs`, `import_job_rows`, `account_verification_requests` and
+`interface_auth_clients`. An app's users are its rows in `memberships`. App secrets are stored as hashes; webhook
+secrets and an app's own Google or Apple secrets are encrypted.
+
+## Things that surprise people
+
+- You cannot create an app here. Silicon Apps owns them; this crate keeps a copy.
+- Not only the owner manages an app. Accepted co-authors do too. When the app belongs to an organization, only its
+  members with publishing rights do.
+- An import never emails anybody and never signs anybody in. It makes unfinished accounts that the person finishes at
+  the first sign-in.
+- When an account removes an app's access, the app still sees the row but none of the account's data.
+- An app has at most one webhook and one stream. Saving a new webhook address keeps the old signing secret.
+
+## Details
+
+The product contract is `understanding/UNDERSTANDING.md`.
 
 ```rust
 accounts_apps::router()                                  // Router<AppState>, merged by the server
@@ -13,16 +72,18 @@ accounts_apps::sync::sync_apps(&state, &apps, mode)      // the shared upsert
 accounts_apps::imports::run_pending_jobs(&state)         // process queued imports now (tests)
 ```
 
-## Routes
+### Routes
 
-`app-or-owner` = `Authorization: Basic base64(app_id:app_secret)` of that app, or the session
-(cookie or first-party Bearer) of the Carbon who owns it (403 `app_mismatch` / `not_app_owner`,
-404 `unknown_app`; a disabled app's credentials get 403 `app_disabled`, its owner still manages it).
+`app-or-owner` = `Authorization: Basic base64(app_id:app_secret)` of that app, or the session (cookie,
+or a Bearer token of `silicon-accounts`, `developer` or `silicon-apps`) of an account that manages it: its
+owner (a Carbon or a Silicon) or an accepted co-author (`app_authors`), or, for an app of an organization, a member
+with publishing rights (403 `app_mismatch` / `not_app_owner`, 404 `unknown_app`; a disabled app's credentials get 403
+`app_disabled`, the people who manage it still can).
 
 | route | auth | notes |
 |---|---|---|
 | `GET /v1/apps/{app_id}/public` | public | `{"app_id","name","logo_url","logo_dark_url","homepage_url","methods","branding","copy","allowed_origins"}`. `Access-Control-Allow-Origin: *` (errors too), `Cache-Control: no-cache`. `methods` = enabled methods in order, managed Google/Apple hidden without managed credentials. `allowed_origins` are the origins that may frame the embed and use the SDK: the account site builds the embed page's `frame-ancestors` from them (a CSP is public anyway). |
-| `GET /v1/me/owned-apps` | Carbon session | `users` = live members (active + imported, deleted accounts excluded). Paginated. |
+| `GET /v1/me/owned-apps` | session (Carbon or Silicon) | the apps this account manages: owned, co-authored and its organization's (`organization_id`). `users` = live members (active + imported, deleted accounts excluded). Paginated. |
 | `GET /v1/apps/{app_id}/account-verification-request` | first-party account session + current manager | own latest manual account verification request or null; see below |
 | `POST /v1/apps/{app_id}/account-verification-request` | first-party account session + current manager, optional Idempotency-Key | `{reason}`; one pending request per account; two durable email notifications |
 | `GET /v1/apps/{app_id}` | app-or-owner | + `updated_at`. `signin_config` has `google.client_secret_set` / `apple.private_key_set`; `webhook {url, secret_set}`; `stats {users, active_last_30d, imported_unclaimed}` (deleted accounts are never counted). |
@@ -36,14 +97,19 @@ accounts_apps::imports::run_pending_jobs(&state)         // process queued impor
 | `PUT /v1/apps/{app_id}/webhook` | app-or-owner, Idempotency-Key | `{"url","events"?,"preserve_secret"?}` → `{"url","secret","events"}`; `no-store`. Keeps the stored secret (`secret` null) and, without `events`, the current picks (`null` = every update); a new secret only when none is stored (the first save, or after `DELETE`). `preserve_secret` is accepted and ignored. A retry with the same key (and body) gets the same answer back (`Idempotent-Replayed: true`); the same key with another URL is 409 `idempotency_key_reused`. Responses carrying a secret are replayable for 10 minutes and stored sealed with the keyring (core's `idempotency::run`), never in clear. |
 | `DELETE /v1/apps/{app_id}/webhook` | app-or-owner | 204; removes the URL and the secret; pending deliveries become `failed` (replayable). Idempotent. |
 | `POST /v1/apps/{app_id}/webhook/rotate-secret` | app-or-owner, Idempotency-Key | `{"secret"}`; 409 `webhook_not_set`. |
+| `POST /v1/apps/{app_id}/webhook/generate-secret` | app-or-owner, Idempotency-Key | makes a signing secret before a webhook address is set, so the receiver can be ready first. |
+| `GET`, `POST /v1/apps/{app_id}/subscriptions`; `GET`, `PATCH`, `DELETE …/{subscription_id}`; `POST …/{subscription_id}/test` | app-or-owner | where the app's updates go: at most one `webhook` and one `stream` subscription, each with its own choice of updates, active or paused (`src/subscriptions.rs`). The webhook subscription and `PUT …/webhook` manage the same thing. |
 | `POST /v1/apps/{app_id}/webhook/test` | app-or-owner, Idempotency-Key | 202 `{"event_id","delivery_id","type":"ping"}`; a retry with the same key queues no second ping. |
 | `GET /v1/apps/{app_id}/webhook/deliveries[/{id}]` | app-or-owner | `status, limit, cursor`; detail adds `attempts` (list), `payload` and `payload_redacted` (+ `payload_redacted_reason`). |
 | `POST /v1/apps/{app_id}/webhook/replay` | app-or-owner, Idempotency-Key | `{"delivery_ids":[…]}` or `{"status":"failed","since"?}` (max 100) → `{"replayed":[ids],"skipped":[{delivery_id,reason,message}],"remaining","not_replayable","url"}`. |
 | `POST /v1/internal/apps/sync` | `Bearer ACCOUNTS_INTERNAL_TOKEN` | `{"apps":[…]}` or a bare array → `{"apps":[SyncedApp]}`. 5 MB body limit. 403 `internal_api_disabled` when the token isn't configured. |
+| `GET /v1/internal/apps` | `Bearer ACCOUNTS_INTERNAL_TOKEN` | the app records kept here, for Silicon Apps to compare with its own. |
+| `POST /v1/internal/apps/mail` | `Bearer ACCOUNTS_INTERNAL_TOKEN` | mail that Silicon Apps asks this service to send (`src/service_mail.rs`). |
+| `/v1/internal/interfaces/…` | `Bearer ACCOUNTS_INTERFACES_INTERNAL_TOKEN` | the Interface registry: `sync`, `sync/ack`, `sync/reconcile`, `accounts/{id}`, `eligibility/{uuid}`, `{id}/requests` (`src/interfaces.rs`). |
 
-## Sign-in setup (PATCH)
+### Sign-in setup (PATCH)
 
-### Manual account verification request
+#### Manual account verification request
 
 The sign-in setup page offers **Request account verification** for an account that wants to
 run an app's sign-in and authorization on its own domain. This workflow requests manual
@@ -53,7 +119,7 @@ configuration, or provision custom-domain hosting. The response may take **up to
 
 `GET` and `POST /v1/apps/{app_id}/account-verification-request` accept only the account-site
 session cookie or live first-party `silicon-accounts`/`developer` tokens. The account must currently
-be the app's owner or an accepted author. App Basic credentials and Apps/other-app tokens
+manage the app (see `app-or-owner` above). App Basic credentials and Apps/other-app tokens
 are rejected with 401; a non-manager gets 403 `not_app_owner`. Every read/submission checks
 current permissions, including before an idempotent response is replayed.
 
@@ -91,7 +157,7 @@ acceptance, not confirmed inbox delivery. Provider delivery is at least once, so
 response may result in a retry; duplicate API requests do not enqueue another pair. Existing
 outbound-message retention keeps the request-to-message foreign keys valid.
 
-### Configuration changes
+#### Configuration changes
 
 Body = partial SigninConfig (objects merge, arrays and scalars replace, `null` resets a field) +
 optional `"expected_version": n` (409 `config_version_conflict` with `details.current_version`) +
@@ -123,7 +189,7 @@ have a flow (422 `flow.steps`). `copy` also takes `opening_title` (the page befo
 (≤ 200) for `intent=signup`. The first-party apps `silicon-accounts` and `developer` can't be synced and
 never ask for details.
 
-## User base
+### User base
 
 Contact fields follow what the app may see: `active` → the account's primary email/phone (Carbons
 only), dob, timezone within the granted scopes; `imported` → the values the app supplied in the
@@ -147,7 +213,7 @@ lists them; the other status filters leave them out; `q` finds them only by uuid
 Its `external_id` stays shown even after the app imported that external id again for a new
 account (the membership then keeps it in `imported_profile.released_external_id`; see Imports).
 
-## Imports
+### Imports
 
 Request (`input.rs`): `text/csv` (also `application/csv`) with options as query parameters, or
 `application/json` `{"rows":[…],"options":{…}}` (query options are merged; the same option twice
@@ -244,7 +310,7 @@ uniqueness race (concurrent sign-up/import) or deadlock rolls the chunk's writes
 savepoint and redoes the rows one by one with fresh checks. Each job logs its start, completion
 or failure (ids and counts only).
 
-## Webhook replay and lost access
+### Webhook replay and lost access
 
 One rule (`webhooks::DataAccess`) for replay and the delivery detail: a delivery whose payload
 carries account data may be sent — and its payload shown — only while the account has a live
@@ -262,7 +328,9 @@ replayable failed deliveries still waiting (call again until 0), `not_replayable
 that will never be sent. The detail of a withheld delivery shows `payload.data` cut down to
 `{uuid, membership_id}` with `payload_redacted: true` and `payload_redacted_reason`.
 
-## Silicon Apps stand-in
+### Sync from Silicon Apps
+
+Silicon Apps calls this endpoint in production. Locally `accounts-seed` puts the testkit's fake apps through the same code.
 
 `SiliconAppsApp`: `app_id, name, description, logo_url, logo_dark_url, homepage_url, owner_uuid,
 owner_id, owner_email, secret, status, created_at, signin_defaults` (+ testkit `webhook_url`,
@@ -274,7 +342,7 @@ homepage/owner/status/secret follow the payload (credential cache invalidated on
 change; a fake app synced by Silicon Apps becomes `silicon_apps`), sign-in setup and webhook kept
 unless `seed_fake_apps(.., force = true)`.
 
-Owner: `owner_uuid` decides when given (422 `owner_not_found` unless it is an active Carbon);
+Owner: `owner_uuid` decides when given (422 `owner_not_found` unless it is an active Carbon or Silicon);
 else `owner_id`; else the active Carbon whose *verified* email is `owner_email` — which also
 covers an owner who changed their c:id (`warnings` says so). 409 `owner_email_conflict` when
 `owner_id` and `owner_email` name two accounts; 409 `owner_unavailable` when `owner_id` isn't an
@@ -284,12 +352,7 @@ c:id belongs to someone else 10 days later): it takes `owner_uuid` or an `owner_
 the new owner; otherwise the owner is kept and `warnings` explains. `SyncedApp.owner` is the
 owner's current c:id; `SyncedApp.warnings` lists every such decision.
 
-## Tests
-
-```sh
-CARGO_TARGET_DIR=target/apps cargo test -p silicon-accounts-apps        # Postgres on 127.0.0.1:5444
-CARGO_TARGET_DIR=target/apps cargo test -p silicon-accounts-apps --test imports_big -- --ignored --nocapture
-```
+### Tests
 
 `tests/imports_fixtures.rs` imports every testkit fixture (`testkit/fixtures/imports`) into a
 database seeded from `testkit/fake-apps.json` and checks each row against `expected.json`.

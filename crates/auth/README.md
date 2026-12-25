@@ -1,21 +1,86 @@
 # silicon-accounts-auth (`accounts_auth`)
 
-Signing Carbons in: the hosted sign-in flow behind `/authorize`, Google and Apple, browser
-sessions, the browser half of the CLI device flow and the CLI's headless code sign-in.
-Contract: `understanding/UNDERSTANDING.md`; API: build spec `02-api.md` (sections marked [auth]).
+Last updated: 2026-12-26
+
+## What this is
+
+Signing people (Carbons) in. This crate runs the hosted sign-in pages behind `/authorize`, sign-in with Google and
+Apple, passkeys, the browser's sign-ins, the approval of a sign-in on another device, and sign-in for Interfaces. The
+account site calls it from the browser, the `silicon-accounts` tool calls the code sign-in, and Interfaces call the
+`interface-auth` routes. Silicons sign in through `crates/silicons`; tokens for apps come from `crates/oauth`.
+
+## How it works
+
+One sign-in, from start to end:
+
+1. An app sends the browser to `/authorize` on the account site. The page calls `POST /v1/flows` (`src/flow/create.rs`),
+   which checks the app and its return address, stores a flow for 60 minutes and ties it to this browser with a cookie.
+2. The person proves who they are: an email or phone code (`src/flow/handlers.rs`), a passkey (`src/flow/passkey.rs`), or
+   Google or Apple (`src/providers/`). Somebody new fills in the sign-up page (`src/flow/signup.rs`).
+3. The details pages ask what to share with the app (`src/flow/details.rs`).
+4. `src/flow/next.rs` decides every next step. At the end it checks the app's rules once more and makes the code that the
+   app trades for tokens in `crates/oauth`.
+
+`src/session.rs` holds the browser's sign-ins, `src/device.rs` the approval of another device, `src/cli_login.rs` the
+code sign-in of the command line tool, `src/link.rs` connects Google or Apple to an account that is already signed in,
+and `src/interfaces.rs` and `src/interface_registration.rs` serve Interfaces. The tables below list the routes;
+[crates/server/openapi.json](../server/openapi.json) has every field.
+
+## How to run and test it
+
+It runs inside `accounts-api`; `scripts/dev.sh` starts everything, with a pretend Google, Apple, email and SMS. Tests:
+
+```bash
+scripts/dev-db.sh   # Postgres on 127.0.0.1:5444
+CARGO_TARGET_DIR=target/auth cargo test -p silicon-accounts-auth
+```
+
+## Settings and addresses
+
+Read in `crates/core/src/config.rs`:
+
+- `ACCOUNTS_PUBLIC_URL`: where the sign-in pages and the Google and Apple return addresses are.
+- `ACCOUNTS_EXTRA_ALLOWED_ORIGINS`: other sites whose pages may call the cookie routes.
+- `ACCOUNTS_GOOGLE_*` and `ACCOUNTS_APPLE_*`: our own Google and Apple credentials and their addresses. An app may bring
+  its own credentials instead.
+- `ACCOUNTS_OTP_TTL_SECONDS`, `ACCOUNTS_OTP_LOCK_SECONDS`: how long a code lives, and how long too many wrong codes lock
+  an address.
+- `ACCOUNTS_IP_TIMEZONE_HEADERS`: request headers that carry the caller's timezone, used to fill in the sign-up page.
+- `ACCOUNTS_IRIS_BASE_URL`: the service that draws the default photo.
+
+## Where data is kept
+
+In Postgres: `signin_flows`, `signup_sessions`, `browser_sessions`, `otp_challenges`, `authorization_codes`, and for
+Interfaces `interface_login_flows`, `verified_interface_auth_flows`, `interface_sessions` and
+`interface_refresh_tokens`. Every sign-in is also written to `signin_history` and `audit_log`. The browser holds only
+cookies. `src/sweep.rs` deletes old flows and sign-up sessions every 15 minutes.
+
+## Things that surprise people
+
+- Only the browser that started a sign-in can finish it. A link sent to somebody else does not work.
+- Optional details always start unticked, also when the account shared them before.
+- Wrong codes count for the address, not for the sign-in: ten in a row lock it for 60 seconds everywhere.
+- The answer from Google or Apple sets no sign-in cookie. The next request of the page does.
+- A passkey signs in to an account that already has one. It never creates an account.
+- `login_hint` from an app is ignored.
+
+## Details
+
+The product contract is `understanding/UNDERSTANDING.md`.
 
 ```rust
 let app = Router::new().merge(accounts_auth::router());           // routes below
 let tasks = accounts_auth::spawn_background(state.clone());        // sweep of expired flows
 ```
 
-## Endpoints
+### Endpoints
 
 | route | auth | does |
 |---|---|---|
 | `POST /v1/flows` | public, same Origin | validates the authorize request (`intent=signin\|signup`, `method=google\|apple\|email\|phone`; `login_hint` is ignored entirely), creates the flow (60 min), sets `sa_flow`, `201 {"flow": FlowView}` |
 | `GET /v1/flows/{id}` | flow | the flow; also **claims** a Google/Apple outcome (sets `sa_session` / `sa_signup`, see below) |
 | `POST /v1/flows/{id}/continue` | flow + session | continue as the browser's Carbon |
+| `POST /v1/flows/{id}/select-account` | flow | `{"account_uuid"}`: choose one of the linked accounts (Personal or Work) at the `select_account` step |
 | `POST /v1/flows/{id}/switch` | flow | forget the chosen account → `choose_method` (the browser's account is not offered again). At the `signup` step ("Not you?") that sign-up ends: its session expires (no later flow resumes it), its photo upload is dropped and `sa_signup` is cleared when it names that sign-up (a newer sign-up of the same browser keeps its cookie). A signed-in browser stays signed in |
 | `POST /v1/flows/{id}/email` · `/phone` | flow | send a 6-digit sign-in code (`{"email"}` · `{"phone","country"?}`) → `verify_code` |
 | `POST /v1/flows/{id}/resend` | flow | new code to the same destination (sign-in code, or the code adding a missing detail) |
@@ -32,14 +97,26 @@ let tasks = accounts_auth::spawn_background(state.clone());        // sweep of e
 | `POST /v1/flows/{id}/details/back` | flow + session | the previous page (from `review`: the last details page); answers kept. 409 `no_previous_page` |
 | `POST /v1/flows/{id}/review` | flow + session | `{"approve": true}` on the review page → code; `{"approve": false}` on any details page or the review page → `error=access_denied`. 409 `requirements_missing` (a required detail went missing: back on its page) |
 | `GET /v1/session`, `POST /v1/session/signout` | session | the browser session; sign-out clears `sa_session` + `sa_signup` (204). Without a live session: 401, and stale cookies are cleared only for the site's own pages (Origin passes the CSRF guard): a cross-site form POST carries no SameSite=Lax cookie, but its browser would apply a clearing Set-Cookie (logout CSRF) |
-| `GET /v1/device/{user_code}`, `POST …/approve`, `POST …/deny` | session (Carbon) | CLI device approval (204) |
+| `GET /v1/session/accounts`, `POST /v1/session/accounts/switch` | session (browser cookie) | the accounts signed in on this browser and their linked accounts; `{"account_uuid"}` makes another one active |
+| `GET /v1/device/{user_code}`, `POST …/approve`, `POST …/deny` | session (Carbon) | approve or refuse a sign-in on another device: the CLI's, or the command-line tool of an app that turned on `device_flow` (approving answers 204). For an app's tool the answer names the app and what it will see, and approving checks its rules: 403 `email_domain_not_allowed`, 409 `requirements_missing` |
 | `POST /v1/cli/login/start`, `POST /v1/cli/login/verify` | public | headless code sign-in → token response (aud = `silicon-accounts`) |
+
+For Interfaces (sites and tools that sign an account in to several apps at once; `src/interfaces.rs`):
+
+| route | auth | does |
+|---|---|---|
+| `GET /v1/interface-auth/{id}/info` | public | the Interface's name and branding |
+| `POST /v1/interface-auth/flows`, `POST …/flows/{flow}/decision` | session (browser) | the account site's approval page: what each app gets, then approve or deny |
+| `POST /v1/interface-auth/token`, `/revoke`, `/introspect` | the Interface | its tokens, also from its registered browser origins (CORS `*`) |
+| `POST /v1/verified-interface-auth/start`, `/action` | the Interface's secret, never a browser | a verified Interface that shows the sign-in pages itself |
+| `POST /v1/interface-accounts/{interface_id}/registrations`, `…/{id}/complete` | the Interface | create a new Carbon after proving an email or phone |
+| `GET /v1/me/interface-sessions`, `DELETE …/{session}`, `DELETE /v1/me/interfaces/{id}` | session | see and end an account's Interface sign-ins |
 
 Every flow POST passes the CSRF Origin guard (`origin_not_allowed`); every flow endpoint needs
 the binding cookie (`flow_not_bound`), and so does the provider callback (see Google and Apple).
 Responses carrying flow state are `Cache-Control: no-store`.
 
-## The flow
+### The flow
 
 ```text
 choose_method ──email/phone──▶ verify_code ──┐
@@ -68,9 +145,9 @@ prompt=none that can't sign in silently ─────────────�
 - **Required** details are always shared; only email/phone can be missing (a verified primary is
   needed; dob and timezone always exist) and are added on the page with a code before continuing.
   **Optional** details (the app's `optional_fields`, plus `scope` details the app doesn't request,
-  which join the last page) are checkboxes, unticked unless the Carbon ticks them; one shared before
-  starts ticked, one added on the page starts ticked. Answers are kept per detail, so `back` keeps
-  them. Grant = profile + required + ticked optional (+ openid); an optional detail on a page the
+  which join the last page) are checkboxes, unticked unless the Carbon ticks them, also when one was
+  shared before (the page only says so, `previously_granted`); one added on the page starts ticked.
+  Answers are kept per detail, so `back` keeps them. Grant = profile + required + ticked optional (+ openid); an optional detail on a page the
   Carbon didn't see keeps its previous grant.
 - A page stays until the Carbon continues (also once its missing detail was added elsewhere: it
   shows `missing: false`). When the app changes its flow mid-sign-in and the page is gone, actions on
@@ -141,9 +218,9 @@ prompt=none that can't sign in silently ─────────────�
   any code is minted. `allow_signup: false` (new accounts refused after the code proves the address:
   `signup_not_allowed`; imported accounts still finish).
 
-### FlowView
+#### FlowView
 
-As in 02-api.md and the build spec 06-v2.md: plus `prompt`, `intent` (`signin`/`signup`: which
+Its fields are in `crates/server/openapi.json`. Among them: `prompt`, `intent` (`signin`/`signup`: which
 version of the pages) and `method_hint` (the app's own "Continue with …" button: `email`/`phone`
 open that entry field, `google`/`apple` show the opening page first), and
 `signup.provider_pfp_url` (the Google picture the page may offer). `details` (step `details`):
@@ -158,7 +235,7 @@ like code destinations.
 `redirect_to` is set at `complete`/`failed` (the stored copy is keyring-encrypted: it holds a code).
 `error` carries the last failure (provider cancelled, `signup_expired`, …) until the next action.
 
-### Errors (selection)
+#### Errors (selection)
 
 `unknown_app` · `app_disabled` · `redirect_uri_not_registered` (400, never offers a redirect; also
 any `redirect_uri` with a `#fragment`, RFC 6749 §3.1.2, which the loopback any-port rule would
@@ -177,7 +254,7 @@ otherwise let through) ·
 `provider_answer_elsewhere`, `provider_cancelled`, `provider_error`, `provider_token_invalid`,
 `provider_unavailable`.
 
-## Google and Apple
+### Google and Apple
 
 - Start: state = `{flow_id}.{32 random bytes}` (only its HMAC is stored), nonce, PKCE S256 (Google;
   verifier keyring-encrypted), redirect_uri `{PUBLIC_URL}/v1/oauth/callback/{provider}`. Google:
@@ -212,16 +289,17 @@ otherwise let through) ·
   a genuine Google/Apple link forwarded to a victim would sign the sender in as the victim, and a
   stolen answer could be used for login CSRF.
 - **Why the callback sets no cookies**: the verified outcome is recorded on the flow
-  (`provider_state.pending`); the next request carrying the binding cookie — normally the SPA's
-  `GET /v1/flows/{id}` — creates the browser session or the sign-up session.
+  (`provider_state.pending`); the next request carrying the binding cookie, normally the sign-in page's
+  `GET /v1/flows/{id}`, creates the browser session or the sign-up session.
 - A provider answer refused by the app's rules (domains, Workspace domain, unverified email) for an
   identity already linked to an account is recorded in that account's sign-in history (`failed`,
   audit `signin.refused`).
 
-## Storage
+### Storage
 
-Owns `signin_flows` and `signup_sessions` (and sets `browser_sessions.authenticated_at` /
-`authorization_codes.auth_time`, migration 0002). Flow fields without a column live as JSON in
+Owns `signin_flows`, `signup_sessions` and the Interface sign-in tables (and sets `browser_sessions.authenticated_at` /
+`authorization_codes.auth_time`, migration 0002). The sweep runs every 15 minutes: flows go 1 day after they
+expired, sign-up sessions 7 days after they expired or were used. Flow fields without a column live as JSON in
 `signin_flows.provider_state` (`FlowExtras`: provider leg, pending outcome, error, browser timezone,
 auth method, …). The binding cookie value is reused for every flow of a browser, so parallel
 sign-ins stay bound. History: `signin_history` at completion (method email/phone/google/apple/
@@ -232,12 +310,7 @@ added address under `email`/`phone`), `contact.unverified_removed`, `consent.gra
 record, see the details pages), `signin.locked`, `signin.refused`, `session.signed_out`,
 `session.created`, `device.approved|denied`).
 
-## Tests
-
-```bash
-scripts/dev-db.sh   # Postgres on 127.0.0.1:5444
-CARGO_TARGET_DIR=target/auth cargo test -p silicon-accounts-auth
-```
+### Tests
 
 `tests/common/mock_oidc.rs` is an in-process Google/Apple (token + JWKS, strict about client auth,
 redirect_uri, PKCE and the ES256 client secret); `tests/common/dropping_front.rs` puts an HTTP/1.1

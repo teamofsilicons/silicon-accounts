@@ -1,8 +1,61 @@
 # silicon-accounts-proofs (`accounts_proofs`)
 
-App verification and User verification for Silicon Accounts: issue, refresh, verify, revoke and list them.
-Silicon Accounts only issues and verifies proofs; consent screens and what each endpoint does
-stay with the apps (`understanding/UNDERSTANDING.md`, "App verification and User verification").
+Last updated: 2026-12-26
+
+## What this is
+
+Proofs that one app shows to another app. A **User verification** says "this account signed in to me and I act for it".
+An **App verification** says "this call really comes from me". App servers call these routes with their app secret. The
+account site and the developer site show and end proofs. Consent screens, and what a receiving app then allows, are the
+apps' own business.
+
+## How it works
+
+1. App A asks for a proof (`POST /v1/proofs/user-verification` with the account's access token, or
+   `POST /v1/proofs/app-verification`) and names the one app that will receive it. `src/input.rs` checks the request,
+   `src/subject.rs` checks the account's sign-in, `src/issue.rs` makes the proof.
+2. App A sends the proof token to app B with its call.
+3. App B asks `POST /v1/proofs/verify`. `src/store.rs` checks everything live with one query: the token, the proof, both
+   apps and, for a User verification, the account's sign-in.
+4. App A gets a new token from `POST /v1/proofs/refresh` (`src/refresh.rs`) or ends the proof with
+   `POST /v1/proofs/revoke`.
+
+The other routes list and end proofs for an app (`/v1/apps/{app_id}/proofs…`) and for an account (`GET /v1/me/proofs`),
+and show the history of App verifications (`src/portal.rs`). The table below has them all;
+[crates/server/openapi.json](../server/openapi.json) has every field.
+
+## How to run and test it
+
+It runs inside `accounts-api`; `scripts/dev.sh` starts everything. Tests:
+
+```bash
+scripts/dev-db.sh   # Postgres on 127.0.0.1:5444
+CARGO_TARGET_DIR=target/proofs cargo test -p silicon-accounts-proofs
+CARGO_TARGET_DIR=target/proofs cargo test -p silicon-accounts-proofs --test perf -- --nocapture   # latency numbers
+```
+
+## Settings and addresses
+
+None of its own. It uses the server's `ACCOUNTS_TOKEN_PEPPER` (to hash tokens) and `ACCOUNTS_ENCRYPTION_KEYRING` (to
+encrypt an answer that may be asked for again), read in `crates/core/src/config.rs`. The lifetimes are fixed in
+`src/model.rs`: a token at most 30 minutes, a proof at most 900 days.
+
+## Where data is kept
+
+In Postgres: `proof_families` (one row per proof, kept forever), `proof_tokens` (hashes only; an hourly sweep deletes old
+ones) and the `proof.*` rows of `audit_log`.
+
+## Things that surprise people
+
+- One proof is for exactly one receiving app. Ask for one proof per app.
+- A User verification ends when the account signs out of the issuing app or removes its access.
+- A failed check always has the same body, `{"valid":false,"expires_at":null}`. It never says why.
+- A refresh token works once. Using an old one again ends the proof.
+- The server itself uses this crate: its notifications to Ting carry an App verification.
+
+## Details
+
+The product contract is `understanding/UNDERSTANDING.md`, "App verification and User verification".
 
 - **User verification** (on behalf of): app A already has an account's consent and holds the account's access
   token. It trades that token (`subject_token`) for a proof that app B verifies. The proof stands
@@ -23,7 +76,7 @@ stored.
 | scopes | ≤ 20 distinct app-defined strings, each 1..=100 chars of `A-Z a-z 0-9 _ . : / -` |
 | receiving apps | exactly 1 per proof (User verification and App verification); stored as a one-app `audiences` array |
 
-## Endpoints
+### Endpoints
 
 | route | auth | success |
 |---|---|---|
@@ -37,6 +90,7 @@ stored.
 | `DELETE /v1/apps/{app_id}/proofs/{proof_id}` | app or owner | 204 |
 | `GET /v1/me/proofs` | session (Carbon or Silicon) | 200 page of User verifications about me (`?status&limit&cursor`) |
 | `DELETE /v1/me/proofs/{proof_id}` | session | 204 |
+| `GET /v1/me/app-verifications`, `GET /v1/apps/{app_id}/proofs/{proof_id}/history` | account site or developer platform session | see Central App verification history below |
 
 App verification request body: `{"receiving_app": "remind", "scopes"?, "access_ttl_seconds"?}`.
 
@@ -89,7 +143,7 @@ about User verification grants, live:
   `account_deleted`, by `accounts_core`), and anything else is not made permanent here;
 - the sign-in expired → `expired`.
 
-## Errors
+### Errors
 
 | status | code | when |
 |---|---|---|
@@ -112,7 +166,7 @@ about User verification grants, live:
 | 422 | `app_verification_single_app` | an app verification body named `audiences`: one proof per app (`details.apps` lists the valid app ids it named; the hint names the endpoint called) |
 | 409 | `idempotency_key_reused` | same `Idempotency-Key`, different body |
 
-## History
+### History
 
 `audit_log` rows (`target_kind = proof`, `target_id = proof id`, `app_id = issuing app`):
 `proof.issued`, `proof.revoked` and `proof.refresh_token_reused` carry the User verification account's uuid
@@ -131,7 +185,7 @@ a used refresh token presented after the sign-in was revoked gets `proof_revoked
 (`sign_in_revoked`), not a second revocation. The account's history (`GET /v1/me/history`,
 account crate) reads revocations from `proof_families`, so it shows every one of them.
 
-## Verification cost
+### Verification cost
 
 The verifying app's credentials are checked through the core's 60 s in-memory credential
 cache; then one query: `proof_tokens` (PK) → `proof_families` (PK) → `apps` (PK), plus
@@ -152,7 +206,7 @@ detection. Measured before and with that index (`EXPLAIN ANALYZE` of a 50-proof 
 each proof refreshed every 25 minutes for a year): 382 ms without, 0.06–0.2 ms with it. The sweep
 uses `proof_tokens_access_expires_idx` and `proof_families_unrevoked_user_verification_idx` (also `0002`).
 
-## Background
+### Background
 
 `spawn_background` runs an hourly sweep (`store::sweep`, first run 2 minutes after start), in
 batches of 5,000 rows (at most 200 batches per step and run):
@@ -166,16 +220,10 @@ Proof refresh tokens of live proofs are kept even when used (reuse detection nee
 proof rows stay forever as history. Verification and listings never wait for the sweep: they
 check every grant live.
 
-## Tests
-
-```bash
-scripts/dev-db.sh   # Postgres on 127.0.0.1:5444
-CARGO_TARGET_DIR=target/proofs cargo test -p silicon-accounts-proofs
-CARGO_TARGET_DIR=target/proofs cargo test -p silicon-accounts-proofs --test perf -- --nocapture   # latency numbers
-```
 
 
-## Central App verification history
+
+### Central App verification history
 
 The signed-in developer's `/app-verification` portal uses two first-party read endpoints:
 
@@ -187,8 +235,9 @@ The signed-in developer's `/app-verification` portal uses two first-party read e
 Both return `{items, next_cursor}`, newest first with stable timestamp/ID keyset pagination;
 `limit` defaults to 50 and clamps to 1–200. Both send `Cache-Control: no-store`.
 Only Accounts session cookies and live first-party `silicon-accounts`/`developer` access tokens are
-accepted. Authorization matches the existing `AppOrOwner` policy: current owner or accepted
-`app_authors` membership of the **issuing** app. Each page reevaluates that permission. An
+accepted. Authorization matches the existing `AppOrOwner` policy for the **issuing** app: its current owner or an
+accepted `app_authors` member, or, for an app of an organization, a member with publishing rights. Each page
+reevaluates that permission. An
 unmanaged/unknown app filter or record answers 404 `verification_not_found`; receiving-app
 credentials, app Basic credentials, Apps-scoped tokens and other app tokens do not grant access.
 Nothing adds platform-wide administrator access or changes existing app-author permissions.

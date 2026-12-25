@@ -1,5 +1,62 @@
 # Silicon Accounts production
 
+Last updated: 2026-12-26
+
+## What this is
+
+How the Rust server of Silicon Accounts reaches production, and the record of what was released. It is used by the
+person who makes a release. The two web sites are not released from here: Vercel publishes them when a change is merged
+to `main`.
+
+## How it works
+
+1. Build the three server programs for ARM64 Linux (step 1 of Release below).
+2. `package.py` packs them with Caddy, `install.py` and the `Caddyfile` into one archive and writes its checksum.
+3. The archive goes to the release bucket. On the host, `install.py` checks the checksum, unpacks the release into its
+   own folder, writes the settings, saves a copy of the database, runs the migrations, switches the `current` link and
+   starts the services. It ends only when the API says it is ready.
+4. The host runs `accounts-api`, Caddy, Postgres and a small service that sends mail for Silicon Apps. The `Caddyfile`
+   says where each request goes: API paths to `accounts-api`, page requests to the site on Vercel.
+
+The other files: `stack.json` (the AWS stack of the host), `browser-sessions.template.json` (the table and role for the
+developer site's sign-ins), `production.json` (the record of the live release), `*-cutover.py` (scripts of single past
+releases) and `verification-*` (the record of each release).
+
+## How to run and test it
+
+```sh
+python3 -m unittest discover -s deploy   # checks the Caddyfile and install.py with stand-ins
+python3 deploy/package.py                # after the build; names the archive after the current commit
+```
+
+A release, a rollback and a restore are done by hand. Follow "Release" and "Backups and recovery" below step by step.
+
+## Settings and addresses
+
+- The server's settings are `ACCOUNTS_*` variables kept in AWS Secrets Manager. `install.py` writes them to
+  `/etc/accounts/api.env` on the host. Their meaning is in [`.env.example`](../.env.example).
+- `install.py` takes `--archive`, `--sha256`, `--revision`, `--secret`, `--bucket` and `--region`.
+- `Caddyfile` holds the public host names and where each path goes. `production.json` is the record of the live
+  release.
+- Each web site's settings are in its Vercel project.
+
+## Where data is kept
+
+In Postgres on the host. Every hour a dump goes to a private bucket: 14 days there, 3 days on the host. Releases are kept
+in the same bucket and in `/opt/accounts/releases/`.
+
+## Things that surprise people
+
+- A merge to `main` publishes the web sites but not the server. A page that needs a new API route must wait for the
+  server's release.
+- `accounts.teamofsilicons.com` points at the host, not at Vercel. Caddy answers API calls itself and fetches only the
+  pages from Vercel.
+- Never go back to old code after a migration without checking that it fits the new tables.
+- The dated sections below say what was true on that day. The `Caddyfile` and the first sections say what is true now.
+- The change of account UUIDs is a separate offline job, never part of a normal release.
+
+## Details
+
 AWS profile `silicon-production`, account `234951665042`, region `us-east-2`.
 `stack.json` provisions a dedicated ARM64 EC2 host, encrypted retained disk,
 fixed public IP, SSM administration (no SSH ingress), private release/backup
@@ -17,7 +74,7 @@ first-party callback at exactly `/auth/callback` on that origin. An OAuth flow
 started on a former hostname must restart; host-only cookies are never copied.
 Preserve all unrelated DNS records.
 
-## Front ends on Vercel
+### Front ends on Vercel
 
 Since 2026-12-26. Vercel team `shubham-guptas-projects-7ecb7811`, functions in `cle1` beside this host.
 
@@ -40,11 +97,8 @@ Each project's variables are in its Vercel settings. The developer site keeps se
 `silicon-developers-uploads-234951665042` (files go after a day); it reaches both through the role `silicon-developers-web`,
 which only that project's production can take. `https://developers.teamofsilicons.com/api/ready` checks both.
 
-**Known risk: Vercel sees every account page coming from this host's one address.** A first visit to a sign-in page is
-about 49 requests. If Vercel's automatic protection ever takes that for an attack, it answers 403 with an
-`x-vercel-mitigated` header and nobody can open the sign-in pages; the API keeps working. The allow-list that prevents
-it (`vercel firewall system-bypass add 3.138.98.112 --project silicon-accounts-web`) needs the Pro plan; the team is on
-Hobby. Until then, "Go back to this host" below is the way out.
+**If the sign-in pages answer 403** with an `x-vercel-mitigated` header while the API works, Vercel's protection is
+stopping the pages. "Go back to this host" below is the way out.
 
 **Undo a bad release:** in Vercel, open the project's Deployments and promote the previous one, or
 `vercel rollback --scope shubham-guptas-projects-7ecb7811`.
@@ -63,7 +117,7 @@ For the developer site, also set the `developers` A record back to `3.138.98.112
 `/opt/accounts/releases/accounts-landing-55d9e99-2`, `/opt/accounts/releases/accounts-developer-66fc6a3` and
 `/opt/accounts/consent-preview-7869138`: keep those three when clearing old releases.
 
-## Release
+### Release
 
 This releases the API. The front ends release themselves (above).
 
@@ -88,7 +142,7 @@ This releases the API. The front ends release themselves (above).
    `https://accounts.teamofsilicons.com/v1/oauth/callback/google` and `/apple`.
    A redirect reaching a provider is not proof of a completed sign-in.
 
-## Backups and recovery
+### Backups and recovery
 
 `accounts-backup.timer` sends hourly PostgreSQL custom dumps to the private bucket;
 local copies expire after three days, S3 dumps after fourteen days. Bucket versioning
@@ -108,7 +162,7 @@ The standard account UUID cutover is a separate offline operation. Follow
 installer applies only additive schema migrations and never backfills identities
 automatically.
 
-## Local Accounts frontend against production
+### Local Accounts frontend against production
 
 `http://localhost:9100` is the explicit development origin for the Accounts frontend.
 Keep it in `ACCOUNTS_EXTRA_ALLOWED_ORIGINS` in Secrets Manager and `/etc/accounts/api.env`.
@@ -121,7 +175,7 @@ ticket to the local callback proxy, and require the original flow cookie there b
 exchanging the provider code. The registered provider callback stays on production.
 Other apps do not get this handoff. Do not add wildcard origins or disable cookie security.
 
-## Automatic Silicon Accounts registration — 2026-11-06
+### Automatic Silicon Accounts registration — 2026-11-06
 
 Migration 0037 registers all non-deleted identities with `silicon-accounts` and installs an
 account INSERT trigger for future registrations. Production now has 10/10 active Carbons
@@ -141,7 +195,7 @@ The predeployment PostgreSQL backup was verified and uploaded. Production checks
 complete membership coverage, idempotent rerun, migration readiness, and Carbon/Silicon
 creation in a rolled-back transaction. Local verification: 348 integration tests passed.
 
-## Contacts basic directory access — 2026-11-06
+### Contacts basic directory access — 2026-11-06
 
 The API now supports an explicit `ACCOUNTS_PROFILE_DIRECTORY_APP_IDS` operator grant, empty
 by default. Production enables only `silicon-contacts`, persisted in the Accounts runtime
@@ -156,7 +210,7 @@ as `si:saket-agents`, without saving a contact.
 
 Receipt: [verification-contacts-directory-2026-11-06.json](verification-contacts-directory-2026-11-06.json).
 
-## Silicon notifications through Ting — 2026-11-10
+### Silicon notifications through Ting — 2026-11-10
 
 API and web source `869bb868e6b0` are live with migration 0038. The old API was
 stopped before the verified backup and migration, so the previous callback sender
@@ -185,7 +239,7 @@ workflow run 42823876740, Linux server validation, and uploader attestation for
 Windows/macOS. The receipt records package hashes and publication separately
 from service deployment.
 
-## Account site redesign (PR 23) — 2026-11-13
+### Account site redesign (PR 23) — 2026-11-13
 
 Release `accounts-redesign-b08d20a` (source `b08d20a`) is live: the account site redesign on Silicon UI
 (teamofsilicons/silicon-accounts#23) merged onto the composite production source, which is the Ting
@@ -201,7 +255,7 @@ named a privileged app.
 Rollback is a symlink switch: no schema changed, so `/opt/accounts/previous-release` can be restored
 directly. Receipt: [verification-redesign-2026-11-13.json](verification-redesign-2026-11-13.json).
 
-## Audit fixes — 2026-11-13
+### Audit fixes — 2026-11-13
 
 Release `accounts-audit-c38050a` (source `c38050a`) replaced `accounts-redesign-b08d20a` 35 minutes
 later, the same way: a code-only overlay, schema unchanged at 38, verified backup first. It carries
@@ -213,7 +267,7 @@ API proxy caps request bodies; embeds no longer allow wildcard or plain-http fra
 client library refuses id_tokens as access tokens. The OpenAPI document now covers every route.
 Receipt: [verification-audit-2026-11-13.json](verification-audit-2026-11-13.json).
 
-## Silicon UI 0.5.0 (PR 24) — 2026-11-13
+### Silicon UI 0.5.0 (PR 24) — 2026-11-13
 
 Release `accounts-sui05-fb03b11` changes only the account site: Silicon UI 0.5.0 from npm, with the
 local 0.4.0 patch removed (teamofsilicons/silicon-accounts#24). Every file the patch changed is
@@ -228,7 +282,7 @@ used. Caddy kept running from a deleted release's binary, byte-identical to the 
 next restart starts `/opt/accounts/current/bin/caddy`. Keep only a few releases from now on: each
 is about 470 MB on a 40 GB disk.
 
-## Developer site: historical 1–2 character app ids (PR 1) — 2026-11-13
+### Developer site: historical 1–2 character app ids (PR 1) — 2026-11-13
 
 Release `accounts-dev1-c985cdd` changes only the developer site: its Silicon Apps proxy accepts app ids of 1 to
 30 characters, so the live `dm` app opens there (teamofsilicons/silicon-accounts#1). API binaries and
@@ -237,7 +291,7 @@ verified backup `backups/predeploy-redesign-20261113T200453Z.dump` first; SSM co
 `/api/apps/apps/dm` answers 401 signed_out like any other id, no longer 404 not_proxied.
 
 
-## Account switcher and Silicon UI 0.6.0 (PR 25) — 2026-11-18
+### Account switcher and Silicon UI 0.6.0 (PR 25) — 2026-11-18
 
 Release `dc18dd7` changes only the account site: the account switcher at the sidebar's foot, the full-height shell,
 Allo and Silicon UI 0.6.0 (teamofsilicons/silicon-accounts#25), and the phone rule that keeps the sidebar hidden until
@@ -252,7 +306,7 @@ Later that day main took in those branches (`44ec852`, `dd13197`, `4762132`). Ma
 as every live component (web `dc18dd7`, API `69b0a49`, Developer `9cce3f4`), so a release built from main no longer
 rolls anything back.
 
-## Team of Silicons' default sign-in card (PR 26) — 2026-11-19
+### Team of Silicons' default sign-in card (PR 26) — 2026-11-19
 
 Release `60e4374` changes the account site and the developer site: apps that kept the default look (Briefcase today) sign
 in on Team of Silicons' card, and the embed buttons, the SDK script and the developer site's branding preview paint the
@@ -264,7 +318,7 @@ Schema unchanged at 44; verified backup `backups/20261119T155939Z.dump` first; o
 Rollback: point `current` at `previous-release` (`dc18dd7`) and restart both units. SSM command `7db28e10-cfc3-4759-982c-82d544eb2c03`. Receipt:
 [verification-web-pr26-2026-11-19.json](verification-web-pr26-2026-11-19.json).
 
-## Passkeys for Carbon sign-in (PR 27) — 2026-11-24
+### Passkeys for Carbon sign-in (PR 27) — 2026-11-24
 
 Release `accounts-passkeys-bf1379c` (source `bf1379c`) is live with migration 0045: Carbons add passkeys on Security and
 sign in with them on every hosted sign-in page (teamofsilicons/silicon-accounts#27, with 3118014: the sign-in page asks
@@ -281,7 +335,7 @@ Rollback is a symlink switch to `previous-release` (0045 is additive; the old co
 Briefcase's live sign-in shows Sign In with a Passkey at 1440 and 390 with no console errors. Receipt:
 [verification-passkeys-2026-11-24.json](verification-passkeys-2026-11-24.json).
 
-## Twilio Verify for SMS OTP — 2026-11-24
+### Twilio Verify for SMS OTP — 2026-11-24
 
 Release `accounts-twilio-verify-e02a2f5` (source `e02a2f5`) is live as an API-only overlay on `accounts-passkeys-bf1379c`
 ([twilio-verify-cutover.py](twilio-verify-cutover.py)): SMS OTP sends and code checks now go through Twilio Verify v2
@@ -294,7 +348,7 @@ passed local and public readiness. Rollback: point `current` at `previous-releas
 restart `accounts-api`. SSM command `3f986e72-44f9-428a-a830-476f88a270f2`. Receipt:
 [verification-twilio-verify-2026-11-24.json](verification-twilio-verify-2026-11-24.json).
 
-## AppShell and PageBar on Silicon UI 0.7 (PRs 29 and 30) — 2026-11-28
+### AppShell and PageBar on Silicon UI 0.7 (PRs 29 and 30) — 2026-11-28
 
 Release `accounts-web-pr30-782b373` (source `782b373`, main) changes only the account site: the shell is Silicon UI
 0.7's AppShell with 0.7.1's AccountMenu as the account row (teamofsilicons/silicon-accounts#29), and every page's bar is
@@ -309,7 +363,7 @@ named by time), then the repacked archive had not reached S3. Rollback: point `c
 (`accounts-twilio-verify-e02a2f5`) and restart `accounts-web`. SSM command `2fda7e20-2403-4b30-b078-9837bf5ba951`.
 Receipt: [verification-web-pr30-2026-11-28.json](verification-web-pr30-2026-11-28.json).
 
-## Interfaces manage their users' Silicons (PR 32) — 2026-12-05
+### Interfaces manage their users' Silicons (PR 32) — 2026-12-05
 
 Release `accounts-interface-silicons-c5e8bdc` (source `c5e8bdc`, main) lets an interface create and manage its user's
 Silicons under `/v1/interface-accounts/me/silicons` with the account management app's token, when the user turns on the
@@ -325,7 +379,7 @@ Rollback: point `current` at `previous-release` (`accounts-web-pr30-782b373`) an
 `accounts-web`. SSM command `9f05ef11-6d6f-4cc9-ab54-e6a657d90940`. Receipt:
 [verification-interface-silicons-2026-12-05.json](verification-interface-silicons-2026-12-05.json).
 
-## Other identity providers, in both directions (PR 33) — 2026-12-10
+### Other identity providers, in both directions (PR 33) — 2026-12-10
 
 Release `accounts-identity-providers-cf11110` (source `cf11110`, main; binaries built from `bab5156`, which differs only in
 the cutover script) lets a Silicon sign in with a token from Microsoft Entra, Okta, Google Cloud or AWS, and lets other
@@ -347,7 +401,7 @@ Entra, Google Cloud and AWS are from their documentation, and the guides say so.
 command `40a3ad51-5906-478d-a7f2-fda2e8bea64d`. Receipt:
 [verification-identity-providers-2026-12-10.json](verification-identity-providers-2026-12-10.json).
 
-## A directory app lists its users' Silicons (PR 34) — 2026-12-10
+### A directory app lists its users' Silicons (PR 34) — 2026-12-10
 
 Release `accounts-app-silicons-a727fc5` (source `a727fc5`, main; the binary was built from `1244900`, whose tree is the
 same) adds `GET /v1/accounts/{uuid}/silicons`: an app in `ACCOUNTS_PROFILE_DIRECTORY_APP_IDS` lists the Silicons of one
@@ -360,7 +414,7 @@ the baseline, `/etc/accounts` and the `accounts-*` units hash-checked. Schema un
 The grant itself changed a few hours earlier the same day: production now enables `silicon-contacts` and
 `silicon-payments` (the service environment and the runtime secret; SSM `5d8dc163-cf8a-4ce2-bc72-9a4c6b2016ac`), so
 Silicon Payments reads names and photos and, with this release, lists a Carbon's Silicons on its Budgets page. Called
-from the Payments host with its own credentials, the list for `c:saket` answered 7 Silicons with names and photos.
+from the Payments host with its own credentials, the list for one Carbon answered its Silicons with names and photos.
 
 Not run on production: the 403 for an app outside the grant (the test covers it). The developer site was not rebuilt,
 so the public API reference page shows the route only after its next release; `openapi.json` does now. Rollback: point
@@ -368,7 +422,7 @@ so the public API reference page shows the route only after its next release; `o
 `48b511b7-6695-4ff2-9a5a-64688f863ed3`. Receipt:
 [verification-app-silicons-2026-12-10.json](verification-app-silicons-2026-12-10.json).
 
-## Accounts CLI 0.8.0 and Rust client 0.9.0 — 2026-12-12
+### Accounts CLI 0.8.0 and Rust client 0.9.0 — 2026-12-12
 
 CLI 0.8.0 (source `cf11110`) is published on all nine targets as production release
 `1dcbd98d-6266-427a-8a62-d4bef6e7ebca`, promoted from development release `b0026d2e-4a76-4203-af4f-d006578eff58`. It has
@@ -379,7 +433,7 @@ on macOS ARM64 gave `silicon-accounts 0.8.0`. `silicon-accounts-client` 0.9.0 an
 crates.io from the same commit. The service was not touched. Receipt:
 [verification-cli-0.8.0-2026-12-12.json](verification-cli-0.8.0-2026-12-12.json).
 
-## Hosted sign-in and terminal approval · 2026-12-15
+### Hosted sign-in and terminal approval · 2026-12-15
 
 Release `accounts-hosted-sign-in-3aa3398` updates the account site, API and migration runner.
 The [cutover](hosted-sign-in-cutover.py) verified the backup, preflighted the web build on loopback,
@@ -391,7 +445,7 @@ To roll back, point `/opt/accounts/current` at the previous release `accounts-ap
 and restart `accounts-web` and `accounts-api`. Both new columns are nullable and the previous code ignores
 them. See the [release receipt](verification-hosted-sign-in-2026-12-15.json) for checksums, backup and checks.
 
-## Sign-in animation timing · 2026-12-15
+### Sign-in animation timing · 2026-12-15
 
 The [web overlay](web-cutover.py) for `accounts-sign-in-entry-e5fc921` changes how approved details
 appear and returns to the app 1.5 seconds after the last lock closes. Only `accounts-web` restarted.
@@ -402,7 +456,7 @@ for the affected routes and verification results.
 To roll back this change, point `/opt/accounts/current` at `accounts-hosted-sign-in-3aa3398` in the
 releases directory and restart `accounts-web`. The API and schema are unchanged.
 
-## Hosted sign-in layout · 2026-12-15
+### Hosted sign-in layout · 2026-12-15
 
 The [release of `accounts-sign-in-layout-d3d3d5d`](verification-sign-in-layout-2026-12-15.json)
 groups Interface permissions under each app and keeps the current actions and attribution visible.
@@ -420,7 +474,7 @@ checks passed and the proxy journal showed no gateway errors during the switch.
 To roll back, restore `/opt/accounts/current` to `/opt/accounts/releases/accounts-sign-in-entry-e5fc921`
 and restart `accounts-api` and `accounts-web`. No migration is needed.
 
-## Public consent preview — 2026-12-16
+### Public consent preview — 2026-12-16
 
 [The consent demo](https://accounts.teamofsilicons.com/__interface) runs separately from the account site.
 The host was already serving `accounts-sign-in-layout-d3d3d5d`, newer than the release in production.json.
@@ -444,7 +498,7 @@ in both `/etc/accounts/Caddyfile` and `/etc/accounts-caddy/Caddyfile`. The previ
 with Caddy, reload `accounts-caddy`, verify the main site and disable and stop `accounts-consent-preview`.
 See the [release receipt](verification-consent-preview-2026-12-16.json).
 
-## Signed-out landing pages · 2026-12-22
+### Signed-out landing pages · 2026-12-22
 
 [The landing release](verification-landing-2026-12-22.json) serves the reading page, Silk split,
 Duet, pricing, audience pages and guides. Only the web service restarted. The API, database,
@@ -459,7 +513,7 @@ Restore the original proxy before stopping the temporary site.
 To roll back, restore `/opt/accounts/current` to `/opt/accounts/releases/accounts-sign-in-layout-d3d3d5d`
 and restart `accounts-web`. Both releases use schema 46.
 
-## Silicon Cells removed from the developer site · 2026-12-25
+### Silicon Cells removed from the developer site · 2026-12-25
 
 Release `accounts-developer-66fc6a3` (source `66fc6a3`, main) takes the Cells pages, `/api/cells/*` and every Cells control out of
 the developer site (teamofsilicons/silicon-accounts#42). Only `accounts-developer` restarted.
