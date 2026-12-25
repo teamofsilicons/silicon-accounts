@@ -9,9 +9,11 @@ this package, so everything the CLI does, you can do from Rust.
 
 ```toml
 [dependencies]
-silicon-accounts-client = "0.9"
+silicon-accounts-client = "0.9.1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
+
+Moving from an older version: [UPGRADING.md](UPGRADING.md).
 
 Every call is async and returns `silicon_accounts_client::Result<T>`. Errors are typed
 (`Error::Api`, `Error::OAuth`, `Error::Http`, `Error::Decode`, `Error::InvalidInput`,

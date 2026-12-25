@@ -926,8 +926,14 @@ mod tests {
         let rsa_cose = cose(vec![
             (1, 3.into()),
             (3, RS256.into()),
-            (-1, ciborium::Value::Bytes(rsa_key.n().to_be_bytes().into_vec())),
-            (-2, ciborium::Value::Bytes(rsa_key.e().to_be_bytes_trimmed_vartime().into_vec())),
+            (
+                -1,
+                ciborium::Value::Bytes(rsa_key.n().to_be_bytes().into_vec()),
+            ),
+            (
+                -2,
+                ciborium::Value::Bytes(rsa_key.e().to_be_bytes_trimmed_vartime().into_vec()),
+            ),
         ]);
         let sign_ed = |m: &[u8]| ed.sign(m).to_bytes().to_vec();
         let sign_rsa = |m: &[u8]| {
