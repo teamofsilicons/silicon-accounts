@@ -5,7 +5,7 @@ const member={uuid:peer,id:'si:assistant',display_name:'Assistant',pfp_url:'http
 async function platform(page:Page,initial:Parameters<typeof mock>[2]={}){
  await mock(page,true,initial);
  const writes:{path:string;body:Record<string,unknown>}[]=[];
- const org={org_id:'example',name:'Example Organization',admin:true,teams:['drafts'],permissions:{apps:['create','manage'],interfaces:['create','manage'],cells:['create','manage']}};
+ const org={org_id:'example',name:'Example Organization',admin:true,teams:['drafts'],permissions:{apps:['create','manage'],interfaces:['create','manage']}};
  let contact={uuid:peer,account:member,name:'Saved Assistant',trust:200,note:'Keep my note',photo_id:'portrait'};
  await page.route('**/api/contacts/**',async route=>{const req=route.request(),path=new URL(req.url()).pathname;
   if(req.method()!=='GET')writes.push({path,body:req.postDataJSON()});
@@ -19,7 +19,7 @@ async function platform(page:Page,initial:Parameters<typeof mock>[2]={}){
   if(req.method()!=='GET'){writes.push({path,body:req.postDataJSON()});return route.fulfill({json:{ok:true}});}
   return route.fulfill({json:path.endsWith('/publishing')?{account_uuid:account.uuid,organizations:[org]}:path.endsWith('/publishing-policy')?{publishing_policy:{grants:[]}}:{members:[member],teams:[{id:'drafts',name:'Draft team'}]}});
  });
- for(const service of ['apps','interfaces','cells'])await page.route(`**/api/${service}/people`,route=>route.fulfill({json:{items:service==='apps'?[{...member,sent:3,received:0,last_invited_at:'2026-01-01T00:00:00Z'},{uuid:other,id:'c:recent',display_name:'Recent Person',sent:0,received:5,last_invited_at:'2026-11-01T00:00:00Z'}]:[]}}));
+ for(const service of ['apps','interfaces'])await page.route(`**/api/${service}/people`,route=>route.fulfill({json:{items:service==='apps'?[{...member,sent:3,received:0,last_invited_at:'2026-01-01T00:00:00Z'},{uuid:other,id:'c:recent',display_name:'Recent Person',sent:0,received:5,last_invited_at:'2026-11-01T00:00:00Z'}]:[]}}));
  return writes;
 }
 test('organization publishing grants apply to all resource kinds',async({page})=>{
@@ -31,6 +31,19 @@ test('organization publishing grants apply to all resource kinds',async({page})=
  await page.getByRole('button',{name:'Save publishing permissions'}).click();
  await expect(page.getByText('Publishing permissions saved.')).toBeVisible();
  expect(writes.at(-1)?.body).toEqual({action:'publishing_policy_update',publishing_policy:{grants:[{subject:{type:'team',id:'drafts'},resources:[],permissions:['create','publish']}]}});
+});
+test('saved Cells grants are kept but no longer offered',async({page})=>{
+ const writes=await platform(page);
+ await page.route('**/api/organizations/orgs/example/publishing-policy',route=>route.request().method()==='GET'?route.fulfill({json:{publishing_policy:{grants:[{subject:{type:'team',id:'drafts'},resources:['apps','cells'],permissions:['create']}]}}}):route.fallback());
+ await page.goto('/organizations');
+ const apps=page.getByRole('checkbox',{name:'Apps',exact:true});
+ await expect(apps).toBeChecked();
+ await expect(page.getByRole('checkbox',{name:'Cells',exact:true})).toHaveCount(0);
+ await apps.click();await expect(apps).toBeChecked();
+ await page.getByRole('checkbox',{name:'Interfaces',exact:true}).check();
+ await page.getByRole('button',{name:'Save publishing permissions'}).click();
+ await expect(page.getByText('Publishing permissions saved.')).toBeVisible();
+ expect(writes.at(-1)?.body).toMatchObject({publishing_policy:{grants:[{resources:['apps','cells','interfaces']}]}});
 });
 test('invites rank sent invitations twice and display saved names, photos and trust',async({page})=>{
  const writes=await platform(page);await page.goto('/apps/test-app/authors');
@@ -59,76 +72,28 @@ test('delete requires app ID and supports restore in the workspace',async({page}
  await expect(page).toHaveURL(/\/apps$/);await expect(page.getByRole('heading',{name:'Deleted apps'})).toBeVisible();
  await page.getByRole('button',{name:'Restore app'}).click();await expect(page.getByRole('heading',{name:'Deleted apps'})).toHaveCount(0);expect(restored).toBe(true);
 });
-for (const service of ['cells', 'interfaces'] as const) {
- test(`${service} invites show the resolved profile picture of a past invitee`, async ({page}) => {
-  await platform(page);
-  const profile = {uuid: other, id: 'c:recent', display_name: 'Recent Person', pfp_url: '/api/contacts/photos/public-portrait'};
-  await page.route('**/api/contacts/lookup?*', route => route.fulfill({json: profile}));
-  const resource = service === 'cells'
-    ? {cell: {cell_id: 'sample', name: 'Sample', status: 'active', settings: {allowed_origins: [], redirect_urls: []}}}
-    : {interface: {interface_id: 'sample', name: 'Sample', kind: 'unverified', revision: 1, app_ids: [], creators: [], releases: [], links: [], platforms: [], images: []}};
-  await page.route(`**/api/${service}/**`, route => {
-   const path = new URL(route.request().url()).pathname;
-   if (path.endsWith('/people')) return route.fallback();
-   if (path.endsWith('/sample')) return route.fulfill({json: resource});
-   const section = path.split('/').at(-1)!;
-   const data = section === 'readiness' ? {ready: false, missing: []} : section === 'history' ? {events: []} : {[section]: []};
-   return route.fulfill({json: data});
-  });
-  await page.goto(service === 'cells' ? '/cells/sample/authors' : '/interfaces/sample#interface-creators');
-  const field = page.getByRole('combobox', {name: /Carbon or Silicon ID/});
-  await field.fill('rcnt');
-  await page.getByRole('option', {name: /Recent Person/}).click();
-  await expect(field).toHaveValue(profile.id);
-  await expect(page.getByRole('listbox', {name: 'People suggestions'})).toBeHidden();
-  const photo = page.locator('img[src="/api/contacts/photos/public-portrait"]');
-  await expect(photo).toBeVisible();
-  await expect.poll(() => photo.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
- });
-}
-
-test('organization cell creation preserves publisher and omits credential reveal on mobile',async({page})=>{
- await page.setViewportSize({width:390,height:844});await platform(page);let body:Record<string,unknown>|undefined;
- await page.route('**/api/cells/**',async route=>{const req=route.request(),url=new URL(req.url());
-  if(url.pathname.endsWith('/people'))return route.fallback();
-  if(url.pathname.endsWith('/availability'))return route.fulfill({json:{available:true}});
-  if(url.pathname==='/api/cells/cells'&&req.method()==='POST'){body=req.postDataJSON();return route.fulfill({json:{cell:{uuid:peer,cell_id:'org-cell',name:'Org Cell',organization_id:'example',status:'active',url:'https://org-cell.cells.example',created_at:'2026-11-17',settings:{allowed_origins:[],redirect_urls:[]}},publishable_key:'pk_fixture'}});}
-  return route.fulfill({json:{cells:[],invitations:[]}});
- });
- await page.goto('/cells');await page.getByRole('button',{name:'Create cell',exact:true}).click();
- await page.getByRole('combobox',{name:'Publisher',exact:true}).click();await page.getByRole('option',{name:'Example Organization'}).click();
- await page.getByLabel('Name',{exact:true}).fill('Org Cell');await page.getByLabel('Cell ID',{exact:true}).fill('org-cell');
- await page.getByRole('dialog').getByRole('button',{name:'Create cell',exact:true}).click();
- await expect(page.getByText(/Organization cell created/)).toBeVisible();expect(body?.organization_id).toBe('example');
- expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
-});
-
-test('organization readers can filter shared files by saved contact without editing access',async({page})=>{
+test('interface invites show the resolved profile picture of a past invitee', async ({page}) => {
  await platform(page);
- const queries:Record<string,unknown>[]=[];
- const cell={uuid:other,cell_id:'shared-cell',name:'Shared Cell',organization_id:'example',permissions:{read:true,edit:false,publish:false,manage:false},status:'active',url:'https://shared-cell.cells.example',created_at:'2026-11-17',settings:{allowed_origins:[],redirect_urls:[]}};
- await page.route('**/api/cells/**',async route=>{
-  const req=route.request(),path=new URL(req.url()).pathname;
-  if(path.endsWith('/people'))return route.fallback();
-  if(path==='/api/cells/cells/shared-cell')return route.fulfill({json:{cell}});
-  if(path.endsWith('/storage/buckets'))return route.fulfill({json:{buckets:[{id:'documents'}]}});
-  if(path.endsWith('/storage-api/files/documents/query')){
-   expect(req.method()).toBe('POST');queries.push(req.postDataJSON());
-   return route.fulfill({json:{files:[{id:'file',bucket:'documents',name:'shared.txt',owner_id:peer,size:12,content_type:'text/plain',updated_at:'2026-11-17'}],next:null}});
-  }
-  return route.fulfill({json:{}});
+ const profile = {uuid: other, id: 'c:recent', display_name: 'Recent Person', pfp_url: '/api/contacts/photos/public-portrait'};
+ await page.route('**/api/contacts/lookup?*', route => route.fulfill({json: profile}));
+ const resource = {interface: {interface_id: 'sample', name: 'Sample', kind: 'unverified', revision: 1, app_ids: [], creators: [], releases: [], links: [], platforms: [], images: []}};
+ await page.route('**/api/interfaces/**', route => {
+  const path = new URL(route.request().url()).pathname;
+  if (path.endsWith('/people')) return route.fallback();
+  if (path.endsWith('/sample')) return route.fulfill({json: resource});
+  const section = path.split('/').at(-1)!;
+  const data = section === 'readiness' ? {ready: false, missing: []} : section === 'history' ? {events: []} : {[section]: []};
+  return route.fulfill({json: data});
  });
- await page.goto('/cells/shared-cell/files');
- await expect(page.getByRole('cell',{name:'shared.txt text/plain'})).toBeVisible();
- await expect(page.getByRole('cell').filter({hasText:'Saved Assistant'})).toBeVisible();
- await expect(page.getByRole('button',{name:'Upload file',exact:true})).toBeDisabled();
- await expect(page.getByRole('link',{name:'Download',exact:true})).toBeVisible();
- await page.getByRole('button',{name:'Filters',exact:true}).click();
- await page.getByRole('combobox',{name:'Show files'}).click();await page.getByRole('option',{name:'Shared with me',exact:true}).click();
- await expect.poll(()=>queries.at(-1)?.shared_with_me).toBe(true);
- await page.getByRole('combobox',{name:'Show files'}).click();await page.getByRole('option',{name:'From saved contacts',exact:true}).click();
- await expect.poll(()=>queries.at(-1)?.owner_ids).toBe(peer);
- expect(queries.at(-1)?.shared_with_me).toBe(false);
+ await page.goto('/interfaces/sample#interface-creators');
+ const field = page.getByRole('combobox', {name: /Carbon or Silicon ID/});
+ await field.fill('rcnt');
+ await page.getByRole('option', {name: /Recent Person/}).click();
+ await expect(field).toHaveValue(profile.id);
+ await expect(page.getByRole('listbox', {name: 'People suggestions'})).toBeHidden();
+ const photo = page.locator('img[src="/api/contacts/photos/public-portrait"]');
+ await expect(photo).toBeVisible();
+ await expect.poll(() => photo.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
 });
 
 test('private personal app sharing keeps selected contact names and photos visible',async({page})=>{
@@ -163,7 +128,7 @@ for (const width of [1440, 390]) {
     await page.route('**/api/apps/apps?mine=true*', route => route.fulfill({json: {items: [personal, shared]}}));
     const peopleRequests: string[] = [];
     page.on('request', request => {
-      if (/\/api\/(contacts\/|(?:apps|cells|interfaces)\/people(?:\?|$))/.test(new URL(request.url()).pathname)) peopleRequests.push(request.url());
+      if (/\/api\/(contacts\/|(?:apps|interfaces)\/people(?:\?|$))/.test(new URL(request.url()).pathname)) peopleRequests.push(request.url());
     });
     await page.goto('/apps');
     const grid = page.getByRole('list', {name: 'Your apps'});
@@ -258,10 +223,9 @@ test('work publisher is selected on each creation form and organization settings
   await page.route('**/api/accounts/me', route=>route.fulfill({json:{...account,id:'c:maker.studio',kind:'carbon',emails:[],phones:[]}}));
   let admin=true;
   await page.route('**/api/organizations/publishing',route=>route.fulfill({json:{account_uuid:account.uuid,
-    organizations:['other','studio'].map(org_id=>({org_id,name:org_id==='studio'?'Home Studio':'Other studio',admin:org_id==='studio'&&admin,permissions:{apps:['create'],interfaces:['create'],cells:['create']}}))}}));
+    organizations:['other','studio'].map(org_id=>({org_id,name:org_id==='studio'?'Home Studio':'Other studio',admin:org_id==='studio'&&admin,permissions:{apps:['create'],interfaces:['create']}}))}}));
   await page.route('**/api/interfaces/**',route=>route.fulfill({json:route.request().url().endsWith('/me')?{invites:[],eligibility:{}}:{interfaces:[]}}));
-  await page.route('**/api/cells/**',route=>route.fulfill({json:{cells:[],invitations:[]}}));
-  for(const [area,button] of [['apps','New app'],['interfaces','Create interface'],['cells','Create cell']]) {
+  for(const [area,button] of [['apps','New app'],['interfaces','Create interface']]) {
     await page.goto('/'+area);
     await expect(page.getByRole('navigation',{name:'Developer site'}).getByRole('link',{name:'Organization',exact:true})).toBeVisible();
     await page.getByRole('button',{name:button,exact:true}).first().click();
@@ -292,19 +256,14 @@ test('organization invitations use the organization ID in each resource workspac
     if(path.endsWith('/demo/invites')&&route.request().method()==='POST')targets.push(route.request().postDataJSON().target);
     return route.fulfill({json:path.endsWith('/interfaces/demo')?{interface:item}:{invites:[],uploads:[],events:[],requests:[],eligibility:{},ready:false,missing:[]}});
   });
-  await page.route('**/api/cells/**',route=>{
-    const path=new URL(route.request().url()).pathname;
-    if(path.endsWith('/authors')&&route.request().method()==='POST')targets.push(route.request().postDataJSON().target);
-    return route.fulfill({json:path.endsWith('/cells/demo')?{cell:{uuid:'example',cell_id:'demo',name:'Demo',status:'active',url:'https://demo.cells.example',settings:{},permissions:item.permissions}}:{authors:[],organizations:[],invitations:[]}});
-  });
-  for(const url of ['/apps/test-app/authors','/interfaces/demo#interface-creators','/cells/demo/authors']) {
+  for(const url of ['/apps/test-app/authors','/interfaces/demo#interface-creators']) {
     await page.goto(url);
     if (url.startsWith('/apps/')) await page.getByRole('button', {name:'Organization', exact:true}).click();
     await page.getByLabel('Organization ID',{exact:true}).fill('org:guest-studio');
     await page.getByRole('button',{name:'Invite organization',exact:true}).click();
     await expect(page.getByText('Invitation sent to guest-studio.')).toBeVisible();
   }
-  expect(targets).toEqual(['org:guest-studio','org:guest-studio','org:guest-studio']);
+  expect(targets).toEqual(['org:guest-studio','org:guest-studio']);
 });
 
 for (const width of [1440, 390]) {

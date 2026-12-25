@@ -25,7 +25,7 @@ export function OrganizationsSettings() {
   const {me}=useSession();
   const manageable=query.data?.account_uuid===me?.uuid ? query.data?.organizations.filter(org=>org.admin)??[] : [];
   const org=manageable.find(org=>org.org_id===selected)??manageable[0];
-  return <Page width="narrow"><PageHeader title="Organization publishing" description="Choose who can create, edit and publish your organization's apps, interfaces and cells."/><Surface><Stack>
+  return <Page width="narrow"><PageHeader title="Organization publishing" description="Choose who can create, edit and publish your organization's apps and interfaces."/><Surface><Stack>
     {query.isPending?<p role="status">Loading organizations…</p>:query.error?<Alert tone="danger" title="Organizations could not be loaded"><button type="button" onClick={()=>void query.refetch()}>Retry</button></Alert>:!org?<p>Sign in with an organization owner or admin work account to manage these settings. <a href="https://organizations.teamofsilicons.com">Open Organizations</a></p>:<><Select label="Organization" value={org.org_id} onValueChange={setSelected} options={manageable.map(org=>({value:org.org_id,label:org.name}))}/><OrganizationSettings key={org.org_id} org={org.org_id}/></>}
   </Stack></Surface></Page>;
 }

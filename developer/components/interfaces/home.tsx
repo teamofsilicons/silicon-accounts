@@ -20,9 +20,9 @@ import {AppIcon} from "@/components/developer/parts/app-icon";
 import {ArrowRight,Braces,Plus} from "lucide-react";
 import homeStyles from "@/components/developer/home/developer-home.module.css";
 import {SecretReveal} from "@/components/developer/parts/secret-reveal";
-import {useCellsLeaveGuard} from "@/components/cells/shared";
 import {ApiError} from "@/lib/api/errors";
 import {request, mediaUrl, type Interface, type Kind, type Me, type Upload} from "./api";
+import {useLeaveGuard} from "./shared";
 import styles from "./interfaces.module.css";
 
 type Created = {interface:Interface;interface_secret?:string};
@@ -49,7 +49,7 @@ export function InterfacesHome() {
   const [created,setCreated]=useState<Created|null>(null);
   const [busy,setBusy]=useState(false); const [failure,setFailure]=useState<unknown>(null); const [logoFailure,setLogoFailure]=useState<unknown>(null);
   useEffect(()=>()=>{if(logoPreview)URL.revokeObjectURL(logoPreview);},[logoPreview]);
-  useCellsLeaveGuard(busy || !!created || (creating && (!!name || !!id || !!apps || !!logo)), created?"Save the interface secret before leaving. It is shown only once.":"Your new interface has not been created yet.");
+  useLeaveGuard(busy || !!created || (creating && (!!name || !!id || !!apps || !!logo)), created?"Save the interface secret before leaving. It is shown only once.":"Your new interface has not been created yet.");
   function chooseLogo(file:File|null) {
     setFailure(null);
     if(file && (!['image/png','image/jpeg','image/webp'].includes(file.type) || file.size>10*1024*1024)) {

@@ -11,7 +11,7 @@ import {type Directory,type Grant,type Permission,type ResourceKind,type Resourc
 import styles from "./policies.module.css";
 
 export const permissionLabels:Record<Permission,string>={create:"Create drafts",read:"Read drafts",edit:"Edit",publish:"Publish and deploy",manage:"Manage access and settings"};
-const kinds:ResourceKind[]=["apps","interfaces","cells"];
+const kinds:ResourceKind[]=["apps","interfaces"];
 const subjectKey=(subject:Subject)=>`${subject.type}:${subject.id}`;
 export function SubjectPicker({directory,value,onChange,label="Carbon, Silicon or team"}:{directory:Directory;value:Subject|null;onChange:(value:Subject)=>void;label?:string}) {
   const id=useId(),[query,setQuery]=useState("");
@@ -34,7 +34,7 @@ export function GrantsEditor({value,onChange,directory,resource=false}:{value:Gr
   const [subject,setSubject]=useState<Subject|null>(null);
   return <div className={styles.stack}>
     {value.map((grant,index)=><div key={index} className={styles.rule} data-sq="surface"><div className={styles.row}><strong>{subjectName(directory,grant.subject)}</strong><Button size="sm" variant="ghost" onClick={()=>onChange(value.filter((_,i)=>i!==index))}>Remove</Button></div>
-      {!resource&&<fieldset className={styles.choices}><legend>Applies to</legend>{kinds.map(kind=><label key={kind}><input type="checkbox" checked={!grant.resources.length||grant.resources.includes(kind)} onChange={event=>{const current=grant.resources.length?grant.resources:kinds;const resources=event.target.checked?[...new Set([...current,kind])]:current.filter(k=>k!==kind);if(resources.length)onChange(value.map((g,i)=>i===index?{...g,resources}:g));}}/>{kind[0].toUpperCase()+kind.slice(1)}</label>)}</fieldset>}
+      {!resource&&<fieldset className={styles.choices}><legend>Applies to</legend>{kinds.map(kind=><label key={kind}><input type="checkbox" checked={!grant.resources.length||grant.resources.includes(kind)} onChange={event=>{const current=grant.resources.length?grant.resources:kinds;const resources=event.target.checked?[...new Set([...current,kind])]:current.filter(k=>k!==kind);if(resources.some(k=>kinds.includes(k)))onChange(value.map((g,i)=>i===index?{...g,resources}:g));}}/>{kind[0].toUpperCase()+kind.slice(1)}</label>)}</fieldset>}
       <fieldset className={styles.choices}><legend>Permissions</legend>{(Object.keys(permissionLabels) as Permission[]).filter(p=>!resource||p!=="create").map(permission=><label key={permission}><input type="checkbox" checked={grant.permissions.includes(permission)} onChange={event=>onChange(value.map((g,i)=>i===index?{...g,permissions:event.target.checked?[...g.permissions,permission]:g.permissions.filter(p=>p!==permission)}:g))}/>{permissionLabels[permission]}</label>)}</fieldset>
     </div>)}
     <SubjectPicker directory={directory} value={subject} onChange={setSubject}/>

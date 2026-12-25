@@ -6,7 +6,7 @@ import {useMutation,useQuery,useQueryClient} from "@tanstack/react-query";
 import {Section,Stack,Cluster} from "@/components/foundation/layout/layout";
 import {Button} from "@/components/silicon-ui/button/button";
 import {DeleteResourceForm} from "@/components/developer/parts/delete-resource-form";
-import {Failure} from "@/components/cells/shared";
+import {Failure} from "./shared";
 import {request,type Interface} from "./api";
 
 export function InterfaceSettings({item,disabled}:{item:Interface;disabled:boolean}) {

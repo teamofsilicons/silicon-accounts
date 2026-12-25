@@ -22,10 +22,9 @@ import {AppIcon} from "@/components/developer/parts/app-icon";
 import {ArrowLeft} from "lucide-react";
 import appStyles from "@/components/developer/app/app.module.css";
 import {SecretReveal} from "@/components/developer/parts/secret-reveal";
-import {Failure,useCellsLeaveGuard} from "@/components/cells/shared";
 import {request,mediaUrl,type Interface,type Kind,type Me,type Upload,type AccessRequest,type History} from "./api";
 import styles from "./interfaces.module.css";
-import {InterfaceCellSection} from "./cell";
+import {Failure,useLeaveGuard} from "./shared";
 import {InterfaceSigninSettings} from "./signin-settings";
 
 const sections = [
@@ -37,7 +36,6 @@ const sections = [
   {value:"history", label:"History", hash:"#interface-history"},
   {value:"settings", label:"Settings", hash:"#interface-settings"},
   {value:"sign-in", label:"Sign-in", hash:"#interface-sign-in"},
-  {value:"cell", label:"Cell", hash:"#interface-cell"},
   {value:"verification", label:"Verification", hash:"#interface-access"},
 ] as const;
 type InterfaceTab = typeof sections[number]["value"];
@@ -47,7 +45,7 @@ const signInMethods=["google","apple","email","phone"] as const;
 const lines=(text:string)=>text.split("\n").map(x=>x.trim()).filter(Boolean);
 const list=(values:string[]|undefined)=>(values??[]).join("\n");
 
-export function InterfaceWorkspace({interfaceId,cellsEnabled}:{interfaceId:string;cellsEnabled:boolean}) {
+export function InterfaceWorkspace({interfaceId}:{interfaceId:string}) {
   const cache=useQueryClient();const router=useRouter();const prefix=`interfaces/${encodeURIComponent(interfaceId)}`;
   const detail=useQuery({queryKey:["interface",interfaceId],queryFn:()=>request<{interface:Interface}>(prefix)});
   const uploads=useQuery({queryKey:["interface",interfaceId,"uploads"],queryFn:()=>request<{uploads:Upload[]}>(`${prefix}/uploads`)});
@@ -79,7 +77,7 @@ export function InterfaceWorkspace({interfaceId,cellsEnabled}:{interfaceId:strin
   // Reconcile an externally refreshed server revision only while there is no local draft to lose.
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(()=>{if(detail.data && !dirty){const item=detail.data.interface;setDraft(item);setBranding(JSON.stringify(item.branding??{},null,2));setAppIds(list(item.app_ids));setRedirects(list(item.redirect_uris));setOrigins(list(item.allowed_origins));setImages(list(item.images));}},[detail.data,dirty]);
-  useCellsLeaveGuard(busy||!!secret||dirty||!!logoFile||!!uploadFile||!!version.trim()||!!notes.trim()||!!target.trim()||!!reason.trim()||Object.values(assets).some(Boolean),secret?"Save the secret before leaving. It is shown only once.":"Your interface changes are not saved yet.");
+  useLeaveGuard(busy||!!secret||dirty||!!logoFile||!!uploadFile||!!version.trim()||!!notes.trim()||!!target.trim()||!!reason.trim()||Object.values(assets).some(Boolean),secret?"Save the secret before leaving. It is shown only once.":"Your interface changes are not saved yet.");
   const refresh=()=>Promise.all([cache.invalidateQueries({queryKey:["interface",interfaceId]}),cache.invalidateQueries({queryKey:["interfaces","list"]})]);
   async function run(action:()=>Promise<unknown>){if(busy)return;setBusy(true);setError(null);try {await action();await refresh();}catch(failure){setError(failure);await refresh();}finally{setBusy(false);}}
   const patch=(value:Partial<Interface>)=>{setDirty(true);setDraft(current=>current?{...current,...value}:current);};
@@ -130,7 +128,7 @@ export function InterfaceWorkspace({interfaceId,cellsEnabled}:{interfaceId:strin
     <Tabs value={tab} onValueChange={openTab} activationMode="manual" className={appStyles.tabs}>
       <TabsList aria-label={`${draft.name} sections`}>{sections.map(section=><TabsTrigger key={section.value} value={section.value}>{section.label}</TabsTrigger>)}</TabsList>
       <TabsContent value={tab} forceMount className={`${appStyles.panel} ${styles.tabPanel}`}>
-    <fieldset disabled={!!pendingOperation||(!!(draft.permissions || draft.organization_id)&&!(tab==="publishing"||tab==="releases"?draft.permissions?.publish:tab==="creators"||tab==="history"?true:tab==="verification"||tab==="cell"||tab==="settings"?draft.permissions?.manage:draft.permissions?.edit))} className={styles.editor}>
+    <fieldset disabled={!!pendingOperation||(!!(draft.permissions || draft.organization_id)&&!(tab==="publishing"||tab==="releases"?draft.permissions?.publish:tab==="creators"||tab==="history"?true:tab==="verification"||tab==="settings"?draft.permissions?.manage:draft.permissions?.edit))} className={styles.editor}>
     <div hidden={tab!=="overview"}>
     <Section id="interface-details" title="Details" description="Describe your interface and how people can find it."><Surface><fieldset disabled={busy} className={styles.editor}><Stack>
       <Link href="/docs/interfaces#interface-sign-in">Read the interface sign-in guide →</Link>
@@ -153,7 +151,7 @@ export function InterfaceWorkspace({interfaceId,cellsEnabled}:{interfaceId:strin
       <Textarea label="App IDs" description="One app ID per line. Trusted interfaces may leave this empty." rows={3} value={appIds} onChange={event=>setText(event.target.value,setAppIds)}/>
       {lines(appIds).map(id=><Input key={id} label={`Why ${id} is needed`} value={draft.app_descriptions?.[id]??""} maxLength={500} onChange={event=>patch({app_descriptions:{...draft.app_descriptions,[id]:event.target.value}})}/>)}
       <Textarea label="Redirect URIs" description="One exact URI per line, such as https://example.com/callback." rows={3} value={redirects} onChange={event=>setText(event.target.value,setRedirects)}/>
-      <Textarea label="Allowed origins" description="One origin per line, such as https://example.com. For Cell sign-in, include the origin of each redirect URI." rows={3} value={origins} onChange={event=>setText(event.target.value,setOrigins)}/>
+      <Textarea label="Allowed origins" description="One origin per line, such as https://example.com." rows={3} value={origins} onChange={event=>setText(event.target.value,setOrigins)}/>
       <label className={styles.field}><span><input type="checkbox" checked={draft.signin_config?.public_client !== false} onChange={event=>patch({signin_config:{...draft.signin_config,public_client:event.target.checked}})}/> Allow browser and native clients</span><span>Public clients use S256 PKCE without a secret. Turn this off when only your trusted backend should exchange, inspect or revoke tokens using the interface secret.</span></label>
       <fieldset className={styles.field}><legend>Sign-in methods</legend><span>Choose the methods and the order they appear. Google and Apple use Silicon Accounts’ managed providers.</span>{order.map((method,index)=><div key={method} className={styles.actions}><label><input type="checkbox" checked={typeof methods[method]==="boolean" ? Boolean(methods[method]) : method==="email"} onChange={event=>setSignin({methods:{...methods,[method]:event.target.checked}})}/> {method[0]!.toUpperCase()+method.slice(1)}</label><Button type="button" variant="secondary" size="sm" disabled={index===0} aria-label={`Move ${method} up`} onClick={()=>{const next=[...order];[next[index-1],next[index]]=[next[index]!,next[index-1]!];setSignin({method_order:next});}}>↑</Button><Button type="button" variant="secondary" size="sm" disabled={index===order.length-1} aria-label={`Move ${method} down`} onClick={()=>{const next=[...order];[next[index],next[index+1]]=[next[index+1]!,next[index]!];setSignin({method_order:next});}}>↓</Button></div>)}</fieldset>
       <details><summary>Sign-in page text</summary><Stack>{([{key:"title",label:"Sign-in title",max:80},{key:"subtitle",label:"Sign-in subtitle",max:200},{key:"signup_title",label:"Sign-up title",max:80},{key:"signup_subtitle",label:"Sign-up subtitle",max:200},{key:"opening_title",label:"Opening provider title",max:80},{key:"terms_url",label:"Terms URL",max:2048},{key:"privacy_url",label:"Privacy URL",max:2048},{key:"support_email",label:"Support email",max:254}] as const).map(field=><Input key={field.key} label={field.label} maxLength={field.max} value={typeof copy[field.key]==="string"?String(copy[field.key]):""} onChange={event=>setSignin({copy:{...copy,[field.key]:event.target.value||null}})}/>)}</Stack></details>
@@ -172,7 +170,6 @@ export function InterfaceWorkspace({interfaceId,cellsEnabled}:{interfaceId:strin
       <div><strong>Additional links</strong>{(draft.links??[]).map((link,index)=><div key={index} className={styles.linkRow}><Input label={`Link ${index+1} label`} value={link.label} onChange={event=>patch({links:draft.links.map((value,i)=>i===index?{...value,label:event.target.value}:value)})}/><Input label="URL" type="url" value={link.url} onChange={event=>patch({links:draft.links.map((value,i)=>i===index?{...value,url:event.target.value}:value)})}/><Button type="button" variant="secondary" size="sm" onClick={()=>patch({links:draft.links.filter((_,i)=>i!==index)})}>Remove</Button></div>)}<Button type="button" variant="secondary" size="sm" onClick={()=>patch({links:[...(draft.links??[]),{label:"",url:""}]})}>Add link</Button></div>
     </Stack></fieldset></Surface></Section>
     </div>
-    <div hidden={tab!=="cell"} id="interface-cell">{cellsEnabled?<InterfaceCellSection interfaceId={interfaceId} disabled={dirty||busy} publicClient={detail.data?.interface.signin_config?.public_client!==false}/>:<Section title="Sign in with a cell"><Surface><p>Cell sign-in for interfaces is temporarily unavailable. Use Silicon Accounts sign-in directly while this integration is unavailable.</p></Surface></Section>}</div>
     <div hidden={tab!=="uploads"}><Section id="interface-uploads" title="Uploads" description="Upload images for your listing and release files for supported platforms."><Surface><Stack>
       <Select label="Upload type" value={category} onValueChange={value=>{setCategory(value as "image"|"release");setUploadFile(null);}} options={[{value:"image",label:"Image · PNG, JPEG or WebP, up to 10 MiB"},{value:"release",label:"Release file · up to 512 MiB"}]}/>
       <FileDropzone key={`${category}-${uploadSelection}`} label="Choose a file" description={category==="image"?"PNG, JPEG or WebP, up to 10 MiB.":"Release file, up to 512 MiB."} accept={category==="image"?"image/png,image/jpeg,image/webp":undefined} maxSize={(category==="image"?10:512)*1024*1024} multiple={false} onFilesChange={files=>setUploadFile(files[0] && files[0].size<=(category==="image"?10:512)*1024*1024?files[0]:null)}/>

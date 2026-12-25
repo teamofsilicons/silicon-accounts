@@ -2,7 +2,7 @@
 import {useMutation,useQuery,useQueryClient} from "@tanstack/react-query";
 import {Section,Stack,Surface,Cluster} from "@/components/foundation/layout/layout";
 import {Button} from "@/components/silicon-ui/button/button";
-import {Failure} from "@/components/cells/shared";
+import {Failure} from "./shared";
 import {request,type Me} from "./api";
 
 export function InterfaceInvitations() {

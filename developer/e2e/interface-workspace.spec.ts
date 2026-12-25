@@ -17,7 +17,6 @@ async function workspace(page:Page, kind:"unverified"|"verified"="unverified") {
     if(path.endsWith("/invites"))return route.fulfill({json:{invites:[]}});
     return route.fulfill({json:{interfaces:[]}});
   });
-  await page.route("**/api/cells/**",route=>route.fulfill({json:route.request().url().includes("/interfaces/")?{cell:null}:{cells:[]}}));
   return ()=>saved;
 }
 
@@ -57,11 +56,11 @@ for(const viewport of [{width:1440,height:1000},{width:390,height:844}])test(`In
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
 });
 
-test("an existing Cell deep link opens the Cell tab",async({page})=>{
+test("an old Cell deep link opens the Overview tab",async({page})=>{
   await workspace(page);
   await page.goto("/interfaces/potato#interface-cell");
-  await expect(page.getByRole("tab",{name:"Cell",exact:true})).toHaveAttribute("data-state","active");
-  await expect(page.getByRole("heading",{name:"Sign in with a cell"})).toBeVisible();
+  await expect(page.getByRole("tab",{name:"Overview",exact:true})).toHaveAttribute("data-state","active");
+  await expect(page.getByRole("tab",{name:"Cell",exact:true})).toHaveCount(0);
 });
 
 test("an existing elevated interface retains its type even when eligibility changes",async({page})=>{

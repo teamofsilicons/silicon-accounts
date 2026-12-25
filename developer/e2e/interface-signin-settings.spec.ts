@@ -17,7 +17,6 @@ test("Interface sign-in settings save detailed pages and preview the draft",asyn
     if(path.endsWith("/invites"))return route.fulfill({json:{invites:[]}});
     return route.fulfill({json:{interfaces:[]}});
   });
-  await page.route("**/api/cells/**",route=>route.fulfill({json:route.request().url().includes("/interfaces/")?{cell:null}:{cells:[]}}));
   await page.goto("/interfaces/potato");
   await page.getByRole("tab",{name:"Sign-in",exact:true}).click();
   await page.getByText("Who can sign in",{exact:true}).click();
