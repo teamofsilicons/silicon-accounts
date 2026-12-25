@@ -44,6 +44,8 @@ const STEPS = [
 function TopBar() {
   return (
     <header className={styles.bar}>
+      {/* A full page load on purpose, like the public landing's links. */}
+      {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
       <a className={styles.brand} href="/__landing" aria-label="Team of Silicons Accounts">
         <span className={styles.mark}><AccountsGlyph /></span>
         <span>Team of Silicons <span className={styles.product}>Accounts</span></span>

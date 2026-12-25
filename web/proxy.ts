@@ -34,7 +34,7 @@
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { developerDocsPath } from "@/lib/docs-redirects";
-import { apiUrl, developerUrl, organizationsFormOrigin } from "@/lib/server/meta";
+import { apiUrl, developerUrl, organizationsFormOrigin, siteUrl } from "@/lib/server/meta";
 import { SESSION_COOKIES, hasSessionCookie } from "@/lib/server/session";
 
 const isDev = process.env.NODE_ENV === "development";
@@ -87,6 +87,11 @@ async function frameAncestors(appId: string | null): Promise<string[]> {
   originCache.set(id, { origins, until: Date.now() + ORIGIN_TTL_MS });
   if (originCache.size > 500) originCache.delete(originCache.keys().next().value as string);
   return origins;
+}
+
+/** The address visitors use. Behind the Accounts server's Caddy, request.url names the Vercel deployment instead. */
+function publicBase(request: NextRequest): string {
+  return siteUrl(process.env.ACCOUNTS_PUBLIC_URL) ?? request.url;
 }
 
 /** Where an old /developer address of this site lives on the developer site. */
@@ -187,7 +192,7 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(target, 308);
   }
   // The landing page lives at "/" only.
-  if (pathname === "/landing" || pathname.startsWith("/landing/")) return NextResponse.redirect(new URL(`/${request.nextUrl.search}`, request.url), 308);
+  if (pathname === "/landing" || pathname.startsWith("/landing/")) return NextResponse.redirect(new URL(`/${request.nextUrl.search}`, publicBase(request)), 308);
   const nonce = btoa(crypto.randomUUID());
   const embed = pathname === "/embed/v1/buttons" || pathname.startsWith("/embed/");
   // "/" is public without a session cookie, and with one the API no longer accepts (asked on page loads only).
