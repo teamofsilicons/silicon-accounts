@@ -1,5 +1,5 @@
 /* Code blocks on the public pages: Arc's code-block anatomy and colour roles (components/silicon-ui/code-block), as on the
-   developer site (developer/components/docs/code-block.module.css). */
+   developer site (silicon-developers/components/docs/code-block.module.css). */
 .block {
   --sq-r: var(--radius-control);
   --sq-fill: var(--surface-muted);

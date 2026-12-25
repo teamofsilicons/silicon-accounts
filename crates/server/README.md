@@ -15,7 +15,7 @@ entry. Next.js forwards that header as it arrives and adds none, so in productio
 balancer in front of the site must append the client address (an ALB does); without one every
 request counts as the site's own address. Server-to-server callers may call either origin.
 
-The developer platform (Next.js, `developer/`; `ACCOUNTS_DEVELOPER_URL`,
+The developer platform (Next.js, [silicon-developers](https://github.com/teamofsilicons/silicon-developers); `ACCOUNTS_DEVELOPER_URL`,
 `https://developers.teamofsilicons.com`; `http://localhost:8600` locally) is a separate site in
 front of the same API: its Next server signs Carbons in through the account site's hosted
 pages as the first-party public client `developer` (PKCE S256, no secret; it may only return to
@@ -37,7 +37,7 @@ deployment's callback into the `developer` app's stored sign-in setup
 One command brings up the whole stack (Postgres, migrations, the fake apps, the testkit's mock
 Google/Apple and Postmark/Twilio, the fake app server, accounts-api wired to them on
 `127.0.0.1:8589`, the Next.js site on `http://localhost:8590` in front of it, and the developer
-platform from `developer/` on `http://localhost:8600` when it has its Next.js app):
+platform on `http://localhost:8600` when silicon-developers is checked out beside this repository):
 
 ```bash
 scripts/dev.sh               # foreground, Ctrl-C stops everything; --detach + scripts/stop.sh otherwise

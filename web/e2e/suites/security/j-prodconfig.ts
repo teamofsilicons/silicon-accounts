@@ -185,7 +185,7 @@ const developerSite: Journey = {
     const url = `http://127.0.0.1:${port}`;
     const publicUrl = "https://developer.security-e2e.test";
     if (!developerServerJs(env)) {
-      results.check("the stack's developer-site production build exists (developer/.next-<base>/standalone/server.js)", false, `none for base ${env.base}`);
+      results.check("the stack's developer-site production build exists (silicon-developers/.next-<base>/standalone/server.js)", false, `none for base ${env.base}`);
       return;
     }
     const base = { NODE_ENV: "production", PORT: String(port), HOSTNAME: "127.0.0.1", ACCOUNTS_API_URL: env.api, ACCOUNTS_PUBLIC_URL: env.site, DEVELOPER_PUBLIC_URL: publicUrl };
@@ -225,7 +225,7 @@ const developerSite: Journey = {
     const missing = await refuses("no DEVELOPER_SESSION_SECRET", {});
     results.check("(note) without a secret the production developer site", true, missing.exited ? "exits" : "keeps running and answers every request with an error (it never seals anything)");
     await refuses("a 20-character DEVELOPER_SESSION_SECRET", { DEVELOPER_SESSION_SECRET: "short-secret-0123456" });
-    await refuses("the public development secret from developer/lib/server/config.ts as DEVELOPER_SESSION_SECRET", { DEVELOPER_SESSION_SECRET: DEVELOPER_DEV_SECRET });
+    await refuses("the public development secret from silicon-developers/lib/server/config.ts as DEVELOPER_SESSION_SECRET", { DEVELOPER_SESSION_SECRET: DEVELOPER_DEV_SECRET });
 
     // A real secret over https.
     const secret = `${key32()}${key32()}`;

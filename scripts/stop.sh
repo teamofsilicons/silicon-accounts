@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Stops what scripts/dev.sh started: the site (Next.js) or its stand-in proxy, the developer platform
-# (Next.js, developer/), the Silicon Apps API (--apps=on), accounts-api and the testkit (mock Google/Apple, mock
+# (Next.js, silicon-developers), the Silicon Apps API (--apps=on), accounts-api and the testkit (mock Google/Apple, mock
 # Postmark/Twilio, the fake app server).
 #
 #   scripts/stop.sh            the stack on ACCOUNTS_PORT (the public site port, default 8590)
 #   scripts/stop.sh --all      every stack scripts/dev.sh started (all ports)
 #   scripts/stop.sh --db       also stop the local Postgres (scripts/dev-db.sh stop)
-#   scripts/stop.sh --clean    also delete the stack's own builds (web/.next-<port>/ and developer/.next-<port>/,
+#   scripts/stop.sh --clean    also delete the stack's own builds (web/.next-<port>/ and silicon-developers' .next-<port>/,
 #                              recorded in .dev/run/<port>/web.dist and developer.dist; the default stack's .next
 #                              directories are never deleted)
 #   scripts/stop.sh --quiet    print nothing unless something goes wrong
@@ -112,7 +112,7 @@ stop_stack() { # run dir
   return 0
 }
 
-# Deletes the builds a stack made in its own directories (web/.next-<port>/, developer/.next-<port>/ and the
+# Deletes the builds a stack made in its own directories (web/.next-<port>/, silicon-developers' .next-<port>/ and the
 # .next-<port>.tsconfig.json each next.config.ts writes beside them). Only a directory named .next-<something>: never
 # .next, never anything else.
 clean_build() { # run dir

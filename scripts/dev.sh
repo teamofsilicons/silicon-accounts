@@ -7,7 +7,8 @@
 #     profile photos from mock Iris, so no page loads anything from the internet)
 #   → the account site (Next.js, web/) on http://localhost:8590: the public origin. It serves the
 #     pages and proxies /v1/* and /.well-known/* to accounts-api (ACCOUNTS_API_URL).
-#   → the developer platform (Next.js, developer/) on http://localhost:8600, when developer/package.json exists:
+#   → the developer platform (Next.js, the silicon-developers repository) on http://localhost:8600, when it is checked
+#     out beside this one (../silicon-developers) or ACCOUNTS_DEVELOPER_DIR names it:
 #     its Next server signs Carbons in through the account site (first-party app `developer`) and calls
 #     accounts-api server to server. accounts-api gets ACCOUNTS_DEVELOPER_URL so the developer platform's sign-ins may return to
 #     {its URL}/auth/callback. Its publishing calls go to the Silicon Apps API at APPS_API_URL (below): the testkit's
@@ -28,10 +29,10 @@
 #       external  nothing; you run the site yourself:
 #                 PORT=8590 ACCOUNTS_API_URL=http://127.0.0.1:8589 pnpm -C web dev
 #       none      API only: the public URL is accounts-api's own origin (http://localhost:8589)
-#   scripts/dev.sh --developer=MODE   the developer platform (developer/):
-#       auto      (default) start it when developer/package.json depends on "next" and the site mode is next
+#   scripts/dev.sh --developer=MODE   the developer platform (../silicon-developers):
+#       auto      (default) start it when its package.json depends on "next" and the site mode is next
 #                 (its sign-in goes through the account site's hosted pages)
-#       on        always start it (fails when developer/ has no Next.js app)
+#       on        always start it (fails when there is no checkout)
 #       off       never start it
 #   scripts/dev.sh --apps=MODE        the Silicon Apps API the developer platform publishes through (APPS_API_URL):
 #       stand-in  (default) the testkit's stand-in on APPS_API_PORT (testkit/src/mock-silicon-apps.ts): it lists no
@@ -58,7 +59,7 @@
 #   DEVELOPER_PORT [8600 on the default stack, else ACCOUNTS_PORT+5] (the developer platform)
 #   ACCOUNTS_DEVELOPER_URL [http://localhost:$DEVELOPER_PORT]   the developer platform's public URL (accounts-api's
 #                redirect rule for the `developer` app, GET /v1/meta developer_url, and the developer site's own origin)
-#   ACCOUNTS_DEVELOPER_DIR [developer]   the developer platform's Next.js app
+#   ACCOUNTS_DEVELOPER_DIR [../silicon-developers]   the developer platform's checkout
 #   DEVELOPER_NEXT_DIST_DIR [like NEXT_DIST_DIR]   the developer platform's build directory inside its directory
 #   APPS_API_PORT [ACCOUNTS_PORT+6]   the Silicon Apps API's port (the stand-in, or the real one with --apps=on)
 #   APPS_API_URL [http://127.0.0.1:$APPS_API_PORT]   where the developer platform calls Silicon Apps, server to server
@@ -158,7 +159,7 @@ fail() {
 WEB_DIR="${ACCOUNTS_WEB_DIR:-$ROOT/web}"
 case "$WEB_DIR" in /*) ;; *) WEB_DIR="$ROOT/$WEB_DIR" ;; esac
 
-DEVELOPER_DIR="${ACCOUNTS_DEVELOPER_DIR:-$ROOT/developer}"
+DEVELOPER_DIR="${ACCOUNTS_DEVELOPER_DIR:-$(dirname "$ROOT")/silicon-developers}"
 case "$DEVELOPER_DIR" in /*) ;; *) DEVELOPER_DIR="$ROOT/$DEVELOPER_DIR" ;; esac
 
 # Does a directory hold a Next.js app (a "next" dependency in its package.json)?
@@ -194,7 +195,7 @@ START_DEVELOPER=0
 case "$DEVELOPER_MODE" in
   on)
     has_next "$DEVELOPER_DIR" || fail "--developer=on needs the developer platform, but $(rel "$DEVELOPER_DIR")/package.json has no \"next\" dependency" \
-      "build the developer platform in developer/ first, or use --developer=off"
+      "clone github.com/teamofsilicons/silicon-developers beside this repository, set ACCOUNTS_DEVELOPER_DIR, or use --developer=off"
     START_DEVELOPER=1
     ;;
   auto)
@@ -275,11 +276,11 @@ case "$DIST_DIR" in
   *) fail "NEXT_DIST_DIR must be .next or .next-<name> (a directory inside the site's directory), got '$DIST_DIR'" ;;
 esac
 case "$DIST_DIR" in */*|*' '*) fail "NEXT_DIST_DIR must be a plain directory name like .next-9600, got '$DIST_DIR'" ;; esac
-# The developer platform builds into a directory of the same name inside developer/.
+# The developer platform builds into a directory of the same name inside its checkout.
 DEVELOPER_DIST_DIR="${DEVELOPER_NEXT_DIST_DIR:-$DIST_DIR}"
 case "$DEVELOPER_DIST_DIR" in
   .next|.next-*) ;;
-  *) fail "DEVELOPER_NEXT_DIST_DIR must be .next or .next-<name> (a directory inside developer/), got '$DEVELOPER_DIST_DIR'" ;;
+  *) fail "DEVELOPER_NEXT_DIST_DIR must be .next or .next-<name> (a directory inside its checkout), got '$DEVELOPER_DIST_DIR'" ;;
 esac
 case "$DEVELOPER_DIST_DIR" in */*|*' '*) fail "DEVELOPER_NEXT_DIST_DIR must be a plain directory name like .next-9600, got '$DEVELOPER_DIST_DIR'" ;; esac
 
@@ -642,7 +643,7 @@ if [ "$APPS_MODE" = on ]; then
 fi
 
 # --- 8. the developer platform --------------------------------------------------------------------
-# developer/ (Next.js): the browser only talks to it; its Next server signs Carbons in through the account site's
+# silicon-developers (Next.js): the browser only talks to it; its Next server signs Carbons in through the account site's
 # hosted pages (first-party app `developer`, PKCE) and calls accounts-api server to server with their tokens.
 DEV_PID=""
 if [ "$START_DEVELOPER" = 1 ]; then
@@ -652,7 +653,7 @@ if [ "$START_DEVELOPER" = 1 ]; then
     install_flags=()
     [ -f "$DEVELOPER_DIR/pnpm-lock.yaml" ] && install_flags=(--frozen-lockfile)
     pnpm -C "$DEVELOPER_DIR" install ${install_flags[@]+"${install_flags[@]}"} >"$LOG_DIR/developer-install.log" 2>&1 \
-      || { tail -n 20 "$LOG_DIR/developer-install.log" >&2; fail "pnpm install in developer/ failed (log: $LOG_DIR/developer-install.log)"; }
+      || { tail -n 20 "$LOG_DIR/developer-install.log" >&2; fail "pnpm install in $(rel "$DEVELOPER_DIR") failed (log: $LOG_DIR/developer-install.log)"; }
   fi
   # DEVELOPER_SESSION_SECRET seals the developer platform's session cookies; a production build refuses to run
   # without one, so every local stack gets its own (local only, never a real secret).
@@ -669,7 +670,7 @@ if [ "$START_DEVELOPER" = 1 ]; then
     env "${dev_env[@]}" NODE_ENV=production pnpm -C "$DEVELOPER_DIR" build >"$LOG_DIR/developer-build.log" 2>&1 || build_status=$?
     release_build_slot
     restore_next_env "$DEVELOPER_DIR" "$DEVELOPER_DIST_DIR"
-    [ "$build_status" = 0 ] || { tail -n 40 "$LOG_DIR/developer-build.log" >&2; fail "pnpm -C developer build failed (log: $LOG_DIR/developer-build.log)"; }
+    [ "$build_status" = 0 ] || { tail -n 40 "$LOG_DIR/developer-build.log" >&2; fail "pnpm -C $(rel "$DEVELOPER_DIR") build failed (log: $LOG_DIR/developer-build.log)"; }
     standalone="$DEVELOPER_DIR/$DEVELOPER_DIST_DIR/standalone"
     if [ -f "$standalone/server.js" ]; then
       rm -rf "$standalone/$DEVELOPER_DIST_DIR/static" "$standalone/public"

@@ -18,9 +18,9 @@
 #
 # Ports: JOURNEYS_PORT_BASE [9690] is the public site (proxy or Next.js), accounts-api is base-1,
 # mock-oidc base+1, mock-messaging base+2, the fake apps base+3, mock Iris base+4, and with --next the
-# developer platform base+5 (when developer/ has its Next.js app). JOURNEYS_DB_NAME
+# developer platform base+5 (when ../silicon-developers or ACCOUNTS_DEVELOPER_DIR is a checkout of it). JOURNEYS_DB_NAME
 # [accounts_journeys_<base>], CARGO_TARGET_DIR [target]. With --next the sites build into
-# web/.next-<base> and developer/.next-<base> (deleted afterwards unless --keep). The stack runs with
+# web/.next-<base> and silicon-developers' .next-<base> (deleted afterwards unless --keep). The stack runs with
 # ACCOUNTS_TRUST_FORWARDED_FOR=true so each journey's random X-Forwarded-For gets its own
 # per-network limits. Logs: .dev/logs/<base>/. Exit 0 when every journey passed.
 set -euo pipefail
@@ -60,6 +60,8 @@ export DEVELOPER_NEXT_DIST_DIR=".next-$BASE"
 export ACCOUNTS_DB_NAME="${JOURNEYS_DB_NAME:-accounts_journeys_$BASE}"
 export ACCOUNTS_TRUST_FORWARDED_FOR=true
 unset ACCOUNTS_PUBLIC_URL ACCOUNTS_EXTRA_ALLOWED_ORIGINS ACCOUNTS_WEB_DIST ACCOUNTS_IRIS_BASE_URL ACCOUNTS_DEVELOPER_URL
+export ACCOUNTS_DEVELOPER_DIR="${ACCOUNTS_DEVELOPER_DIR:-$(dirname "$ROOT")/silicon-developers}"
+case "$ACCOUNTS_DEVELOPER_DIR" in /*) ;; *) ACCOUNTS_DEVELOPER_DIR="$ROOT/$ACCOUNTS_DEVELOPER_DIR" ;; esac
 PG_BIN="${PG_BIN:-/opt/homebrew/opt/postgresql@16/bin}"
 PGPORT="${ACCOUNTS_PGPORT:-5444}"
 TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/target}"
@@ -83,7 +85,7 @@ teardown() {
   fi
   ACCOUNTS_PORT="$BASE" "$ROOT/scripts/stop.sh" --quiet --clean || true
   rm -rf "$ROOT/.dev/run/$BASE" "$ROOT/web/$NEXT_DIST_DIR" "$ROOT/web/$NEXT_DIST_DIR.tsconfig.json"
-  rm -rf "$ROOT/developer/$DEVELOPER_NEXT_DIST_DIR" "$ROOT/developer/$DEVELOPER_NEXT_DIST_DIR.tsconfig.json"
+  rm -rf "$ACCOUNTS_DEVELOPER_DIR/$DEVELOPER_NEXT_DIST_DIR" "$ACCOUNTS_DEVELOPER_DIR/$DEVELOPER_NEXT_DIST_DIR.tsconfig.json"
   PGOPTIONS='--client-min-messages=warning' "$PG_BIN/dropdb" -h 127.0.0.1 -p "$PGPORT" -U postgres --if-exists --force "$ACCOUNTS_DB_NAME" 2>/dev/null || true
   rm -f "$ROOT/.dev/seed/$ACCOUNTS_DB_NAME-$PGPORT.sha256"
 }

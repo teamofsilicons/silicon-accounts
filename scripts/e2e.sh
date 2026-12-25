@@ -13,8 +13,8 @@
 #   scripts/e2e.sh --list                list the suites and journeys, start nothing
 #
 # Ports: the base is the site's port; accounts-api is base-1, mock-oidc base+1, mock-messaging base+2, the fake apps
-# base+3, mock Iris base+4, the developer platform base+5 (when developer/ has its Next.js app; its build is
-# developer/.next-<base>/), and base+6 for the Silicon Apps API the developer platform calls (APPS_API_URL: the
+# base+3, mock Iris base+4, the developer platform base+5 (when ../silicon-developers or ACCOUNTS_DEVELOPER_DIR
+# is a checkout of it; its build is .next-<base>/ in there), and base+6 for the Silicon Apps API the developer platform calls (APPS_API_URL: the
 # testkit's stand-in). E2E_PORT_BASE (or --base N) picks it; otherwise the first free base of 9600, 9610, … 9990
 # (from E2E_BASE_START when set) is leased (.dev/locks/e2e-<base>/ while this runs), so parallel runs never collide.
 # E2E_BASE_FILE=<path>: write the base this run got there as soon as it has it (scripts/e2e-all.sh reads it).
@@ -153,7 +153,10 @@ export NEXT_DIST_DIR=".next-$BASE"
 export DEVELOPER_NEXT_DIST_DIR=".next-$BASE"
 export ACCOUNTS_TRUST_FORWARDED_FOR=true
 unset ACCOUNTS_PUBLIC_URL ACCOUNTS_EXTRA_ALLOWED_ORIGINS ACCOUNTS_WEB_DIST ACCOUNTS_IRIS_BASE_URL ACCOUNTS_WEB_DIR \
-  ACCOUNTS_DEVELOPER_URL ACCOUNTS_DEVELOPER_DIR
+  ACCOUNTS_DEVELOPER_URL
+# The developer platform's checkout (scripts/dev.sh has the same default).
+export ACCOUNTS_DEVELOPER_DIR="${ACCOUNTS_DEVELOPER_DIR:-$(dirname "$ROOT")/silicon-developers}"
+case "$ACCOUNTS_DEVELOPER_DIR" in /*) ;; *) ACCOUNTS_DEVELOPER_DIR="$ROOT/$ACCOUNTS_DEVELOPER_DIR" ;; esac
 ARTIFACTS="$ROOT/web/e2e/.artifacts/$BASE"
 LOG_DIR="$ROOT/.dev/logs/$BASE"
 
@@ -178,7 +181,7 @@ teardown() {
   else
     ACCOUNTS_PORT="$BASE" "$ROOT/scripts/stop.sh" --quiet --clean || true
     rm -rf "$ROOT/web/$NEXT_DIST_DIR" "$ROOT/web/$NEXT_DIST_DIR.tsconfig.json" "$ROOT/.dev/run/$BASE"
-    rm -rf "$ROOT/developer/$DEVELOPER_NEXT_DIST_DIR" "$ROOT/developer/$DEVELOPER_NEXT_DIST_DIR.tsconfig.json"
+    rm -rf "$ACCOUNTS_DEVELOPER_DIR/$DEVELOPER_NEXT_DIST_DIR" "$ACCOUNTS_DEVELOPER_DIR/$DEVELOPER_NEXT_DIST_DIR.tsconfig.json"
     PGOPTIONS='--client-min-messages=warning' "$PG_BIN/dropdb" -h 127.0.0.1 -p "$PGPORT" -U postgres --if-exists --force "$ACCOUNTS_DB_NAME" 2>/dev/null || true
     rm -f "$ROOT/.dev/seed/$ACCOUNTS_DB_NAME-$PGPORT.sha256"
   fi

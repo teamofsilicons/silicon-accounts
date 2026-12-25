@@ -4,9 +4,12 @@ The public site of Silicon Accounts (accounts.teamofsilicons.com): the account p
 hosted sign-in pages apps send people to, the embeddable sign-in buttons and the SDK script. Documentation for
 Silicon Accounts and Silicon Apps is shared at `https://developers.teamofsilicons.com/docs`.
 
+Production runs on Vercel (project `silicon-accounts-web`): **merging to `main` publishes this site.** The host's Caddy keeps
+the API and passes page requests on; see "Front ends on Vercel" in `../deploy/README.md`.
+
 Building apps is not done here. Everything about an app's sign-in (its methods, Google and Apple, details and flows,
 page styling, redirect URLs, user base and imports, webhooks, App verification proofs, embed snippets) lives on the developer site,
-developers.teamofsilicons.com (`developer/` in this repository, its own Next.js app). This site only links there: the
+developers.teamofsilicons.com ([silicon-developers](https://github.com/teamofsilicons/silicon-developers), its own Next.js app). This site only links there: the
 sidebar's Developers and Docs, the landing page's footer and the apps page lead to `developer_url` from `GET /v1/meta`, and
 `/developer[/*]` redirects there (see Topology).
 
@@ -138,7 +141,7 @@ shared parts and a first version of each route; each area's builder owns its rou
 | web-account | `/` (identity home when signed in), `/sign-in-methods`, `/apps`, `/silicons`, `/proofs`, `/activity`, `/privacy`, `/privacy/delete` (`/settings` redirects to `/privacy`) | `app/(app)/(shell)/(account)/`, `components/account/` |
 | public | `/` when signed out (the landing page, rewritten by `proxy.ts` to `app/landing`), the agent files | `app/landing/`, `components/landing/`, `components/site/`, `app/*.txt`, `lib/agent/` |
 | web-auth | `/sign-in`, `/authorize`, `/authorize/flow/[id]`, `/device`, `/embed/v1/buttons` (polish) | `app/(app)/(auth)/`, `components/auth/` |
-| legacy web-docs | former docs routes redirect through `proxy.ts`; the old renderer and generated build remain temporarily as source, while `developer/` owns the public docs | `app/(app)/(docs)/`, `components/docs/`, `lib/docs/` (guide: `lib/docs/README.md`), `lib/docs-redirects.ts` |
+| legacy web-docs | former docs routes redirect through `proxy.ts`; the old renderer and generated build remain temporarily as source, while silicon-developers owns the public docs | `app/(app)/(docs)/`, `components/docs/`, `lib/docs/` (guide: `lib/docs/README.md`), `lib/docs-redirects.ts` |
 | foundation | root layout, providers, shell, sidebar, command palette, theme, squircles, branding runtime, API client and hooks, SDK, `proxy.ts`, `/__kitchen`, screens | `app/layout.tsx`, `components/foundation/`, `components/kitchen/`, `lib/`, `styles/`, `sdk/`, `scripts/` |
 | Silicon UI | the installed components (local edits below) | `components/silicon-ui/` |
 
@@ -462,7 +465,7 @@ export const screens: ScreenSpec[] = [
 ## End-to-end walk
 
 `e2e/` walks every journey of the product (UNDERSTANDING.md v2) in a real browser against a running stack: this site,
-the developer site (`developer/`) and accounts-api behind them. The core suite (`e2e/journeys`): a first-party sign-up;
+the developer site (silicon-developers) and accounts-api behind them. The core suite (`e2e/journeys`): a first-party sign-up;
 briefcase's hosted sign-in with its what's-shared page and dm's "Continue as" with its own page adding the phone it
 requires (optional details unticked until ticked); Google and Apple (managed and the apps' own) and the apps' direct
 buttons (the Opening page, email and phone opening on their field); the CLI (device sign-in approved in the browser,
@@ -583,7 +586,7 @@ What changed on this site for UNDERSTANDING.md v2 (build spec 06-v2.md):
   https://accounts.teamofsilicons.com on every page (`POWERED_BY_HREF` in `components/foundation/branding` and
   `sdk/methods.ts`).
 - **No developer area.** `app/(shell)/(developer)`, `components/developer`, `lib/developer-tabs.ts` and
-  `lib/query/developer.ts` are gone (the developer site, `developer/`, took them over). `/developer[/*]` answers a 307 to
+  `lib/query/developer.ts` are gone (the developer site, silicon-developers, took them over). `/developer[/*]` answers a 307 to
   the developer site from proxy.ts; the dock's and the phone sheet's Developer item, number key 7 and the palette's
   "Developer" open it (a full navigation through the navigation guard, `sectionHref` + `useDeveloperUrl`); the landing
   page's footer and the apps page link it. `Meta.developer_url` is typed (optional for older servers).
@@ -623,7 +626,7 @@ The shared account navigation, phone sheet and command palette call `/proofs` **
 
 ### The Silicon look and the public site (2026-10-09)
 
-The account site, the hosted pages' default look and the developer site (`developer/`) are one family now (shared
+The account site, the hosted pages' default look and the developer site (silicon-developers) are one family now (shared
 brief: fonts SF Pro and BDO Grotesk; light #F7F8FA / #292929, dark #02040A / #F7F8FA, brand blue #1F5FB8).
 
 - **Type and colour** (`styles/fonts.css`, `styles/tokens.css`, `components/silicon-ui/foundation.css`): the developer site's

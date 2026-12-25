@@ -1,5 +1,5 @@
 /**
- * A code block on the public pages, as on the developer site (developer/components/docs/code-block.tsx): Arc's
+ * A code block on the public pages, as on the developer site (silicon-developers/components/docs/code-block.tsx): Arc's
  * code-block anatomy (a squircle panel, a header with its title and a copy button, the source in the monospace face),
  * highlighted on the server (lib/docs/highlight.ts) so the page ships plain spans. The copy button is Silicon UI's
  * CopyButton, the block's one client island.

@@ -5,37 +5,79 @@ AWS profile `silicon-production`, account `234951665042`, region `us-east-2`.
 fixed public IP, SSM administration (no SSH ingress), private release/backup
 bucket, and an instance role scoped to the Accounts secret and bucket.
 
-Accounts API, account site, developer portal, and Caddy run as separate systemd
-users. PostgreSQL and application ports bind to loopback; only HTTP/HTTPS are
-public. Caddy overwrites incoming X-Forwarded-For with the actual peer address.
-Production secrets reside in Secrets Manager and root-only environment files.
-The Accounts site uses `accounts.teamofsilicons.com`. The management portal host is
-derived from the matching `ACCOUNTS_DEVELOPER_URL` and `DEVELOPER_PUBLIC_URL` secret
-fields, both set to `https://developers.teamofsilicons.com`. This common Next portal
-preserves Accounts settings and adds Apps publishing in the same app workspace.
-Its server-side Apps proxy uses `APPS_API_URL=https://apps.teamofsilicons.com` and
-the sealed first-party developer session. The former nested developer hostname
-redirects to the canonical portal; Silicon Apps hosts the store separately.
+The host runs only the Rust services (the Accounts API and the Apps mail bridge), Caddy
+and PostgreSQL, as separate systemd users. PostgreSQL and application ports bind to
+loopback; only HTTP/HTTPS are public. Caddy overwrites incoming X-Forwarded-For with the
+actual peer address. Production secrets reside in Secrets Manager and root-only
+environment files. Both front ends are on Vercel (next section).
+`ACCOUNTS_DEVELOPER_URL` in the secret is `https://developers.teamofsilicons.com`. The former
+nested developer hostname redirects there; Silicon Apps hosts the store separately.
 Provision destination DNS before changing origins; the runtime validates the
 first-party callback at exactly `/auth/callback` on that origin. An OAuth flow
 started on a former hostname must restart; host-only cookies are never copied.
 Preserve all unrelated DNS records.
 
+## Front ends on Vercel
+
+Since 2026-12-26. Vercel team `shubham-guptas-projects-7ecb7811`, functions in `cle1` beside this host.
+
+| Site | Repository | Vercel project | How visitors reach it |
+| --- | --- | --- | --- |
+| accounts.teamofsilicons.com (and `/__interface`, the sign-in design preview) | this one, `web/` | `silicon-accounts-web` | DNS points at this host. Caddy answers the API here and passes page requests to `silicon-accounts-web.vercel.app` |
+| developers.teamofsilicons.com | [silicon-developers](https://github.com/teamofsilicons/silicon-developers) | `silicon-developers` | DNS (`A developers 216.198.79.1`, Namecheap) points at Vercel |
+
+**A merge to `main` goes live.** Vercel builds `main` and publishes it when the build passes; every other pushed branch
+gets a preview address. The API is still released by hand, as below.
+
+**Why accounts.teamofsilicons.com stays on this host:** sign-ins, tokens and every product's API calls share that
+address with the pages. Kept here, they never pass through Vercel, see the visitor's own address for limits and
+history, and are not bound by Vercel's 4.5 MB bodies. [Caddyfile](Caddyfile) is the whole routing, exactly as it runs;
+`python3 -m unittest discover -s deploy` checks it with stand-ins. Only `/` is passed the sign-in cookies (it asks the
+API whether the session still holds); every other page gets their names with the values blanked.
+
+Each project's variables are in its Vercel settings. The developer site keeps session state in the DynamoDB table
+`silicon-browser-sessions-production` and passes large uploads through the S3 bucket
+`silicon-developers-uploads-234951665042` (files go after a day); it reaches both through the role `silicon-developers-web`,
+which only that project's production can take. `https://developers.teamofsilicons.com/api/ready` checks both.
+
+**Known risk: Vercel sees every account page coming from this host's one address.** A first visit to a sign-in page is
+about 49 requests. If Vercel's automatic protection ever takes that for an attack, it answers 403 with an
+`x-vercel-mitigated` header and nobody can open the sign-in pages; the API keeps working. The allow-list that prevents
+it (`vercel firewall system-bypass add 3.138.98.112 --project silicon-accounts-web`) needs the Pro plan; the team is on
+Hobby. Until then, "Go back to this host" below is the way out.
+
+**Undo a bad release:** in Vercel, open the project's Deployments and promote the previous one, or
+`vercel rollback --scope shubham-guptas-projects-7ecb7811`.
+
+**Go back to this host** (possible while the release directories below exist). The old units are stopped and disabled,
+not deleted, and `/root/accounts-vercel/` holds the old Caddyfile and unit files:
+
+```sh
+systemctl enable --now accounts-web accounts-developer accounts-consent-preview
+cp /root/accounts-vercel/Caddyfile.before-vercel /etc/accounts/Caddyfile
+cp /root/accounts-vercel/Caddyfile.before-vercel /etc/accounts-caddy/Caddyfile
+systemctl reload accounts-caddy
+```
+
+For the developer site, also set the `developers` A record back to `3.138.98.112`. They need
+`/opt/accounts/releases/accounts-landing-55d9e99-2`, `/opt/accounts/releases/accounts-developer-66fc6a3` and
+`/opt/accounts/consent-preview-7869138`: keep those three when clearing old releases.
+
 ## Release
 
-1. Run workspace tests and both frontend checks. Build API and migration binaries
+This releases the API. The front ends release themselves (above).
+
+1. Run workspace tests. Build API and migration binaries
    using `cargo zigbuild --locked --release --target aarch64-unknown-linux-gnu.2.34
    -p silicon-accounts-server --bin accounts-api --bin accounts-migrate --bin accounts-migrate-uuids`.
-2. Build `web` with `ACCOUNTS_API_URL=http://127.0.0.1:8589` and the production
-   public/developer URLs. Build `developer`. Download Node 24.21.0 ARM64 and Caddy
-   2.11.7 ARM64 from official releases, verify upstream checksums, and place archives
-   under ignored `.dev/production/`.
+2. Download Caddy 2.11.7 ARM64 from the official release, verify the upstream
+   checksum, and place the archive under ignored `.dev/production/`.
 3. Commit source and run `python3 deploy/package.py`. Upload the archive under
    `releases/` in the stack bucket. Record SHA-256 and source revision.
 4. Via SSM fetch the archive, verify SHA-256 before extracting `install.py`,
    then invoke it with `--archive`, `--sha256`, `--revision`, `--secret`, `--bucket`, `--region`.
    The installer retains a database dump before migration, migrates, switches the
-   release symlink, starts services, and checks local readiness. Secrets must never
+   release symlink, installs `Caddyfile`, starts services, and checks local readiness. Secrets must never
    appear in SSM commands or output.
    Silicon Accounts records no telemetry: the installer leaves the retired
    `ACCOUNTS_TELEMETRY_ENABLED` and `ACCOUNTS_TELEMETRY_TABLE_KEY` out of
@@ -55,8 +97,8 @@ termination protection is enabled. The initial single-host deployment has
 host-level downtime risk and an hourly database recovery point.
 
 For a code-only rollback, inspect `/opt/accounts/previous-release`, verify schema
-compatibility, restore `/opt/accounts/current` to that release and restart the API,
-web, developer and Caddy services. Never roll back code blindly after a migration.
+compatibility, restore `/opt/accounts/current` to that release and restart the API
+and Caddy services. Never roll back code blindly after a migration.
 For database recovery, stop writers, restore a selected dump to a new database,
 validate it, then deliberately change the configured database URL. Retain the old
 database until verification completes.

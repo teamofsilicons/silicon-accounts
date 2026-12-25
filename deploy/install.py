@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Install a checksummed Accounts release on its dedicated AL2023 host (root via SSM)."""
-import argparse, hashlib, json, os, pathlib, pwd, re, shutil, subprocess, tarfile, time, urllib.request, urllib.parse
+import argparse, hashlib, json, os, pathlib, pwd, shutil, subprocess, tarfile, time, urllib.request, urllib.parse
 P=pathlib.Path
 
 def run(*cmd, **kw):
@@ -70,22 +70,14 @@ release=P('/opt/accounts/releases')/a.revision
 prepare_release(a.archive,release)
 run('chmod','-R','a+rX',str(release))
 run('chmod','755','/opt/accounts','/opt/accounts/releases')
-for user in ['accounts','accounts-web','accounts-developer','accounts-caddy']:
+for user in ['accounts','accounts-caddy']:
     try:pwd.getpwnam(user)
     except KeyError:run('useradd','--system','--home-dir','/var/lib/'+user,'--create-home','--shell','/sbin/nologin',user)
 # Secret retrieval output stays private; never place credentials in SSM command text or logs.
 s=json.loads(json.loads(subprocess.check_output(['aws','secretsmanager','get-secret-value','--region',a.region,'--secret-id',a.secret]))['SecretString'])
-developer_url=urllib.parse.urlsplit(s['DEVELOPER_PUBLIC_URL'])
-assert developer_url.scheme=='https' and developer_url.path in ('','/') and not developer_url.query and not developer_url.fragment
-assert developer_url.hostname and re.fullmatch(r'[a-z0-9.-]+',developer_url.hostname)
-assert s['ACCOUNTS_DEVELOPER_URL'].rstrip('/')==s['DEVELOPER_PUBLIC_URL'].rstrip('/')
 run('install','-d','-m','700','/etc/accounts')
 api=api_environment(s)
 env('/etc/accounts/api.env',api)
-common={k:s[k] for k in ['ACCOUNTS_API_URL','ACCOUNTS_PUBLIC_URL','ACCOUNTS_DEVELOPER_URL']}
-common.update(NODE_ENV='production',NEXT_TELEMETRY_DISABLED='1',HOSTNAME='127.0.0.1')
-env('/etc/accounts/web.env',dict(common,PORT='8590'))
-env('/etc/accounts/developer.env',dict(common,PORT='8600',DEVELOPER_PUBLIC_URL=s['DEVELOPER_PUBLIC_URL'],DEVELOPER_SESSION_SECRET=s['DEVELOPER_SESSION_SECRET'],APPS_API_URL=s.get('APPS_API_URL','https://apps.teamofsilicons.com')))
 if not P('/var/lib/pgsql/data/PG_VERSION').exists():run('postgresql-setup','--initdb')
 hba=P('/var/lib/pgsql/data/pg_hba.conf')
 hba.write_text('local all all peer\nhost all all 127.0.0.1/32 scram-sha-256\nhost all all ::1/128 scram-sha-256\n');hba.chmod(0o600)
@@ -106,18 +98,16 @@ run(str(release/'bin/accounts-migrate'),env=dict(os.environ,**api))
 previous=P('/opt/accounts/current')
 if previous.is_symlink():write('/opt/accounts/previous-release',str(previous.resolve())+'\n',0o600)
 P('/opt/accounts/current.next').unlink(missing_ok=True);P('/opt/accounts/current.next').symlink_to(release);os.replace('/opt/accounts/current.next',previous)
-for name,user,command in [('api','accounts','/opt/accounts/current/bin/accounts-api'),('web','accounts-web','/opt/accounts/current/node/bin/node /opt/accounts/current/web/server.js'),('developer','accounts-developer','/opt/accounts/current/node/bin/node /opt/accounts/current/developer/server.js')]:
-    session_storage = ('StateDirectory=developer-browser-sessions\nStateDirectoryMode=0700\nEnvironment=REFRESH_STATE_PATH=/var/lib/developer-browser-sessions/state.sqlite\nReadWritePaths=/var/lib/developer-browser-sessions\n' if name == 'developer' else '')
-    write('/etc/systemd/system/accounts-'+name+'.service',f'''[Unit]
-Description=Silicon Accounts {name}
+write('/etc/systemd/system/accounts-api.service','''[Unit]
+Description=Silicon Accounts api
 After=network-online.target postgresql.service
 Wants=network-online.target
 [Service]
-User={user}
-Group={user}
+User=accounts
+Group=accounts
 WorkingDirectory=/opt/accounts/current
-EnvironmentFile=/etc/accounts/{name}.env
-ExecStart={command}
+EnvironmentFile=/etc/accounts/api.env
+ExecStart=/opt/accounts/current/bin/accounts-api
 Restart=on-failure
 RestartSec=3
 TimeoutStopSec=45
@@ -126,40 +116,10 @@ PrivateTmp=true
 ProtectHome=true
 ProtectSystem=strict
 UMask=0077
-{session_storage}[Install]
+[Install]
 WantedBy=multi-user.target
 ''')
-write('/etc/accounts/Caddyfile','''{
-    email lords@teamofsilicons.com
-}
-accounts.teamofsilicons.com {
-    @readiness path /readyz /healthz
-    handle @readiness {
-        reverse_proxy 127.0.0.1:8589
-    }
-    # The event stream goes straight to the API and is flushed as it is written (Server-Sent
-    # Events must not wait in a buffer); the OpenAPI document lives on the API too.
-    @api_direct path /v1/events/stream /openapi.json
-    handle @api_direct {
-        reverse_proxy 127.0.0.1:8589 {
-            header_up X-Forwarded-For {remote_host}
-            flush_interval -1
-        }
-    }
-    handle {
-        reverse_proxy 127.0.0.1:8590 {
-            header_up X-Forwarded-For {remote_host}
-        }
-    }
-}
-__DEVELOPER_HOST__ {
-    reverse_proxy 127.0.0.1:8600
-}
-'''.replace('__DEVELOPER_HOST__',developer_url.hostname) + ('''
-developer.accounts.teamofsilicons.com {
-    redir https://developers.teamofsilicons.com{uri} permanent
-}
-''' if developer_url.hostname == 'developers.teamofsilicons.com' else ''))
+shutil.copyfile(release/'Caddyfile','/etc/accounts/Caddyfile')
 # Give Caddy access only to its non-secret configuration, not the API's env files.
 run('install','-d','-m','755','/etc/accounts-caddy')
 shutil.copyfile('/etc/accounts/Caddyfile','/etc/accounts-caddy/Caddyfile');P('/etc/accounts-caddy/Caddyfile').chmod(0o644)
@@ -195,10 +155,9 @@ find /var/lib/accounts/backups -name '*.dump' -mtime +3 -delete
 write('/etc/systemd/system/accounts-backup.service','[Unit]\nDescription=Accounts PostgreSQL backup\n[Service]\nType=oneshot\nExecStart=/usr/local/sbin/accounts-backup\n')
 write('/etc/systemd/system/accounts-backup.timer','[Unit]\nDescription=Hourly Accounts backup\n[Timer]\nOnCalendar=hourly\nPersistent=true\nRandomizedDelaySec=300\n[Install]\nWantedBy=timers.target\n')
 run('systemctl','daemon-reload')
-for name in ['api','web','developer']:
-    run('systemctl','enable','accounts-'+name);run('systemctl','restart','accounts-'+name)
-healthy('http://127.0.0.1:8589/readyz');healthy('http://127.0.0.1:8590/v1/meta');healthy('http://127.0.0.1:8600/auth/session')
+run('systemctl','enable','accounts-api');run('systemctl','restart','accounts-api')
+healthy('http://127.0.0.1:8589/readyz')
 run(str(release/'bin/caddy'),'validate','--config','/etc/accounts-caddy/Caddyfile','--adapter','caddyfile')
 run('systemctl','enable','--now','accounts-caddy','accounts-backup.timer')
 run('systemctl','restart','accounts-caddy')
-print('Accounts installed; local API, site and developer readiness passed.')
+print('Accounts installed; local API readiness passed. The pages come from Vercel (deploy/README.md).')

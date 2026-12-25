@@ -767,3 +767,8 @@ Show one compact, borderless Permissions list with selectable rows first and loc
 - Anil chose [Silk split](../../landing/apps/accounts/rounds/portal-choreography-1.jpg).
   Place a small eight-color squircle below the last sentence. Stretch it into two ribbons
   that part around Pixel bloom. Preserve the page length and let scroll position control both directions.
+
+## Hosting · 2026-12-26
+
+- Every front end moved to Vercel (the CTO's decision). Merging to main publishes the account site, so merge only what may go live.
+  The server keeps the Rust services and the API's routing (deploy/README.md).

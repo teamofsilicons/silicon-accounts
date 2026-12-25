@@ -320,7 +320,7 @@ export async function auditPage(ctx: Ctx, page: Page, findings: Findings, option
   await shot(env, page, shotName, !!options.fullPage);
 
   const theme = await page.evaluate("document.documentElement.getAttribute('data-theme')").catch(() => null) as string | null;
-  // Both sites are light only (web/lib/theme.ts, developer/lib/theme.ts): a visitor's dark preference still paints
+  // Both sites are light only (web/lib/theme.ts, silicon-developers/lib/theme.ts): a visitor's dark preference still paints
   // light. The dark variants stay, to catch anything that follows prefers-color-scheme on its own.
   if (options.siteTheme !== false && !options.forcedTheme) results.check(`${label}: the page paints the site's light theme (light only, whatever the visitor's ${v.theme})`, theme === "light", `html[data-theme]=${theme}`);
 
@@ -764,7 +764,7 @@ export async function signInAsSeededOwnerOnDeveloper(ctx: Ctx, page: Page, findi
 /* The developer site                                                                                                  */
 /* ------------------------------------------------------------------------------------------------------------------ */
 
-/** The tabs of an app on the developer site (developer/lib/app-tabs.ts), and the address of each. */
+/** The tabs of an app on the developer site (silicon-developers/lib/app-tabs.ts), and the address of each. */
 export const TABS = ["overview", "sign-in", "details", "flows", "pages", "users", "import", "webhooks", "app-verification", "embed"] as const;
 export const tabPath = (appId: string, tab: (typeof TABS)[number]) => `/apps/${appId}${tab === "overview" ? "" : `/${tab}`}`;
 
