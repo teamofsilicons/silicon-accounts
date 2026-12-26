@@ -92,8 +92,7 @@ export ACCOUNTS_DELIVERY=local
 export ACCOUNTS_EXPOSE_DEV_OUTBOX=true
 export ACCOUNTS_WEBHOOK_ALLOW_PRIVATE=true
 export ACCOUNTS_LOG_FILTER=info
-settings=()
-for name in ACCOUNTS_ENVIRONMENT ACCOUNTS_PUBLIC_URL SILICON_ACCOUNTS_BACKEND_URL \
+names=(ACCOUNTS_ENVIRONMENT ACCOUNTS_PUBLIC_URL SILICON_ACCOUNTS_BACKEND_URL \
   ACCOUNTS_DATABASE_URL ACCOUNTS_TOKEN_PEPPER ACCOUNTS_ENCRYPTION_KEYRING \
   ACCOUNTS_ENCRYPTION_CURRENT_VERSION ACCOUNTS_JWT_PRIVATE_KEY ACCOUNTS_JWT_KEY_ID \
   ACCOUNTS_PROFILE_DIRECTORY_APP_IDS ACCOUNTS_INTERNAL_TOKEN ACCOUNTS_INTERFACES_INTERNAL_TOKEN SILICON_TING_BACKEND_URL \
@@ -102,12 +101,13 @@ for name in ACCOUNTS_ENVIRONMENT ACCOUNTS_PUBLIC_URL SILICON_ACCOUNTS_BACKEND_UR
   ACCOUNTS_GOOGLE_CLIENT_ID ACCOUNTS_GOOGLE_CLIENT_SECRET ACCOUNTS_GOOGLE_AUTH_URL \
   ACCOUNTS_GOOGLE_TOKEN_URL ACCOUNTS_GOOGLE_JWKS_URL ACCOUNTS_GOOGLE_ISSUERS \
   ACCOUNTS_APPLE_SERVICES_ID ACCOUNTS_APPLE_TEAM_ID ACCOUNTS_APPLE_KEY_ID ACCOUNTS_APPLE_PRIVATE_KEY \
-  ACCOUNTS_APPLE_AUTH_URL ACCOUNTS_APPLE_TOKEN_URL ACCOUNTS_APPLE_JWKS_URL ACCOUNTS_APPLE_ISSUER; do
-  settings+=(-e "$name")
-done
+  ACCOUNTS_APPLE_AUTH_URL ACCOUNTS_APPLE_TOKEN_URL ACCOUNTS_APPLE_JWKS_URL ACCOUNTS_APPLE_ISSUER)
+settings=()
+for name in "${names[@]}"; do settings+=(-e "$name"); done
 # A pod: read-only disk, no rights, no administrator, little memory, empty /tmp.
-pod=(--network "$net" --read-only --tmpfs /tmp:size=16m --cap-drop ALL
-  --security-opt no-new-privileges --memory 256m --cpus 1 "${settings[@]}")
+limits=(--network "$net" --read-only --tmpfs /tmp:size=16m --cap-drop ALL
+  --security-opt no-new-privileges --memory 256m --cpus 1)
+pod=("${limits[@]}" "${settings[@]}")
 
 docker network create "$net" >/dev/null
 # This script is the load balancer: its requests come from the network's own address.
@@ -236,4 +236,117 @@ done | xargs echo "  ok  every table has as many rows as before the move:"
 start_copy 1
 start_copy 2
 python3 deploy/pods/two_copies.py --run "$run" after-move
+
+echo "7. production mode: the names in deploy/pod.yaml with made-up values, and nothing else"
+docker rm -fv "$run-1" "$run-2" >/dev/null
+docker exec "$run-new" createdb -U postgres production
+pod_names() { # sections of deploy/pod.yaml
+  awk -v wanted=" $* " '/^[a-z_]+:/ { on = index(wanted, " " $1 " ") }
+    on && /^  / && match($0, /[A-Z][A-Z0-9_]+/) { print substr($0, RSTART, RLENGTH) }' deploy/pod.yaml
+}
+development() { # name: its published value, which production must refuse
+  sed -n "s/^$1=//p" .env.example | tr -d "'"
+}
+(
+  unset "${names[@]}"
+  export ACCOUNTS_ENVIRONMENT=production ACCOUNTS_DELIVERY=providers ACCOUNTS_COOKIE_SECURE=true
+  export ACCOUNTS_PUBLIC_URL=https://accounts.example
+  export SILICON_ACCOUNTS_BACKEND_URL=https://backend.accounts.example
+  export SILICON_ORGANIZATIONS_URL=https://organizations.example
+  export SILICON_ORGANIZATIONS_BACKEND_URL=https://backend.organizations.example
+  export SILICON_TING_BACKEND_URL=https://backend.ting.example
+  export SILICON_INTERFACES_BACKEND_URL=https://backend.interfaces.example
+  export SILICON_APPS_URL=https://apps.example SILICON_DEVELOPERS_URL=https://developers.example
+  export ACCOUNTS_DOCS_URL=https://docs.example ACCOUNTS_IRIS_BASE_URL=https://iris.example
+  export ACCOUNTS_IP_TIMEZONE_HEADERS=x-visitor-time-zone ACCOUNTS_EXTRA_ALLOWED_ORIGINS=https://www.accounts.example
+  export ACCOUNTS_POSTMARK_FROM=accounts@mail.example ACCOUNTS_REPORT_RECIPIENTS=reports@mail.example
+  export ACCOUNTS_PROFILE_DIRECTORY_APP_IDS=directory-app ACCOUNTS_LOG_FILTER=info
+  export ACCOUNTS_DATABASE_MAX_CONNECTIONS=5 ACCOUNTS_SERVER_THREADS=2
+  export ACCOUNTS_JWT_KEY_ID=made-up ACCOUNTS_ENCRYPTION_CURRENT_VERSION=1
+  export ACCOUNTS_TWILIO_VERIFY_SERVICE_SID=made-up-verify ACCOUNTS_TWILIO_MESSAGING_SERVICE_SID=made-up-messaging
+  export ACCOUNTS_TWILIO_FROM=+15555550100 ACCOUNTS_TWILIO_ACCOUNT_SID=made-up-account
+  export ACCOUNTS_GOOGLE_CLIENT_ID=google-example-only
+  export ACCOUNTS_APPLE_SERVICES_ID=apple.example.only ACCOUNTS_APPLE_TEAM_ID=EXAMPLETEAM ACCOUNTS_APPLE_KEY_ID=EXAMPLEKEY
+  # Should it ever send something, the stand-in gets it.
+  export ACCOUNTS_POSTMARK_API_URL="http://$run-hook:8080/postmark" ACCOUNTS_TWILIO_API_URL="http://$run-hook:8080/twilio"
+  export ACCOUNTS_TWILIO_VERIFY_API_URL="http://$run-hook:8080/twilio-verify"
+  export ACCOUNTS_DATABASE_URL="postgres://postgres:$TOS_DB_PASSWORD@$run-new:5432/production?sslmode=verify-full&sslrootcert=/certificates/rds.pem"
+  for name in ACCOUNTS_TOKEN_PEPPER ACCOUNTS_JWT_PRIVATE_KEY ACCOUNTS_SITE_KEY ACCOUNTS_INTERNAL_TOKEN \
+    ACCOUNTS_INTERFACES_INTERNAL_TOKEN ACCOUNTS_POSTMARK_SERVER_TOKEN ACCOUNTS_TWILIO_AUTH_TOKEN ACCOUNTS_GOOGLE_CLIENT_SECRET; do
+    export "$name=$(secret)"
+  done
+  export ACCOUNTS_ENCRYPTION_KEYRING ACCOUNTS_APPLE_PRIVATE_KEY
+  ACCOUNTS_ENCRYPTION_KEYRING="{\"1\":\"$(secret)\"}"
+  ACCOUNTS_APPLE_PRIVATE_KEY="$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256)"
+
+  optional="$(pod_names optional:)"
+  all=(-v "$certificates/ours.pem:/certificates/rds.pem:ro")
+  needed=("${all[@]}") unnamed=("${all[@]}") without_four=("${all[@]}")
+  four=" ACCOUNTS_SITE_KEY ACCOUNTS_INTERNAL_TOKEN ACCOUNTS_INTERFACES_INTERNAL_TOKEN ACCOUNTS_JWT_KEY_ID "
+  for name in $(pod_names env: secrets:); do
+    if [ -z "${!name:-}" ]; then
+      echo "  FAILED  deploy/pod.yaml names $name; give it a made-up value here"
+      exit 1
+    fi
+    all+=(-e "$name")
+    [ "$name" = ACCOUNTS_ENVIRONMENT ] || unnamed+=(-e "$name")
+    [[ "$four" = *" $name "* ]] || without_four+=(-e "$name")
+    grep -qx "$name" <<<"$optional" || needed+=(-e "$name")
+  done
+  docker run --rm "${limits[@]}" "${needed[@]}" "$image" migrate
+  docker run -d --name "$run-1" "${limits[@]}" "${needed[@]}" -p 127.0.0.1::8080 "$image" serve >/dev/null
+  docker run -d --name "$run-2" "${limits[@]}" "${all[@]}" -p 127.0.0.1::8080 "$image" serve >/dev/null
+  python3 deploy/pods/two_copies.py --run "$run" production
+
+  docker rm -fv "$run-2" >/dev/null
+  docker run -d --name "$run-2" "${limits[@]}" "${without_four[@]}" -p 127.0.0.1::8080 "$image" serve >/dev/null
+  address="$(docker port "$run-2" 8080/tcp | head -1)"
+  for _ in $(seq 60); do
+    curl -fsS "http://$address/readyz" >/dev/null 2>&1 && break
+    sleep 0.5
+  done
+  curl -fsS "http://$address/readyz" >/dev/null
+  for name in $four; do
+    warned="$(docker logs "$run-2" 2>&1 | grep -c "$name is not set: " || true)"
+    named="$(docker logs "$run-1" 2>&1 | grep -c "$name is not set: " || true)"
+    if [ "$warned $named" != "1 0" ]; then
+      echo "  FAILED  $warned warnings without $name, $named with it"
+      exit 1
+    fi
+  done
+  echo "  ok  without$four it starts, and warns once about each"
+
+  mode=production flags=("${all[@]}")
+  refuses() { # name, a value only development may have, and "secret" when the value must not be shown
+    docker rm -fv "$run-2" >/dev/null
+    env "$1=$2" docker run -d --name "$run-2" "${limits[@]}" "${flags[@]}" "$image" serve >/dev/null
+    local state said
+    for _ in $(seq 40); do
+      state="$(docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' "$run-2")"
+      [[ "$state" = exited* ]] && break
+      sleep 0.25
+    done
+    said="$(docker logs "$run-2" 2>&1)"
+    if [ "$state" = "exited 0" ] || [[ "$state" != exited* ]] || ! grep -q "$1" <<<"$said"; then
+      echo "  FAILED  $mode, with the development value of $1: $state"
+      return 1
+    fi
+    if [ "${3:-}" = secret ] && grep -qF -- "$2" <<<"$said"; then
+      echo "  FAILED  it shows the value of $1"
+      return 1
+    fi
+    echo "  ok  $mode: it doesn't start with the development value of $1"
+  }
+  for name in ACCOUNTS_TOKEN_PEPPER ACCOUNTS_ENCRYPTION_KEYRING ACCOUNTS_JWT_PRIVATE_KEY; do
+    refuses "$name" "$(development "$name")" secret
+  done
+  refuses ACCOUNTS_DELIVERY local
+  refuses ACCOUNTS_COOKIE_SECURE false
+  refuses ACCOUNTS_PUBLIC_URL http://localhost:8590
+  refuses SILICON_ACCOUNTS_BACKEND_URL http://localhost:8589
+  # The image itself says production, so a lost setting doesn't switch the checks off.
+  mode="without ACCOUNTS_ENVIRONMENT" flags=("${unnamed[@]}")
+  refuses ACCOUNTS_TOKEN_PEPPER "$(development ACCOUNTS_TOKEN_PEPPER)" secret
+  refuses ACCOUNTS_DELIVERY local
+)
 echo "two copies: everything passed"

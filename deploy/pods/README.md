@@ -38,7 +38,7 @@ end of this page, and removes it again.
 
 | setting | value | meaning |
 |---|---|---|
-| `ACCOUNTS_ENVIRONMENT` | `test` | no real mail, no production checks |
+| `ACCOUNTS_ENVIRONMENT` | `test` | no real mail, no production checks. Always set it: the image is in production mode without it |
 | `ACCOUNTS_DATABASE_URL` | `postgres://postgres:…@accounts-db:5432/accounts` | an empty Postgres 18 (the live one is 16 until the data moves) |
 | `SILICON_ACCOUNTS_BACKEND_URL` | `http://accounts:8080` | how the other services reach Accounts; it is in every address Accounts hands out |
 | `ACCOUNTS_PUBLIC_URL` | `http://localhost:8590` | the account site and the token issuer (`iss`). Nothing has to answer there, but every service must be told the same one |
@@ -233,6 +233,9 @@ dies while it sends it; receivers know it by its `event_id`.
    webhook is there once. In a second round it crashes in the middle of an import, which still ends with each row once.
 6. The data moves from Postgres 16 to 18 with a dump. The app gets every event it missed, in order, and new ones at once.
    The connections to the new one are encrypted and checked, and a database with a stranger's certificate is refused.
+7. The image starts in production mode with made-up values for the names in `deploy/pod.yaml` and nothing else: one copy
+   with only the names it needs, one with all of them. A development value stops the start, also when
+   `ACCOUNTS_ENVIRONMENT` is missing. Four names may be missing: the server starts and logs a warning for each.
 
 `deploy/pods/two-copies.sh IMAGE start` checks only that the image migrates, starts and answers.
 

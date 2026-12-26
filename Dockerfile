@@ -32,6 +32,8 @@ FROM gcr.io/distroless/cc-debian13:nonroot
 COPY --from=build /out/server /server
 # Every network interface; 127.0.0.1, the default elsewhere, would be reachable only from inside.
 ENV ACCOUNTS_BIND_ADDR=0.0.0.0:8080
+# A lost setting must not switch the production checks off. A practice run sets `test` itself.
+ENV ACCOUNTS_ENVIRONMENT=production
 EXPOSE 8080
 ENTRYPOINT ["/server"]
 CMD ["serve"]

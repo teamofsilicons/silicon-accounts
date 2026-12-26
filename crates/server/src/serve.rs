@@ -75,6 +75,12 @@ async fn run(settings: Settings) -> Result<(), (u8, String)> {
             "{var} is set but no longer read; remove it, or use its new name (.env.example lists every variable)"
         );
     }
+    if settings.environment.is_production() {
+        for (var, effect) in accounts_core::config::missing_in_production(|k| std::env::var(k).ok())
+        {
+            tracing::warn!(variable = var, "{var} is not set: {effect}");
+        }
+    }
     let db_url = crate::redact_database_url(settings.database_url.expose_secret());
     let pool = accounts_core::db::connect(&settings).await.map_err(|e| {
         (

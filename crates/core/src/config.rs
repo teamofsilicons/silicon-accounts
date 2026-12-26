@@ -155,6 +155,38 @@ pub fn retired_variables_set(lookup: impl Fn(&str) -> Option<String>) -> Vec<&'s
         .collect()
 }
 
+/// Settings a production server starts without, and what doesn't work then.
+const WANTED_IN_PRODUCTION: [(&str, &str); 4] = [
+    (
+        "ACCOUNTS_SITE_KEY",
+        "the account site can't pass on its visitors' addresses, so limits per address count all of them together",
+    ),
+    (
+        "ACCOUNTS_INTERNAL_TOKEN",
+        "Silicon Apps can't register or change apps here, nor send its mail",
+    ),
+    (
+        "ACCOUNTS_INTERFACES_INTERNAL_TOKEN",
+        "Silicon Interfaces can't register or change interfaces here",
+    ),
+    (
+        "ACCOUNTS_JWT_KEY_ID",
+        "access tokens are signed under the name of the development key, and those signed under another name are refused",
+    ),
+];
+
+/// The [`WANTED_IN_PRODUCTION`] settings that `lookup` finds missing or empty, each with what
+/// doesn't work without it.
+pub fn missing_in_production(
+    lookup: impl Fn(&str) -> Option<String>,
+) -> Vec<(&'static str, &'static str)> {
+    WANTED_IN_PRODUCTION
+        .iter()
+        .copied()
+        .filter(|(var, _)| lookup(var).is_none_or(|v| v.trim().is_empty()))
+        .collect()
+}
+
 /// Where the service runs. Production enables every safety check.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Environment {
@@ -1756,6 +1788,24 @@ mod tests {
         };
         assert!(Settings::from_lookup(with_old).is_ok());
         assert!(retired_variables_set(|_| None).is_empty());
+    }
+
+    #[test]
+    fn production_names_what_is_missing() {
+        let names = |lookup: &dyn Fn(&str) -> Option<String>| -> Vec<&'static str> {
+            missing_in_production(lookup)
+                .into_iter()
+                .map(|(var, _)| var)
+                .collect()
+        };
+        assert_eq!(names(&|_| None).len(), WANTED_IN_PRODUCTION.len());
+        assert!(names(&|_| Some("set".to_owned())).is_empty());
+        let empty_key =
+            |k: &str| Some(if k == "ACCOUNTS_SITE_KEY" { " " } else { "set" }.to_owned());
+        assert_eq!(names(&empty_key), ["ACCOUNTS_SITE_KEY"]);
+        for (var, _) in WANTED_IN_PRODUCTION {
+            assert!(VARIABLES.contains(&var), "{var} is not a setting");
+        }
     }
 
     #[test]

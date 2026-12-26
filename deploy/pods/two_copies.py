@@ -625,8 +625,30 @@ def after_move(run, state):
     check(sql(run, encrypted) == "t", "every connection to the database is encrypted")
 
 
+def production(run, state):
+    """The image as the real servers start it: copy 1 with only what deploy/pod.yaml needs, copy 2 with
+    every name in it."""
+    site, api = os.environ["ACCOUNTS_PUBLIC_URL"], os.environ["SILICON_ACCOUNTS_BACKEND_URL"]
+    for number, how in ((1, "with only the names it needs"), (2, "with every name")):
+        c = Copy(run, number)
+        c.wait_ready()
+        ok(f"{how}, it starts and answers /readyz")
+        found = c.call("GET", "/.well-known/openid-configuration").expect(200)
+        check(found["issuer"] == site, "the issuer is the account site", found["issuer"])
+        ours = {k: found[k] for k in ("token_endpoint", "userinfo_endpoint", "jwks_uri")}
+        check(all(v.startswith(f"{api}/") for v in ours.values()), "the API has its own address", ours)
+        keys = c.call("GET", "/.well-known/jwks.json").expect(200)["keys"]
+        check(os.environ["ACCOUNTS_JWT_KEY_ID"] in [k["kid"] for k in keys], "its signing key is published", keys)
+        check(c.call("GET", "/v1/dev/outbox").status == 404, "nobody can read codes from the development outbox")
+    encrypted = (
+        "select bool_and(s.ssl) from pg_stat_activity a join pg_stat_ssl s using (pid) "
+        "where a.client_addr is not null and a.datname = 'production'"
+    )
+    check(sql(run, encrypted) == "t", "every connection to the database is encrypted")
+
+
 if __name__ == "__main__":
-    parts = {"part1": part1, "part2": part2, "alone": alone, "before-move": before_move, "after-move": after_move}
+    parts = {"part1": part1, "part2": part2, "alone": alone, "before-move": before_move, "after-move": after_move, "production": production}
     parser = argparse.ArgumentParser()
     parser.add_argument("--run", required=True)
     parser.add_argument("part", choices=["start", *parts])

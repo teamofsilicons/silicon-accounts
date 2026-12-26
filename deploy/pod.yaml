@@ -29,7 +29,7 @@ env:
   ACCOUNTS_POSTMARK_FROM: The sender of our email
   ACCOUNTS_REPORT_RECIPIENTS: Who gets bug reports, separated by commas
   ACCOUNTS_PROFILE_DIRECTORY_APP_IDS: Apps that may read names and photos of all accounts, separated by commas
-  ACCOUNTS_JWT_KEY_ID: Name of the signing key in ACCOUNTS_JWT_PRIVATE_KEY
+  ACCOUNTS_JWT_KEY_ID: Name of the signing key in ACCOUNTS_JWT_PRIVATE_KEY, the one in use today. Without it the server warns and takes the name of the development key, and refuses tokens signed under another name
   ACCOUNTS_ENCRYPTION_CURRENT_VERSION: Which key of ACCOUNTS_ENCRYPTION_KEYRING encrypts new values
   ACCOUNTS_TWILIO_VERIFY_SERVICE_SID: The Twilio service that sends and checks SMS codes
   ACCOUNTS_TWILIO_MESSAGING_SERVICE_SID: Sends SMS codes when there is no Twilio Verify service
@@ -53,14 +53,16 @@ env:
 # them), and six that production refuses to change: ACCOUNTS_OTP_TTL_SECONDS, ACCOUNTS_OTP_LOCK_SECONDS,
 # ACCOUNTS_ACCESS_TOKEN_TTL_SECONDS, ACCOUNTS_EXPOSE_DEV_OUTBOX, ACCOUNTS_WEBHOOK_ALLOW_PRIVATE and
 # ACCOUNTS_FEDERATION_ALLOW_LOOPBACK.
+# The server also starts without ACCOUNTS_JWT_KEY_ID, ACCOUNTS_SITE_KEY, ACCOUNTS_INTERNAL_TOKEN and
+# ACCOUNTS_INTERFACES_INTERNAL_TOKEN, and then logs one warning for each. They belong here all the same.
 secrets:
   - ACCOUNTS_DATABASE_URL
   - ACCOUNTS_TOKEN_PEPPER          # these three must be the ones in use today, or everybody has to sign in again
   - ACCOUNTS_ENCRYPTION_KEYRING
   - ACCOUNTS_JWT_PRIVATE_KEY
-  - ACCOUNTS_SITE_KEY              # the same value as the account site on Vercel
-  - ACCOUNTS_INTERNAL_TOKEN        # the same value as Silicon Apps
-  - ACCOUNTS_INTERFACES_INTERNAL_TOKEN   # the same value as Silicon Interfaces
+  - ACCOUNTS_SITE_KEY              # the same value as the account site on Vercel; without it, limits per address count all visitors of the site together
+  - ACCOUNTS_INTERNAL_TOKEN        # the same value as Silicon Apps; without it, Silicon Apps can't register or change apps here, nor send its mail
+  - ACCOUNTS_INTERFACES_INTERNAL_TOKEN   # the same value as Silicon Interfaces; without it, Silicon Interfaces can't register or change interfaces here
   - ACCOUNTS_POSTMARK_SERVER_TOKEN
   - ACCOUNTS_TWILIO_ACCOUNT_SID
   - ACCOUNTS_TWILIO_AUTH_TOKEN
@@ -90,7 +92,7 @@ optional:
   - ACCOUNTS_TWILIO_API_URL
   - ACCOUNTS_TWILIO_VERIFY_API_URL
 calls: [organizations, ting]
-size: { cpu: 250m, memory: 256Mi, memory_limit: 512Mi, tmp: 16Mi }
+size: { cpu: 250m, memory: 128Mi, memory_limit: 512Mi, tmp: 16Mi }
 scale: { min: 1, max: 6, cpu_percent: 70 }
 max_request_mb: 50               # user imports; every other request is far smaller
 max_request_seconds: 300         # the same imports over a slow line
