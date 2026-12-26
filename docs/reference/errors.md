@@ -365,6 +365,7 @@ A proof that doesn't verify is never an error: `POST /v1/proofs/verify` answers 
 |---|---|---|
 | `internal` | 500 | A fault on our side. Retry later. If it continues, report the `details.request_id` so we can find the request. |
 | `database_unavailable` | 503 | the database is unreachable; nothing was changed; retry in a few seconds |
+| `server_stopping` | 503 | only from `/readyz`: this server is stopping; another one answers |
 | `request_timeout` | 503 | the request ran past its time budget (30 s, 60 s for uploads, 5 min for imports) |
 | `web_not_built` | 503 | (static hosting only) the account site build is incomplete |
 | `dev_outbox_disabled` | 404 | the development outbox is off |

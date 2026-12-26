@@ -76,7 +76,6 @@ section).
 | `SILICON_ACCOUNTS_BACKEND_URL` | `https://backend.accounts.teamofsilicons.com` | this host, as handed out to programs |
 | `ACCOUNTS_SITE_KEY` | a random value of at least 32 characters, the same in both Vercel projects | lets the two sites name each visitor's address |
 | `SILICON_DEVELOPERS_URL` | `https://developers.teamofsilicons.com` | the developer site; its sign-in returns to exactly `/auth/callback` there |
-| `SILICON_INTERFACES_BACKEND_URL` | `https://backend.interfaces.teamofsilicons.com`, set only when that address answers | from then on, saved logo links of interfaces are shown with it (the saved links stay as they are) |
 
 Other apps' addresses have defaults (`crates/core/src/endpoints.rs`, `.env.example`).
 Preserve all unrelated DNS records.

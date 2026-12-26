@@ -23370,7 +23370,7 @@
             "$ref": "#/components/responses/InternalError"
           },
           "503": {
-            "description": "Not ready: the database is unreachable.",
+            "description": "Not ready: the database is unreachable (`database_unavailable`), or this server is stopping (`server_stopping`).",
             "headers": {
               "X-Request-Id": {
                 "$ref": "#/components/headers/RequestId"

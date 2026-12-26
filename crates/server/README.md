@@ -79,9 +79,8 @@ visitors that would be the site's address, so the site names the visitor in
 
 Saved links are never rewritten. The database keeps a photo's link as `{ACCOUNTS_PUBLIC_URL}/v1/photos/{id}`,
 and everything read from it shows `{SILICON_ACCOUNTS_BACKEND_URL}/v1/photos/{id}` (`accounts_core::pfp`).
-Accounts also keeps a copy of each interface's logo links for the sign-in page. Set
-`SILICON_INTERFACES_BACKEND_URL` once the new Silicon Interfaces backend answers, and the links with its
-old address are shown with the new one. Until it is set they are shown as they are.
+Accounts also keeps a copy of each interface's logo links for the sign-in page. Links with the old address of
+Silicon Interfaces are shown with `SILICON_INTERFACES_BACKEND_URL`.
 
 The developer platform (Next.js, [silicon-developers](https://github.com/teamofsilicons/silicon-developers); `SILICON_DEVELOPERS_URL`,
 `https://developers.teamofsilicons.com`; `http://localhost:8600` locally) is a separate site in

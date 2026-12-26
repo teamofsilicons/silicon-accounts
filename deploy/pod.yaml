@@ -18,7 +18,7 @@ env:
   SILICON_ORGANIZATIONS_URL: Where people run their organizations
   SILICON_ORGANIZATIONS_BACKEND_URL: Where Silicon Organizations answers
   SILICON_TING_BACKEND_URL: Where Silicon Ting answers
-  SILICON_INTERFACES_BACKEND_URL: Where Silicon Interfaces answers. Set it only once that address works; empty shows saved logos with the old one
+  SILICON_INTERFACES_BACKEND_URL: Where Silicon Interfaces answers; saved logo links with its old address are shown with this one
   SILICON_APPS_URL: The page where people make apps
   SILICON_DEVELOPERS_URL: The developer site; its sign-in returns to this address
   ACCOUNTS_DOCS_URL: The published docs
@@ -67,7 +67,6 @@ secrets:
   - ACCOUNTS_GOOGLE_CLIENT_SECRET
   - ACCOUNTS_APPLE_PRIVATE_KEY
 optional:
-  - SILICON_INTERFACES_BACKEND_URL
   - ACCOUNTS_IRIS_BASE_URL
   - ACCOUNTS_IP_TIMEZONE_HEADERS
   - ACCOUNTS_PROFILE_DIRECTORY_APP_IDS
@@ -92,7 +91,7 @@ optional:
   - ACCOUNTS_TWILIO_VERIFY_API_URL
 calls: [organizations, ting]
 size: { cpu: 250m, memory: 256Mi, memory_limit: 512Mi, tmp: 16Mi }
-scale: { min: 2, max: 6, cpu_percent: 70 }
+scale: { min: 1, max: 6, cpu_percent: 70 }
 max_request_mb: 50               # user imports; every other request is far smaller
 max_request_seconds: 300         # the same imports over a slow line
 stop_seconds: 30                 # it stops by itself within 25

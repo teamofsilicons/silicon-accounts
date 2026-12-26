@@ -39,6 +39,9 @@ answers, otherwise **503**:
 }
 ```
 
+A server that was told to stop also answers **503**, with the code `server_stopping` and without `database`.
+It finishes the requests it has; another server answers new ones.
+
 ## `GET /v1/meta`
 
 What this deployment is. Public.

@@ -367,9 +367,9 @@ pub struct Settings {
     pub organizations_url: String,
     /// SILICON_ORGANIZATIONS_BACKEND_URL without a trailing slash.
     pub organizations_backend_url: String,
-    /// SILICON_INTERFACES_BACKEND_URL without a trailing slash. When set, saved links to files of
-    /// interfaces (logos, backgrounds) are shown with it ([`Settings::interface_file`]).
-    pub interfaces_backend_url: Option<String>,
+    /// SILICON_INTERFACES_BACKEND_URL without a trailing slash. Saved links to files of interfaces
+    /// (logos, backgrounds) are shown with it ([`Settings::interface_file`]).
+    pub interfaces_backend_url: String,
     /// Ting API origin for Silicon account delivery.
     pub ting_url: String,
     /// ACCOUNTS_DOCS_URL: where the published docs live (`GET /v1/meta` `docs_url`).
@@ -672,7 +672,7 @@ impl Settings {
             silicon_apps_url: endpoints::APPS_SITE.into(),
             organizations_url: endpoints::ORGANIZATIONS_SITE.into(),
             organizations_backend_url: endpoints::ORGANIZATIONS_BACKEND.into(),
-            interfaces_backend_url: None,
+            interfaces_backend_url: endpoints::INTERFACES_BACKEND.into(),
             ting_url: endpoints::TING_BACKEND.into(),
             docs_url: DEFAULT_DOCS_URL.into(),
             developer_url: if prod {
@@ -1021,17 +1021,17 @@ impl Settings {
             endpoints::ORGANIZATIONS_BACKEND,
         );
         // Browsers load the links this address goes into, so a wrong one must stop the start.
-        s.interfaces_backend_url = r.opt("SILICON_INTERFACES_BACKEND_URL").and_then(|v| {
+        if let Some(v) = r.opt("SILICON_INTERFACES_BACKEND_URL") {
             let url = v.trim_end_matches('/');
             if origin_of(url).as_deref() == Some(url) && (!prod || url.starts_with("https://")) {
-                return Some(url.to_string());
+                s.interfaces_backend_url = url.to_string();
+            } else {
+                r.problem(
+                    "SILICON_INTERFACES_BACKEND_URL",
+                    "must be an origin like https://backend.interfaces.example.com, without a path; production requires https",
+                );
             }
-            r.problem(
-                "SILICON_INTERFACES_BACKEND_URL",
-                "must be an origin like https://backend.interfaces.example.com, without a path; production requires https",
-            );
-            None
-        });
+        }
         s.silicon_apps_url = r.http_url("SILICON_APPS_URL", endpoints::APPS_SITE);
         s.docs_url = r.http_url("ACCOUNTS_DOCS_URL", DEFAULT_DOCS_URL);
         let developer_default = if prod {
@@ -1248,17 +1248,15 @@ impl Settings {
     }
 
     /// The link to show for a saved link to a file of Silicon Interfaces (a logo, a sign-in
-    /// background): its old address becomes `SILICON_INTERFACES_BACKEND_URL`, when that is set.
+    /// background): its old address becomes `SILICON_INTERFACES_BACKEND_URL`.
     /// The saved link stays as it is, and so does a link to anywhere else.
     pub fn interface_file(&self, saved: &str) -> String {
-        match (
-            &self.interfaces_backend_url,
-            saved
-                .strip_prefix(crate::endpoints::OLD_INTERFACES_BACKEND)
-                .filter(|path| path.starts_with("/v1/")),
-        ) {
-            (Some(backend), Some(path)) => format!("{backend}{path}"),
-            _ => saved.to_string(),
+        match saved
+            .strip_prefix(crate::endpoints::OLD_INTERFACES_BACKEND)
+            .filter(|path| path.starts_with("/v1/"))
+        {
+            Some(path) => format!("{}{path}", self.interfaces_backend_url),
+            None => saved.to_string(),
         }
     }
 
@@ -1548,11 +1546,11 @@ mod tests {
 
         let mut s = Settings::for_tests();
         assert_eq!(
-            s.interface_files(logo.clone(), branding.clone()),
-            (logo.clone(), branding.clone()),
-            "not before the address is set"
+            s.interface_files(logo.clone(), json!({})).0.as_deref(),
+            Some("https://backend.interfaces.teamofsilicons.com/v1/files/a.png?v=2"),
+            "with the address every deployment has unless it sets its own"
         );
-        s.interfaces_backend_url = Some("https://backend.interfaces.acme.test".into());
+        s.interfaces_backend_url = "https://backend.interfaces.acme.test".into();
         let shown = s.interface_files(logo, branding);
         assert_eq!(
             shown,
@@ -1634,7 +1632,7 @@ mod tests {
     }
 
     #[test]
-    fn the_interfaces_backend_is_an_origin_and_has_no_default() {
+    fn the_interfaces_backend_is_an_origin() {
         let read = |value: &str| {
             Settings::from_lookup(lookup(&[("SILICON_INTERFACES_BACKEND_URL", value)]))
                 .map(|s| s.interfaces_backend_url)
@@ -1643,11 +1641,11 @@ mod tests {
             Settings::from_lookup(lookup(&[]))
                 .expect("valid")
                 .interfaces_backend_url,
-            None
+            "https://backend.interfaces.teamofsilicons.com"
         );
         assert_eq!(
             read("https://backend.interfaces.acme.test/").expect("valid"),
-            Some("https://backend.interfaces.acme.test".into())
+            "https://backend.interfaces.acme.test"
         );
         for wrong in ["backend.interfaces.acme.test", "https://acme.test/v1"] {
             assert!(read(wrong).is_err(), "{wrong}");
