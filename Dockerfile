@@ -3,9 +3,12 @@
 # once before a new version. It holds one program and nothing else: no shell, no website (that one
 # is on Vercel), no settings and no secrets. deploy/pods/README.md says how to run it.
 
-# The same Rust as rust-toolchain.toml, which stays out of the build so nothing is downloaded twice.
-FROM rust:1.98.0-bookworm AS rust
+# The Rust of rust-toolchain.toml; it is fetched here when the image has another one. Debian here and
+# in the last stage must be the same: a program built on 13 doesn't start on 12.
+FROM rust:1-trixie AS rust
 WORKDIR /src
+COPY rust-toolchain.toml .
+RUN rustup toolchain install --no-self-update && rustc --version
 
 # The list of libraries with empty crates around it. It changes only when a Cargo file changes, so
 # the libraries below are built once and then come from Docker's cache.
@@ -25,7 +28,7 @@ RUN find crates vendor migrations -type f -exec touch {} + \
     && cargo build --release --locked -p silicon-accounts-server --bin server \
     && install -D target/release/server /out/server
 
-FROM gcr.io/distroless/cc-debian12:nonroot
+FROM gcr.io/distroless/cc-debian13:nonroot
 COPY --from=build /out/server /server
 # Every network interface; 127.0.0.1, the default elsewhere, would be reachable only from inside.
 ENV ACCOUNTS_BIND_ADDR=0.0.0.0:8080
