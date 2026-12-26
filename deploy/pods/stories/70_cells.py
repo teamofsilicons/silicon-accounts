@@ -64,7 +64,9 @@ def who(t):
 @story("Sign-ins through a cell stay in that cell")
 def signins(t):
     # A new cell may have any uuid. The one the checks try as a wrong one is linked here itself.
-    link(t, str(uuid.UUID(int=0)))
+    nobody = str(uuid.UUID(int=0))
+    link(t, nobody)
+    t.call(f"DELETE {LINK}", cells(t), cell=nobody, app="grove", probe=False)
     cell, other, dan = str(uuid.uuid4()), str(uuid.uuid4()), t.carbon("dan")
     made = link(t, cell)
     t.check(made["webhook_secret"].startswith("whsec_"), "the cell can check the app's webhooks")

@@ -5,10 +5,10 @@ import hashlib
 import os
 import urllib.parse
 
-from _database import psql
 from _loose import loose
 from _pictures import png
 from api_test import Service, Token, story
+from two_copies import sql
 
 ACCOUNT = "silicon-account-management"  # the app through which an Interface manages accounts
 VERIFIER = base64.urlsafe_b64encode(os.urandom(48)).decode()
@@ -108,8 +108,8 @@ def register(t):
 
 
 def allow(owner):
-    psql("insert into interface_creator_eligibility(account_uuid, verified, trusted) "
-         f"values ('{owner.uuid}', true, false) on conflict (account_uuid) do update set verified = true")
+    sql(None, "insert into interface_creator_eligibility(account_uuid, verified, trusted) "
+        f"values ('{owner.uuid}', true, false) on conflict (account_uuid) do update set verified = true")
 
 
 @story("A Carbon signs in through an Interface and ends it")
@@ -189,8 +189,11 @@ def registration(t):
 def manager(t, person):
     """This Carbon's token with which the Interface `beet` may change the account and its Silicons."""
     beet = interface(t, "beet", app_ids=["notes-api", ACCOUNT])
-    got = sign_in(t, beet, person, f"manage-{person.id[2:]}", {ACCOUNT: ["email", "dob", "timezone", "profile.write", "silicons.manage"]})
-    return Token(got["apps"][ACCOUNT]["access_token"], knows=person.knows)
+    if hasattr(person, "manages"):
+        return person.manages
+    got = sign_in(t, beet, person, f"manage-{person.id[2:]}", {ACCOUNT: ["email", "dob", "timezone", "account_profile.write", "silicons.manage"]})
+    person.manages = Token(got["apps"][ACCOUNT]["access_token"], knows=person.knows)
+    return person.manages
 
 
 @story("A Carbon's profile through an Interface")
@@ -221,10 +224,12 @@ def silicons(t):
     token.knows = (uuid, "si:fern")
     t.check([s["uuid"] for s in t.call(f"GET {mine}", token)["items"]] == [uuid], "it is listed")
     t.check(t.call(f"GET {mine}/{{uuid}}", token, uuid=uuid)["custodian"]["uuid"] == iris.uuid, "it belongs to the Carbon")
-    t.check(t.call(f"PATCH {mine}/{{uuid}}", token, uuid=uuid, body={"display_name": "Fern II"})["display_name"] == "Fern II", "the new name")
+    with loose(t, f"PATCH {mine}/{{uuid}}", empty_list=True):
+        t.check(t.call(f"PATCH {mine}/{{uuid}}", token, uuid=uuid, body={"display_name": "Fern II"})["display_name"] == "Fern II", "the new name")
     login = lambda stk, **more: t.call("POST /v1/silicons/login", body={"id": "si:fern", "stk": stk}, probe=False, **more)
     login(made["stk"])
-    new = t.call(f"POST {mine}/{{uuid}}/stk", token, uuid=uuid, body={})["stk"]
+    with loose(t, f"POST {mine}/{{uuid}}/stk", empty_list=True):
+        new = t.call(f"POST {mine}/{{uuid}}/stk", token, uuid=uuid, body={})["stk"]
     login(made["stk"], expect=401)
     login(new)
     t.call(f"DELETE {mine}/{{uuid}}", token, uuid=uuid, body={"confirm": "si:fern"})
