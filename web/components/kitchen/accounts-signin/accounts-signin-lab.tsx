@@ -376,7 +376,7 @@ function CreateAccount({ variant = "new" }: { variant?: "new" | "taken" | "impor
         />
         {taken ? (
           <div className={styles.suggestions}>
-            {["saket-2", "saket-dev"].map(free => <Button key={free} size="xs" variant="soft" onClick={() => setId(free)}>c:{free}</Button>)}
+            {["saket-2", "saket-dev"].map(free => <Button key={free} size="xs" variant="soft" onClick={() => setId(free)}>{`c:${free}`}</Button>)}
           </div>
         ) : null}
       </div>
@@ -397,7 +397,7 @@ function Done() {
         <Avatar name={ME.name} size="xl" />
         <span className={styles.doneWho}><strong>{ME.name}</strong><span>{ME.id}</span></span>
       </div>
-      <Button variant="secondary" className={styles.wide} onClick={noop}>Continue to {APP}</Button>
+      <Button variant="secondary" className={styles.wide} onClick={noop}>{`Continue to ${APP}`}</Button>
     </Screen>
   );
 }
@@ -437,7 +437,7 @@ export function AccountsSigninLab() {
         <SegmentedControl size="sm" label="Step" options={FLOWS[flow].steps.map(step => ({ value: step, label: STATES[step].label }))} value={state} onValueChange={value => setState(value as Step)} />
         <SegmentedControl size="sm" label="Style" options={[{ value: "default", label: "Default (Accounts)" }, { value: "app", label: "App's own (Acme Notes)" }]} value={style} onValueChange={value => setStyle(value as Style)} />
         <SegmentedControl size="sm" label="Look" options={[{ value: "plain", label: "Plain" }, { value: "sky", label: "Sky" }, { value: "painted", label: "Painted" }, { value: "watercolour", label: "Watercolour" }, { value: "app", label: "App colour" }, { value: "columns", label: "Columns" }]} value={look} onValueChange={value => setLook(value as Look)} />
-        {look === "watercolour" ? <Button size="sm" variant="secondary" onClick={() => setSeed(Math.random())}>New Painting · {paletteName(seed)}</Button> : null}
+        {look === "watercolour" ? <Button size="sm" variant="secondary" onClick={() => setSeed(Math.random())}>{`New Painting · ${paletteName(seed)}`}</Button> : null}
         <SegmentedControl size="sm" label="Layout" options={[{ value: "horizontal", label: "Horizontal" }, { value: "vertical", label: "Vertical" }]} value={layout} onValueChange={value => setLayout(value as Layout)} />
       </div>
       <main className={styles.page}>

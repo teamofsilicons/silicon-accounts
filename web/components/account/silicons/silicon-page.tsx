@@ -358,7 +358,7 @@ function DeleteSection({ silicon, onDeleted }: { silicon: ManagedSilicon; onDele
           {error ? <p className={styles.error} role="alert">{error}</p> : null}
           <Actions>
             <Button variant="ghost" onClick={() => setOpen(false)} disabled={remove.isPending}>Cancel</Button>
-            <Button variant="danger" loading={remove.isPending} onClick={() => void run()}>Delete {silicon.display_name || "It"}</Button>
+            <Button variant="danger" loading={remove.isPending} onClick={() => void run()}>{`Delete ${silicon.display_name || "It"}`}</Button>
           </Actions>
         </Ask>
       </Row>

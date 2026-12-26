@@ -100,7 +100,7 @@ export function Complete({ flow }: CompleteProps) {
           noFocus
         />
         <StepActions>
-          <ButtonLink href={redirectTo} external variant="secondary" className={styles.wide} onClick={continueOnce}>Back to {appName}</ButtonLink>
+          <ButtonLink href={redirectTo} external variant="secondary" className={styles.wide} onClick={continueOnce}>{`Back to ${appName}`}</ButtonLink>
         </StepActions>
       </>
     );
@@ -117,7 +117,7 @@ export function Complete({ flow }: CompleteProps) {
       />
       <StepActions>
         <ButtonLink href={redirectTo} external variant="secondary" className={styles.wide} onClick={continueOnce}>
-          Continue to {appName}
+          {`Continue to ${appName}`}
         </ButtonLink>
       </StepActions>
     </div>

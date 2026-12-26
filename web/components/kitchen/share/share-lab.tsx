@@ -216,7 +216,7 @@ function Handshake() {
         </div> : null}
 
         <div className={styles.stack2}>
-          <Button size="lg" onClick={noop}>Continue to {APP.name}</Button>
+          <Button size="lg" onClick={noop}>{`Continue to ${APP.name}`}</Button>
           <Button variant="ghost" onClick={noop}>Cancel</Button>
         </div>
         <p className={styles.foot2}>You can remove {APP.name} any time in <Link href="/apps">Connected Apps</Link>.</p>
@@ -324,7 +324,7 @@ function Permissions() {
 
         <div className={styles.actions4}>
           <Button variant="secondary" onClick={noop}>Cancel</Button>
-          <Button onClick={noop}>Authorize {APP.name}</Button>
+          <Button onClick={noop}>{`Authorize ${APP.name}`}</Button>
         </div>
         <p className={styles.redirect}>Authorizing will take you to <strong>https://{APP.domain}</strong></p>
       </div>

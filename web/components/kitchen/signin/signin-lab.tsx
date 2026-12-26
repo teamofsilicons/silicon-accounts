@@ -325,7 +325,7 @@ function IconRows({ flow, panel, quiet, state = "signin" }: { flow: HostedFlow; 
           <div className={styles.continueAs}>
             <AccountRow account={flow.signed_in_as} />
             <div className={styles.choices}>
-              <Button className={flowStyles.wide} onClick={() => undefined}>Continue as {flow.signed_in_as.display_name.split(/\s+/)[0]}</Button>
+              <Button className={flowStyles.wide} onClick={() => undefined}>{`Continue as ${flow.signed_in_as.display_name.split(/\s+/)[0]}`}</Button>
               <Button variant="soft" className={flowStyles.wide} onClick={() => undefined}>Use Another Account</Button>
             </div>
           </div>

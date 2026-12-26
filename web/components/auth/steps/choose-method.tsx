@@ -205,7 +205,7 @@ export function ChooseMethod({ flow, ctl, notice, memory, onSent, changing, onBa
       <AccountRow account={signedIn} />
       <StepActions>
         <Button className={styles.wide} loading={busy === "continue"} disabled={busy === "switch"} onClick={() => void continueAs()}>
-          Continue as {firstName(signedIn.display_name)}
+          {`Continue as ${firstName(signedIn.display_name)}`}
         </Button>
         <Button variant="soft" className={styles.wide} loading={busy === "switch"} disabled={busy === "continue"} onClick={() => void chooseAnother()}>
           Use Another Account
