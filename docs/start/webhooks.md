@@ -27,10 +27,10 @@ curl -s -u "briefcase:$BRIEFCASE_APP_SECRET" \
 ```
 
 ```json
-{"events":null,"secret":"whsec_W1R3u9l25YmDv906DMbhc4REXN-rdU9Bio7vVGFFJQ8","url":"https://briefcase.example/webhooks/accounts"}
+{"events":null,"secret":"whsec_example-only-not-a-real-secret","url":"https://briefcase.example/webhooks/accounts"}
 ```
 
-We captured the responses on this page from a local Silicon Accounts stack. Account UUIDs outside signed test vectors are normalized to illustrative UUIDv4 values; webhook URLs use this example's `https` URL. Every delivery looks like this one. It is also a test vector: its secret was `whsec_7ex-O5r8O_UITcSX_bYEmzre7Lu_RXN1XFFBA9Ozif0`.
+We captured the responses on this page from a local Silicon Accounts stack. The value marked `example-only` is made up. Account UUIDs outside signed test vectors are normalized to illustrative UUIDv4 values; webhook URLs use this example's `https` URL. Every delivery looks like this one. It is also a test vector: its secret was `whsec_7ex-O5r8O_UITcSX_bYEmzre7Lu_RXN1XFFBA9Ozif0`.
 
 ```http
 POST /webhooks/accounts HTTP/1.1

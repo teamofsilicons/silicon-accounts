@@ -60,7 +60,7 @@
         "allowed_email_domains": []
       },
       "webhook_url": "http://127.0.0.1:8593/briefcase/webhooks",
-      "webhook_secret": "whsec_xp1TbBVqPjD74gtqOKEkhRvHYvz8rtBjWjoUxEdLmn0",
+      "webhook_secret": "whsec_test-only-briefcase-not-a-real-secret-xxxxx",
       "testkit": {
         "category": "files",
         "purpose": "Every sign-in method with the default Silicon Accounts look; the User verification receiver (dm saves files here).",
@@ -173,7 +173,7 @@
         "allowed_email_domains": []
       },
       "webhook_url": "http://127.0.0.1:8593/dm/webhooks",
-      "webhook_secret": "whsec_zUpC02FM_og8hd3mYrqekmGvWZvl1gUFbMIJ2AbtO_E",
+      "webhook_secret": "whsec_test-only-dm-not-a-real-secret-xxxxxxxxxxxx",
       "testkit": {
         "category": "messaging",
         "purpose": "Requires a phone number (added on its details page when the Carbon has none); issues User verification proofs to Briefcase.",
@@ -249,7 +249,7 @@
         "allowed_email_domains": []
       },
       "webhook_url": "http://127.0.0.1:8593/commit/webhooks",
-      "webhook_secret": "whsec_BZ5Jw79Mkod1ARFH4UPiiC7j-XxJaAzwbBCIS62gW18",
+      "webhook_secret": "whsec_test-only-commit-not-a-real-secret-xxxxxxxx",
       "testkit": {
         "category": "todos",
         "purpose": "Email + Google; issues App verification proofs to Remind and Waveform.",
@@ -326,7 +326,7 @@
         "allowed_email_domains": []
       },
       "webhook_url": "http://127.0.0.1:8593/waveform/webhooks",
-      "webhook_secret": "whsec_8HdqMnnAJy-TUKvdwQiOsbakpzAkvu2J5DmNnwmp0vM",
+      "webhook_secret": "whsec_test-only-waveform-not-a-real-secret-xxxxxx",
       "testkit": {
         "category": "voice",
         "purpose": "Google + Apple only (no codes); receives App verification proofs from Commit.",
@@ -393,7 +393,7 @@
         "allowed_email_domains": []
       },
       "webhook_url": "http://127.0.0.1:8593/remind/webhooks",
-      "webhook_secret": "whsec_vt-J0XTLv2wNHTPvNkCwx4mmfysBKKgYqrJcrSx_Bmw",
+      "webhook_secret": "whsec_test-only-remind-not-a-real-secret-xxxxxxxx",
       "testkit": {
         "category": "reminders",
         "purpose": "Email only; Silicons sign in with short-lived tokens; receives App verification proofs from Commit.",
@@ -464,7 +464,7 @@
         "allowed_email_domains": []
       },
       "webhook_url": "http://127.0.0.1:8593/browser/webhooks",
-      "webhook_secret": "whsec_bxdXfcyp8Z03bs4T7eQgEwHV4efQYl7Lo4jxqYuUEh0",
+      "webhook_secret": "whsec_test-only-browser-not-a-real-secret-xxxxxxx",
       "testkit": {
         "category": "silicon browser",
         "purpose": "Silicon-heavy app: most sign-ins are Silicons using short-lived tokens.",
@@ -606,7 +606,7 @@
         "allowed_email_domains": []
       },
       "webhook_url": "http://127.0.0.1:8593/interface/webhooks",
-      "webhook_secret": "whsec_B0NrDM4gN8Skzk4kVbiPeKVUAMqB7EjLeqVU5cdL0Rc",
+      "webhook_secret": "whsec_test-only-interface-not-a-real-secret-xxxxx",
       "testkit": {
         "category": "silicon interface",
         "purpose": "All methods, remember browser, and prompt=select_account on its sign-in links (the \"Continue as\" chooser).",
@@ -720,7 +720,7 @@
         "allowed_email_domains": []
       },
       "webhook_url": "http://127.0.0.1:8593/acme-notes/webhooks",
-      "webhook_secret": "whsec_CC5WxebmSGGI_pS3Zk9i5WgWXUidY6-18m8c57y45F8",
+      "webhook_secret": "whsec_test-only-acme-notes-not-a-real-secret-xxxx",
       "testkit": {
         "category": "external (notes)",
         "purpose": "Bring-your-own Google client (the mock must see acme’s client id) and heavy custom branding.",
@@ -828,7 +828,7 @@
         "allowed_email_domains": []
       },
       "webhook_url": "http://127.0.0.1:8593/pixel-studio/webhooks",
-      "webhook_secret": "whsec_3wvH28FgxfTQMlqL7uug1zDYbHjUKWY3qwAVk45NWB8",
+      "webhook_secret": "whsec_test-only-pixel-studio-not-a-real-secret-xx",
       "testkit": {
         "category": "external (design)",
         "purpose": "Loud branding at the extremes: pink primary, sharp corners, outline buttons, Space Grotesk, minimal layout, dots.",
@@ -962,7 +962,7 @@
         "allowed_email_domains": []
       },
       "webhook_url": "http://127.0.0.1:8593/ledgerly/webhooks",
-      "webhook_secret": "whsec_hGZYsYHnQDsVZjcJVluA0o-uaoh1t9wm2RmeS6TRjDw",
+      "webhook_secret": "whsec_test-only-ledgerly-not-a-real-secret-xxxxxx",
       "testkit": {
         "category": "external (finance)",
         "purpose": "Requires phone and date of birth, optional timezone, sign-up allowed; a two-step flow with a review page.",
@@ -1068,7 +1068,7 @@
         ]
       },
       "webhook_url": "http://127.0.0.1:8593/campus-connect/webhooks",
-      "webhook_secret": "whsec_eiEICaDQ8Xrvd0TjrmVbLorReLrKSBM4lCmLudjZ00g",
+      "webhook_secret": "whsec_test-only-campus-connect-not-a-real-secret-",
       "testkit": {
         "category": "external (education)",
         "purpose": "Only university.test addresses may sign in (email and Google); Google hosted domain hint.",
@@ -1138,7 +1138,7 @@
         "allowed_email_domains": []
       },
       "webhook_url": "http://127.0.0.1:8593/legacy-crm/webhooks",
-      "webhook_secret": "whsec_9LTjWJSN2AyinLqBZXh7YpIGSnCsFwOPaABqneRw50M",
+      "webhook_secret": "whsec_test-only-legacy-crm-not-a-real-secret-xxxx",
       "testkit": {
         "category": "external (crm)",
         "purpose": "Import target for the dirty CSV fixtures; sign-up is closed so only imported (or existing) accounts get in.",
@@ -1244,7 +1244,7 @@
         "allowed_email_domains": []
       },
       "webhook_url": "http://127.0.0.1:8593/orbit-games/webhooks",
-      "webhook_secret": "whsec_PtLTpSoLSK3dp2tZxWjoajOeVrl0vOelZ6jMZYpEtgE",
+      "webhook_secret": "whsec_test-only-orbit-games-not-a-real-secret-xxx",
       "testkit": {
         "category": "external (games)",
         "purpose": "Apple only with its own Apple Services ID (BYO), embedded as an iframe from an allowed origin, compact density.",

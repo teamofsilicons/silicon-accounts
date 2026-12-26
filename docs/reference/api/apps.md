@@ -445,7 +445,7 @@ production the URL must be https and reach a public address
   effect (null = every update), not an echo of what you sent.
 
 ```json
-{ "url": "https://app.example/hooks/accounts", "secret": "whsec_8LgRbzxd9LxcEbtBTPvcSHb4asLvlAskd-SVFU20-oY", "events": null }
+{ "url": "https://app.example/hooks/accounts", "secret": "whsec_example-only-not-a-real-secret", "events": null }
 ```
 
 Saving it again, to another URL:

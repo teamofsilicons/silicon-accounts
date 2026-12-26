@@ -35,7 +35,7 @@ fn notes_app() -> Value {
             "branding": {"radius": 24}
         },
         "webhook_url": "http://127.0.0.1:8593/notes-x/webhooks",
-        "webhook_secret": "whsec_notesxnotesxnotesxnotesx",
+        "webhook_secret": "whsec_test-only-not-a-real-secret",
         "testkit": {"ignored": true}
     })
 }
@@ -124,7 +124,7 @@ async fn sync_creates_apps_with_owners_secrets_and_webhooks() {
     assert!(!config.to_string().contains("GOCSPX"));
     assert_eq!(
         ctx.state.keys.keyring.decrypt_string(&wh).expect("decrypt"),
-        "whsec_notesxnotesxnotesxnotesx"
+        "whsec_test-only-not-a-real-secret"
     );
 
     // Re-sync: identity follows, the sign-in setup stays, a new secret replaces the old one

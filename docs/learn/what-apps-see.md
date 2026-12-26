@@ -180,7 +180,7 @@ Tokens show the account as it was at sign-in; webhooks tell you when it changes.
 curl -s -X PUT -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$ACCOUNTS_APP_ID/webhook" \
   -H 'Content-Type: application/json' -H 'Idempotency-Key: set-webhook-1' \
   -d '{"url": "https://briefcase.example/hooks/accounts"}'
-# {"events":null,"secret":"whsec_ha5wDQgUlYp64OOPVqUSpWQMAPvF7fkye6atRTmyXMY","url":"https://briefcase.example/hooks/accounts"}
+# {"events":null,"secret":"whsec_example-only-not-a-real-secret","url":"https://briefcase.example/hooks/accounts"}
 ```
 
 The first PUT makes the signing secret and shows it once. Later PUTs keep it (`"secret": null`)

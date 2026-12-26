@@ -337,7 +337,7 @@ function ProvidersSection({ carbon, meta, metaError, metaPending, metaRetrying, 
               {connectable.map(provider => (
                 <Button key={provider} variant="secondary" size="sm" onClick={() => void start(provider)} loading={connecting === provider} disabled={connecting !== null && connecting !== provider}>
                   <ProviderMark provider={provider} />
-                  Connect {PROVIDER_NAMES[provider]}
+                  {`Connect ${PROVIDER_NAMES[provider]}`}
                 </Button>
               ))}
             </div>

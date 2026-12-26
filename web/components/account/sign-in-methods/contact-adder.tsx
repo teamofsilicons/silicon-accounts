@@ -145,7 +145,7 @@ export function ContactAdder({ channel, existing, defaultCountry = "US", startOp
       {step.kind === "closed" ? (
         <Button ref={opener} type="button" variant="secondary" size="sm" className={styles.addButton} onClick={open}>
           <Plus size={16} strokeWidth={2} aria-hidden="true" />
-          Add {channel === "email" ? "an Email" : "a Phone Number"}
+          {`Add ${channel === "email" ? "an Email" : "a Phone Number"}`}
         </Button>
       ) : step.kind === "enter" ? (
         <form className={styles.adder} onSubmit={(event: FormEvent) => { event.preventDefault(); void send(); }} noValidate>
@@ -203,7 +203,7 @@ export function ContactAdder({ channel, existing, defaultCountry = "US", startOp
           {stale ? <ExpiredCode sending={sending} onRequest={send} /> : null}
           <div className={styles.codeActions}>
             <Button type="button" variant="link" size="sm" onClick={() => { setStep({ kind: "enter" }); setError(null); focusField(); }}>
-              Use a Different {noun === "email" ? "Email" : "Number"}
+              {`Use a Different ${noun === "email" ? "Email" : "Number"}`}
             </Button>
             <span className={styles.codeRight}>
               {resendIn > 0 && !stale ? <span className={styles.resendNote}>New code in {formatCountdown(resendIn)}</span> : null}

@@ -11,7 +11,7 @@ import { codeChallengeS256, createPkcePair, pkceMatches } from '../lib/pkce.ts';
 import { computeWebhookSignature, parseSignatureHeader, signWebhookDelivery, verifyWebhookSignature, webhookSignatureHeader } from '../lib/signature.ts';
 
 describe('webhook signatures', () => {
-  const secret = 'whsec_xp1TbBVqPjD74gtqOKEkhRvHYvz8rtBjWjoUxEdLmn0';
+  const secret = 'whsec_test-only-briefcase-not-a-real-secret-xxxxx';
   const body = '{"event_id":"0192f0aa-0000-7000-8000-000000000001","type":"ping","data":{}}';
 
   test('v1 = hex HMAC-SHA256(secret, "{timestamp}.{raw body}")', () => {
