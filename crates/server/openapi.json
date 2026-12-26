@@ -757,7 +757,7 @@
         ],
         "operationId": "introspectToken",
         "summary": "Is this token live (RFC 7662)",
-        "description": "Needs the app's own credentials (the public clients get 401 `invalid_client`). Only the calling app's tokens are ever reported active. Use it when you must know about a sign-out at once; a local JWT check can't see revocation.",
+        "description": "Needs the app's own credentials (the public clients get 401 `invalid_client`). Only the calling app's tokens are ever reported active. Use it when you must know about a sign-out at once; a local JWT check can't see revocation. With `include=account` an active answer also says who the account is, exactly as `GET /v1/accounts/{uuid}` answers your app, so you need no second request; it doesn't count as a lookup.",
         "security": [
           {
             "oauthClient": []
@@ -774,11 +774,41 @@
             "application/x-www-form-urlencoded": {
               "schema": {
                 "$ref": "#/components/schemas/IntrospectRequest"
+              },
+              "examples": {
+                "check": {
+                  "summary": "Is it active?",
+                  "value": {
+                    "token": "example-only-access-token"
+                  }
+                },
+                "with_account": {
+                  "summary": "Is it active, and who is it?",
+                  "value": {
+                    "token": "example-only-access-token",
+                    "include": "account"
+                  }
+                }
               }
             },
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/IntrospectRequest"
+              },
+              "examples": {
+                "check": {
+                  "summary": "Is it active?",
+                  "value": {
+                    "token": "example-only-access-token"
+                  }
+                },
+                "with_account": {
+                  "summary": "Is it active, and who is it?",
+                  "value": {
+                    "token": "example-only-access-token",
+                    "include": "account"
+                  }
+                }
               }
             }
           }
@@ -798,6 +828,64 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Introspection"
+                },
+                "examples": {
+                  "active": {
+                    "summary": "Active",
+                    "value": {
+                      "active": true,
+                      "iss": "https://accounts.teamofsilicons.com",
+                      "sub": "00000000-0000-4000-8000-000000005101",
+                      "aud": "example-only-app",
+                      "client_id": "example-only-app",
+                      "exp": 1791342204,
+                      "iat": 1791340404,
+                      "nbf": 1791340404,
+                      "jti": "example-only-token-id",
+                      "kind": "silicon",
+                      "id": "si:example-only",
+                      "username": "si:example-only",
+                      "membership_id": "example-only-app:00000000-0000-4000-8000-000000005101",
+                      "scope": "profile",
+                      "token_type": "access_token"
+                    }
+                  },
+                  "active_with_account": {
+                    "summary": "Active, with include=account",
+                    "value": {
+                      "active": true,
+                      "iss": "https://accounts.teamofsilicons.com",
+                      "sub": "00000000-0000-4000-8000-000000005101",
+                      "aud": "example-only-app",
+                      "client_id": "example-only-app",
+                      "exp": 1791342204,
+                      "iat": 1791340404,
+                      "nbf": 1791340404,
+                      "jti": "example-only-token-id",
+                      "kind": "silicon",
+                      "id": "si:example-only",
+                      "username": "si:example-only",
+                      "membership_id": "example-only-app:00000000-0000-4000-8000-000000005101",
+                      "scope": "profile",
+                      "token_type": "access_token",
+                      "account": {
+                        "uuid": "00000000-0000-4000-8000-000000005101",
+                        "kind": "silicon",
+                        "id": "si:example-only",
+                        "status": "active",
+                        "custodian": {
+                          "uuid": "00000000-0000-4000-8000-00000000c001",
+                          "id": "c:example-only"
+                        }
+                      }
+                    }
+                  },
+                  "inactive": {
+                    "summary": "Not active, with or without include=account",
+                    "value": {
+                      "active": false
+                    }
+                  }
                 }
               }
             }
@@ -8531,7 +8619,7 @@
         ],
         "operationId": "getAccount",
         "summary": "Look up an account by uuid",
-        "description": "The current public identity of an account. Both lookup routes together allow 600 lookups per minute per app or account.",
+        "description": "The current public identity of an account. All lookup routes together allow 600 lookups per minute per app or account. To look up many accounts, use `POST /v1/accounts/lookup`.",
         "security": [
           {
             "appBasic": []
@@ -8571,7 +8659,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AccountSummary"
+                  "$ref": "#/components/schemas/AccountLookup"
                 }
               }
             }
@@ -8654,7 +8742,7 @@
         ],
         "operationId": "getAccountById",
         "summary": "Look up an account by c:id or si:id",
-        "description": "The current public identity of an account. Both lookup routes together allow 600 lookups per minute per app or account. Matches current ids only.",
+        "description": "The current public identity of an account. All lookup routes together allow 600 lookups per minute per app or account. To look up many accounts, use `POST /v1/accounts/lookup`. Matches current ids only.",
         "security": [
           {
             "appBasic": []
@@ -8694,7 +8782,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AccountSummary"
+                  "$ref": "#/components/schemas/AccountLookup"
                 }
               }
             }
@@ -8757,6 +8845,124 @@
               "account_not_found",
               "account_deleted"
             ]
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/accounts/lookup": {
+      "post": {
+        "tags": [
+          "Accounts"
+        ],
+        "operationId": "lookupAccounts",
+        "summary": "Look up many accounts at once",
+        "description": "1 to 100 accounts by uuid or current id, mixed. The answers are in the order of the entries, and each is what `GET /v1/accounts/{uuid}` or `GET /v1/accounts/by-id/{id}` answers you for it: one broken entry doesn't fail the others. Every entry counts as one lookup, also a repeated or broken one: all lookup routes together allow 600 per minute per app or account. When fewer are left than the list needs, the whole call is 429 and nothing is counted. It changes nothing, so it is safe to send again.",
+        "security": [
+          {
+            "appBasic": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AccountsVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountLookupList"
+              },
+              "example": {
+                "accounts": [
+                  "00000000-0000-4000-8000-000000005101",
+                  "c:example-only",
+                  "00000000-0000-4000-8000-00000000dead"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "One answer per entry.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountLookupAnswers"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "query": "00000000-0000-4000-8000-000000005101",
+                      "account": {
+                        "uuid": "00000000-0000-4000-8000-000000005101",
+                        "kind": "silicon",
+                        "id": "si:example-only",
+                        "status": "active",
+                        "custodian": {
+                          "uuid": "00000000-0000-4000-8000-00000000c001",
+                          "id": "c:example-only"
+                        }
+                      }
+                    },
+                    {
+                      "query": "c:example-only",
+                      "account": {
+                        "uuid": "00000000-0000-4000-8000-00000000c001",
+                        "kind": "carbon",
+                        "id": "c:example-only",
+                        "status": "active"
+                      }
+                    },
+                    {
+                      "query": "00000000-0000-4000-8000-00000000dead",
+                      "error": {
+                        "code": "account_not_found",
+                        "message": "No account has the uuid '00000000-0000-4000-8000-00000000dead'.",
+                        "hint": "uuids are case-sensitive; check the value, or look the account up by its id with GET /v1/accounts/by-id/{id}."
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -31282,6 +31488,142 @@
           }
         }
       },
+      "AccountLookup": {
+        "type": "object",
+        "description": "One account as the lookups answer it. A signed-in Carbon or Silicon gets the account summary; an app gets `uuid`, `kind`, `id` and `status` (a trusted directory app also `display_name` and `pfp_url`). A Silicon adds its `custodian`.",
+        "required": [
+          "uuid",
+          "kind",
+          "id",
+          "status"
+        ],
+        "properties": {
+          "uuid": {
+            "$ref": "#/components/schemas/AccountUuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AccountKind"
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The current c:id or si:id."
+          },
+          "status": {
+            "$ref": "#/components/schemas/AccountStatus"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "pfp_url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "custodian": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AccountSummary"
+              },
+              {
+                "$ref": "#/components/schemas/CustodianRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only on a Silicon: its custodian, as an account summary for a signed-in account and as `{uuid, id}` for an app. Null while a self-created Silicon waits for its custodian to accept."
+          }
+        }
+      },
+      "AccountLookupList": {
+        "type": "object",
+        "required": [
+          "accounts"
+        ],
+        "properties": {
+          "accounts": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "type": "string"
+            },
+            "description": "The accounts to look up: uuids and current c:ids or si:ids, mixed. An entry with a colon is read as an id, any other as a uuid."
+          }
+        }
+      },
+      "AccountLookupAnswers": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "description": "One answer per entry, in the order of the request.",
+            "items": {
+              "type": "object",
+              "description": "Has either `account` or `error`.",
+              "required": [
+                "query"
+              ],
+              "properties": {
+                "query": {
+                  "type": "string",
+                  "description": "The entry as it was sent."
+                },
+                "account": {
+                  "$ref": "#/components/schemas/AccountLookup"
+                },
+                "error": {
+                  "type": "object",
+                  "description": "What the single lookup answers for this entry: `invalid_uuid`, `invalid_id`, `account_not_found` or `account_deleted`.",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stable, snake_case. Branch on it, never on the message.",
+                      "examples": [
+                        "id_taken"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "What went wrong and why."
+                    },
+                    "hint": {
+                      "type": "string",
+                      "description": "What to do next (sometimes absent)."
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true,
+                      "description": "Structured extras for this code."
+                    }
+                  }
+                }
+              },
+              "oneOf": [
+                {
+                  "required": [
+                    "account"
+                  ]
+                },
+                {
+                  "required": [
+                    "error"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      },
       "CustodianRef": {
         "type": "object",
         "description": "A Silicon's custodian as apps see it.",
@@ -32414,6 +32756,13 @@
           "token_type_hint": {
             "type": "string"
           },
+          "include": {
+            "type": "string",
+            "enum": [
+              "account"
+            ],
+            "description": "`account`: an active answer also has `account`, who the token's account is. Leave it out to only check the token."
+          },
           "client_id": {
             "type": "string"
           },
@@ -32477,6 +32826,10 @@
               "access_token",
               "refresh_token"
             ]
+          },
+          "account": {
+            "$ref": "#/components/schemas/AccountLookup",
+            "description": "Only with `include=account`: what `GET /v1/accounts/{uuid}` answers your app for the token's account."
           }
         }
       },

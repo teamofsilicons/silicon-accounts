@@ -155,7 +155,7 @@ logs, and `silicon-accounts report` and `POST /v1/reports` take it in the messag
 
 | Code | Status | Cause and fix |
 |---|---|---|
-| `invalid_id` | 422 (400 at `by-id`) | not a valid `c:`/`si:` id, or the wrong kind; `details.reason` is `invalid` or `reserved_word` |
+| `invalid_id` | 422 (400 at `by-id`; inside the answer at `/v1/accounts/lookup`) | not a valid `c:`/`si:` id, or the wrong kind; `details.reason` is `invalid` or `reserved_word` |
 | `id_taken` | 409 | another account has it; `details.suggestions` lists free ones |
 | `id_reserved` | 409 | it was changed away from recently and is held for 10 days (`details.reserved_until`) |
 | `invalid_uuid` | 400 | not a uuid (an id was given: use `/v1/accounts/by-id/{id}`) |

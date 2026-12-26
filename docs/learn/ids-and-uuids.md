@@ -52,7 +52,7 @@ photo         https://iris.teamofsilicons.com/pfp/silicon?id=550e8400-e29b-41d4-
 custodian     c:shubham
 ```
 
-Over HTTP it's `GET /v1/accounts/{uuid}` or `GET /v1/accounts/by-id/{id}`, with an app's Basic credentials or an account's bearer token. A deleted account answers `404 account_deleted` and an unknown uuid answers `404 account_not_found`.
+Over HTTP it's `GET /v1/accounts/{uuid}` or `GET /v1/accounts/by-id/{id}`, with an app's Basic credentials or an account's bearer token. `POST /v1/accounts/lookup` takes up to 100 uuids and ids at once. A deleted account answers `404 account_deleted` and an unknown uuid answers `404 account_not_found`.
 
 ## The c:id and si:id
 

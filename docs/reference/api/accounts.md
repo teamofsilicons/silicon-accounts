@@ -119,8 +119,9 @@ Errors: 400 `invalid_query` (no `id`), 401 `unauthenticated` (`for` without a se
 
 ## `GET /v1/accounts/{uuid}` and `GET /v1/accounts/by-id/{id}`
 
-The current public identity of an account. **app or account**. Both routes together allow 600
-lookups per minute per app or per account. New account UUIDs are canonical UUIDv4 values; the
+The current public identity of an account. **app or account**. All lookup routes together allow 600
+lookups per minute per app or per account. To look up many accounts, use
+[`POST /v1/accounts/lookup`](#post-v1accountslookup). New account UUIDs are canonical UUIDv4 values; the
 limit bounds directory scraping and resource use. `by-id` matches current public ids only.
 Retired short UUIDs do not resolve after the coordinated migration.
 
@@ -174,6 +175,54 @@ both views.
 Errors: 400 `invalid_uuid` (an id was given; the hint points to `by-id`), 400 `invalid_id`, 404
 `account_not_found` (for `by-id`, the hint says when the id was released recently), 404
 `account_deleted` (with when), 401 `unauthenticated`, 429 `rate_limited`.
+
+## `POST /v1/accounts/lookup`
+
+Up to 100 accounts in one call, by uuid or current id, mixed. **app or account**.
+
+```sh
+curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/accounts/lookup" -u "$APP_ID:$APP_SECRET" -H "Content-Type: application/json" \
+  -d '{"accounts": ["00000000-0000-4000-8000-000000005101", "c:example-only", "00000000-0000-4000-8000-00000000dead"]}'
+```
+
+```json
+{
+  "items": [
+    {
+      "query": "00000000-0000-4000-8000-000000005101",
+      "account": {
+        "uuid": "00000000-0000-4000-8000-000000005101", "kind": "silicon", "id": "si:example-only", "status": "active",
+        "custodian": { "uuid": "00000000-0000-4000-8000-00000000c001", "id": "c:example-only" }
+      }
+    },
+    {
+      "query": "c:example-only",
+      "account": { "uuid": "00000000-0000-4000-8000-00000000c001", "kind": "carbon", "id": "c:example-only", "status": "active" }
+    },
+    {
+      "query": "00000000-0000-4000-8000-00000000dead",
+      "error": {
+        "code": "account_not_found",
+        "message": "No account has the uuid '00000000-0000-4000-8000-00000000dead'.",
+        "hint": "uuids are case-sensitive; check the value, or look the account up by its id with GET /v1/accounts/by-id/{id}."
+      }
+    }
+  ]
+}
+```
+
+- The answers are in the order of your entries. `query` is the entry as you sent it, and next to it is either
+  `account` or `error`.
+- Each entry is answered as the single lookup above answers you: the same fields, the same rules and the same error
+  codes (`invalid_uuid`, `invalid_id`, `account_not_found`, `account_deleted`). One broken entry doesn't fail the
+  others.
+- Every entry counts as one of your 600 lookups per minute, also a repeated or broken one. If fewer are left than your
+  list needs, the whole call is 429 `rate_limited` and nothing is counted: wait `Retry-After` seconds, or send a
+  shorter list.
+- The call changes nothing, so you can safely send it again.
+
+Errors for the whole call: 422 `validation_failed` (an empty list, more than 100 entries, or not a list of texts), 400
+`invalid_json`, 401 `unauthenticated` or `invalid_app_credentials`, 429 `rate_limited`.
 
 ## `GET /v1/accounts/{uuid}/silicons`
 
