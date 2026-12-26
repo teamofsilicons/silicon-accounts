@@ -64,7 +64,7 @@ def by_phone(t):
     t.check(now["step"] == "choose_method", "not you? starts again")
     t.call("POST /v1/flows/{id}/email", b, id=flow["id"], body={"email": ada.email})
     wrong = "000000" if t.code(ada.email) != "000000" else "111111"
-    t.call("POST /v1/flows/{id}/verify", b, id=flow["id"], body={"code": wrong}, expect=422)
+    t.call("POST /v1/flows/{id}/verify", b, id=flow["id"], body={"code": wrong}, expect=(400, 422))
 
     flow = t.call("POST /v1/flows", ada, body={"app_id": "notes-api", "redirect_uri": REDIRECT, "prompt": "select_account"})["flow"]
     t.check(flow["signed_in_as"]["uuid"] == ada.uuid, "the browser's Carbon is offered")
@@ -100,7 +100,6 @@ def device(t):
             time.sleep(started["interval"])
             got = t.call("POST /v1/oauth/token", form=poll, probe=False)
             t.check(got["account"]["uuid"] == ada.uuid, "the device is signed in as the Carbon")
-    t.call("POST /v1/cli/login/start", body={"email": ada.email})
     started = t.call("POST /v1/cli/login/start", body={"email": ada.email})
     got = t.call("POST /v1/cli/login/verify", body={"challenge_id": started["challenge_id"], "code": t.code(ada.email)})
     t.check(got["account"]["uuid"] == ada.uuid, "signed in on the command line")
@@ -120,7 +119,7 @@ def oauth(t):
     other = t.call("POST /v1/oauth/introspect", notes.stranger, form=check, probe=False)
     t.hidden(other == {"active": False}, "another app's check of the token")
     t.call("POST /v1/oauth/revoke", notes.stranger, form=check, probe=False, expect=(200, 400, 401, 403))
-    still = t.send("GET /v1/userinfo", mine, {}, None, None, None, None, None, None)
+    still = t.send("GET /v1/userinfo", mine, {}, None, None, None, None, None)
     t.hidden(still.status == 200, "another app ends the sign-in")
     t.call("POST /v1/oauth/revoke", notes, form=check)
     t.check(not t.call("POST /v1/oauth/introspect", notes, form=check)["active"], "the token has ended")

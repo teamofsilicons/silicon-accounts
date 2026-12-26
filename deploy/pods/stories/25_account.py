@@ -12,6 +12,9 @@ def profile(t):
     t.check(t.call("GET /v1/me", ada.token)["id"] == ada.id, "the token's own account")
     me = t.call("PATCH /v1/me", ada, body={"display_name": "Ada L.", "timezone": "Europe/London", "dob": "1990-01-03"})
     t.check(me["display_name"] == "Ada L.", "the new name is there")
+    # Browsers in India still send this old name, and Debian 13 has no file for it.
+    for zone in ("Asia/Calcutta", "Asia/Kolkata"):
+        t.check(t.call("PATCH /v1/me", ada, body={"timezone": zone})["timezone"] == zone, f"the time zone {zone}")
     photo = t.call("POST /v1/me/photo", ada, data=png(), kind="image/png")["photo"]
     t.check(t.call("GET /v1/photos/{id}", id=photo["id"])[:4] == b"\x89PNG", "anybody can load the photo")
     t.call("DELETE /v1/me/photo", ada)

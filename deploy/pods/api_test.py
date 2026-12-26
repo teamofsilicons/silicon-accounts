@@ -405,7 +405,7 @@ class Test:
 
     # Sending.
 
-    def send(self, call, who, path, query, body, form, data, kind, key, extra=None):
+    def send(self, call, who, path, query, body, form, data, kind, key=None, extra=None, visitor=None):
         method, template = call.split(" ", 1)
         address = re.sub(r"\{(\w+)\}", lambda m: urllib.parse.quote(str(path[m[1]]), safe="@+:"), template)
         if query:
@@ -420,7 +420,7 @@ class Test:
         copy = self.copies[self.turn % len(self.copies)]
         self.turn += 1
         self.requests += 1
-        headers["X-Forwarded-For"] = who.visitor
+        headers["X-Forwarded-For"] = visitor or who.visitor
         connection = copy.connect()
         try:
             connection.request(method, address, data, headers)
@@ -481,17 +481,17 @@ class Test:
     def probe(self, call, who, request, mine=False, open=None):
         ways = self.api.sign_in(call)
         if ways:
-            r = self.send(call, SameWithoutSignIn(who), key=None, **request)
+            r = self.send(call, SameWithoutSignIn(who), **request)
             self.refused(call, r, (400, 401, 403, 404, 410), "without sign-in")
             named = [p for p in request["path"] if p != "provider"]
             exists = any(s[0] in "23" for s in self.api.calls[call]["responses"])
             if who.stranger and exists and not open and (named or mine):
-                r = self.send(call, who.stranger, key=None, **request)
+                r = self.send(call, who.stranger, **request)
                 # OAuth says 400 invalid_grant for somebody else's code or token.
                 oauth = (400,) if "/oauth/" in call else ()
                 self.refused(call, r, (401, 403, 404, *oauth), "with somebody else's sign-in")
             elif who.stranger and exists and not open and call.startswith("GET "):
-                r = self.send(call, who.stranger, key=None, **request)
+                r = self.send(call, who.stranger, **request)
                 said = r.body.decode(errors="replace")
                 if r.status < 400 and any(word and word in said for word in who.knows):
                     self.missing(call, r, "with somebody else's sign-in")
@@ -530,7 +530,8 @@ class Test:
         """Requests that can't be right. Each must get a 4xx."""
 
         def try_(how, extra=None, **change):
-            r = self.send(call, who, key=None, extra=extra, **{**request, **change})
+            # From another address each time, so that the limits per address don't answer.
+            r = self.send(call, who, extra=extra, visitor=Caller().visitor, **{**request, **change})
             if not 400 <= r.status < 500 or r.status == 429:
                 self.failures.append(f"{call} {how}: {r.status}: {self.words(r)}")
             else:
@@ -564,7 +565,9 @@ class Test:
                 for name in schema.get("required", []):
                     if name in body:
                         try_(f"without {name}", body={k: v for k, v in body.items() if k != name})
-        elif request["form"]:
+        elif request["data"]:
+            try_("with nothing in the body", data=b"")
+        elif request["form"] and self.api.body(call, "application/x-www-form-urlencoded").get("required"):
             try_("with an empty form", form=None, data=b"", kind="application/x-www-form-urlencoded")
 
     def only_generated(self, call):
@@ -575,7 +578,7 @@ class Test:
             request["body"] = {}
         elif self.api.takes_a_body(call):
             request.update(data=b"", kind=next(iter(self.api.at(self.api.calls[call]["requestBody"])["content"])))
-        r = self.send(call, self.nobody, key=None, **request)
+        r = self.send(call, self.nobody, **request)
         if self.api.sign_in(call):
             self.refused(call, r, (400, 401, 403, 404, 410), "without sign-in")
         elif not 200 <= r.status < 500:

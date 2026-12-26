@@ -2,10 +2,10 @@ name: Test the Rust services and packages
 
 on:
   pull_request:
-    paths: ["crates/**", "migrations/**", "vendor/**", "testkit/**", "Cargo.*", "rust-toolchain.toml", "deny.toml", ".github/workflows/rust.yml"]
+    paths: ["crates/**", "migrations/**", "vendor/**", "testkit/**", "Cargo.*", "rust-toolchain.toml", "deny.toml", ".github/workflows/rust.yml", "!**/*.md"]
   push:
     branches: [main, next/pods]
-    paths: ["crates/**", "migrations/**", "vendor/**", "testkit/**", "Cargo.*", "rust-toolchain.toml", "deny.toml", ".github/workflows/rust.yml"]
+    paths: ["crates/**", "migrations/**", "vendor/**", "testkit/**", "Cargo.*", "rust-toolchain.toml", "deny.toml", ".github/workflows/rust.yml", "!**/*.md"]
   workflow_dispatch:
 
 permissions:

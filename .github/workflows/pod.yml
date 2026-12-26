@@ -1,10 +1,19 @@
 name: Pod
 
-# Builds the image of the backend and runs two copies of it next to each other. Nothing is uploaded
-# but GitHub's own build cache. The Rust tests are in rust.yml.
+# Every change of the backend builds its image once and runs all backend tests with it. Nothing is
+# uploaded but GitHub's own build cache. The Rust tests are in rust.yml.
 on:
   push:
-    branches: [next/pods]
+    branches: [main, next/pods]
+    paths: [
+      "crates/**", "migrations/**", "vendor/**", "Cargo.*", "rust-toolchain.toml", "Dockerfile",
+      ".dockerignore", "deploy/pods/**", ".github/workflows/pod.yml", "!**/*.md",
+    ]
+  pull_request:
+    paths: [
+      "crates/**", "migrations/**", "vendor/**", "Cargo.*", "rust-toolchain.toml", "Dockerfile",
+      ".dockerignore", "deploy/pods/**", ".github/workflows/pod.yml", "!**/*.md",
+    ]
 
 permissions:
   contents: read
@@ -15,6 +24,8 @@ concurrency:
 
 jobs:
   pod:
+    # Its pushes are tested already.
+    if: github.head_ref != 'next/pods'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
     env:
