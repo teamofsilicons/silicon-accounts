@@ -32,6 +32,9 @@ FROM gcr.io/distroless/cc-debian13:nonroot
 COPY --from=build /out/server /server
 # Every network interface; 127.0.0.1, the default elsewhere, would be reachable only from inside.
 ENV ACCOUNTS_BIND_ADDR=0.0.0.0:8080
+# Checking an STK takes 19 MiB. The C library would keep that after the check, once per thread; with
+# this it gives every block of 128 KiB or more back at once.
+ENV MALLOC_MMAP_THRESHOLD_=131072
 EXPOSE 8080
 ENTRYPOINT ["/server"]
 CMD ["serve"]
