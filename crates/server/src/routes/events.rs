@@ -18,13 +18,15 @@
 //! those event types.
 //!
 //! **Order and resume.** Events are read from `webhook_events` in `(feed_era, tx_id, event_id)` order
-//! and only below the oldest transaction still running (`pg_snapshot_xmin`), so an event whose
+//! and only below the oldest transaction of our database still running, so an event whose
 //! transaction commits late is never passed over. The era changes when the data moves to another
-//! Postgres, which numbers its transactions from the start ([`accounts_core::repo::feed`]). A new stream (no cursor) starts with the
-//! events of transactions still running when it opened.
+//! Postgres, which numbers its transactions from the start. [`accounts_core::repo::feed`] knows
+//! both. A new stream (no cursor) starts with the events of transactions still running when it
+//! opened.
 //!
-//! **Load.** Each stream polls its feed once a second with one indexed query, holding a pooled
-//! connection only for that query, and reads the next batch (at most 100 events) only after the
+//! **Load.** Each stream polls its feed once a second with one indexed query (two more when an
+//! event waits for a transaction somewhere on the database server), holding a pooled connection
+//! only for that, and reads the next batch (at most 100 events) only after the
 //! client took the last one, so a slow reader never piles events up in memory. At most
 //! [`MAX_STREAMS_PER_CALLER`] streams per app or account and [`MAX_STREAMS_PER_NODE`] per API
 //! node (429 `too_many_streams` / 503 `stream_capacity_reached`, both with `Retry-After`).
@@ -41,7 +43,7 @@ use accounts_core::http::cookies::read_cookie;
 use accounts_core::http::{AccountAuth, AuthVia, Query, SESSION_COOKIE};
 use accounts_core::models::{AccountKind, App, SubscriptionDelivery};
 use accounts_core::repo::apps::{AppAuthError, verify_credentials};
-use accounts_core::repo::{sessions, subscriptions, tokens};
+use accounts_core::repo::{feed, sessions, subscriptions, tokens};
 use accounts_core::{ApiError, AppState};
 use axum::Extension;
 use axum::extract::{FromRequestParts, State};
@@ -53,6 +55,7 @@ use axum::response::{IntoResponse, Response};
 use futures::Stream;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use sqlx::PgConnection;
 use time::OffsetDateTime;
 use tokio::sync::watch;
 use tokio::time::Instant;
@@ -544,17 +547,10 @@ pub async fn stream(
                 Cursor { era, tx, id }
             }
             None => {
-                let (era, xmin): (i32, String) = sqlx::query_as(
-                    "select era, pg_snapshot_xmin(pg_current_snapshot())::text from webhook_feed",
-                )
-                .fetch_one(&mut *conn)
-                .await?;
-                let xmin: u64 = xmin
-                    .parse()
-                    .map_err(|_| ApiError::internal(format!("unreadable xmin '{xmin}'")))?;
+                let feed::Settled { era, below } = feed::settled(&mut conn).await?;
                 Cursor {
                     era,
-                    tx: xmin.saturating_sub(1),
+                    tx: below.saturating_sub(1),
                     id: Uuid::max(),
                 }
             }
@@ -699,31 +695,56 @@ struct EventRow {
     event_id: Uuid,
     #[sqlx(rename = "type")]
     event_type: String,
-    payload: Value,
+    /// `None` while it isn't settled.
+    payload: Option<Value>,
     feed_era: i32,
     tx: String,
+    /// Every transaction before this one is finished.
+    settled: bool,
 }
 
 impl StreamState {
-    /// The next events of the feed after the cursor (only finished transactions).
-    async fn fetch(&mut self) -> Result<Vec<EventRow>, ApiError> {
+    /// The next events of the feed after the cursor, as far as no event can still come in
+    /// between.
+    async fn fetch(&self) -> Result<Vec<EventRow>, ApiError> {
+        let mut conn = self.state.db.acquire().await?;
+        let mut rows = self.read(&mut conn, None).await?;
+        // Events are there, but a transaction from before the first one still runs. Most often it
+        // belongs to another database on the server.
+        if rows.first().is_some_and(|first| !first.settled) {
+            let limit = feed::settled(&mut conn).await?.below;
+            rows = self.read(&mut conn, Some(limit)).await?;
+        }
+        rows.retain(|row| row.settled);
+        Ok(rows)
+    }
+
+    /// The events after the cursor in their order. Those below `limit` are settled; without one,
+    /// those below every running transaction of the server.
+    async fn read(
+        &self,
+        conn: &mut PgConnection,
+        limit: Option<u64>,
+    ) -> Result<Vec<EventRow>, ApiError> {
         let sql = format!(
-            "select e.event_id, e.type, e.payload, e.feed_era, e.tx_id::text as tx from webhook_events e \
-             where {} and (e.feed_era, e.tx_id) < \
-                 ((select era from webhook_feed), pg_snapshot_xmin(pg_current_snapshot())) \
-               and (e.feed_era, e.tx_id, e.event_id) > ($5, $2::text::xid8, $3) \
+            "select e.event_id, e.type, case when s.settled then e.payload end as payload, \
+                 e.feed_era, e.tx_id::text as tx, s.settled \
+             from webhook_events e cross join lateral \
+                 (select (e.feed_era, e.tx_id) < ((select era from webhook_feed), \
+                      coalesce($6::text::xid8, pg_snapshot_xmin(pg_current_snapshot()))) as settled) s \
+             where {} and (e.feed_era, e.tx_id, e.event_id) > ($5, $2::text::xid8, $3) \
                and ($4::text[] is null or e.type = any($4)) \
              order by e.feed_era, e.tx_id, e.event_id limit {BATCH}",
             self.feed.condition()
         );
-        let mut conn = self.state.db.acquire().await?;
         Ok(sqlx::query_as::<_, EventRow>(sqlx::AssertSqlSafe(sql))
             .bind(self.feed.key())
             .bind(self.cursor.tx.to_string())
             .bind(self.cursor.id)
             .bind(self.types.clone())
             .bind(self.cursor.era)
-            .fetch_all(&mut *conn)
+            .bind(limit.map(|l| l.to_string()))
+            .fetch_all(conn)
             .await?)
     }
 
@@ -806,6 +827,7 @@ impl StreamState {
     /// Queues fetched rows as frames and moves the cursor past them.
     fn queue(&mut self, rows: Vec<EventRow>) {
         for row in rows {
+            let Some(payload) = row.payload else { continue };
             if let Ok(tx) = row.tx.parse::<u64>() {
                 self.cursor = Cursor {
                     era: row.feed_era,
@@ -817,7 +839,7 @@ impl StreamState {
                 Event::default()
                     .id(row.event_id.to_string())
                     .event(row.event_type)
-                    .data(row.payload.to_string()),
+                    .data(payload.to_string()),
             );
         }
     }
