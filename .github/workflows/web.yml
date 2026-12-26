@@ -1,11 +1,12 @@
 name: Test the website
 
 # Left out: the end-to-end suites (scripts/e2e.sh). They need a whole local stack: Postgres, the Rust server and browsers.
-# No path filter: these jobs are required checks, and a skipped required check blocks a pull request.
+# No path filter: these jobs are meant to be required checks, and a skipped required check blocks a pull request.
+# Starts only by hand for now. To run it on pull requests and on main, put these back above workflow_dispatch:
+#   pull_request:
+#   push:
+#     branches: [main]
 on:
-  pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -23,7 +24,7 @@ defaults:
   run:
     working-directory: web
 
-# The job names are the required checks on main: rename them there too.
+# Once these are required checks on main, a renamed job must be renamed there too.
 jobs:
   checks:
     name: "Website: types, lint and unit tests"

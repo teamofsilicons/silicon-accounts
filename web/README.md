@@ -36,7 +36,7 @@ pnpm build               # then: pnpm test:production-routing
 ../scripts/e2e.sh        # the browser tests on a stack of their own (guide: e2e/README.md)
 ```
 
-GitHub runs these checks on every pull request and every push to `main` (`.github/workflows/web.yml`): `pnpm typecheck`,
+GitHub runs these checks when someone starts them by hand under Actions (`.github/workflows/web.yml`): `pnpm typecheck`,
 `pnpm lint`, `pnpm test`, `pnpm build` and `pnpm test:production-routing`. It does not run the browser tests, which need a
 whole local stack: run those yourself.
 
