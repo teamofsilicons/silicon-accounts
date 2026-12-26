@@ -39,7 +39,7 @@ use accounts_core::events::{APP_EVENT_TYPES, SILICON_EVENT_TYPES};
 use accounts_core::http::cookies::read_cookie;
 use accounts_core::http::{AccountAuth, AuthVia, Query, SESSION_COOKIE};
 use accounts_core::models::{AccountKind, App, SubscriptionDelivery};
-use accounts_core::repo::apps::AppAuthError;
+use accounts_core::repo::apps::{AppAuthError, verify_credentials};
 use accounts_core::repo::{sessions, subscriptions, tokens};
 use accounts_core::{ApiError, AppState};
 use axum::Extension;
@@ -137,6 +137,11 @@ impl StreamHub {
     /// Ends every open stream (`stream.closed` with `server_restarting`) and refuses new ones.
     pub fn close_all(&self) {
         self.inner.closing.send_replace(true);
+    }
+
+    /// Whether this server is stopping (`/readyz` answers 503 then).
+    pub fn is_closing(&self) -> bool {
+        *self.inner.closing.borrow()
     }
 
     /// Streams open right now.
@@ -264,9 +269,7 @@ impl FromRequestParts<AppState> for Caller {
                             .hint("Send Authorization: Basic base64(app_id:app_secret).")
                     })?
                     .ok_or_else(no_credentials)?;
-                let app = state
-                    .app_cache
-                    .verify(&state.db, &state.keys.pepper, &id, &secret)
+                let app = verify_credentials(&state.db, &state.keys.pepper, &id, &secret)
                     .await
                     .map_err(|e| e.to_api())?;
                 return Ok(Caller::App {
@@ -727,11 +730,7 @@ impl StreamState {
                     secret,
                     subscription_id,
                 } => {
-                    match state
-                        .app_cache
-                        .verify(&state.db, &state.keys.pepper, app_id, secret)
-                        .await
-                    {
+                    match verify_credentials(&state.db, &state.keys.pepper, app_id, secret).await {
                         Ok(_) => {}
                         Err(e @ AppAuthError::Internal(_)) => return Err(e.to_api()),
                         Err(_) => return Ok(Some(Close::AccessRemoved)),

@@ -372,7 +372,7 @@ made:
   `too_many_columns` (over 200), `value_too_large` (a cell over 8 KB), `too_many_items` (a list
   over 50 items), `validation_failed`;
 - 429 `rate_limited`;
-- 503 `imports_busy`: the server is already parsing two imports and none freed up within 30
+- 503 `imports_busy`: the server is already parsing another import and it did not finish within 30
   seconds (`Retry-After: 15`).
 
 ### `GET /v1/apps/{app_id}/imports` and `GET /v1/apps/{app_id}/imports/{job_id}`

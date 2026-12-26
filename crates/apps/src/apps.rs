@@ -203,7 +203,7 @@ pub(crate) async fn masked_config(
 
 /// The `GET /v1/apps/{app_id}` body (also returned by `PATCH …/signin-config`).
 pub(crate) async fn details_body(conn: &mut PgConnection, app: &App) -> ApiResult<Value> {
-    // Re-read the app: the extractor's copy may come from the 60 s credential cache.
+    // Re-read the app: a PATCH changed it after the extractor read it.
     let app = apps_repo::get(conn, &app.app_id)
         .await?
         .ok_or_else(|| apps_repo::unknown_app(&app.app_id))?;

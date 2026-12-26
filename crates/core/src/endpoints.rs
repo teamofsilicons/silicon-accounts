@@ -31,8 +31,8 @@ pub const ORGANIZATIONS_BACKEND: &str = "https://backend.organizations.teamofsil
 pub const TING_BACKEND: &str = "https://backend.ting.teamofsilicons.com";
 
 /// Where Silicon Interfaces' files (logos, sign-in backgrounds) were before its backend had an
-/// address of its own. Saved links to it are moved once `SILICON_INTERFACES_BACKEND_URL` is set;
-/// that setting has no default, because the links must not move before the new address answers.
+/// address of its own. Saved links to it are shown with `SILICON_INTERFACES_BACKEND_URL` once that is
+/// set; it has no default, because the links must not change before the new address answers.
 pub const OLD_INTERFACES_BACKEND: &str = "https://api.interfaces.teamofsilicons.com";
 
 /// Iris, which draws default profile photos. Setting: `ACCOUNTS_IRIS_BASE_URL`. Accounts and other

@@ -579,7 +579,7 @@ pub(crate) fn app_item(r: store::AppProofRow) -> AppProofItem {
             kind: account_kind,
             id: r.account_handle,
             display_name: r.account_display_name.unwrap_or_default(),
-            pfp_url: r.account_pfp_url.unwrap_or_default(),
+            pfp_url: accounts_core::pfp::shown_url(r.account_pfp_url.unwrap_or_default()),
             status,
         }),
         _ => None,

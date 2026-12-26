@@ -34,7 +34,7 @@ the end.
 
 ## Settings and addresses
 
-`src/config.rs` reads all 61 settings of the server (`ACCOUNTS_*`, and `SILICON_*` for the addresses of services) and
+`src/config.rs` reads all 62 settings of the server (`ACCOUNTS_*`, and `SILICON_*` for the addresses of services) and
 knows their defaults; `VARIABLES` there is the list. [`.env.example`](../../.env.example) explains each one. Locally
 none is needed. `src/endpoints.rs` holds every address of another Silicon service. In production the server refuses to
 start with development keys, `http://` addresses or test switches turned on, and lists every problem at once.
@@ -158,7 +158,7 @@ async fn change_my_id(
 | module | what | key items |
 |---|---|---|
 | `config` | `ACCOUNTS_*` settings, dev defaults, production refusals | `Settings::from_env`, `Settings::for_tests`, `Settings::from_lookup`, `VARIABLES`, `RETIRED_VARIABLES` + `retired_variables_set` (old telemetry variables `accounts-api` warns about at boot), `DEV_*` |
-| `state` | shared state | `AppState { db, settings, keys, http, sender, sms_verifier, app_cache, federation, identity_key }` (+ `identity_signer()`, `with_identity_key`), `Keys { pepper, keyring, jwt, stk }` |
+| `state` | shared state | `AppState { db, settings, keys, http, sender, sms_verifier, federation, identity_key }` (+ `identity_signer()`, `with_identity_key`), `Keys { pepper, keyring, jwt, stk }` |
 | `db` | pool + embedded migrations | `connect`, `connect_url`, `migrate` → `MigrationReport`, `pending_migrations`, `ping`, `MIGRATOR` |
 | `error` | API errors | `ApiError`, `ApiResult`, `FieldErrors`, `OAuthError` |
 | `ids` | UUIDv4 generation, legacy identifier parsing, `c:`/`si:` ids, suggestions | `new_account_uuid`, `is_account_uuid`, `is_standard_account_uuid`, `uuid_for_number`, `number_for_uuid`, `AccountId`, `IdError`, `validate_handle`, `handle_candidates`, `pick_available`, `membership_id`, `validate_app_id` |
@@ -226,7 +226,7 @@ Useful methods: `settings.issuer()`, `settings.page("/device")` (the account sit
 `secrecy::SecretString` (`use accounts_core::secrecy::ExposeSecret;`).
 
 `AppState::new(settings, pool)` builds keys, the shared `reqwest::Client` (10 s timeout, no
-redirects), the sender for the delivery mode and the app credential cache.
+redirects) and the sender for the delivery mode.
 `state.keys.pepper`, `state.keys.keyring`, `state.keys.jwt`, `state.keys.stk` (Argon2id params).
 
 ### error
@@ -481,9 +481,11 @@ spellings). Read uploads with `photo_upload::read`, store them with
 `validation_failed`, `details.fields.pfp_url`) lets an account show only its own uploads (a
 Silicon: also its custodian's); it share-locks the uploader's row so the photo can't be pruned
 before the change commits. `prune(&mut tx, &settings, uuid)` deletes the account's uploads that no
-account that isn't deleted shows (hold the uploader's row lock); it counts links on the account
-site's address too, where photos were before the API had its own. `move_saved_links(&pool, &settings)`
-moves those links at start-up and tells the accounts' apps.
+account that isn't deleted shows (hold the uploader's row lock); it counts both addresses a
+photo has had. **Saved links never change:** `accounts.pfp_url` keeps `{PUBLIC_URL}/v1/photos/{id}`,
+where photos were before the API had its own address, and reading an account turns it into
+`{BACKEND_URL}/v1/photos/{id}` (`pfp`, module docs). A new query that reads or writes the column
+goes through `pfp::SavedPhotoUrl` (or `shown_url`) and `pfp::saved_url`.
 
 Sign-up uploads (`POST /v1/flows/{id}/signup/photo`) belong to the sign-up session until the
 account exists (`photos.signup_session_id`; a photo always has exactly one owner). Hold the
@@ -497,10 +499,10 @@ the uploads of sessions that expired or were used.
 
 ### repo::apps — credentials
 
-`state.app_cache.verify(&state.db, &state.keys.pepper, app_id, secret)` → `App` or `AppAuthError`
-(`.to_api()` / `.to_oauth()`); successes are cached 60 s keyed by `(app_id, HMAC(secret))`. **Call
-`state.app_cache.invalidate(app_id)` whenever an app's secret or status changes.** The extractors
-use it for you.
+`apps::verify_credentials(&state.db, &state.keys.pepper, app_id, secret)` → `App` or `AppAuthError`
+(`.to_api()` / `.to_oauth()`). It reads the app by primary key and compares the secret's HMAC on every
+call, so a changed secret or a disabled app counts at once on every copy of the service. The
+extractors use it for you.
 
 ### repo::memberships
 

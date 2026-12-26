@@ -445,10 +445,18 @@ async fn sync(
                 }
                 None => next.generation > 1,
             };
-        let unchanged: bool = sqlx::query_scalar("select name=$2 and logo_url is not distinct from $3 and kind=$4 and app_ids=$5 and array_remove(redirect_uris,$6)=$7 and allowed_origins=$8 and branding=$9 and signin_config=$10 and app_descriptions=$11 and active=$12 from interface_auth_clients where interface_id=$1")
-            .bind(&input.interface_id).bind(&input.name).bind(&input.logo_url).bind(&input.kind).bind(&input.app_ids)
-            .bind(&next.callback_url).bind(&input.redirect_uris).bind(&input.allowed_origins).bind(&input.branding).bind(&input.signin_config)
+        let (unchanged, logo_url, branding): (bool, Option<String>, Value) = sqlx::query_as("select name=$2 and kind=$3 and app_ids=$4 and array_remove(redirect_uris,$5)=$6 and allowed_origins=$7 and signin_config=$8 and app_descriptions=$9 and active=$10,logo_url,branding from interface_auth_clients where interface_id=$1")
+            .bind(&input.interface_id).bind(&input.name).bind(&input.kind).bind(&input.app_ids)
+            .bind(&next.callback_url).bind(&input.redirect_uris).bind(&input.allowed_origins).bind(&input.signin_config)
             .bind(&input.app_descriptions).bind(input.active).fetch_one(&mut *tx).await?;
+        // A file of Silicon Interfaces is the same file at its old and its new address.
+        let shown = |logo: &Option<String>, branding: &Value| {
+            state
+                .settings
+                .interface_files(logo.clone(), branding.clone())
+        };
+        let unchanged = unchanged
+            && shown(&logo_url, &branding) == shown(&input.logo_url, &json!(input.branding));
         if !valid_transition || !unchanged || input.rotate_secret {
             return Err(ApiError::forbidden(
                 "invalid_cell_broker_cleanup",
@@ -862,40 +870,4 @@ async fn ack_sync(
         .bind(&input.interface_id).bind(&input.key).bind(cleaned).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(no_store(StatusCode::OK, json!({"acknowledged":true})))
-}
-
-/// Moves the saved links to files Silicon Interfaces stores (an interface's logos and sign-in
-/// background) from its old address to `SILICON_INTERFACES_BACKEND_URL`; without that setting
-/// nothing moves. Links to anywhere else stay. `revision` stays too: the registry counts it, and
-/// `sync` refuses a save whose number is not higher than the saved one. One statement, so it can
-/// run while interfaces are saved, and running it again changes nothing. Returns how many
-/// interfaces changed.
-pub async fn move_saved_interface_links(
-    pool: &sqlx::PgPool,
-    settings: &Settings,
-) -> ApiResult<u64> {
-    let Some(backend) = &settings.interfaces_backend_url else {
-        return Ok(0);
-    };
-    let old = format!("{}/v1/", endpoints::OLD_INTERFACES_BACKEND);
-    let new = format!("{backend}/v1/");
-    if old == new {
-        return Ok(0);
-    }
-    Ok(sqlx::query(
-        "update interface_auth_clients set \
-           logo_url = case when starts_with(logo_url, $1::text) then $2::text || substr(logo_url, length($1::text) + 1) else logo_url end, \
-           branding = case when jsonb_typeof(branding) = 'object' then branding || coalesce(( \
-             select jsonb_object_agg(link.key, $2::text || substr(link.value, length($1::text) + 1)) \
-             from jsonb_each_text(branding) link \
-             where link.key = any($3) and starts_with(link.value, $1::text)), '{}'::jsonb) else branding end \
-         where starts_with(logo_url, $1::text) \
-            or exists (select 1 from unnest($3::text[]) k where starts_with(branding->>k, $1::text))",
-    )
-    .bind(old)
-    .bind(new)
-    .bind(["logo_url", "logo_dark_url", "background_image_url"].map(String::from).to_vec())
-    .execute(pool)
-    .await?
-    .rows_affected())
 }

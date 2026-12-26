@@ -128,7 +128,7 @@ async fn sync_creates_apps_with_owners_secrets_and_webhooks() {
     );
 
     // Re-sync: identity follows, the sign-in setup stays, a new secret replaces the old one
-    // at once (the credential cache is invalidated).
+    // at once.
     let mut changed = notes_app();
     changed["name"] = json!("Notes X Pro");
     changed["secret"] = json!("sa_app_notes-x_NEWSECRET0123456789abcdefgh");

@@ -55,6 +55,13 @@ pub const DEV_DEVELOPER_URL: &str = "http://localhost:8600";
 /// first-party app `developer`, compared exactly (`{developer_url}{DEVELOPER_CALLBACK_PATH}`).
 pub const DEVELOPER_CALLBACK_PATH: &str = "/auth/callback";
 
+/// Database connections one process opens at most, unless ACCOUNTS_DATABASE_MAX_CONNECTIONS says
+/// otherwise. A request uses one at a time.
+pub const DEFAULT_DATABASE_CONNECTIONS: u32 = 5;
+
+/// Threads that serve requests, unless ACCOUNTS_SERVER_THREADS says otherwise.
+pub const DEFAULT_SERVER_THREADS: usize = 2;
+
 /// Every environment variable the service reads (all documented in `.env.example`).
 pub const VARIABLES: &[&str] = &[
     "ACCOUNTS_ACCESS_TOKEN_TTL_SECONDS",
@@ -99,6 +106,7 @@ pub const VARIABLES: &[&str] = &[
     "ACCOUNTS_POSTMARK_SERVER_TOKEN",
     "ACCOUNTS_PUBLIC_URL",
     "ACCOUNTS_REPORT_RECIPIENTS",
+    "ACCOUNTS_SERVER_THREADS",
     "ACCOUNTS_SITE_KEY",
     "ACCOUNTS_TOKEN_PEPPER",
     "ACCOUNTS_TRUST_FORWARDED_FOR",
@@ -229,9 +237,7 @@ pub struct TwilioSettings {
 impl TwilioSettings {
     /// True when Twilio Verify (preferred for SMS OTP) is configured.
     pub fn verify_configured(&self) -> bool {
-        self.account_sid.is_some()
-            && self.auth_token.is_some()
-            && self.verify_service_sid.is_some()
+        self.account_sid.is_some() && self.auth_token.is_some() && self.verify_service_sid.is_some()
     }
 
     /// True when Twilio Programmable Messaging is configured.
@@ -316,8 +322,11 @@ pub struct Settings {
     pub profile_directory_app_ids: Vec<String>,
     /// ACCOUNTS_DATABASE_URL.
     pub database_url: SecretString,
-    /// ACCOUNTS_DATABASE_MAX_CONNECTIONS.
+    /// ACCOUNTS_DATABASE_MAX_CONNECTIONS. Several small copies of the service share one database, so
+    /// each takes few.
     pub database_max_connections: u32,
+    /// ACCOUNTS_SERVER_THREADS: threads that serve requests.
+    pub server_threads: usize,
     /// ACCOUNTS_TOKEN_PEPPER (base64url 32 bytes).
     pub token_pepper: SecretString,
     /// ACCOUNTS_ENCRYPTION_KEYRING (JSON version → base64url 32-byte key).
@@ -353,8 +362,8 @@ pub struct Settings {
     pub organizations_url: String,
     /// SILICON_ORGANIZATIONS_BACKEND_URL without a trailing slash.
     pub organizations_backend_url: String,
-    /// SILICON_INTERFACES_BACKEND_URL without a trailing slash. When set, `accounts-api` moves the
-    /// saved links to interfaces' logos there at start-up.
+    /// SILICON_INTERFACES_BACKEND_URL without a trailing slash. When set, saved links to files of
+    /// interfaces (logos, backgrounds) are shown with it ([`Settings::interface_file`]).
     pub interfaces_backend_url: Option<String>,
     /// Ting API origin for Silicon account delivery.
     pub ting_url: String,
@@ -579,7 +588,8 @@ impl Settings {
             extra_allowed_origins: Vec::new(),
             profile_directory_app_ids: Vec::new(),
             database_url: SecretString::from("postgres://postgres@127.0.0.1:5444/silicon_accounts"),
-            database_max_connections: 32,
+            database_max_connections: DEFAULT_DATABASE_CONNECTIONS,
+            server_threads: DEFAULT_SERVER_THREADS,
             token_pepper: SecretString::from(DEV_TOKEN_PEPPER),
             encryption_keyring: SecretString::from(format!("{{\"1\":\"{DEV_ENCRYPTION_KEY}\"}}")),
             encryption_current_version: 1,
@@ -761,7 +771,18 @@ impl Settings {
         if let Some(v) = r.secret("ACCOUNTS_DATABASE_URL") {
             s.database_url = v;
         }
-        s.database_max_connections = r.int("ACCOUNTS_DATABASE_MAX_CONNECTIONS", 32, 1, 1000) as u32;
+        s.database_max_connections = r.int(
+            "ACCOUNTS_DATABASE_MAX_CONNECTIONS",
+            i64::from(DEFAULT_DATABASE_CONNECTIONS),
+            1,
+            1000,
+        ) as u32;
+        s.server_threads = r.int(
+            "ACCOUNTS_SERVER_THREADS",
+            DEFAULT_SERVER_THREADS as i64,
+            1,
+            256,
+        ) as usize;
 
         // Secrets: dev defaults outside production; required (and never the dev values) in production.
         let pepper_given = r.raw("ACCOUNTS_TOKEN_PEPPER").is_some();
@@ -885,8 +906,10 @@ impl Settings {
         s.twilio.account_sid = r.opt("ACCOUNTS_TWILIO_ACCOUNT_SID");
         s.twilio.auth_token = r.secret("ACCOUNTS_TWILIO_AUTH_TOKEN");
         s.twilio.verify_service_sid = r.opt("ACCOUNTS_TWILIO_VERIFY_SERVICE_SID");
-        s.twilio.verify_api_url =
-            r.http_url("ACCOUNTS_TWILIO_VERIFY_API_URL", "https://verify.twilio.com");
+        s.twilio.verify_api_url = r.http_url(
+            "ACCOUNTS_TWILIO_VERIFY_API_URL",
+            "https://verify.twilio.com",
+        );
         s.twilio.messaging_service_sid = r.opt("ACCOUNTS_TWILIO_MESSAGING_SERVICE_SID");
         s.twilio.from = r.opt("ACCOUNTS_TWILIO_FROM");
         s.twilio.api_url = r.http_url("ACCOUNTS_TWILIO_API_URL", "https://api.twilio.com");
@@ -1193,6 +1216,38 @@ impl Settings {
         format!("{}/{}", self.backend_url, path.trim_start_matches('/'))
     }
 
+    /// The link to show for a saved link to a file of Silicon Interfaces (a logo, a sign-in
+    /// background): its old address becomes `SILICON_INTERFACES_BACKEND_URL`, when that is set.
+    /// The saved link stays as it is, and so does a link to anywhere else.
+    pub fn interface_file(&self, saved: &str) -> String {
+        match (
+            &self.interfaces_backend_url,
+            saved
+                .strip_prefix(crate::endpoints::OLD_INTERFACES_BACKEND)
+                .filter(|path| path.starts_with("/v1/")),
+        ) {
+            (Some(backend), Some(path)) => format!("{backend}{path}"),
+            _ => saved.to_string(),
+        }
+    }
+
+    /// [`Settings::interface_file`] for an interface's logo and the three files its saved branding
+    /// can name.
+    pub fn interface_files(
+        &self,
+        logo_url: Option<String>,
+        mut branding: serde_json::Value,
+    ) -> (Option<String>, serde_json::Value) {
+        for key in ["logo_url", "logo_dark_url", "background_image_url"] {
+            if let Some(link) = branding.get_mut(key)
+                && let Some(saved) = link.as_str()
+            {
+                *link = self.interface_file(saved).into();
+            }
+        }
+        (logo_url.map(|l| self.interface_file(&l)), branding)
+    }
+
     /// The public origin plus ACCOUNTS_EXTRA_ALLOWED_ORIGINS.
     pub fn allowed_origins(&self) -> impl Iterator<Item = &str> {
         std::iter::once(self.public_origin.as_str())
@@ -1448,6 +1503,38 @@ mod tests {
         assert!(s.cookie_secure);
         assert!(!s.webhook_allow_private);
         assert_eq!(s.encryption_current_version, 2);
+    }
+
+    #[test]
+    fn saved_interface_links_are_shown_with_the_new_address() {
+        use serde_json::json;
+        const OLD: &str = "https://api.interfaces.teamofsilicons.com/v1/files";
+        const NEW: &str = "https://backend.interfaces.acme.test/v1/files";
+        let own = "https://cdn.example/https://api.interfaces.teamofsilicons.com/v1/files/x.png";
+        let logo = Some(format!("{OLD}/a.png?v=2"));
+        let branding = json!({"logo_url":format!("{OLD}/b.png"),"logo_dark_url":own,
+            "background_image_url":format!("{OLD}/d.png"),"primary_color":"#112233"});
+
+        let mut s = Settings::for_tests();
+        assert_eq!(
+            s.interface_files(logo.clone(), branding.clone()),
+            (logo.clone(), branding.clone()),
+            "not before the address is set"
+        );
+        s.interfaces_backend_url = Some("https://backend.interfaces.acme.test".into());
+        let shown = s.interface_files(logo, branding);
+        assert_eq!(
+            shown,
+            (
+                Some(format!("{NEW}/a.png?v=2")),
+                json!({"logo_url":format!("{NEW}/b.png"),"logo_dark_url":own,
+                    "background_image_url":format!("{NEW}/d.png"),"primary_color":"#112233"}),
+            )
+        );
+        assert_eq!(s.interface_files(shown.0.clone(), shown.1.clone()), shown);
+        let other = "https://api.interfaces.teamofsilicons.com.example/v1/f.png";
+        assert_eq!(s.interface_file(other), other);
+        assert_eq!(s.interface_files(None, json!({})), (None, json!({})));
     }
 
     #[test]

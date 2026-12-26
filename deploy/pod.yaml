@@ -1,0 +1,100 @@
+# What the Accounts backend needs to run as pods. The infrastructure project turns this into
+# Kubernetes files. deploy/pods/README.md explains it in full sentences.
+name: accounts
+group: core
+host: backend.accounts.teamofsilicons.com
+serve: ["/server", "serve"]
+migrate: ["/server", "migrate"]
+port: 8080
+needs:
+  postgres: true
+  files: []                # photos are rows in Postgres, not files
+  valkey: false
+  other: []
+env:
+  ACCOUNTS_ENVIRONMENT: production. Turns on every production check; the server refuses development secrets and settings then
+  ACCOUNTS_PUBLIC_URL: The account site, where people open pages. Also the name of the token issuer, which must never change
+  SILICON_ACCOUNTS_BACKEND_URL: Where this service answers; every API address it hands out starts with it
+  SILICON_ORGANIZATIONS_URL: Where people run their organizations
+  SILICON_ORGANIZATIONS_BACKEND_URL: Where Silicon Organizations answers
+  SILICON_TING_BACKEND_URL: Where Silicon Ting answers
+  SILICON_INTERFACES_BACKEND_URL: Where Silicon Interfaces answers. Set it only once that address works; empty shows saved logos with the old one
+  SILICON_APPS_URL: The page where people make apps
+  SILICON_DEVELOPERS_URL: The developer site; its sign-in returns to this address
+  ACCOUNTS_DOCS_URL: The published docs
+  ACCOUNTS_IRIS_BASE_URL: Draws default profile photos; the server only writes links to it
+  ACCOUNTS_TRUST_FORWARDED_FOR: true. The visitor's address is the last entry of X-Forwarded-For, which the load balancer adds
+  ACCOUNTS_IP_TIMEZONE_HEADERS: Request headers that carry the visitor's time zone
+  ACCOUNTS_COOKIE_SECURE: true
+  ACCOUNTS_DELIVERY: providers. Sends email with Postmark and SMS with Twilio
+  ACCOUNTS_POSTMARK_FROM: The sender of our email
+  ACCOUNTS_REPORT_RECIPIENTS: Who gets bug reports, separated by commas
+  ACCOUNTS_PROFILE_DIRECTORY_APP_IDS: Apps that may read names and photos of all accounts, separated by commas
+  ACCOUNTS_JWT_KEY_ID: Name of the signing key in ACCOUNTS_JWT_PRIVATE_KEY
+  ACCOUNTS_ENCRYPTION_CURRENT_VERSION: Which key of ACCOUNTS_ENCRYPTION_KEYRING encrypts new values
+  ACCOUNTS_TWILIO_VERIFY_SERVICE_SID: The Twilio service that sends and checks SMS codes
+  ACCOUNTS_TWILIO_MESSAGING_SERVICE_SID: Sends SMS codes when there is no Twilio Verify service
+  ACCOUNTS_TWILIO_FROM: The sender number, when neither of the two services above is set
+  ACCOUNTS_EXTRA_ALLOWED_ORIGINS: More addresses of the account site besides ACCOUNTS_PUBLIC_URL, separated by commas
+  ACCOUNTS_GOOGLE_CLIENT_ID: One-click Google sign-in
+  ACCOUNTS_APPLE_SERVICES_ID: One-click Apple sign-in, with the two below; all or none
+  ACCOUNTS_APPLE_TEAM_ID: Our team at Apple
+  ACCOUNTS_APPLE_KEY_ID: Name of the key in ACCOUNTS_APPLE_PRIVATE_KEY
+  ACCOUNTS_DATABASE_MAX_CONNECTIONS: Database connections per copy, 5 when left out
+  ACCOUNTS_SERVER_THREADS: Threads per copy, 2 when left out
+  ACCOUNTS_LOG_FILTER: How much is logged, for example info
+  ACCOUNTS_POSTMARK_API_URL: Where email is handed over. Only for tests with a stand-in; leave it out in production
+  ACCOUNTS_TWILIO_API_URL: Where SMS is handed over. Only for tests with a stand-in; leave it out in production
+  ACCOUNTS_TWILIO_VERIFY_API_URL: Where SMS codes are sent and checked. Only for tests with a stand-in; leave it out in production
+# Not set for pods, because the default is right: ACCOUNTS_BIND_ADDR (the image sets 0.0.0.0:8080),
+# ACCOUNTS_WORKER_ENABLED (true), the addresses of Google and Apple (ACCOUNTS_GOOGLE_AUTH_URL, _TOKEN_URL,
+# _JWKS_URL, _ISSUERS and ACCOUNTS_APPLE_AUTH_URL, _TOKEN_URL, _JWKS_URL, _ISSUER; a test with stand-ins sets
+# them), and six that production refuses to change: ACCOUNTS_OTP_TTL_SECONDS, ACCOUNTS_OTP_LOCK_SECONDS,
+# ACCOUNTS_ACCESS_TOKEN_TTL_SECONDS, ACCOUNTS_EXPOSE_DEV_OUTBOX, ACCOUNTS_WEBHOOK_ALLOW_PRIVATE and
+# ACCOUNTS_FEDERATION_ALLOW_LOOPBACK.
+secrets:
+  - ACCOUNTS_DATABASE_URL
+  - ACCOUNTS_TOKEN_PEPPER          # these three must be the ones in use today, or everybody has to sign in again
+  - ACCOUNTS_ENCRYPTION_KEYRING
+  - ACCOUNTS_JWT_PRIVATE_KEY
+  - ACCOUNTS_SITE_KEY              # the same value as the account site on Vercel
+  - ACCOUNTS_INTERNAL_TOKEN        # the same value as Silicon Apps
+  - ACCOUNTS_INTERFACES_INTERNAL_TOKEN   # the same value as Silicon Interfaces
+  - ACCOUNTS_POSTMARK_SERVER_TOKEN
+  - ACCOUNTS_TWILIO_ACCOUNT_SID
+  - ACCOUNTS_TWILIO_AUTH_TOKEN
+  - ACCOUNTS_GOOGLE_CLIENT_SECRET
+  - ACCOUNTS_APPLE_PRIVATE_KEY
+optional:
+  - SILICON_INTERFACES_BACKEND_URL
+  - ACCOUNTS_IRIS_BASE_URL
+  - ACCOUNTS_IP_TIMEZONE_HEADERS
+  - ACCOUNTS_PROFILE_DIRECTORY_APP_IDS
+  - ACCOUNTS_ENCRYPTION_CURRENT_VERSION
+  - ACCOUNTS_TWILIO_VERIFY_SERVICE_SID
+  - ACCOUNTS_TWILIO_MESSAGING_SERVICE_SID
+  - ACCOUNTS_TWILIO_FROM
+  - ACCOUNTS_EXTRA_ALLOWED_ORIGINS
+  - ACCOUNTS_TWILIO_ACCOUNT_SID
+  - ACCOUNTS_TWILIO_AUTH_TOKEN
+  - ACCOUNTS_GOOGLE_CLIENT_ID
+  - ACCOUNTS_GOOGLE_CLIENT_SECRET
+  - ACCOUNTS_APPLE_SERVICES_ID
+  - ACCOUNTS_APPLE_TEAM_ID
+  - ACCOUNTS_APPLE_KEY_ID
+  - ACCOUNTS_APPLE_PRIVATE_KEY
+  - ACCOUNTS_DATABASE_MAX_CONNECTIONS
+  - ACCOUNTS_SERVER_THREADS
+  - ACCOUNTS_LOG_FILTER
+  - ACCOUNTS_POSTMARK_API_URL
+  - ACCOUNTS_TWILIO_API_URL
+  - ACCOUNTS_TWILIO_VERIFY_API_URL
+calls: [organizations, ting]
+size: { cpu: 250m, memory: 256Mi, memory_limit: 512Mi, tmp: 16Mi }
+scale: { min: 2, max: 6, cpu_percent: 70 }
+max_request_mb: 50               # user imports; every other request is far smaller
+max_request_seconds: 300         # the same imports over a slow line
+stop_seconds: 30                 # it stops by itself within 25
+live_connections: true           # GET /v1/events/stream, up to an hour each, a sign of life every 15 s
+jobs: []                         # the server does its timed work itself; two copies never do it twice
+data_today: postgres on the server

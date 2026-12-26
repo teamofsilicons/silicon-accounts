@@ -1,9 +1,4 @@
-//! Apps: lookups, credential checks (with a 60 s in-memory cache) and the effective sign-in
-//! configuration.
-
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+//! Apps: lookups, credential checks and the effective sign-in configuration.
 
 use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
@@ -178,102 +173,36 @@ impl AppAuthError {
     }
 }
 
-/// (app_id, HMAC of the presented secret) → verified app.
-type CacheMap = HashMap<(String, Vec<u8>), CachedApp>;
-
-#[derive(Clone)]
-struct CachedApp {
-    app: App,
-    at: Instant,
-}
-
-/// In-memory cache of verified app credentials, keyed by `(app_id, HMAC(pepper, secret))`,
-/// valid for 60 s. Only successful verifications are cached. Cheap to clone (shared).
-#[derive(Clone, Default)]
-pub struct AppCredentialCache {
-    inner: Arc<Mutex<CacheMap>>,
-    ttl: Option<Duration>,
-}
-
-impl std::fmt::Debug for AppCredentialCache {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("AppCredentialCache")
+/// Verifies `app_id` + `secret` against the stored app, on every call: a changed secret or a
+/// switched-off app counts at once on every copy of this service, so a leaked secret stops the
+/// moment it is replaced. It costs one read by primary key; the secret is compared as an HMAC, not
+/// a slow password hash. Takes one pooled connection and gives it back.
+pub async fn verify_credentials(
+    pool: &PgPool,
+    pepper: &Pepper,
+    app_id: &str,
+    secret: &str,
+) -> Result<App, AppAuthError> {
+    if app_id.is_empty() || app_id.len() > 64 {
+        return Err(AppAuthError::Malformed(format!(
+            "'{app_id}' is not an app id."
+        )));
     }
-}
-
-impl AppCredentialCache {
-    /// A cache with the standard 60 s TTL.
-    pub fn new() -> Self {
-        AppCredentialCache {
-            inner: Arc::default(),
-            ttl: Some(Duration::from_secs(60)),
-        }
+    let hash = pepper.hash(secret);
+    let mut conn = pool
+        .acquire()
+        .await
+        .map_err(|e| AppAuthError::Internal(format!("database: {e}")))?;
+    let app = get(&mut conn, app_id)
+        .await
+        .map_err(|e| AppAuthError::Internal(e.message.clone()))?
+        .ok_or_else(|| AppAuthError::UnknownApp(app_id.to_string()))?;
+    drop(conn);
+    if !constant_time_eq(&app.secret_hash, &hash) {
+        return Err(AppAuthError::BadSecret(app_id.to_string()));
     }
-
-    fn ttl(&self) -> Duration {
-        self.ttl.unwrap_or(Duration::from_secs(60))
+    if app.status != AppStatus::Active {
+        return Err(AppAuthError::Disabled(app_id.to_string()));
     }
-
-    /// Drops every cached entry of an app (call after its secret or status changes).
-    pub fn invalidate(&self, app_id: &str) {
-        if let Ok(mut map) = self.inner.lock() {
-            map.retain(|(id, _), _| id != app_id);
-        }
-    }
-
-    /// Verifies `app_id` + `secret`. Cached for 60 s after a success.
-    pub async fn verify(
-        &self,
-        pool: &PgPool,
-        pepper: &Pepper,
-        app_id: &str,
-        secret: &str,
-    ) -> Result<App, AppAuthError> {
-        if app_id.is_empty() || app_id.len() > 64 {
-            return Err(AppAuthError::Malformed(format!(
-                "'{app_id}' is not an app id."
-            )));
-        }
-        let hash = pepper.hash(secret);
-        let key = (app_id.to_string(), hash.clone());
-        if let Ok(mut map) = self.inner.lock()
-            && let Some(hit) = map.get(&key)
-        {
-            if hit.at.elapsed() < self.ttl() {
-                return if hit.app.status == AppStatus::Active {
-                    Ok(hit.app.clone())
-                } else {
-                    Err(AppAuthError::Disabled(app_id.to_string()))
-                };
-            }
-            map.remove(&key);
-        }
-        let mut conn = pool
-            .acquire()
-            .await
-            .map_err(|e| AppAuthError::Internal(format!("database: {e}")))?;
-        let app = get(&mut conn, app_id)
-            .await
-            .map_err(|e| AppAuthError::Internal(e.message.clone()))?
-            .ok_or_else(|| AppAuthError::UnknownApp(app_id.to_string()))?;
-        if !constant_time_eq(&app.secret_hash, &hash) {
-            return Err(AppAuthError::BadSecret(app_id.to_string()));
-        }
-        if let Ok(mut map) = self.inner.lock() {
-            if map.len() > 10_000 {
-                map.clear();
-            }
-            map.insert(
-                key,
-                CachedApp {
-                    app: app.clone(),
-                    at: Instant::now(),
-                },
-            );
-        }
-        if app.status != AppStatus::Active {
-            return Err(AppAuthError::Disabled(app_id.to_string()));
-        }
-        Ok(app)
-    }
+    Ok(app)
 }

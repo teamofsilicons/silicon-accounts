@@ -79,6 +79,8 @@ for user in ['accounts','accounts-caddy']:
 s=json.loads(json.loads(subprocess.check_output(['aws','secretsmanager','get-secret-value','--region',a.region,'--secret-id',a.secret]))['SecretString'])
 run('install','-d','-m','700','/etc/accounts')
 api=api_environment(s)
+# One process has this whole server for itself. The defaults are for small copies that share a database.
+api.setdefault('ACCOUNTS_DATABASE_MAX_CONNECTIONS','32');api.setdefault('ACCOUNTS_SERVER_THREADS',str(max(2,os.cpu_count() or 2)))
 env('/etc/accounts/api.env',api)
 if not P('/var/lib/pgsql/data/PG_VERSION').exists():run('postgresql-setup','--initdb')
 hba=P('/var/lib/pgsql/data/pg_hba.conf')

@@ -191,7 +191,7 @@ x-accounts-hint: proof_token must be a proof token (it starts with sap_), but th
 
 `user.membership_id` is the account's membership with the **issuing** app (the grant the proof
 stands on), and `user.id` is the account's current id. Verifying is one indexed lookup (well under
-a millisecond of database time), and the app's credentials are checked through a 60-second cache,
+a millisecond of database time), and the app's credentials are one more read by primary key,
 so verify on every call that needs the proof.
 
 ## `POST /v1/proofs/revoke`

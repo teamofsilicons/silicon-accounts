@@ -213,7 +213,6 @@ pub async fn history(
                 })
         })
         .transpose()?;
-    let mut conn = state.db.acquire().await?;
     let org_allowed = publishing::permitted(
         &state,
         &who,
@@ -222,6 +221,7 @@ pub async fn history(
         publishing::Permission::Manage,
     )
     .await?;
+    let mut conn = state.db.acquire().await?;
     let visible: bool = sqlx::query_scalar(
         "select exists(select 1 from proof_families f join apps a on a.app_id=f.issuing_app \
          where f.id=$1 and f.issuing_app=$2 and f.kind='app_verification' \

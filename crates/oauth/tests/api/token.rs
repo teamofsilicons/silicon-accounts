@@ -123,7 +123,6 @@ async fn a_disabled_app_cannot_use_the_token_endpoint() {
         app.app_id
     ))
     .await;
-    ctx.state.app_cache.invalidate(&app.app_id);
     let r = refresh(&ctx, &app.app_id, &secret, s(&tokens, "refresh_token")).await;
     assert_oauth_error(&r, 401, "invalid_client", "disabled");
 }

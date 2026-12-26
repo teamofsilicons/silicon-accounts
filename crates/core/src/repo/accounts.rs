@@ -269,7 +269,7 @@ pub async fn create_carbon(
     .bind(&full)
     .bind(new.status)
     .bind(&new.display_name)
-    .bind(&pfp)
+    .bind(crate::pfp::saved_url(&pfp))
     .bind(new.dob)
     .bind(&new.timezone)
     .fetch_one(&mut *tx)
@@ -339,7 +339,7 @@ pub async fn create_silicon(
     .bind(&full)
     .bind(new.status)
     .bind(&new.display_name)
-    .bind(&pfp)
+    .bind(crate::pfp::saved_url(&pfp))
     .bind(&new.timezone)
     .bind(&new.custodian_uuid)
     .bind(&new.stk_hash)
@@ -768,7 +768,7 @@ pub async fn update_profile(
     .bind(&update.display_name)
     .bind(&update.timezone)
     .bind(update.dob)
-    .bind(&update.pfp_url)
+    .bind(update.pfp_url.as_deref().map(crate::pfp::saved_url))
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;

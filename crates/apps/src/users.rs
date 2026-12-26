@@ -76,6 +76,7 @@ struct UserRow {
     kind: AccountKind,
     handle: Option<String>,
     display_name: String,
+    #[sqlx(try_from = "accounts_core::pfp::SavedPhotoUrl")]
     pfp_url: String,
     dob: Date,
     timezone: String,

@@ -517,7 +517,7 @@ characters, so one bad cell can't make a report unreadable.
 | Body per request | 50 MB | `413 payload_too_large`; split the file. |
 | Requests per app | 60 per hour, dry runs and refused files included | `429 rate_limited` with `Retry-After` and `details.limit` |
 | Rows per app | 2,000,000 per 24 hours, dry runs included | `429 rate_limited` with `Retry-After`, `details.limit_rows`, `details.remaining_rows` and `details.import_rows` (a refused import costs nothing) |
-| Bodies read at once | 2 per server | A request waits up to 30 seconds for a slot, then `503 imports_busy` with `Retry-After: 15`; retry with the same `Idempotency-Key`. |
+| Bodies read at once | 1 per server | A request waits up to 30 seconds for a slot, then `503 imports_busy` with `Retry-After: 15`; retry with the same `Idempotency-Key`. |
 
 How a big job runs:
 
@@ -561,7 +561,7 @@ These answers come back before a job exists, so nothing was imported. Errors hav
 | 422 | `validation_failed` | The JSON body's shape or options are wrong: `rows` missing or not an array, a row that isn't an object, an unknown option, or an option given twice with different values (`details.fields`). | Fix the fields listed. |
 | 409 | `idempotency_key_reused` | The key was used for a different request. | Use a new key for a new file. |
 | 429 | `rate_limited` | Hourly requests or daily rows used up. | Wait `Retry-After` seconds. |
-| 503 | `imports_busy` | The server is reading two other imports. | Retry after 15 seconds with the same key. |
+| 503 | `imports_busy` | The server is reading another import. | Retry after 15 seconds with the same key. |
 | 401 | `invalid_app_credentials`, `unauthenticated` | Wrong secret, or no credentials. | Send the app's current secret, or sign in as one of its authors. |
 | 403 | `app_mismatch`, `not_app_owner`, `app_disabled` | Another app's credentials, an account that isn't one of the app's authors, or a disabled app. | Use this app's credentials or its owner's session. |
 | 404 | `import_not_found` | No such job for this app (when reading a job or its rows). | Take the id from the `202` or from the job list. |

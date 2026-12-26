@@ -7,8 +7,8 @@
 //!   `Option<AccountAuth>` = optional auth: no credentials → `None`; an invalid cookie → `None`;
 //!   an invalid Bearer token → error (explicit credentials are never silently ignored).
 //! - [`CarbonAuth`] / [`SiliconAuth`]: [`AccountAuth`] restricted by kind.
-//! - [`AppAuth`]: `Authorization: Basic base64(app_id:app_secret)`, verified through the 60 s
-//!   credential cache.
+//! - [`AppAuth`]: `Authorization: Basic base64(app_id:app_secret)`, verified against the stored
+//!   app on every request.
 //! - [`authenticate_client`]: client authentication for `/v1/oauth/*` (Basic or body fields,
 //!   plus the public first-party clients `silicon-accounts` and `developer`), with RFC 6749 errors.
 //! - [`AppOrOwner`]: for `/v1/apps/{app_id}/…` — the app's own credentials or an accepted
@@ -453,12 +453,12 @@ where
                 "This endpoint is called by apps: send Authorization: Basic base64(app_id:app_secret).",
             )
             .hint("Find the app_id and secret in Silicon Apps.")),
-            Ok(Some((id, secret))) => state
-                .app_cache
-                .verify(&state.db, &state.keys.pepper, &id, &secret)
+            Ok(Some((id, secret))) => {
+                apps::verify_credentials(&state.db, &state.keys.pepper, &id, &secret)
                 .await
                 .map(|app| AppAuth { app })
-                .map_err(|e| e.to_api()),
+                .map_err(|e| e.to_api())
+            }
         }
     }
 }
@@ -550,9 +550,7 @@ pub async fn authenticate_client(
             ));
         }
     };
-    let app = state
-        .app_cache
-        .verify(&state.db, &state.keys.pepper, &id, &secret)
+    let app = apps::verify_credentials(&state.db, &state.keys.pepper, &id, &secret)
         .await
         .map_err(|e| e.to_oauth())?;
     Ok(ClientAuth { app, public: false })
@@ -620,11 +618,10 @@ where
             Err(m) => Err(ApiError::unauthenticated("invalid_app_credentials", m)
                 .hint("Send Authorization: Basic base64(app_id:app_secret).")),
             Ok(Some((id, secret))) => {
-                let app = app_state
-                    .app_cache
-                    .verify(&app_state.db, &app_state.keys.pepper, &id, &secret)
-                    .await
-                    .map_err(|e| e.to_api())?;
+                let app =
+                    apps::verify_credentials(&app_state.db, &app_state.keys.pepper, &id, &secret)
+                        .await
+                        .map_err(|e| e.to_api())?;
                 if app.app_id != app_id {
                     return Err(ApiError::forbidden(
                         "app_mismatch",
@@ -658,6 +655,9 @@ where
                 .bind(auth.uuid())
                 .fetch_one(&mut *conn)
                 .await?;
+                // One database connection per request: `permitted` takes its own, and asks Silicon
+                // Organizations, which may call this service back.
+                drop(conn);
                 let organization_allowed = crate::repo::publishing::permitted(
                     &app_state,
                     &auth,

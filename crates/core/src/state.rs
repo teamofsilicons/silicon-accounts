@@ -11,7 +11,6 @@ use crate::crypto::stk::StkHasher;
 use crate::crypto::{CryptoError, Keyring, Pepper};
 use crate::delivery::{Sender, SmsCodeVerifier};
 use crate::jwt::{JwtError, JwtKeys};
-use crate::repo::apps::AppCredentialCache;
 
 /// Key material derived from settings.
 #[derive(Clone, Debug)]
@@ -74,8 +73,6 @@ pub struct AppState {
     pub sender: Arc<dyn Sender>,
     /// External SMS OTP verifier when Twilio Verify is active; `None` checks local hashes.
     pub sms_verifier: Option<Arc<dyn SmsCodeVerifier>>,
-    /// 60 s cache of verified app credentials.
-    pub app_cache: AppCredentialCache,
     /// Fetches trusted OIDC issuers' keys (SSRF-guarded) and caches them.
     pub federation: crate::federation::FederationClient,
     /// The RS256 key of identity tokens, loaded from (or made in) the database on first use.
@@ -108,6 +105,7 @@ impl AppState {
     /// Builds the state from settings and a connected pool.
     pub fn new(settings: Settings, db: PgPool) -> Result<AppState, StartupError> {
         let keys = Keys::from_settings(&settings)?;
+        crate::pfp::use_addresses(&settings);
         let http = build_http_client()?;
         let sender = crate::delivery::sender_from_settings(&settings, &http);
         let sms_verifier = crate::delivery::sms_verifier_from_settings(&settings, &http);
@@ -121,7 +119,6 @@ impl AppState {
             http,
             sender,
             sms_verifier,
-            app_cache: AppCredentialCache::new(),
             federation,
             identity_key: crate::identity_tokens::IdentityKeyCell::new(),
         })

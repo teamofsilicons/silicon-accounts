@@ -92,7 +92,7 @@ sign in once per job and reuse the session, not sign in once per command.
 | Idempotency results | 24 hours; 10 minutes for responses carrying a new secret; an unfinished request holds its key for at most 120 seconds |
 | Webhook deliveries | retried for 72 hours after the event (or after a replay) |
 | Discovery document and JWKS | cacheable for 5 minutes |
-| App credentials | verified results are cached for 60 seconds per server |
+| App credentials | checked on every request; a replaced secret stops working at once |
 
 ## Sizes and counts
 
@@ -116,7 +116,7 @@ sign in once per job and reuse the session, not sign in once per command.
 | Redirect URIs / allowed origins / allowed email domains per app | 50 / 50 / 100 |
 | Branding | `logo_height` 16 to 96 px, `radius` 0 to 40 px, inline logos 128 KB each, text contrast at least 4.5:1, `copy.title` 80 and `copy.subtitle` 200 characters |
 | Import | 100,000 rows; 200 columns; column names 200 bytes; values 8 KB; lists 50 items; 10 emails and 10 phones per row; `external_id` 255 characters; display names cut at 100 characters |
-| Concurrent import parses | 2 per server; a request waits up to 30 seconds for a slot, then 503 `imports_busy` (`Retry-After: 15`) |
+| Concurrent import parses | 1 per server; a request waits up to 30 seconds for a slot, then 503 `imports_busy` (`Retry-After: 15`) |
 | Webhook replay | 100 deliveries per request |
 | Proof scopes | 20 per proof, each 1 to 100 characters of `A-Z a-z 0-9 _ . : / -` |
 | App verification receiving apps | exactly 1 per proof |

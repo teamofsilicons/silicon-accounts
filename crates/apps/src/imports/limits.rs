@@ -11,8 +11,7 @@
 //!   which emails and phone numbers have accounts, so they must not be a free lookup service.
 //! - Capacity: at most [`MAX_CONCURRENT_IMPORTS`] import bodies are read and parsed at once per
 //!   process (each holds up to 50 MB), and at most [`MAX_CONCURRENT_IMPORTS_PER_APP`] of them
-//!   for one app, so however many uploads one app opens, the other apps still get a slot. A
-//!   request waits up to [`SLOT_WAIT`] for a slot before it reads its body, then gets 503
+//!   for one app. A request waits up to [`SLOT_WAIT`] for a slot before it reads its body, then gets 503
 //!   `imports_busy` with `Retry-After`. A body has to keep arriving: after [`UPLOAD_GRACE`] it
 //!   must average at least [`MIN_UPLOAD_BYTES_PER_SECOND`], or the read stops with 408
 //!   `import_upload_too_slow` and the slot is free at once (a stalled client can't sit on a slot
@@ -38,8 +37,10 @@ pub const SUBMISSIONS_PER_HOUR: Limit = Limit::new(60, 3600);
 pub const ROWS_PER_DAY: i64 = 2_000_000;
 const ROWS_WINDOW_SECONDS: i64 = 86_400;
 const ROWS_LIMIT: Limit = Limit::new(ROWS_PER_DAY as i32, ROWS_WINDOW_SECONDS);
-/// Import bodies one process reads and parses at once.
-pub const MAX_CONCURRENT_IMPORTS: usize = 2;
+/// Import bodies one process reads and parses at once. One, because a 50 MB file needs several
+/// times its size in memory while it is parsed, and a copy of this service is small. More copies
+/// read more files at once.
+pub const MAX_CONCURRENT_IMPORTS: usize = 1;
 /// Of those, how many one app may hold.
 pub const MAX_CONCURRENT_IMPORTS_PER_APP: usize = 1;
 /// How long a request waits for a free slot.
@@ -204,7 +205,7 @@ impl Slots {
             self.forget_unused(app_id);
             return Err(busy(
                 format!(
-                    "This Silicon Accounts server is already reading {} import{} of the app '{app_id}' (one app gets at most {} of the server's {MAX_CONCURRENT_IMPORTS} import slots at once) and none finished within {} seconds, so this import wasn't read; nothing was imported.",
+                    "This Silicon Accounts server is already reading {} import{} of the app '{app_id}' (one app gets at most {} at once) and none finished within {} seconds, so this import wasn't read; nothing was imported.",
                     self.per_app_max,
                     if self.per_app_max == 1 { "" } else { "s" },
                     self.per_app_max,
@@ -226,7 +227,7 @@ impl Slots {
             }
             _ => Err(busy(
                 format!(
-                    "This Silicon Accounts server is already reading {MAX_CONCURRENT_IMPORTS} other imports and none finished within {} seconds, so this import wasn't read; nothing was imported.",
+                    "This Silicon Accounts server is already reading other imports (at most {MAX_CONCURRENT_IMPORTS} at once) and none finished within {} seconds, so this import wasn't read; nothing was imported.",
                     wait.as_secs()
                 ),
                 "Retry",
@@ -335,7 +336,11 @@ mod tests {
             .expect("another app gets the other slot");
         // Both slots are taken now: a third app waits, then is told the server is busy.
         let e = slots.acquire("third", WAIT).await.expect_err("busy");
-        assert!(e.message.contains("2 other imports"), "{}", e.message);
+        assert!(
+            e.message.contains("already reading other imports"),
+            "{}",
+            e.message
+        );
         drop(crm);
         // A second pixel request gets pixel's slot as soon as the first one is done.
         let next = slots.acquire("pixel", Duration::from_secs(5));

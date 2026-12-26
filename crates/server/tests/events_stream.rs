@@ -427,8 +427,7 @@ async fn an_app_stream_outlives_a_database_outage() {
     )
     .await;
     assert_eq!(s.status, 200);
-    // The next recheck misses the credential cache and finds no database.
-    ctx.state.app_cache.invalidate(&app.app_id);
+    // The next recheck finds no database.
     ctx.state.db.close().await;
     let closed = s.event().await;
     assert_eq!(

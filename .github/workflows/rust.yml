@@ -15,8 +15,10 @@ concurrency:
   group: rust-${{ github.ref }}
   cancel-in-progress: true
 
+# Pull requests from next/pods are checked by pod.yml alone, one job instead of three.
 jobs:
   test:
+    if: github.head_ref != 'next/pods'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     services:
@@ -58,6 +60,7 @@ jobs:
 
   advisories:
     name: Known security warnings
+    if: github.head_ref != 'next/pods'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

@@ -3,6 +3,17 @@
 //!
 //! Which uploaded photo an account may show, and deleting uploads nobody shows any more, are in
 //! `repo::photos`.
+//!
+//! **Saved links.** `accounts.pfp_url` keeps one of our photos as
+//! `{PUBLIC_URL}/v1/photos/{photo_id}`, the address photos had before this service got its own.
+//! Those links are never rewritten. They are translated when an account is read ([`SavedPhotoUrl`])
+//! and turned back when one is written ([`saved_url`]), so everything outside the repositories sees
+//! only `{BACKEND_URL}/v1/photos/{photo_id}`. An older version of this service, which runs beside a
+//! new one during an update or after going back, knows only the saved form: if it met another one,
+//! its photo clean-up would delete a photo somebody shows.
+
+use std::collections::HashMap;
+use std::sync::{OnceLock, RwLock};
 
 use uuid::Uuid;
 
@@ -38,11 +49,63 @@ pub fn photo_url_prefix(settings: &Settings) -> String {
     settings.backend("/v1/photos/")
 }
 
-/// The prefix photo URLs had while the API shared the account site's address. Accounts still saved
-/// with it are moved at start-up (`repo::photos::move_saved_links`), and until then pruning counts
-/// both prefixes, so changing the address never deletes a photo somebody shows.
-pub fn old_photo_url_prefix(settings: &Settings) -> String {
+/// The prefix photo URLs have in the database: the account site's address, which the API shared
+/// before it had its own. See the module docs.
+pub fn saved_photo_url_prefix(settings: &Settings) -> String {
     settings.page("/v1/photos/")
+}
+
+/// Saved prefix → the prefix to show. One entry per deployment; `AppState::new` adds it. It is
+/// process-wide because rows are decoded where no settings are at hand.
+fn addresses() -> &'static RwLock<HashMap<String, String>> {
+    static ADDRESSES: OnceLock<RwLock<HashMap<String, String>>> = OnceLock::new();
+    ADDRESSES.get_or_init(Default::default)
+}
+
+/// Makes this deployment's photo addresses known to [`shown_url`] and [`saved_url`].
+pub fn use_addresses(settings: &Settings) {
+    let (saved, shown) = (saved_photo_url_prefix(settings), photo_url_prefix(settings));
+    let mut map = addresses().write().unwrap_or_else(|e| e.into_inner());
+    if saved == shown {
+        map.remove(&saved);
+    } else {
+        map.insert(saved, shown);
+    }
+}
+
+/// The link to show for a saved `pfp_url`: our own photos get this service's address, everything
+/// else stays as it is.
+pub fn shown_url(saved: String) -> String {
+    let map = addresses().read().unwrap_or_else(|e| e.into_inner());
+    for (from, to) in map.iter() {
+        if let Some(id) = saved.strip_prefix(from.as_str()) {
+            return format!("{to}{id}");
+        }
+    }
+    saved
+}
+
+/// The form a `pfp_url` is saved in (the reverse of [`shown_url`]).
+pub fn saved_url(shown: &str) -> String {
+    let map = addresses().read().unwrap_or_else(|e| e.into_inner());
+    for (to, from) in map.iter() {
+        if let Some(id) = shown.strip_prefix(from.as_str()) {
+            return format!("{to}{id}");
+        }
+    }
+    shown.to_string()
+}
+
+/// `accounts.pfp_url` as it is stored. Row structs name it in `#[sqlx(try_from = "SavedPhotoUrl")]`
+/// on a `String` field, which then holds the link to show.
+#[derive(Debug, Clone, sqlx::Type)]
+#[sqlx(transparent)]
+pub struct SavedPhotoUrl(String);
+
+impl From<SavedPhotoUrl> for String {
+    fn from(saved: SavedPhotoUrl) -> String {
+        shown_url(saved.0)
+    }
 }
 
 /// The URL of an uploaded photo, exactly as `POST /v1/me/photo` returns it.
@@ -56,7 +119,8 @@ pub enum PhotoRef {
     /// Not a URL under `{BACKEND_URL}/v1/photos/`.
     External,
     /// Exactly `{BACKEND_URL}/v1/photos/{id}` with the id lowercase and hyphenated: the form
-    /// `POST /v1/me/photo` returns, and the only form photo pruning recognizes.
+    /// `POST /v1/me/photo` returns. The same photo at its old address, `{PUBLIC_URL}/v1/photos/{id}`,
+    /// counts too: somebody may send back a link they were given before the address changed.
     Exact(Uuid),
     /// Under the photos prefix but not in that exact form; the message says why and names the
     /// exact URL to use when there is one.
@@ -68,18 +132,10 @@ pub enum PhotoRef {
 /// URLs exactly and would delete the photo they point at, so they are refused.
 pub fn photo_ref(settings: &Settings, url: &str) -> PhotoRef {
     let prefix = photo_url_prefix(settings);
-    let Some(rest) = url.strip_prefix(&prefix) else {
-        // The address photos had before: the photo exists, but this link to it doesn't work.
-        if let Some(id) = url
-            .strip_prefix(&old_photo_url_prefix(settings))
-            .and_then(|rest| Uuid::try_parse(rest).ok())
-        {
-            return PhotoRef::Inexact(format!(
-                "{} is an old photo address; use {prefix}{} exactly",
-                clip(url, 160),
-                id.hyphenated()
-            ));
-        }
+    let Some(rest) = url
+        .strip_prefix(&prefix)
+        .or_else(|| url.strip_prefix(&saved_photo_url_prefix(settings)))
+    else {
         return PhotoRef::External;
     };
     let (id_part, extra) = match rest.find(['?', '#', '/']) {

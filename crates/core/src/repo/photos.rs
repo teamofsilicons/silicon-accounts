@@ -3,7 +3,8 @@
 //!
 //! A photo URL on this service is `{BACKEND_URL}/v1/photos/{photo_id}`, written exactly as
 //! `POST /v1/me/photo` returns it (`pfp::photo_ref`; `normalize::validate_pfp_url` refuses other
-//! spellings). An account may show:
+//! spellings). The database keeps it with the account site's address (see `pfp`). An account may
+//! show:
 //! - a photo it uploaded itself;
 //! - for a Silicon, a photo its custodian uploaded (set through the custodian's routes), or one
 //!   the custodian uploaded for it (`POST /v1/me/silicons/{uuid}/photo`, owned by the Silicon).
@@ -27,7 +28,7 @@ use uuid::Uuid;
 
 use crate::config::Settings;
 use crate::error::{ApiError, ApiResult, FieldErrors};
-use crate::pfp::{PhotoRef, old_photo_url_prefix, photo_ref, photo_url_prefix};
+use crate::pfp::{PhotoRef, photo_ref, photo_url_prefix, saved_photo_url_prefix};
 use crate::photo_upload::UploadedPhoto;
 
 /// Stores an upload owned by `account_uuid` and returns its id. Hold that account's row lock
@@ -185,60 +186,19 @@ pub async fn prune(
     settings: &Settings,
     account_uuid: &str,
 ) -> ApiResult<u64> {
-    // `a.pfp_url = <url>` is a plain equality, served by the hash index on accounts.pfp_url. The
-    // second prefix keeps photos of accounts whose saved link has not been moved yet.
+    // `a.pfp_url = <url>` is a plain equality, served by the hash index on accounts.pfp_url. Links
+    // are saved with the second prefix (see `pfp`); the first one is counted as well, so that a
+    // photo stays whichever of its two addresses an account was saved with.
     Ok(sqlx::query(
         "delete from photos p where p.account_uuid = $1 and not exists ( \
            select 1 from accounts a where a.pfp_url in ($2 || p.id::text, $3 || p.id::text) and a.status <> 'deleted')",
     )
     .bind(account_uuid)
     .bind(photo_url_prefix(settings))
-    .bind(old_photo_url_prefix(settings))
+    .bind(saved_photo_url_prefix(settings))
     .execute(&mut *conn)
     .await?
     .rows_affected())
-}
-
-/// Moves every saved photo link from the account site's address to this service's address, and
-/// tells the apps of those accounts (`account.updated`, field `pfp_url`), because they keep the
-/// link too. One account per transaction, under its row lock, so it can run while the service is
-/// in use and simply continues after an interruption. Returns how many links moved; 0 once done,
-/// and when both addresses are the same.
-pub async fn move_saved_links(pool: &sqlx::PgPool, settings: &Settings) -> ApiResult<u64> {
-    let (old, new) = (old_photo_url_prefix(settings), photo_url_prefix(settings));
-    if old == new {
-        return Ok(0);
-    }
-    let accounts: Vec<String> = sqlx::query_scalar(
-        "select uuid from accounts where starts_with(pfp_url, $1) and status <> 'deleted' order by uuid",
-    )
-    .bind(&old)
-    .fetch_all(pool)
-    .await?;
-    let mut moved = 0;
-    for uuid in accounts {
-        let mut tx = pool.begin().await?;
-        // Read again under the lock: the photo may have changed since the list was made.
-        let Some(id) = crate::repo::accounts::lock(&mut tx, &uuid)
-            .await?
-            .and_then(|a| Uuid::try_parse(a.pfp_url.strip_prefix(&old)?).ok())
-        else {
-            continue;
-        };
-        let (account, changed) = crate::repo::accounts::update_profile(
-            &mut tx,
-            &uuid,
-            &crate::repo::accounts::ProfileUpdate {
-                pfp_url: Some(format!("{new}{}", id.hyphenated())),
-                ..Default::default()
-            },
-        )
-        .await?;
-        crate::events::notify_profile_updated(&mut tx, &account, &changed).await?;
-        tx.commit().await?;
-        moved += 1;
-    }
-    Ok(moved)
 }
 
 /// Checks that an account may show `url` as its photo: any external https URL, or a photo of

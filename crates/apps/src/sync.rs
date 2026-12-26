@@ -13,8 +13,8 @@
 //!   setup, BYO secrets encrypted outside the document; `webhook_url` + `webhook_secret` (testkit
 //!   extras) configure its webhook with exactly that `whsec_…` secret (encrypted);
 //! - an existing app keeps its app_id, users and sign-in setup; name, description, logos,
-//!   homepage, owner, status and secret follow the payload (the app credential cache is
-//!   invalidated when the secret or status changes). Only the seeder's `force` re-applies
+//!   homepage, owner, status and secret follow the payload (credentials are checked against
+//!   the stored app, so a new secret or status counts at once on every copy of the service). Only the seeder's `force` re-applies
 //!   `signin_defaults` and the webhook (as a new config version with a redacted history entry);
 //! - the owner is found by `owner_uuid` when given (the permanent id), else by `owner_id`
 //!   (`c:…`), else by `owner_email` — an active Carbon whose *verified* email it is, which also
@@ -591,12 +591,8 @@ pub async fn sync_apps(
     let valid = validate(state, apps)?;
     let mut tx = state.db.begin().await?;
     let mut report = Vec::with_capacity(valid.len());
-    let mut invalidate: Vec<String> = Vec::new();
     for app in &valid {
-        let (synced, credentials_changed) = upsert_app(&mut tx, state, app, mode).await?;
-        if credentials_changed {
-            invalidate.push(app.app_id.clone());
-        }
+        let synced = upsert_app(&mut tx, state, app, mode).await?;
         sqlx::query("INSERT INTO app_registry_lifecycle(app_id,deleted_at) VALUES($1,$2) ON CONFLICT(app_id) DO UPDATE SET deleted_at=excluded.deleted_at")
             .bind(&app.app_id).bind(app.deleted_at).execute(&mut *tx).await?;
         if let Some(org) = &app.organization_id {
@@ -707,9 +703,6 @@ pub async fn sync_apps(
         report.push(synced);
     }
     tx.commit().await?;
-    for app_id in invalidate {
-        state.app_cache.invalidate(&app_id);
-    }
     Ok(SyncReport { apps: report })
 }
 
@@ -972,14 +965,13 @@ fn webhook_columns(
     }
 }
 
-/// Upserts one app. Returns the report line and whether its credentials (secret/status)
-/// changed.
+/// Upserts one app. Returns the report line.
 async fn upsert_app(
     conn: &mut PgConnection,
     state: &AppState,
     app: &ValidApp,
     mode: SyncMode,
-) -> ApiResult<(SyncedApp, bool)> {
+) -> ApiResult<SyncedApp> {
     let actor = mode.actor();
     let existing = sqlx::query_as::<_, App>(concat!(
         "select ",
@@ -1079,25 +1071,21 @@ async fn upsert_app(
             },
         )
         .await?;
-        return Ok((
-            SyncedApp {
-                app_id: app.app_id.clone(),
-                action: "created".into(),
-                owner: owner_id,
-                owner_created,
-                config: "applied".into(),
-                config_version: 1,
-                webhook: if webhook_url.is_some() { "set" } else { "none" }.into(),
-                changed: Vec::new(),
-                warnings,
-            },
-            false,
-        ));
+        return Ok(SyncedApp {
+            app_id: app.app_id.clone(),
+            action: "created".into(),
+            owner: owner_id,
+            owner_created,
+            config: "applied".into(),
+            config_version: 1,
+            webhook: if webhook_url.is_some() { "set" } else { "none" }.into(),
+            changed: Vec::new(),
+            warnings,
+        });
     };
 
     // Existing app: identity follows the payload; the sign-in setup stays (unless forced).
     let mut changed: Vec<String> = Vec::new();
-    let mut credentials_changed = false;
     if current.name != app.name {
         changed.push("name".into());
     }
@@ -1124,14 +1112,12 @@ async fn upsert_app(
     let new_status = app.status.unwrap_or(current.status);
     if new_status != current.status {
         changed.push("status".into());
-        credentials_changed = true;
     }
     let new_hash = match &app.secret {
         Some(s) => {
             let h = state.keys.pepper.hash(s);
             if !accounts_core::crypto::constant_time_eq(&h, &current.secret_hash) {
                 changed.push("secret".into());
-                credentials_changed = true;
             }
             h
         }
@@ -1196,32 +1182,29 @@ async fn upsert_app(
         )
         .await?;
     }
-    Ok((
-        SyncedApp {
-            app_id: app.app_id.clone(),
-            action: if changed.is_empty() && !config_changed {
-                "unchanged"
-            } else {
-                "updated"
+    Ok(SyncedApp {
+        app_id: app.app_id.clone(),
+        action: if changed.is_empty() && !config_changed {
+            "unchanged"
+        } else {
+            "updated"
+        }
+        .into(),
+        owner: if app.owner.is_some() {
+            owner_id
+        } else {
+            match &current.owner_uuid {
+                Some(u) => accounts::get(conn, u).await?.and_then(|a| a.handle),
+                None => None,
             }
-            .into(),
-            owner: if app.owner.is_some() {
-                owner_id
-            } else {
-                match &current.owner_uuid {
-                    Some(u) => accounts::get(conn, u).await?.and_then(|a| a.handle),
-                    None => None,
-                }
-            },
-            owner_created,
-            config,
-            config_version,
-            webhook,
-            changed,
-            warnings,
         },
-        credentials_changed,
-    ))
+        owner_created,
+        config,
+        config_version,
+        webhook,
+        changed,
+        warnings,
+    })
 }
 
 /// Re-applies `signin_defaults` (on top of the default config) and the webhook to an existing

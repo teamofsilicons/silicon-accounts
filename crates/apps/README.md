@@ -338,8 +338,8 @@ owner_id, owner_email, secret, status, created_at, signin_defaults` (+ testkit `
 `apps[i].field` paths) and applied in one transaction. New app: fixed app_id and secret,
 `signin_defaults` → config version 1 (BYO secrets encrypted), webhook with the given `whsec_`
 secret, source `silicon_apps` (sync) or `fake` (seed). Existing app: name/description/logos/
-homepage/owner/status/secret follow the payload (credential cache invalidated on secret/status
-change; a fake app synced by Silicon Apps becomes `silicon_apps`), sign-in setup and webhook kept
+homepage/owner/status/secret follow the payload (a new secret or status counts from the next
+request on, on every copy; a fake app synced by Silicon Apps becomes `silicon_apps`), sign-in setup and webhook kept
 unless `seed_fake_apps(.., force = true)`.
 
 Owner: `owner_uuid` decides when given (422 `owner_not_found` unless it is an active Carbon or Silicon);

@@ -77,32 +77,44 @@ async fn view(conn: &mut PgConnection, row: RequestRow) -> ApiResult<RequestView
     })
 }
 
-async fn managed_app(
+/// What the app's organization says about managing it (`None`: a personal app). Call it before
+/// taking a connection: it uses its own, and asks Silicon Organizations over HTTP.
+async fn organization_permission(
     state: &AppState,
     headers: &HeaderMap,
-    conn: &mut PgConnection,
     who: &AccountAuth,
     app_id: &str,
-) -> ApiResult<App> {
+) -> ApiResult<Option<bool>> {
     if who.account.status != AccountStatus::Active {
         return Err(ApiError::forbidden(
             "account_not_active",
             "Only an active account can request manual verification.",
         ));
     }
-    let organization = accounts_core::repo::publishing::permitted(
+    accounts_core::repo::publishing::permitted(
         state,
         who,
         headers,
         app_id,
         accounts_core::repo::publishing::Permission::Manage,
     )
-    .await?;
+    .await
+}
+
+/// The app when the caller manages it. `organization` is the answer of [`organization_permission`];
+/// an app that moved into or out of an organization since then is refused.
+async fn managed_app(
+    conn: &mut PgConnection,
+    who: &AccountAuth,
+    app_id: &str,
+    organization: Option<bool>,
+) -> ApiResult<App> {
     sqlx::query_as::<_, App>(concat!(
         "select ",
         accounts_core::app_columns!(),
         " from apps where app_id=$1 and (CASE WHEN $3::boolean IS NULL THEN (owner_uuid=$2 or exists(select 1 from app_authors aa \
-         where aa.app_id=apps.app_id and aa.account_uuid=$2)) ELSE $3 END)"
+         where aa.app_id=apps.app_id and aa.account_uuid=$2)) ELSE $3 END) \
+         and ($3::boolean is null) = not exists(select 1 from app_organization_publishers p where p.app_id=apps.app_id)"
     ))
     .bind(app_id)
     .bind(who.uuid())
@@ -131,8 +143,9 @@ async fn status(
     headers: HeaderMap,
     Path(app_id): Path<String>,
 ) -> ApiResult<Response> {
+    let organization = organization_permission(&state, &headers, &who, &app_id).await?;
     let mut conn = state.db.acquire().await?;
-    managed_app(&state, &headers, &mut conn, &who, &app_id).await?;
+    managed_app(&mut conn, &who, &app_id, organization).await?;
     let row=sqlx::query_as::<_,RequestRow>("select * from account_verification_requests where account_uuid=$1 order by submitted_at desc,id desc limit 1")
         .bind(who.uuid()).fetch_optional(&mut *conn).await?;
     let request = match row {
@@ -165,8 +178,9 @@ async fn submit(
     }
     errors.into_result()?;
     // Authorization precedes idempotency replay, so removing an author also denies retries.
+    let organization = organization_permission(&state, &headers, &who, &app_id).await?;
     let mut conn = state.db.acquire().await?;
-    managed_app(&state, &headers, &mut conn, &who, &app_id).await?;
+    managed_app(&mut conn, &who, &app_id, organization).await?;
     drop(conn);
     let scope = idempotency::scope(
         &format!("account:{}", who.uuid()),
@@ -182,7 +196,7 @@ async fn submit(
         if current_status != AccountStatus::Active {
             return Err(ApiError::forbidden("account_not_active", "Only an active account can request manual verification."));
         }
-        let app=managed_app(&state,&headers,&mut tx,&who,&app_id).await?;
+        let app=managed_app(&mut tx,&who,&app_id,organization).await?;
         let pending=sqlx::query_as::<_,RequestRow>("select * from account_verification_requests where account_uuid=$1 and status='pending'")
             .bind(who.uuid()).fetch_optional(&mut *tx).await?;
         if let Some(row)=pending {

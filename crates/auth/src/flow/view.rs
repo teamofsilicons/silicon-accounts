@@ -191,6 +191,7 @@ pub async fn build(
                 "This interface is no longer accepting sign-ins.",
             )
         })?;
+        let (logo_url, appearance) = state.settings.interface_files(logo_url, appearance);
         branding = accounts_core::models::SigninConfig::from_stored(
             &serde_json::json!({"branding":appearance}),
         )

@@ -70,6 +70,15 @@ struct Client {
     active: bool,
     secret_hash: Vec<u8>,
 }
+impl Client {
+    /// What sign-in pages show of the interface.
+    fn shown(&self, state: &AppState) -> Value {
+        let (logo_url, branding) = state
+            .settings
+            .interface_files(self.logo_url.clone(), self.branding.clone());
+        json!({"interface_id":self.interface_id,"name":self.name,"logo_url":logo_url,"branding":branding})
+    }
+}
 async fn client(conn: &mut PgConnection, id: &str) -> ApiResult<Client> {
     let c = sqlx::query_as::<_,Client>("select interface_id,revision,kind,name,logo_url,app_ids,redirect_uris,allowed_origins,branding,signin_config,app_descriptions,active,secret_hash from interface_auth_clients where interface_id=$1 for share")
         .bind(id).fetch_optional(conn).await?.ok_or_else(||ApiError::not_found("interface_not_found","This interface is not registered."))?;
@@ -117,9 +126,7 @@ pub(super) async fn registration_client(
 async fn info(State(state): State<AppState>, Path(id): Path<String>) -> ApiResult<Response> {
     let mut conn = state.db.acquire().await?;
     let c = client(&mut conn, &id).await?;
-    Ok(response(
-        json!({"interface_id":c.interface_id,"name":c.name,"logo_url":c.logo_url,"branding":c.branding}),
-    ))
+    Ok(response(c.shown(&state)))
 }
 
 #[derive(Deserialize, Serialize)]
@@ -367,7 +374,7 @@ async fn begin_interface(
                 })?;
                 tx.commit().await?;
                 return Ok(response(
-                    json!({"flow_id":flow,"interface":{"interface_id":c.interface_id,"name":c.name,"logo_url":c.logo_url,"branding":c.branding},"interface_scopes":signin.extras.interface_scopes,"apps":display,"consent_required":c.kind!="trusted"}),
+                    json!({"flow_id":flow,"interface":c.shown(&state),"interface_scopes":signin.extras.interface_scopes,"apps":display,"consent_required":c.kind!="trusted"}),
                 ));
             }
             interface_scopes = signin.extras.interface_scopes;
@@ -386,7 +393,7 @@ async fn begin_interface(
     }
     tx.commit().await?;
     Ok(response(
-        json!({"flow_id":flow,"interface":{"interface_id":c.interface_id,"name":c.name,"logo_url":c.logo_url,"branding":c.branding},"interface_scopes":interface_scopes,"apps":display,"consent_required":c.kind!="trusted"}),
+        json!({"flow_id":flow,"interface":c.shown(&state),"interface_scopes":interface_scopes,"apps":display,"consent_required":c.kind!="trusted"}),
     ))
 }
 
@@ -1219,8 +1226,13 @@ async fn introspect(
 /// The account can inspect and end Interface sessions without removing app access
 /// or touching app sign-ins that were created outside the Interface.
 async fn my_sessions(State(state): State<AppState>, who: AccountAuth) -> ApiResult<Response> {
-    let rows:Vec<Value>=sqlx::query_scalar("select jsonb_build_object('session_id',s.id,'interface_id',s.interface_id,'name',c.name,'logo_url',c.logo_url,'apps',to_jsonb(s.approved_apps),'created_at',s.created_at,'expires_at',s.expires_at) from interface_sessions s join interface_auth_clients c on c.interface_id=s.interface_id where s.account_uuid=$1 and s.revoked_at is null and s.expires_at>now() order by s.created_at desc")
+    let mut rows:Vec<Value>=sqlx::query_scalar("select jsonb_build_object('session_id',s.id,'interface_id',s.interface_id,'name',c.name,'logo_url',c.logo_url,'apps',to_jsonb(s.approved_apps),'created_at',s.created_at,'expires_at',s.expires_at) from interface_sessions s join interface_auth_clients c on c.interface_id=s.interface_id where s.account_uuid=$1 and s.revoked_at is null and s.expires_at>now() order by s.created_at desc")
         .bind(who.uuid()).fetch_all(&state.db).await?;
+    for row in &mut rows {
+        if let Some(logo) = row["logo_url"].as_str() {
+            row["logo_url"] = json!(state.settings.interface_file(logo));
+        }
+    }
     Ok(response(json!({"sessions":rows})))
 }
 async fn remove_my_session(

@@ -78,7 +78,7 @@ Proof tokens are random strings, not signed JWTs, so a receiving app can't check
 - **Revocation is immediate.** There is no window where a revoked proof still verifies somewhere.
 - **The whole grant is checked every time.** A User verification proof is only as good as the sign-in, the membership and the account behind it, and we read those live on each verification instead of copying them into the token.
 
-The check itself is cheap. The verifying app's credentials go through a 60-second in-memory cache, then one query that follows primary keys only (proof token → proof → issuing app, plus the account, the membership and the sign-in for User verification). Measured on a local stack (debug build, Postgres 16, HTTP over loopback with keep-alive, on a machine busy with other test runs):
+The check itself is cheap. The verifying app is read by its primary key, then comes one query that follows primary keys only (proof token → proof → issuing app, plus the account, the membership and the sign-in for User verification). Measured on a local stack (debug build, Postgres 16, HTTP over loopback with keep-alive, on a machine busy with other test runs):
 
 | verifications | p50 | p95 | p99 |
 |---|---|---|---|
