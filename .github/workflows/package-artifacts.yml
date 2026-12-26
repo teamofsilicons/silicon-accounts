@@ -143,7 +143,7 @@ jobs:
           - os: ubuntu-24.04
             target: linux-armv7hf
             rust_target: armv7-unknown-linux-gnueabihf
-            packages: gcc-arm-linux-gnueabihf qemu-user
+            packages: gcc-arm-linux-gnueabihf libc6-dev-armhf-cross qemu-user
     runs-on: ${{ matrix.os }}
     container: ubuntu:22.04
     timeout-minutes: 45
