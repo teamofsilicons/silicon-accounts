@@ -145,7 +145,7 @@ jobs:
             rust_target: armv7-unknown-linux-gnueabihf
             packages: gcc-arm-linux-gnueabihf qemu-user
     runs-on: ${{ matrix.os }}
-    container: public.ecr.aws/docker/library/ubuntu:22.04
+    container: ubuntu:22.04
     timeout-minutes: 45
     defaults:
       run:
@@ -236,10 +236,10 @@ jobs:
           for target in $TARGETS; do
             folder="$RUNNER_TEMP/$target"; mkdir -p "$folder"
             tar -xzf dist/accounts-"$target"-*/silicon-accounts-*-"$target".tar.gz -C "$folder"
-            images="docker/library/debian:12 docker/library/ubuntu:22.04 amazonlinux/amazonlinux:2023"; platform=()
-            if [ "$target" = linux-i686 ]; then images="docker/library/debian:12"; platform=(--platform linux/386); fi
+            images="debian:12 ubuntu:22.04 amazonlinux:2023"; platform=()
+            if [ "$target" = linux-i686 ]; then images="debian:12"; platform=(--platform linux/386); fi
             for image in $images; do
-              docker run --rm "${platform[@]}" -v "$folder:/program:ro" -e ACCOUNTS_HOME=/tmp "public.ecr.aws/$image" sh -ec '
+              docker run --rm "${platform[@]}" -v "$folder:/program:ro" -e ACCOUNTS_HOME=/tmp "$image" sh -ec '
                 /program/bin/silicon-accounts --version
                 /program/bin/silicon-accounts login status --json | grep -q "\"authenticated\": false"'
               echo "$target starts on $image"
