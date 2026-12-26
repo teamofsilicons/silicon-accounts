@@ -275,46 +275,54 @@ impl Resp {
     }
 }
 
+tokio::task_local! {
+    static STATEMENTS: std::cell::RefCell<Vec<String>>;
+}
+
+/// Notes what sqlx logs, for the task that asked for it with [`queries_of`].
+struct Statements;
+
+impl tracing::field::Visit for Statements {
+    fn record_str(&mut self, field: &tracing::field::Field, value: &str) {
+        if field.name() == "summary" {
+            let _ = STATEMENTS.try_with(|list| list.borrow_mut().push(value.to_string()));
+        }
+    }
+    fn record_debug(&mut self, _: &tracing::field::Field, _: &dyn std::fmt::Debug) {}
+}
+
+impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for Statements {
+    fn enabled(
+        &self,
+        metadata: &tracing::Metadata<'_>,
+        _: tracing_subscriber::layer::Context<'_, S>,
+    ) -> bool {
+        metadata.target() == "sqlx::query"
+    }
+    fn on_event(&self, event: &tracing::Event<'_>, _: tracing_subscriber::layer::Context<'_, S>) {
+        event.record(&mut Statements);
+    }
+}
+
 /// Runs `work` and returns the statements it sent to the database, by their first words (as sqlx
 /// logs them), with its result: for tests that hold a request to a number of queries. Counts
 /// what runs in `work`'s own task.
 pub async fn queries_of<T>(work: impl Future<Output = T>) -> (Vec<String>, T) {
-    use tracing::field::{Field, Visit};
-    use tracing::instrument::WithSubscriber as _;
-    use tracing_subscriber::layer::{Context, Layer, SubscriberExt as _};
+    use tracing_subscriber::layer::SubscriberExt as _;
 
-    #[derive(Clone, Default)]
-    struct Statements(Arc<std::sync::Mutex<Vec<String>>>);
-
-    impl Visit for Statements {
-        fn record_str(&mut self, field: &Field, value: &str) {
-            if field.name() == "summary"
-                && let Ok(mut list) = self.0.lock()
-            {
-                list.push(value.to_string());
-            }
-        }
-        fn record_debug(&mut self, _: &Field, _: &dyn std::fmt::Debug) {}
-    }
-
-    impl<S: tracing::Subscriber> Layer<S> for Statements {
-        fn on_event(&self, event: &tracing::Event<'_>, _: Context<'_, S>) {
-            if event.metadata().target() == "sqlx::query" {
-                event.record(&mut self.clone());
-            }
-        }
-    }
-
-    let statements = Statements::default();
-    let result = work
-        .with_subscriber(tracing_subscriber::registry().with(statements.clone()))
-        .await;
-    let list = statements
-        .0
-        .lock()
-        .map(|l| l.clone())
-        .unwrap_or_else(|e| panic!("statement log: {e}"));
-    (list, result)
+    // One listener for the whole process. tracing asks once whether anybody listens to a place in
+    // the code; with a listener per test, another test's thread could answer no for all of them.
+    static LISTENING: std::sync::Once = std::sync::Once::new();
+    LISTENING.call_once(|| {
+        tracing::subscriber::set_global_default(tracing_subscriber::registry().with(Statements))
+            .unwrap_or_else(|e| panic!("statement log: {e}"));
+        tracing::callsite::rebuild_interest_cache();
+    });
+    let noted = async {
+        let result = work.await;
+        (STATEMENTS.with(|list| list.take()), result)
+    };
+    STATEMENTS.scope(Default::default(), noted).await
 }
 
 /// Sends one request through a router (in-process, no network).
