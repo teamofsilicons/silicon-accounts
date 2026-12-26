@@ -5,7 +5,7 @@ use time::{Date, OffsetDateTime};
 
 use crate::secret::Secret;
 use crate::serde_util::{lenient_i64, lenient_string, ymd};
-use crate::types::account::{AccountKind, AccountRef};
+use crate::types::account::{AccountKind, AccountRef, AccountSummary};
 
 /// Response of the token endpoint and of every sign-in call (Silicon login, CLI sign-in,
 /// code exchange, SLT exchange, refresh).
@@ -228,6 +228,10 @@ pub struct Introspection {
     /// The account's current public id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub username: Option<String>,
+    /// The token's account, as [`crate::AppClient::lookup`] answers it. Only
+    /// [`crate::AppClient::introspect_with_account`] asks for it, and only an active token has it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<AccountSummary>,
 }
 
 /// `POST /v1/device/authorize`: show `user_code` and `verification_uri` to the Carbon,

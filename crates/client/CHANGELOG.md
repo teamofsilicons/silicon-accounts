@@ -12,6 +12,10 @@ Do not release an app with this version before `https://backend.accounts.teamofs
 - Changed: checking an access token always checks its issuer. `AccountsClient::jwks` brings it along
   (`Jwks::issuer`); `Jwks::new` takes it as its first argument.
 - Changed: `Config::from_env` reads `SILICON_ACCOUNTS_BACKEND_URL`. `ACCOUNTS_URL` is no longer used.
+- New: `AppClient::introspect_with_account` says whether a token is active and who it is in one request
+  (`Introspection::account`).
+- New: `AppClient::lookup_many` looks up any number of uuids and ids, one request for every 100, and answers in the same
+  order. Both also work with a Silicon Accounts that doesn't have these calls yet, with one request per account.
 - `Meta` has `backend_url`. `silicon_login_with_key` makes one request less.
 
 Coming from an older version? See [UPGRADING.md](UPGRADING.md).

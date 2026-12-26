@@ -1549,3 +1549,172 @@ async fn cells_callback_update_sends_only_explicit_service_authority() {
     );
     assert!(request.query.is_none());
 }
+
+#[tokio::test]
+async fn introspecting_with_the_account_asks_once() {
+    let mock = Mock::start().await;
+    let c = AccountsClient::new(&mock.url).unwrap();
+    let app = c.as_app("briefcase", "sa_app_x");
+    let path = "/v1/oauth/introspect";
+    let mut known = json!({"active": true, "sub": "a8K", "id": "c:saket"});
+    known["account"] = summary();
+    let r = check!(mock, "POST", path, Reply::json(200, known), async {
+        let answer = app.introspect_with_account(" eyJ ").await?;
+        assert_eq!(answer.account.unwrap().id, "c:saket");
+        Ok::<_, silicon_accounts_client::Error>(())
+    });
+    assert_eq!(r.form()["token"], "eyJ");
+    assert_eq!(r.form()["include"], "account");
+    assert!(r.header("authorization").unwrap().starts_with("Basic "));
+    assert_eq!(mock.requests().len(), 1);
+    // The older call still sends the token alone.
+    app.introspect("eyJ").await.unwrap();
+    let r = mock.requests_to("POST", path).pop().unwrap();
+    assert_eq!(r.form().len(), 1);
+
+    // Not active: no account, and nothing is looked up.
+    let mock = Mock::start().await;
+    let c = AccountsClient::new(&mock.url).unwrap();
+    let app = c.as_app("briefcase", "sa_app_x");
+    mock.on("POST", path, Reply::json(200, json!({"active": false})));
+    let answer = app.introspect_with_account("eyJ").await.unwrap();
+    assert!(!answer.active && answer.account.is_none());
+    assert_eq!(mock.requests().len(), 1);
+
+    // An older Accounts leaves the account out: it is looked up.
+    let mock = Mock::start().await;
+    let c = AccountsClient::new(&mock.url).unwrap();
+    let app = c.as_app("briefcase", "sa_app_x");
+    mock.on(
+        "POST",
+        path,
+        Reply::json(200, json!({"active": true, "sub": "a8K"})),
+    );
+    mock.on("GET", "/v1/accounts/a8K", Reply::json(200, summary()));
+    let answer = app.introspect_with_account("eyJ").await.unwrap();
+    assert_eq!(answer.account.unwrap().uuid, "a8K");
+    assert_eq!(mock.requests().len(), 2);
+}
+
+/// What `POST /v1/accounts/lookup` answers for entries named `u0`, `u1`, …: every seventh one is
+/// unknown.
+fn listed(entries: std::ops::Range<usize>) -> Value {
+    let items: Vec<Value> = entries
+        .map(|n| {
+            if n % 7 == 6 {
+                json!({"query": format!("u{n}"), "error": {"code": "account_not_found", "message": "No account.", "hint": "Check it."}})
+            } else {
+                json!({"query": format!("u{n}"), "account": {"uuid": format!("u{n}"), "kind": "carbon", "id": format!("c:u{n}"), "status": "active"}})
+            }
+        })
+        .collect();
+    json!({"items": items})
+}
+
+#[tokio::test]
+async fn many_lookups_go_in_pieces_of_100_and_keep_their_order() {
+    let mock = Mock::start().await;
+    let c = AccountsClient::new(&mock.url).unwrap();
+    let app = c.as_app("briefcase", "sa_app_x");
+    let path = "/v1/accounts/lookup";
+    // Nothing to look up: nothing is sent.
+    assert!(app.lookup_many::<&str>(&[]).await.unwrap().is_empty());
+    assert!(mock.requests().is_empty());
+
+    for piece in [0..100, 100..200, 200..230] {
+        mock.on("POST", path, Reply::json(200, listed(piece)));
+    }
+    let entries: Vec<String> = (0..230).map(|n| format!("u{n}")).collect();
+    let answers = app.lookup_many(&entries).await.unwrap();
+    let sizes: Vec<usize> = mock
+        .requests_to("POST", path)
+        .iter()
+        .map(|r| r.json()["accounts"].as_array().unwrap().len())
+        .collect();
+    assert_eq!(sizes, [100, 100, 30]);
+    assert_eq!(answers.len(), entries.len());
+    for (n, (entry, answer)) in entries.iter().zip(&answers).enumerate() {
+        match answer {
+            Ok(account) => assert_eq!(&account.uuid, entry),
+            Err(e) => {
+                assert_eq!(n % 7, 6);
+                assert!(e.is_not_found() && e.is_code("account_not_found"));
+                assert_eq!(e.hint().as_deref(), Some("Check it."));
+            }
+        }
+    }
+
+    // A refused piece fails the call; so does an answer with an entry missing.
+    let mock = Mock::start().await;
+    let c = AccountsClient::new(&mock.url).unwrap();
+    let app = c.as_app("briefcase", "sa_app_x");
+    mock.on("POST", path, Reply::json(200, listed(0..100)));
+    mock.on(
+        "POST",
+        path,
+        Reply::json(429, json!({"error": {"code": "rate_limited", "message": "Too many account lookups.", "details": {"retry_after_seconds": 7}}})),
+    );
+    let err = app.lookup_many(&entries).await.unwrap_err();
+    assert_eq!(err.code(), "rate_limited");
+    assert_eq!(err.retry_after(), Some(std::time::Duration::from_secs(7)));
+    let mock = Mock::start().await;
+    let c = AccountsClient::new(&mock.url).unwrap();
+    mock.on("POST", path, Reply::json(200, listed(0..1)));
+    let err = c
+        .as_app("briefcase", "sa_app_x")
+        .lookup_many(&["u0", "u1"])
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "unexpected_response");
+}
+
+#[tokio::test]
+async fn many_lookups_work_with_an_accounts_that_only_knows_single_ones() {
+    let old = |mock: &Mock| {
+        mock.on(
+            "POST",
+            "/v1/accounts/lookup",
+            Reply::json(405, json!({"error": {"code": "method_not_allowed", "message": "This address takes GET."}})),
+        );
+        mock.on("GET", "/v1/accounts/a8K", Reply::json(200, summary()));
+    };
+    let gone = Reply::json(
+        404,
+        json!({"error": {"code": "account_deleted", "message": "The account was deleted."}}),
+    );
+    let mock = Mock::start().await;
+    old(&mock);
+    mock.on("GET", "/v1/accounts/gone", gone);
+    mock.on(
+        "GET",
+        "/v1/accounts/by-id/si:scout",
+        Reply::json(200, silicon()),
+    );
+    let c = AccountsClient::new(&mock.url).unwrap();
+    let app = c.as_app("briefcase", "sa_app_x");
+    let answers = app
+        .lookup_many(&["a8K", "gone", "SI:Scout", "a8K"])
+        .await
+        .unwrap();
+    assert_eq!(answers[0].as_ref().unwrap().uuid, "a8K");
+    assert!(answers[1].as_ref().unwrap_err().is_code("account_deleted"));
+    assert_eq!(answers[2].as_ref().unwrap().uuid, "b9Z");
+    assert_eq!(answers[3].as_ref().unwrap().uuid, "a8K");
+    assert_eq!(mock.requests_to("POST", "/v1/accounts/lookup").len(), 1);
+
+    // An error that isn't about the entry ends it.
+    for reply in [
+        Reply::json(
+            401,
+            json!({"error": {"code": "invalid_app_credentials", "message": "Wrong secret."}}),
+        ),
+        Reply::text(404, "<html>no such site</html>"),
+    ] {
+        let mock = Mock::start().await;
+        old(&mock);
+        mock.on("GET", "/v1/accounts/other", reply);
+        let c = AccountsClient::new(&mock.url).unwrap();
+        let app = c.as_app("briefcase", "sa_app_x");
+        assert!(app.lookup_many(&["a8K", "other"]).await.is_err());
+    }
+}
