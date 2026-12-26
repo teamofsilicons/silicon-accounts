@@ -46,6 +46,37 @@ async fn too_many_slashes_are_redirected() {
     assert_eq!(send(&ctx, Req::get("/login/")).await.status, 404);
 }
 
+/// The load balancer's address stands for everybody: a limit on it would lock everybody out.
+#[tokio::test]
+async fn a_limit_never_hits_the_load_balancer() {
+    let mut settings = Settings::for_tests();
+    settings.trusted_proxy_networks = Some(vec!["10.0.0.0/16".parse().unwrap()]);
+    let ctx = TestContext::with_settings(settings).await;
+    let from = |socket: [u8; 4], forwarded: Option<&'static str>| {
+        let socket = std::net::SocketAddr::from((socket, 4000));
+        let router = accounts_server::build_router(ctx.state.clone())
+            .layer(axum::Extension(axum::extract::ConnectInfo(socket)));
+        let mut req = Req::get("/v1/ids/available?id=c%3Asomeone");
+        if let Some(line) = forwarded {
+            req = req.header("x-forwarded-for", line);
+        }
+        call(router, req)
+    };
+    let balancer = [10, 0, 0, 9];
+    for i in 0..125 {
+        let line = [None, Some("10.0.0.1, 10.0.0.2"), Some("unknown")][i % 3];
+        assert_eq!(from(balancer, line).await.status, 200, "{i}");
+    }
+    // A visitor it names is limited, and so is a request that comes from elsewhere.
+    for (socket, line) in [(balancer, Some("203.0.113.7")), ([198, 51, 100, 4], None)] {
+        for _ in 0..120 {
+            assert_eq!(from(socket, line).await.status, 200);
+        }
+        assert_eq!(from(socket, line).await.status, 429);
+    }
+    assert_eq!(from(balancer, Some("203.0.113.8")).await.status, 200);
+}
+
 #[tokio::test]
 async fn long_text_is_compressed_when_asked() {
     let ctx = TestContext::new().await;

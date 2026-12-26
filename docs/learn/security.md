@@ -243,7 +243,7 @@ trust domain is revoked.
 
 Behind a load balancer, the API trusts `X-Forwarded-For` only when `ACCOUNTS_TRUST_FORWARDED_FOR=true`. It uses the **right-most** entry, the one the balancer appended, for rate limits and history, because the caller may have supplied the earlier ones.
 
-With `TRUSTED_PROXY_NETWORKS` (the balancer's networks, separated by commas), the header counts only when the connection itself comes from one of these networks. The visitor is then the last address in it that isn't in them. This setting replaces `ACCOUNTS_TRUST_FORWARDED_FOR`, and a list that can't be read stops the start.
+With `TRUSTED_PROXY_NETWORKS` (the balancer's networks, separated by commas), the header counts only when the connection itself comes from one of these networks. The visitor is then the last address in it that isn't in them. A request for which the balancer names nobody isn't limited by address, because that address would be the balancer's own and stand for everybody; the limits per account and per email or phone number still apply. This setting replaces `ACCOUNTS_TRUST_FORWARDED_FOR`, and a list that can't be read stops the start.
 
 ## Telemetry
 

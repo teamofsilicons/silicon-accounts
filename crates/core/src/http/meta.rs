@@ -10,6 +10,7 @@ use ipnet::IpNet;
 use secrecy::ExposeSecret;
 
 use crate::config::Settings;
+use crate::repo::rate_limit;
 use crate::state::AppState;
 
 /// Sent by the account site's own server with every request it passes on for a visitor: the
@@ -47,25 +48,24 @@ fn forwarded_address(entry: &str) -> Option<IpAddr> {
 
 /// The visitor's address behind a load balancer in `trusted`: the last address in
 /// `X-Forwarded-For` that isn't one of ours. Everything before it may be made up by the visitor.
-/// The connection's own address counts when it isn't the load balancer's, or when the header has
-/// no other address.
-fn behind_proxy(headers: &HeaderMap, socket: IpAddr, trusted: &[IpNet]) -> IpAddr {
+/// The connection's own address counts when it isn't the load balancer's. `None` when the load
+/// balancer names nobody: its own address stands for everybody, so it is never taken for a visitor.
+fn behind_proxy(headers: &HeaderMap, socket: IpAddr, trusted: &[IpNet]) -> Option<IpAddr> {
     let socket = socket.to_canonical();
     let ours = |ip: IpAddr| trusted.iter().any(|network| network.contains(&ip));
     if !ours(socket) {
-        return socket;
+        return Some(socket);
     }
     let lines: Vec<_> = headers.get_all("x-forwarded-for").iter().collect();
     for line in lines.into_iter().rev() {
         for entry in line.to_str().unwrap_or("").rsplit(',') {
             match forwarded_address(entry) {
                 Some(ip) if ours(ip) => {}
-                Some(ip) => return ip,
-                None => return socket,
+                other => return other,
             }
         }
     }
-    socket
+    None
 }
 
 /// Who is calling. `ip` is the visitor the account site names ([`VISITOR_ADDRESS_HEADER`], only with
@@ -81,6 +81,9 @@ pub struct ClientMeta {
     /// First valid IANA timezone from ACCOUNTS_IP_TIMEZONE_HEADERS.
     pub ip_timezone: Option<String>,
     pub origin: Option<String>,
+    /// The request came from the load balancer, which didn't say for whom. `ip` is `None`, and the
+    /// limits per address leave the request alone: limiting the load balancer would lock everybody out.
+    pub behind_proxy_unnamed: bool,
 }
 
 impl ClientMeta {
@@ -91,8 +94,11 @@ impl ClientMeta {
             .extensions
             .get::<ConnectInfo<SocketAddr>>()
             .map(|c| c.0.ip());
+        let mut behind_proxy_unnamed = false;
         let forwarded = if let Some(trusted) = &settings.trusted_proxy_networks {
-            socket.map(|ip| behind_proxy(headers, ip, trusted).to_string())
+            let ip = socket.and_then(|ip| behind_proxy(headers, ip, trusted));
+            behind_proxy_unnamed = socket.is_some() && ip.is_none();
+            ip.map(|ip| ip.to_string())
         } else if settings.trust_forwarded_for {
             headers
                 .get_all("x-forwarded-for")
@@ -112,11 +118,12 @@ impl ClientMeta {
                 .and_then(|v| v.to_str().ok())
                 .and_then(|v| crate::normalize::normalize_timezone(v).ok())
         });
+        let named = from_site(headers, settings).map(|ip| ip.to_string());
+        behind_proxy_unnamed &= named.is_none();
+        let own = socket.filter(|_| !behind_proxy_unnamed);
         ClientMeta {
-            ip: from_site(headers, settings)
-                .map(|ip| ip.to_string())
-                .or(forwarded)
-                .or(socket.map(|ip| ip.to_string())),
+            ip: named.or(forwarded).or(own.map(|ip| ip.to_string())),
+            behind_proxy_unnamed,
             user_agent: headers
                 .get(axum::http::header::USER_AGENT)
                 .and_then(|v| v.to_str().ok())
@@ -129,9 +136,14 @@ impl ClientMeta {
         }
     }
 
-    /// The IP or `"unknown"` (for rate-limit buckets).
+    /// The IP or `"unknown"` (for rate-limit buckets), or [`rate_limit::NOBODY`], which is never
+    /// limited, when only the load balancer's own address is known.
     pub fn ip_or_unknown(&self) -> &str {
-        self.ip.as_deref().unwrap_or("unknown")
+        match self.ip.as_deref() {
+            Some(ip) => ip,
+            None if self.behind_proxy_unnamed => rate_limit::NOBODY,
+            None => "unknown",
+        }
     }
 }
 
@@ -237,6 +249,10 @@ mod tests {
     /// The address of a request from `socket` with these `X-Forwarded-For` lines, behind a load
     /// balancer in 10.0.0.0/16 or fd00::/8.
     fn behind(socket: &str, lines: &[&str]) -> String {
+        meta_behind(socket, lines).ip.expect("an address")
+    }
+
+    fn meta_behind(socket: &str, lines: &[&str]) -> ClientMeta {
         let mut s = Settings::for_tests();
         s.trusted_proxy_networks = Some(vec![
             "10.0.0.0/16".parse().expect("network"),
@@ -250,7 +266,7 @@ mod tests {
             socket.parse().expect("address"),
             4000,
         )));
-        ClientMeta::from_parts(&p, &s).ip.expect("an address")
+        ClientMeta::from_parts(&p, &s)
     }
 
     #[test]
@@ -268,17 +284,25 @@ mod tests {
         // Not from the load balancer: what the header says doesn't count.
         assert_eq!(behind("198.51.100.4", &["203.0.113.7"]), "198.51.100.4");
         assert_eq!(behind("10.1.0.9", &["203.0.113.7"]), "10.1.0.9");
-        // Nothing but our own addresses, or nothing at all.
-        assert_eq!(behind(lb, &["10.0.0.1, 10.0.0.2"]), lb);
-        assert_eq!(behind(lb, &[]), lb);
-        // Not an address: whatever stands before it can't be believed.
-        for broken in [
-            "203.0.113.7, unknown",
-            "203.0.113.7,",
-            "",
-            "203.0.113.7, 1.2.3",
+        assert!(!meta_behind(lb, &["203.0.113.7"]).behind_proxy_unnamed);
+        assert!(!meta_behind("10.1.0.9", &[]).behind_proxy_unnamed);
+    }
+
+    #[test]
+    fn the_load_balancer_itself_is_never_a_visitor() {
+        // Nothing but our own addresses, nothing at all, or something that isn't an address:
+        // whatever stands before that can't be believed.
+        for lines in [
+            &["10.0.0.1, 10.0.0.2"][..],
+            &[],
+            &["203.0.113.7, unknown"],
+            &["203.0.113.7,"],
+            &[""],
+            &["203.0.113.7, 1.2.3"],
         ] {
-            assert_eq!(behind(lb, &[broken]), lb, "{broken}");
+            let meta = meta_behind("10.0.0.9", lines);
+            assert_eq!(meta.ip, None, "{lines:?}");
+            assert_eq!(meta.ip_or_unknown(), rate_limit::NOBODY, "{lines:?}");
         }
     }
 
