@@ -3,7 +3,9 @@
 
 use std::time::Duration;
 
-use accounts_core::test_support::{Req, Resp, TestContext, call};
+use accounts_core::events::ping_subscription;
+use accounts_core::repo::subscriptions::{self, Subscription};
+use accounts_core::test_support::{Req, Resp, TestContext, TestDb, call};
 use accounts_server::routes::events::{StreamHub, Timing};
 use accounts_server::{Policy, build_router_with_streams};
 use axum::Router;
@@ -11,6 +13,7 @@ use axum::body::Body;
 use axum::http::{HeaderMap, Request, StatusCode};
 use http_body_util::BodyExt as _;
 use serde_json::{Value, json};
+use sqlx::{Connection as _, PgConnection, PgPool};
 use tower::ServiceExt as _;
 
 const WAIT: Duration = Duration::from_secs(15);
@@ -393,6 +396,229 @@ async fn a_stream_goes_on_after_the_database_moved() {
     for id in &sent[3..] {
         assert_eq!(s.event().await.id.as_ref(), Some(id));
     }
+}
+
+/// An app with a stream subscription. From here on the service has a normal database user, as in
+/// production: it is told nothing about the transactions of other users' sessions.
+async fn streaming_app(ctx: &mut TestContext) -> (String, String, Subscription) {
+    let (app, secret) = ctx.app("streamer").await;
+    let r = send(
+        ctx,
+        Req::post(&format!("/v1/apps/{}/subscriptions", app.app_id))
+            .basic(&app.app_id, &secret)
+            .json(json!({"delivery": "stream"})),
+    )
+    .await;
+    assert_eq!(r.status, 201, "{}", r.json);
+    let id = r.json["id"].as_str().and_then(|id| id.parse().ok());
+    let subscription = subscriptions::get(&mut *ctx.conn().await, &app.app_id, id.expect("id"))
+        .await
+        .expect("subscription")
+        .expect("found");
+    // A role every Postgres has, without a right to see statistics: nothing to clean up.
+    ctx.exec(
+        "grant usage on schema public to pg_signal_backend; \
+         grant all on all tables in schema public to pg_signal_backend; \
+         grant all on all sequences in schema public to pg_signal_backend",
+    )
+    .await;
+    ctx.state.db = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(5)
+        .after_connect(|conn, _| {
+            Box::pin(async move {
+                sqlx::query("set role pg_signal_backend")
+                    .execute(conn)
+                    .await?;
+                Ok(())
+            })
+        })
+        .connect(&ctx.db.url)
+        .await
+        .expect("a pool of a normal user");
+    (app.app_id, secret, subscription)
+}
+
+/// Records one event in a transaction of its own.
+async fn ping(pool: &PgPool, subscription: &Subscription) -> String {
+    let mut conn = pool.acquire().await.expect("connection");
+    let (id, _) = ping_subscription(&mut conn, subscription)
+        .await
+        .expect("ping");
+    id.to_string()
+}
+
+/// Gives the transaction its number, which it otherwise gets with the first change.
+async fn number(conn: &mut PgConnection) {
+    sqlx::query("select pg_current_xact_id()")
+        .execute(conn)
+        .await
+        .expect("number");
+}
+
+/// True when some running transaction of the server is older than the event.
+async fn older_one_runs(pool: &PgPool, event: &str) -> bool {
+    sqlx::query_scalar(
+        "select tx_id >= pg_snapshot_xmin(pg_current_snapshot()) from webhook_events where event_id = $1::uuid",
+    )
+    .bind(event)
+    .fetch_one(pool)
+    .await
+    .expect("event")
+}
+
+#[tokio::test]
+async fn another_databases_transaction_holds_no_event_back() {
+    let mut ctx = TestContext::new().await;
+    let (app, secret, subscription) = streaming_app(&mut ctx).await;
+    let hub = StreamHub::with_timing(fast());
+    let stream = || {
+        open(
+            router(&ctx, &hub),
+            Req::get("/v1/events/stream").basic(&app, &secret),
+        )
+    };
+    // A long import next door, on the same server.
+    let neighbour = TestDb::empty().await;
+    let mut import = neighbour.pool.begin().await.expect("import");
+    number(&mut import).await;
+
+    let mut s = stream().await;
+    assert_eq!(s.status, 200);
+    let mut sent = Vec::new();
+    for _ in 0..3 {
+        sent.push(ping(&ctx.state.db, &subscription).await);
+        assert_eq!(s.event().await.id.as_ref(), sent.last());
+    }
+    // A stream that opens now starts with what is new, not with what happened since the import began.
+    let mut fresh = stream().await;
+    sent.push(ping(&ctx.state.db, &subscription).await);
+    assert_eq!(fresh.event().await.id.as_ref(), sent.last());
+    assert_eq!(s.event().await.id.as_ref(), sent.last());
+    assert!(
+        older_one_runs(&ctx.db.pool, &sent[0]).await,
+        "the import still runs"
+    );
+    import.rollback().await.expect("the import ends");
+}
+
+#[tokio::test]
+async fn an_event_that_commits_late_comes_first() {
+    let mut ctx = TestContext::new().await;
+    let (app, secret, subscription) = streaming_app(&mut ctx).await;
+    let hub = StreamHub::with_timing(fast());
+    let neighbour = TestDb::empty().await;
+    let mut import = neighbour.pool.begin().await.expect("import");
+    number(&mut import).await;
+    let stream = || {
+        open(
+            router(&ctx, &hub),
+            Req::get("/v1/events/stream").basic(&app, &secret),
+        )
+    };
+    let mut before = stream().await;
+    assert_eq!(before.status, 200);
+
+    // Another user's transaction in our database: it has a number, and no event yet.
+    let mut late = ctx.db.pool.begin().await.expect("late");
+    number(&mut late).await;
+    let mut meanwhile = stream().await;
+    let quick = ping(&ctx.state.db, &subscription).await;
+    for s in [&mut before, &mut meanwhile] {
+        let early = tokio::time::timeout(Duration::from_secs(1), s.event()).await;
+        assert!(early.is_err(), "sent before an older one: {early:?}");
+    }
+    let (first, _) = ping_subscription(&mut late, &subscription)
+        .await
+        .expect("late event");
+    late.commit().await.expect("commit");
+    for s in [&mut before, &mut meanwhile] {
+        assert_eq!(s.event().await.id, Some(first.to_string()));
+        assert_eq!(s.event().await.id.as_ref(), Some(&quick));
+    }
+    assert!(older_one_runs(&ctx.db.pool, &quick).await);
+}
+
+/// Writers whose transactions overlap in every way, some of them without a commit, while other
+/// transactions come and go next door: a stream that reads all the time gets every event once,
+/// in the order of the feed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn many_writers_at_once_lose_no_event() {
+    const WRITERS: u64 = 12;
+    const EACH: u64 = 20;
+    let mut ctx = TestContext::new().await;
+    let (app, secret, subscription) = streaming_app(&mut ctx).await;
+    let hub = StreamHub::with_timing(Timing {
+        poll: Duration::from_millis(3),
+        ..fast()
+    });
+    let neighbour = TestDb::empty().await;
+    let mut s = open(
+        router(&ctx, &hub),
+        Req::get("/v1/events/stream").basic(&app, &secret),
+    )
+    .await;
+    assert_eq!(s.status, 200);
+
+    let next_door = tokio::spawn({
+        let url = neighbour.url.clone();
+        async move {
+            let mut conn = PgConnection::connect(&url).await.expect("next door");
+            loop {
+                let mut tx = conn.begin().await.expect("begin");
+                number(&mut tx).await;
+                tokio::time::sleep(Duration::from_millis(40)).await;
+                tx.commit().await.expect("commit");
+            }
+        }
+    });
+    let writers: Vec<_> = (0..WRITERS)
+        .map(|w| {
+            let (url, subscription) = (ctx.db.url.clone(), subscription.clone());
+            tokio::spawn(async move {
+                let mut conn = PgConnection::connect(&url).await.expect("writer");
+                let mut kept = Vec::new();
+                for n in 0..EACH {
+                    let pause = |salt: u64| {
+                        tokio::time::sleep(Duration::from_millis((w * 7 + n * 13 + salt) % 23))
+                    };
+                    let mut tx = conn.begin().await.expect("begin");
+                    number(&mut tx).await;
+                    pause(0).await;
+                    let (id, _) = ping_subscription(&mut tx, &subscription)
+                        .await
+                        .expect("event");
+                    pause(5).await;
+                    if n % 5 == 4 {
+                        tx.rollback().await.expect("rollback");
+                    } else {
+                        tx.commit().await.expect("commit");
+                        kept.push(id.to_string());
+                    }
+                }
+                kept
+            })
+        })
+        .collect();
+    let mut got = Vec::new();
+    for _ in 0..WRITERS * EACH / 5 * 4 {
+        got.push(s.event().await.id.expect("id"));
+    }
+    let mut kept = Vec::new();
+    for writer in writers {
+        kept.extend(writer.await.expect("writer"));
+    }
+    next_door.abort();
+    let feed: Vec<String> = sqlx::query_scalar(
+        "select event_id::text from webhook_events where subscription_id = $1 order by feed_era, tx_id, event_id",
+    )
+    .bind(subscription.id)
+    .fetch_all(&ctx.db.pool)
+    .await
+    .expect("feed");
+    assert_eq!(got, feed, "every event, in the order of the feed");
+    kept.sort();
+    got.sort();
+    assert_eq!(got, kept, "exactly the events that were committed");
 }
 
 #[tokio::test]
