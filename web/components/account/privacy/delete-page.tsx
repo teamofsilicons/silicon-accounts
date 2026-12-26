@@ -263,7 +263,7 @@ function SiliconCheck({ silicon, carbon, now }: { silicon: ManagedSilicon; carbo
               <Input label={`Type ${id} to confirm`} value={typed} autoFocus autoComplete="off" spellCheck={false} autoCapitalize="off" onChange={event => { setTyped(event.target.value); setError(null); }} error={error ?? undefined} />
               <div className={styles.actions}>
                 <Button type="button" variant="ghost" onClick={close} disabled={busy}>Cancel</Button>
-                <Button type="submit" variant="danger" loading={remove.isPending} disabled={typed !== id}>Delete {name}</Button>
+                <Button type="submit" variant="danger" loading={remove.isPending} disabled={typed !== id}>{`Delete ${name}`}</Button>
               </div>
             </form>
           </DialogContent>
