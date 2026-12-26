@@ -2,7 +2,7 @@
 
 use accounts_core::jwt::AccessTokenInput;
 use accounts_core::models::{AccountKind, Scope};
-use accounts_core::test_support::{Req, Resp, TestContext};
+use accounts_core::test_support::{Req, Resp, TestContext, queries_of};
 use serde_json::json;
 use uuid::Uuid;
 
@@ -256,4 +256,103 @@ async fn introspection_needs_the_apps_credentials_and_a_token() {
         )
         .await;
     assert_eq!(r.json["active"], true, "{}", r.json);
+}
+
+async fn with_account(ctx: &TestContext, app_id: &str, secret: &str, token: &str) -> Resp {
+    ctx.call(
+        router(),
+        Req::post("/v1/oauth/introspect")
+            .basic(app_id, secret)
+            .form(&[("token", token), ("include", "account")]),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn include_account_answers_who_it_is_in_the_same_call() {
+    let mut ctx = TestContext::new().await;
+    let carbon = ctx.carbon().await;
+    let (silicon, _) = ctx.silicon(&carbon.uuid).await;
+    let (app, secret) = ctx.app("briefcase").await;
+    let of_carbon = sign_in(&ctx, &app.app_id, &secret, &carbon, &[Scope::Profile]).await;
+    let of_silicon = sign_in(&ctx, &app.app_id, &secret, &silicon, &[Scope::Profile]).await;
+    // As GET /v1/accounts/{uuid} answers an app: the public identity, and a Silicon's custodian.
+    let public_carbon = json!({
+        "uuid": carbon.uuid, "kind": "carbon", "id": carbon.handle, "status": "active",
+    });
+    let public_silicon = json!({
+        "uuid": silicon.uuid, "kind": "silicon", "id": silicon.handle, "status": "active",
+        "custodian": {"uuid": carbon.uuid, "id": carbon.handle},
+    });
+    for (tokens, account) in [(&of_carbon, &public_carbon), (&of_silicon, &public_silicon)] {
+        for kind in ["access_token", "refresh_token"] {
+            let token = s(tokens, kind);
+            let plain = introspect(&ctx, &app.app_id, &secret, token).await;
+            assert!(plain.json.get("account").is_none(), "{}", plain.json);
+            let r = with_account(&ctx, &app.app_id, &secret, token).await;
+            assert_eq!(header(&r, "cache-control"), "no-store");
+            let mut answer = r.json;
+            let included = answer.as_object_mut().and_then(|a| a.remove("account"));
+            assert_eq!(included.as_ref(), Some(account));
+            assert_eq!(answer, plain.json, "nothing else changes");
+        }
+    }
+
+    // It costs a query only for a custodian, and does not count as a lookup.
+    let access = |tokens: &serde_json::Value| s(tokens, "access_token").to_owned();
+    let (carbon_token, silicon_token) = (access(&of_carbon), access(&of_silicon));
+    let (plain, _) = queries_of(introspect(&ctx, &app.app_id, &secret, &carbon_token)).await;
+    let (one, _) = queries_of(with_account(&ctx, &app.app_id, &secret, &carbon_token)).await;
+    let (two, _) = queries_of(with_account(&ctx, &app.app_id, &secret, &silicon_token)).await;
+    assert_eq!(one.len(), plain.len(), "{one:?}");
+    assert_eq!(two.len(), plain.len() + 1, "{two:?}");
+    let counted: i64 =
+        sqlx::query_scalar("select count(*) from rate_limits where bucket like 'account_lookup:%'")
+            .fetch_one(&ctx.state.db)
+            .await
+            .expect("rate limits");
+    assert_eq!(counted, 0);
+
+    // A directory app the operator trusts sees the name and photo, as in its lookups.
+    std::sync::Arc::make_mut(&mut ctx.state.settings)
+        .profile_directory_app_ids
+        .push(app.app_id.clone());
+    let r = with_account(&ctx, &app.app_id, &secret, &silicon_token).await;
+    assert_eq!(r.json["account"]["display_name"], silicon.display_name);
+    assert_eq!(r.json["account"]["pfp_url"], silicon.pfp_url);
+}
+
+#[tokio::test]
+async fn include_account_says_nothing_about_a_token_that_is_not_active() {
+    let ctx = TestContext::new().await;
+    let carbon = ctx.carbon().await;
+    let (app, secret) = ctx.app("briefcase").await;
+    let (other, other_secret) = ctx.app("dm").await;
+    let tokens = sign_in(&ctx, &app.app_id, &secret, &carbon, &[Scope::Profile]).await;
+    for token in [s(&tokens, "access_token"), s(&tokens, "refresh_token")] {
+        assert_inactive(&with_account(&ctx, &other.app_id, &other_secret, token).await);
+    }
+    assert_inactive(&with_account(&ctx, &app.app_id, &secret, "garbage").await);
+    ctx.exec("update token_families set revoked_at = now(), revoke_reason = 'app_revoked'")
+        .await;
+    for token in [s(&tokens, "access_token"), s(&tokens, "refresh_token")] {
+        assert_inactive(&with_account(&ctx, &app.app_id, &secret, token).await);
+    }
+
+    // Only `account` can be included; an empty value is the same as none.
+    let ask = |include: &'static str| {
+        ctx.call(
+            router(),
+            Req::post("/v1/oauth/introspect")
+                .basic(&app.app_id, &secret)
+                .form(&[("token", s(&tokens, "access_token")), ("include", include)]),
+        )
+    };
+    assert_oauth_error(
+        &ask("contacts").await,
+        400,
+        "invalid_request",
+        "include can only be 'account'",
+    );
+    assert_inactive(&ask("").await);
 }

@@ -3,6 +3,8 @@
 //! an imported account, the STK sign-in lock, deletion and releasing a Silicon that never became
 //! active.
 
+use std::collections::HashMap;
+
 use serde::Serialize;
 use serde_json::json;
 use sqlx::{Connection, PgConnection, PgPool};
@@ -43,6 +45,28 @@ pub async fn get(conn: &mut PgConnection, uuid: &str) -> ApiResult<Option<Accoun
     ))
     .bind(uuid)
     .fetch_optional(&mut *conn)
+    .await?)
+}
+
+/// Fetches, in one query, the accounts that have one of these uuids or one of these current ids
+/// (`c:saket`, lowercase): any status, in no particular order, each once. What is unknown is
+/// left out.
+pub async fn get_many(
+    conn: &mut PgConnection,
+    uuids: &[&str],
+    ids: &[&str],
+) -> ApiResult<Vec<Account>> {
+    if uuids.is_empty() && ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(sqlx::query_as::<_, Account>(concat!(
+        "select ",
+        crate::account_columns!(),
+        " from accounts where uuid = any($1) or handle = any($2)"
+    ))
+    .bind(uuids)
+    .bind(ids)
+    .fetch_all(&mut *conn)
     .await?)
 }
 
@@ -1552,6 +1576,25 @@ pub async fn active_reservation(
     .bind(full_id)
     .fetch_optional(&mut *conn)
     .await?)
+}
+
+/// Until when each of these ids is reserved, in one query; ids without a live reservation are
+/// left out.
+pub async fn active_reservations(
+    conn: &mut PgConnection,
+    full_ids: &[&str],
+) -> ApiResult<HashMap<String, OffsetDateTime>> {
+    if full_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    Ok(sqlx::query_as::<_, (String, OffsetDateTime)>(
+        "select handle, reserved_until from handle_reservations where handle = any($1) and reserved_until > now()",
+    )
+    .bind(full_ids)
+    .fetch_all(&mut *conn)
+    .await?
+    .into_iter()
+    .collect())
 }
 
 /// Why someone else can't take `full_id` while `holder` keeps a reservation on it until `until`.

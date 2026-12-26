@@ -113,16 +113,31 @@ pub async fn allowed(conn: &mut PgConnection, uuid: &str, app: &str) -> ApiResul
     Ok(policy.is_some_and(|p| p.allows(app)))
 }
 
+/// The rule of [`allowed`] for rows already read: a personal account (no `org_id`) may use every
+/// app, a work account what its policy allows, and without a policy only the apps every account
+/// needs.
+pub fn permits(org_id: Option<&str>, policy: Option<&Policy>, app: &str) -> bool {
+    app == crate::FIRST_PARTY_APP_ID
+        || app == APP_ID
+        || org_id.is_none()
+        || policy.is_some_and(|p| p.allows(app))
+}
+
 pub async fn check(conn: &mut PgConnection, uuid: &str, app: &str) -> ApiResult<()> {
     if allowed(conn, uuid, app).await? {
         return Ok(());
     }
+    Err(refusal(conn, uuid, app).await?)
+}
+
+/// 403 `organization_app_not_allowed`, naming the account's organization.
+pub async fn refusal(conn: &mut PgConnection, uuid: &str, app: &str) -> ApiResult<ApiError> {
     let org = organization(conn, uuid).await?;
     let name = org
         .as_ref()
         .map(|o| o.name.as_str())
         .unwrap_or("Your organization");
-    Err(ApiError::forbidden(
+    Ok(ApiError::forbidden(
         "organization_app_not_allowed",
         format!("{name} does not allow this work account to sign into '{app}'."),
     )

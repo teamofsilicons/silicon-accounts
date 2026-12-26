@@ -8,7 +8,7 @@ use accounts_core::jwt::{AccessTokenInput, JwtKeys};
 use accounts_core::models::{Account, AccountKind, Scope};
 use accounts_core::repo::organizations::{self, Policy};
 use accounts_core::repo::{accounts, memberships};
-use accounts_core::test_support::{Req, TestContext};
+use accounts_core::test_support::{Req, TestContext, queries_of};
 use serde_json::{Value, json};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -464,4 +464,15 @@ async fn a_first_party_app_needs_no_membership() {
         "update accounts set status = 'active'",
     )
     .await;
+}
+
+/// The check itself, without the app's sign-in: what a token costs more than one that is
+/// refused before the database is asked.
+#[tokio::test]
+async fn an_access_token_is_checked_with_one_query() {
+    let s = SignIn::carbon().await;
+    let (signing_in, _) = queries_of(s.check("garbage")).await;
+    let (all, answer) = queries_of(s.check(&s.access)).await;
+    assert_eq!(answer["active"], true);
+    assert_eq!(all.len() - signing_in.len(), 1, "{all:?}");
 }
