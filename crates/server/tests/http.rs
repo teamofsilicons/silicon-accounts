@@ -980,8 +980,10 @@ async fn oauth_endpoints_answer_middleware_errors_in_rfc6749_form() {
     let r = send(&ctx, Req::delete("/v1/userinfo")).await;
     assert_eq!(r.status, 405);
     assert_eq!(r.json["error"]["code"], "method_not_allowed");
+    // A slash too many leads to the one address of the endpoint, with the same method.
     let r = send(&ctx, Req::get("/v1/oauth/token/")).await;
-    assert_eq!(r.json["error"]["code"], "route_not_found");
+    assert_eq!(r.status, 308);
+    assert_eq!(header(&r, "location"), Some("/v1/oauth/token"));
 }
 
 async fn post_plain_text_error() -> axum::response::Response {

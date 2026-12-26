@@ -61,7 +61,9 @@ mod tests {
     #[test]
     fn labels_never_carry_raw_paths() {
         assert_eq!(route_label(None, "/v1/nope/abc"), "(no route)");
-        assert_eq!(route_label(None, "/assets/app-1.js"), "(static asset)");
-        assert_eq!(route_label(None, "/authorize/flow/xyz"), "(account site)");
+        assert_eq!(
+            route_label(None, "/authorize/flow/xyz"),
+            "(not an API path)"
+        );
     }
 }

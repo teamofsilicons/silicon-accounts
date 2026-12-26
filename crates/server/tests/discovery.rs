@@ -252,12 +252,13 @@ async fn the_agent_card_describes_the_service() {
     assert_eq!(header(&r, "access-control-allow-origin"), Some("*"));
     let card = &r.json;
     let public = &ctx.state.settings.public_url;
+    let backend = &ctx.state.settings.backend_url;
     assert_eq!(card["name"], "Silicon Accounts");
-    assert_eq!(card["url"], public.as_str());
+    assert_eq!(card["url"], backend.as_str());
     assert_eq!(card["provider"]["organization"], "Team of Silicons");
     assert_eq!(card["capabilities"]["streaming"], true);
     assert_eq!(card["capabilities"]["pushNotifications"], true);
-    assert_eq!(card["links"]["openapi"], format!("{public}/openapi.json"));
+    assert_eq!(card["links"]["openapi"], format!("{backend}/openapi.json"));
     assert_eq!(card["links"]["llms_txt"], format!("{public}/llms.txt"));
     // There is no MCP server: the card neither links to one nor mentions one (checked on the
     // whole body below), and /mcp is a 404.

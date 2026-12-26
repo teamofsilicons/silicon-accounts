@@ -335,7 +335,7 @@ async fn the_jwks_publishes_both_keys_and_both_verify() {
     assert_eq!(d.json["issuer"], issuer.as_str());
     assert_eq!(
         d.json["jwks_uri"],
-        format!("{issuer}/.well-known/jwks.json")
+        format!("{}/.well-known/jwks.json", ctx.state.settings.backend_url)
     );
     assert!(
         d.json["id_token_signing_alg_values_supported"]
