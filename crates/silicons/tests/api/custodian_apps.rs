@@ -201,6 +201,10 @@ async fn an_allow_list_limits_short_lived_tokens() {
             .is_some_and(|h| h.contains("custodian"))
     );
 
+    // Leaving the list out changes nothing: it must not mean "every app".
+    let r = call(&ctx, Req::put(&url).bearer(&t).json(json!({}))).await;
+    assert_eq!(r.status, 422, "{}", r.json);
+
     // An empty list allows nothing; null allows everything again.
     let r = call(
         &ctx,

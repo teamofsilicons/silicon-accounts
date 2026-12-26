@@ -8559,7 +8559,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The account.",
+            "description": "The account: AccountSummary for a Carbon or Silicon who asks, AccountSeenByApp for an app.",
             "headers": {
               "X-Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -8571,7 +8571,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AccountSummary"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AccountSummary"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AccountSeenByApp"
+                    }
+                  ]
                 }
               }
             }
@@ -8682,7 +8689,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The account.",
+            "description": "The account: AccountSummary for a Carbon or Silicon who asks, AccountSeenByApp for an app.",
             "headers": {
               "X-Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -8694,7 +8701,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AccountSummary"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AccountSummary"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AccountSeenByApp"
+                    }
+                  ]
                 }
               }
             }
@@ -10324,6 +10338,33 @@
               "email_not_verified"
             ]
           },
+          "422": {
+            "description": "Validation failed.\n\n- `invalid_email`: the email address in the path can't be read (the message says why)",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "invalid_email",
+                    "message": "The email address in the path can't be read (the message says why)."
+                  }
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_email"
+            ]
+          },
           "500": {
             "$ref": "#/components/responses/InternalError"
           },
@@ -10452,6 +10493,33 @@
             },
             "x-error-codes": [
               "cannot_remove_primary"
+            ]
+          },
+          "422": {
+            "description": "Validation failed.\n\n- `invalid_email`: the email address in the path can't be read (the message says why)",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "invalid_email",
+                    "message": "The email address in the path can't be read (the message says why)."
+                  }
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_email"
             ]
           },
           "500": {
@@ -11008,6 +11076,33 @@
               "phone_not_verified"
             ]
           },
+          "422": {
+            "description": "Validation failed.\n\n- `invalid_phone`: the phone number in the path can't be read (the message says why)",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "invalid_phone",
+                    "message": "The phone number in the path can't be read (the message says why)."
+                  }
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_phone"
+            ]
+          },
           "500": {
             "$ref": "#/components/responses/InternalError"
           },
@@ -11136,6 +11231,33 @@
             },
             "x-error-codes": [
               "cannot_remove_primary"
+            ]
+          },
+          "422": {
+            "description": "Validation failed.\n\n- `invalid_phone`: the phone number in the path can't be read (the message says why)",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "invalid_phone",
+                    "message": "The phone number in the path can't be read (the message says why)."
+                  }
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_phone"
             ]
           },
           "500": {
@@ -18038,6 +18160,9 @@
           }
         },
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
           "410": {
             "description": "410 silicon_notifications_moved: Silicon account notifications use Ting.",
             "content": {
@@ -18072,6 +18197,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
           "410": {
             "description": "410 silicon_notifications_moved: Silicon account notifications use Ting.",
             "content": {
@@ -18108,6 +18236,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
           "410": {
             "description": "410 silicon_notifications_moved: Silicon account notifications use Ting.",
             "content": {
@@ -18164,6 +18295,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
           "410": {
             "description": "410 silicon_notifications_moved: Silicon account notifications use Ting.",
             "content": {
@@ -18203,6 +18337,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
           "410": {
             "description": "410 silicon_notifications_moved: Silicon account notifications use Ting.",
             "content": {
@@ -18252,6 +18389,9 @@
           }
         },
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
           "410": {
             "description": "410 silicon_notifications_moved: Silicon account notifications use Ting.",
             "content": {
@@ -18301,6 +18441,9 @@
           }
         },
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
           "410": {
             "description": "410 silicon_notifications_moved: Silicon account notifications use Ting.",
             "content": {
@@ -18338,6 +18481,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
           "410": {
             "description": "410 silicon_notifications_moved: Silicon account notifications use Ting.",
             "content": {
@@ -18397,6 +18543,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
           "410": {
             "description": "410 silicon_notifications_moved: Silicon account notifications use Ting.",
             "content": {
@@ -18439,6 +18588,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
           "410": {
             "description": "410 silicon_notifications_moved: Silicon account notifications use Ting.",
             "content": {
@@ -18491,6 +18643,9 @@
           }
         },
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
           "410": {
             "description": "410 silicon_notifications_moved: Silicon account notifications use Ting.",
             "content": {
@@ -26361,7 +26516,7 @@
             ]
           },
           "404": {
-            "description": "Not found.\n\n- `account_not_found`: `account_uuid` names no account",
+            "description": "Not found.\n\n- `account_not_found`: `account_uuid` names no account\n- `organization_not_found`: the organization isn't registered: `PUT /v1/internal/organizations/{org}` first",
             "headers": {
               "X-Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -26384,7 +26539,8 @@
               }
             },
             "x-error-codes": [
-              "account_not_found"
+              "account_not_found",
+              "organization_not_found"
             ]
           },
           "409": {
@@ -29734,6 +29890,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
           "401": {
             "$ref": "#/components/responses/RequestTokenUnauthorized"
           },
@@ -31373,6 +31532,52 @@
           }
         }
       },
+      "AccountSeenByApp": {
+        "type": "object",
+        "description": "What an app sees when it looks an account up. `display_name` and `pfp_url` are there only for apps the operator trusts as a directory; other apps read them of their own users.",
+        "required": [
+          "uuid",
+          "kind",
+          "id",
+          "status"
+        ],
+        "properties": {
+          "uuid": {
+            "$ref": "#/components/schemas/AccountUuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AccountKind"
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The current c:id or si:id; null once deleted."
+          },
+          "status": {
+            "$ref": "#/components/schemas/AccountStatus"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "pfp_url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "custodian": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CustodianRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only on a Silicon; null while its custodian hasn't accepted."
+          }
+        }
+      },
       "CustodianRef": {
         "type": "object",
         "description": "A Silicon's custodian as apps see it.",
@@ -32910,7 +33115,6 @@
             ]
           },
           "login_hint": {
-            "type": "string",
             "description": "Accepted and ignored."
           },
           "timezone": {
@@ -33498,10 +33702,19 @@
                 "$ref": "#/components/schemas/AccountSummary"
               },
               {
-                "type": "null"
+                "type": "object",
+                "required": [
+                  "email"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  }
+                }
               }
             ],
-            "description": "Null when the Carbon was named by an email with no account yet."
+            "description": "The Carbon who was asked; only `email` when named by an address."
           },
           "created_at": {
             "type": "string",
@@ -36045,7 +36258,10 @@
         "type": "object",
         "properties": {
           "default_country": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "ISO code for local phone numbers."
           },
           "ignore_unknown_columns": {

@@ -95,7 +95,13 @@ def linked(t):
 def delete(t):
     rob = t.carbon("rob")
     t.call("DELETE /v1/me", rob, body={"confirm": "c:somebody-else"}, expect=(400, 409, 422))
-    t.call("DELETE /v1/me", rob, body={"confirm": rob.id}, mine=True)
+    look = lambda: [t.call("GET /v1/me", who, probe=False) for who in (rob, rob.stranger)]
+    before = look()
+    t.call("DELETE /v1/me", rob.stranger, body={"confirm": rob.id}, expect=422)
+    t.call("DELETE /v1/me", Browser(), body={"confirm": rob.id}, expect=401)
+    t.hidden(look() == before, "somebody else's request with Rob's id changed an account")
+    t.call("DELETE /v1/me", rob, body={"confirm": rob.id})
+    t.hidden(t.call("GET /v1/me", rob.stranger, probe=False) == before[1], "deleting Rob changed somebody else")
     t.call("GET /v1/me", rob, expect=401)
     t.call("GET /v1/me", rob.token, expect=401)
     b = Browser()
