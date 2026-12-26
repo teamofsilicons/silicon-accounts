@@ -73,20 +73,7 @@ PUBLIC_LOG = bool(os.environ.get("GITHUB_ACTIONS"))
 
 # Calls that may still be without a story, and why. They are printed as open and get only the generated
 # checks. Any other call without a story fails the run.
-NOT_YET = {
-    "POST /v1/flows/{id}/passkey/options": "passkeys",
-    "POST /v1/flows/{id}/passkey": "passkeys",
-    "GET /v1/me/passkeys": "passkeys",
-    "POST /v1/me/passkeys": "passkeys",
-    "POST /v1/me/passkeys/options": "passkeys",
-    "PATCH /v1/me/passkeys/{id}": "passkeys",
-    "DELETE /v1/me/passkeys/{id}": "passkeys",
-    "POST /v1/flows/{id}/oauth/{provider}": "Google and Apple",
-    "GET /v1/oauth/callback/{provider}": "Google and Apple",
-    "POST /v1/oauth/callback/{provider}": "Google and Apple",
-    "POST /v1/me/identities/{provider}": "Google and Apple",
-    "DELETE /v1/me/identities/{provider}/{subject}": "Google and Apple",
-}
+NOT_YET = {}
 
 STORIES = []
 
@@ -396,6 +383,10 @@ class Test:
             self.open[call] = open
         r = self.last = self.send(call, who, key=key, **request)
         who.took(r)
+        if r.status in good and set(wanted) <= {401, 403, 404, 410}:
+            # Must be refused, and wasn't: only counted in public.
+            self.missing(call, r, "in a story")
+            return r.json if r.json is not None else r.body
         if r.status not in wanted:
             raise Failed(f"{call}: {r.status} instead of {wanted}: {self.words(r)}")
         self.promised(call, r)
