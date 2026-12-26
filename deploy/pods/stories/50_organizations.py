@@ -10,6 +10,8 @@ from api_test import REDIRECT, SITE, Browser, Token, story
 
 ORGANIZATIONS = os.environ.get("SILICON_ORGANIZATIONS_URL", "https://organizations.teamofsilicons.com")
 BRIDGE = "/v1/internal/organizations/{org}"
+# A work account has no email address of its own, so an app that asks for one can't be used with it.
+NO_EMAIL = {"redirect_uris": [REDIRECT], "required_fields": []}
 
 
 def service(t):
@@ -90,14 +92,14 @@ def organization(t):
 
 @story("Switch to the work account, and choose between both at a sign-in")
 def choose(t):
-    olga, shop = founder(t), t.app("shop")
+    olga, desk = founder(t), t.app("desk", signin_defaults=NO_EMAIL)
     work = olga.work["uuid"]
     got = t.call("POST /v1/me/linked-accounts/switch", olga.token, body={"account_uuid": work}, mine=True)
     t.check(t.call("GET /v1/me", Token(got["tokens"]["access_token"]), probe=False)["uuid"] == work, "signed in as the work account")
-    flow = t.call("POST /v1/flows", olga, body={"app_id": "shop", "redirect_uri": REDIRECT, "state": "s1"})["flow"]
+    flow = t.call("POST /v1/flows", olga, body={"app_id": "desk", "redirect_uri": REDIRECT, "state": "s1"}, probe=False)["flow"]
     t.check(flow["step"] == "select_account" and len(flow["accounts"]) == 2, "both are offered", flow)
     flow = t.call("POST /v1/flows/{id}/select-account", olga, id=flow["id"], body={"account_uuid": work})["flow"]
-    olga.work_tokens = finish(t, olga, flow, shop)
+    olga.work_tokens = finish(t, olga, flow, desk)
     t.check(olga.work_tokens["account"]["uuid"] == work, "the app gets the work account")
 
 
@@ -115,13 +117,13 @@ def finish(t, who, flow, app):
 
 @story("The organization decides which apps a work account may use")
 def policy(t):
-    orgs, olga, shop = service(t), founder(t), t.app("shop")
+    orgs, olga, desk = service(t), founder(t), t.app("desk", signin_defaults=NO_EMAIL)
     if not hasattr(olga, "work_tokens"):
         choose(t)
     call, work = f"PUT {BRIDGE}/accounts/{{uuid}}/policy", olga.work["uuid"]
     said = t.call(call, orgs, org="acme", uuid=work, body={"version": 2, "mode": "only", "apps": ["notes-api"]})
-    t.check("shop" in said["removed_apps"], "the shop is no longer allowed", said)
-    live = t.call("POST /v1/oauth/introspect", shop, form={"token": olga.work_tokens["access_token"]}, probe=False)
+    t.check("desk" in said["removed_apps"], "the app is no longer allowed", said)
+    live = t.call("POST /v1/oauth/introspect", desk, form={"token": olga.work_tokens["access_token"]}, probe=False)
     t.check(live == {"active": False}, "its token ended at once")
     t.call(call, orgs, org="acme", uuid=work, body={"version": 1, "mode": "everywhere"}, expect=409)
     t.call(call, orgs, org="acme", uuid=work, body={"version": 3, "mode": "everywhere"})
@@ -212,9 +214,9 @@ def actions(t):
     for name, answer in (("no-thanks", "decline"), ("own-robot", "accept")):
         own = t.call("POST /v1/me/silicons", olga.token, body={"id": f"si:{name}", "display_name": name}, probe=False)
         id = act(robot, "link-request", {"target_id": f"si:{name}"})["request_id"]
-        waiting = t.call("GET /v1/me/linked-accounts/requests", olga)["items"]
+        waiting = t.call("GET /v1/me/linked-accounts/requests", olga.token)["items"]
         t.check([r["id"] for r in waiting] == [id], "the custodian is asked", waiting)
-        t.call("POST /v1/me/linked-accounts/requests/{id}/{action}", olga, id=id, action=answer)
+        t.call("POST /v1/me/linked-accounts/requests/{id}/{action}", olga.token, id=id, action=answer)
     linked = t.call("GET /v1/me/linked-accounts", me, probe=False)["accounts"]
     t.check({a["uuid"] for a in linked} == {robot, own["silicon"]["uuid"]}, "only the second one is linked", linked)
 

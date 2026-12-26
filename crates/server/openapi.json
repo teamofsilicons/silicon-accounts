@@ -28826,6 +28826,9 @@
           },
           "409": {
             "description": "The callback generation, immutable base or request key conflicts with current state."
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
           }
         },
         "x-internal": true,
@@ -29041,8 +29044,14 @@
           "403": {
             "description": "Wrong service, app author or inactive delegation."
           },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
           "409": {
             "description": "The callback generation, immutable base or request key conflicts with current state."
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
           }
         },
         "x-internal": true,
@@ -29128,8 +29137,14 @@
           "403": {
             "description": "Wrong service, app author or inactive delegation."
           },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
           "409": {
             "description": "The callback generation, immutable base or request key conflicts with current state."
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
           }
         },
         "x-internal": true,
@@ -29278,6 +29293,9 @@
           },
           "409": {
             "description": "The callback generation, immutable base or request key conflicts with current state."
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
           }
         },
         "x-internal": true,
@@ -29295,7 +29313,8 @@
                     "type": [
                       "string",
                       "null"
-                    ]
+                    ],
+                    "description": "The app's own address in this cell. Null or left out removes it."
                   },
                   "generation": {
                     "type": "integer",
@@ -29304,7 +29323,6 @@
                 },
                 "required": [
                   "base_callback_uri",
-                  "custom_callback_uri",
                   "generation"
                 ],
                 "additionalProperties": false
@@ -29377,6 +29395,9 @@
           },
           "409": {
             "description": "The callback generation, immutable base or request key conflicts with current state."
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
           }
         },
         "x-internal": true,
@@ -29474,8 +29495,14 @@
           "403": {
             "description": "Wrong service, app author or inactive delegation."
           },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
           "409": {
             "description": "The callback generation, immutable base or request key conflicts with current state."
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
           }
         },
         "x-internal": true,
@@ -29554,6 +29581,9 @@
           },
           "409": {
             "description": "The callback generation, immutable base or request key conflicts with current state."
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
           }
         },
         "x-internal": true,
@@ -29809,6 +29839,33 @@
           "403": {
             "$ref": "#/components/responses/Forbidden"
           },
+          "404": {
+            "description": "Not found.\n\n- `interface_not_found`: no active interface has this id",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "interface_not_found",
+                    "message": "The interface was not found."
+                  }
+                }
+              }
+            },
+            "x-error-codes": [
+              "interface_not_found"
+            ]
+          },
           "409": {
             "$ref": "#/components/responses/Conflict"
           },
@@ -29913,25 +29970,6 @@
           }
         ],
         "responses": {
-          "201": {
-            "description": "Account created.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "account": {
-                      "$ref": "#/components/schemas/AccountSummary"
-                    }
-                  },
-                  "required": [
-                    "account"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
           "200": {
             "description": "Previously completed registration.",
             "content": {
@@ -29951,22 +29989,21 @@
               }
             }
           },
-          "410": {
-            "description": "Code expired.",
+          "201": {
+            "description": "Account created.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "423": {
-            "description": "Verification locked.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "type": "object",
+                  "properties": {
+                    "account": {
+                      "$ref": "#/components/schemas/AccountSummary"
+                    }
+                  },
+                  "required": [
+                    "account"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -29980,11 +30017,59 @@
           "403": {
             "$ref": "#/components/responses/Forbidden"
           },
+          "404": {
+            "description": "Not found.\n\n- `interface_not_found`: no active interface has this id\n- `registration_not_found`: this interface has no such registration",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "interface_not_found",
+                    "message": "The interface was not found."
+                  }
+                }
+              }
+            },
+            "x-error-codes": [
+              "interface_not_found",
+              "registration_not_found"
+            ]
+          },
           "409": {
             "$ref": "#/components/responses/Conflict"
           },
+          "410": {
+            "description": "Code expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "422": {
             "$ref": "#/components/responses/ValidationFailed"
+          },
+          "423": {
+            "description": "Verification locked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
