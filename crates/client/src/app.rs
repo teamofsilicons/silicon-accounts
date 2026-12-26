@@ -5,12 +5,12 @@ use std::fmt;
 use std::time::Duration;
 
 use reqwest::Method;
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::client::{AccountsClient, Auth, Request, Response};
-use crate::error::{Error, Result};
+use crate::error::{ApiError, Error, Result};
 use crate::jwt::{Claims, VerifyOptions, verify_access_token};
 use crate::public::SLT_GRANT_TYPE;
 use crate::secret::Secret;
@@ -30,6 +30,10 @@ use crate::wait::{WaitEvent, WaitOptions};
 /// sent as. One import also carries at most 100,000 rows. [`AppClient::start_import`]
 /// refuses a larger body before sending it ([`Error::PayloadTooLarge`]).
 pub const MAX_IMPORT_BYTES: usize = 50 * 1024 * 1024;
+
+/// Most accounts Silicon Accounts looks up in one request ([`AppClient::lookup_many`] splits a
+/// longer list).
+const LOOKUPS_PER_REQUEST: usize = 100;
 
 enum AppAuth {
     /// The app's own credentials (HTTP Basic).
@@ -552,13 +556,36 @@ impl<'a> AppClient<'a> {
 
     /// Asks the service whether a token of this app is active (RFC 7662).
     pub async fn introspect(&self, token: &str) -> Result<Introspection> {
+        self.introspection(&[("token", token.trim())]).await
+    }
+
+    /// [`AppClient::introspect`], and who it is: for an active token,
+    /// [`Introspection::account`] is what [`AppClient::lookup`] answers for its account. One
+    /// request instead of two, and it does not count against the limit for lookups.
+    ///
+    /// A Silicon Accounts from before this call ignores the question about the account; then
+    /// the account is looked up with a second request, so `account` is there either way.
+    pub async fn introspect_with_account(&self, token: &str) -> Result<Introspection> {
+        let mut answer = self
+            .introspection(&[("token", token.trim()), ("include", "account")])
+            .await?;
+        if answer.active
+            && answer.account.is_none()
+            && let Some(uuid) = &answer.sub
+        {
+            answer.account = Some(self.lookup(uuid).await?);
+        }
+        Ok(answer)
+    }
+
+    async fn introspection(&self, form: &[(&str, &str)]) -> Result<Introspection> {
         let auth = self.credentials("Introspecting a token")?;
         let request = Request::new(
             Method::POST,
             self.client.endpoint(&["v1", "oauth", "introspect"]),
             auth,
         )
-        .form(&[("token", token.trim())]);
+        .form(form);
         self.client.execute(request).await?.json()
     }
 
@@ -1212,6 +1239,126 @@ impl<'a> AppClient<'a> {
         } else {
             self.lookup(uuid_or_id).await
         }
+    }
+
+    /// Looks up any number of accounts, uuids and `c:`/`si:` ids mixed: the answers are in the
+    /// order of the entries, each what [`AppClient::lookup`] or [`AppClient::lookup_by_id`]
+    /// returns for that entry, so one unknown or deleted account does not fail the others. The
+    /// outer error means there is no answer at all.
+    ///
+    /// Sends one request for every 100 entries, one after the other. Every entry counts
+    /// against the limit for lookups (600 a minute for an app), also a repeated one; when fewer
+    /// are left, the whole call fails with `rate_limited` and [`Error::retry_after`].
+    ///
+    /// A Silicon Accounts from before this call is asked for one account after the other, with
+    /// the same result.
+    pub async fn lookup_many<S: AsRef<str>>(
+        &self,
+        uuids_or_ids: &[S],
+    ) -> Result<Vec<Result<AccountSummary>>> {
+        let mut answers = Vec::with_capacity(uuids_or_ids.len());
+        for piece in uuids_or_ids.chunks(LOOKUPS_PER_REQUEST) {
+            match self.lookup_piece(piece).await {
+                // The address exists for GET only: an Accounts that doesn't know this call yet.
+                Err(e) if e.status() == Some(405) => {
+                    return self.lookup_one_by_one(uuids_or_ids).await;
+                }
+                piece => answers.extend(piece?),
+            }
+        }
+        Ok(answers)
+    }
+
+    /// `POST /v1/accounts/lookup` with up to [`LOOKUPS_PER_REQUEST`] entries.
+    async fn lookup_piece<S: AsRef<str>>(
+        &self,
+        entries: &[S],
+    ) -> Result<Vec<Result<AccountSummary>>> {
+        #[derive(Deserialize)]
+        struct Answers {
+            items: Vec<Entry>,
+        }
+        #[derive(Deserialize)]
+        struct Entry {
+            #[serde(flatten)]
+            answer: Answer,
+        }
+        #[derive(Deserialize)]
+        #[serde(rename_all = "snake_case")]
+        enum Answer {
+            Account(AccountSummary),
+            Error(EntryError),
+        }
+        #[derive(Deserialize)]
+        struct EntryError {
+            code: String,
+            message: String,
+            hint: Option<String>,
+            details: Option<Value>,
+        }
+
+        let queries: Vec<&str> = entries.iter().map(AsRef::as_ref).collect();
+        let request = Request::new(
+            Method::POST,
+            self.client.endpoint(&["v1", "accounts", "lookup"]),
+            self.auth(),
+        )
+        .json(&json!({ "accounts": queries }))?
+        .read_only();
+        let response = self.client.execute(request).await?;
+        let Answers { items } = response.json()?;
+        if items.len() != entries.len() {
+            return Err(response.unexpected(&format!(
+                "{} answers for {} accounts",
+                items.len(),
+                entries.len()
+            )));
+        }
+        Ok(items
+            .into_iter()
+            .map(|entry| match entry.answer {
+                Answer::Account(account) => Ok(account),
+                Answer::Error(e) => {
+                    // The status the single lookup has for it: a broken entry or no account.
+                    let status = if e.code.starts_with("invalid_") {
+                        400
+                    } else {
+                        404
+                    };
+                    let mut error = ApiError::new(status, e.code, e.message);
+                    error.hint = e.hint;
+                    error.details = e.details;
+                    Err(error.into())
+                }
+            })
+            .collect())
+    }
+
+    /// [`AppClient::lookup_many`] with an Accounts that only knows single lookups.
+    async fn lookup_one_by_one<S: AsRef<str>>(
+        &self,
+        entries: &[S],
+    ) -> Result<Vec<Result<AccountSummary>>> {
+        let mut answers = Vec::with_capacity(entries.len());
+        for entry in entries {
+            let entry = entry.as_ref();
+            let answer = if entry.contains(':') {
+                self.lookup_by_id(entry).await
+            } else {
+                self.lookup(entry).await
+            };
+            match answer {
+                // About something else than this entry (credentials, limit, network, or an
+                // answer that isn't from Silicon Accounts): it would be the same for the rest.
+                Err(e)
+                    if !matches!(e.status(), Some(400 | 404)) || e.code().starts_with("http_") =>
+                {
+                    return Err(e);
+                }
+                answer => answers.push(answer),
+            }
+        }
+        Ok(answers)
     }
 }
 

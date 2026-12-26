@@ -651,6 +651,31 @@ curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/oauth/introspect" -u "$APP_ID:
 An active refresh token reports `token_type: "refresh_token"`, with the session's end as `exp`. A
 token that is expired, revoked, unknown or another app's returns exactly `{"active": false}`.
 
+Do you also need to know who it is? Add `include=account`, and an active answer has one more field:
+`account`, exactly what [`GET /v1/accounts/{uuid}`](accounts.md#get-v1accountsuuid-and-get-v1accountsby-idid)
+answers your app for this account. That saves the second request, and it doesn't count against your
+limit for lookups.
+
+```sh
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/oauth/introspect" -u "$APP_ID:$APP_SECRET" -d token="$ACCESS_TOKEN" -d include=account
+```
+
+```json
+{
+  "active": true,
+  "sub": "00000000-0000-4000-8000-000000005101",
+  "id": "si:example-only",
+  "…": "the other fields, as above",
+  "account": {
+    "uuid": "00000000-0000-4000-8000-000000005101", "kind": "silicon", "id": "si:example-only", "status": "active",
+    "custodian": { "uuid": "00000000-0000-4000-8000-00000000c001", "id": "c:example-only" }
+  }
+}
+```
+
+An inactive token is still exactly `{"active": false}`. Any other value of `include` is a 400
+`invalid_request`.
+
 ## `GET` / `POST /v1/userinfo`
 
 The account behind an access token, as the token's app may see it, plus the OIDC claim names.

@@ -348,6 +348,9 @@ that isn't active (the account removed your app's access). `id` and `username` a
 current `c:`/`si:` id. Introspection needs your app's own credentials (otherwise you get
 `invalid_client`). We accept `token_type_hint` and ignore it.
 
+If you would look the account up next, add `-d include=account`: an active answer then also has `account`, the same as
+[`GET /v1/accounts/{uuid}`](../reference/api/oauth.md#post-v1oauthintrospect), and you save a request.
+
 ## Read the account (userinfo)
 
 `GET /v1/userinfo` with the access token gives you the account as your app may see it, with the

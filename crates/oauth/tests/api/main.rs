@@ -9,6 +9,7 @@ mod developer;
 mod device;
 mod discovery;
 mod introspect;
+mod introspect_reasons;
 mod refresh;
 mod refresh_recovery;
 mod revoke;

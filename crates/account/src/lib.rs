@@ -7,6 +7,7 @@
 //! | `GET /v1/ids/available?id=` | public (120/min per IP) | can this `c:`/`si:` id be taken (or reclaimed by me)? |
 //! | `GET /v1/accounts/{uuid}` | app or session (600/min per caller) | session: AccountSummary (+ `custodian` for Silicons); app: the public identity only (uuid, kind, id, status, custodian ref) |
 //! | `GET /v1/accounts/by-id/{id}` | app or session (600/min per caller) | the same, for the current owner of an id |
+//! | `POST /v1/accounts/lookup` | app or session (each entry counts as a lookup) | the same, for up to 100 uuids and ids at once |
 //! | `GET /v1/accounts/{uuid}/silicons` | a trusted directory app (counts as a lookup) | the Silicons of one of the app's own active users, each as its lookup answers |
 //! | `GET` / `PATCH` / `DELETE /v1/me` | session | the Me view; profile changes; account deletion (Carbons: archived, then deleted after 10 days) |
 //! | `POST /v1/me/id` | session | change my id (old id reserved 10 days, reclaimable; 5 changes per 24 h) |
@@ -46,7 +47,7 @@ mod work_invitations;
 
 pub use contacts::{CONTACT_ADDS_PER_ACCOUNT, CONTACT_ADDS_PER_IP};
 pub use deletion::delete_archived_accounts;
-pub use lookup::LOOKUPS_PER_MINUTE;
+pub use lookup::{LOOKUPS_PER_LIST, LOOKUPS_PER_MINUTE};
 pub use photos::{MAX_PHOTO_BYTES, PHOTO_UPLOADS_PER_HOUR};
 pub use profile::{ID_CHANGE_WINDOW_SECONDS, ID_CHANGES_PER_DAY};
 
@@ -58,6 +59,7 @@ pub fn router() -> Router<AppState> {
         .merge(work_invitations::router())
         .route("/v1/ids/available", get(lookup::id_available))
         .route("/v1/accounts/by-id/{id}", get(lookup::by_id))
+        .route("/v1/accounts/lookup", post(lookup::many))
         .route("/v1/accounts/{uuid}", get(lookup::by_uuid))
         .route("/v1/accounts/{uuid}/silicons", get(lookup::silicons))
         .route(

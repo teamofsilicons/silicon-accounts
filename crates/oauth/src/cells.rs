@@ -646,7 +646,7 @@ async fn introspect(
         .await
         .map_err(oauth)?;
     drop(conn);
-    let result = if let Some(mut result) = active {
+    let result = if let Some((mut result, _)) = active {
         result["account"] = super::userinfo::userinfo(&state, &input.token).await?;
         result
     } else {

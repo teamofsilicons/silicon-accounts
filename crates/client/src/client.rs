@@ -323,7 +323,8 @@ impl AccountsClient {
 
     pub(crate) async fn execute(&self, request: Request<'_>) -> Result<Response> {
         let what = format!("{} {}", request.method, request.url.path());
-        let repeatable = request.method == Method::GET || request.idempotency_key.is_some();
+        let repeatable =
+            request.method == Method::GET || request.idempotency_key.is_some() || request.read_only;
         let timeout = request.timeout.unwrap_or(self.timeout);
         let mut attempt: u32 = 0;
         loop {
@@ -498,6 +499,8 @@ pub(crate) struct Request<'a> {
     pub(crate) body: Body,
     pub(crate) idempotency_key: Option<&'a str>,
     pub(crate) timeout: Option<Duration>,
+    /// Changes nothing on the service although it is not a GET, so it may be sent again.
+    pub(crate) read_only: bool,
 }
 
 impl<'a> Request<'a> {
@@ -509,6 +512,7 @@ impl<'a> Request<'a> {
             body: Body::Empty,
             idempotency_key: None,
             timeout: None,
+            read_only: false,
         }
     }
 
@@ -550,6 +554,11 @@ impl<'a> Request<'a> {
 
     pub(crate) fn timeout(mut self, timeout: Duration) -> Self {
         self.timeout = Some(timeout);
+        self
+    }
+
+    pub(crate) fn read_only(mut self) -> Self {
+        self.read_only = true;
         self
     }
 
@@ -598,6 +607,11 @@ impl Response {
             return Ok(Value::Null);
         }
         self.json()
+    }
+
+    /// The error for an answer this client can't use.
+    pub(crate) fn unexpected(&self, why: &str) -> Error {
+        self.decode_error(why)
     }
 
     pub(crate) fn json_from<T: DeserializeOwned>(&self, value: Value) -> Result<T> {

@@ -10,6 +10,7 @@ mod history;
 mod id_change;
 mod identities;
 mod lookup;
+mod lookup_many;
 mod me;
 mod organizations;
 mod passkeys;

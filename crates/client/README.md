@@ -31,6 +31,13 @@ let tokens = app
 // Later: read the keys once, keep them, and check the token of each request.
 let jwks = client.jwks().await?;
 let claims = app.verify_access_token_locally(&jwks, &access_token)?;
+
+// Or ask Silicon Accounts, which also knows about a sign-out, and learn who it is in the same request:
+let live = app.introspect_with_account(&access_token).await?;
+let who = live.account; // None when the token is not active
+
+// Many accounts at once, uuids and ids mixed; the answers are in the same order:
+let people = app.lookup_many(&["c:example-only", "si:example-only"]).await?;
 ```
 
 More: [EXAMPLES.md](EXAMPLES.md) (Silicons, refresh, proofs, webhooks, imports),

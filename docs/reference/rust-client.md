@@ -75,7 +75,7 @@ token is up to you (`refresh_first_party`, `AppClient::refresh`).
 In author mode (`session.app("briefcase")`), everything that manages the app works without its
 secret, including issuing App verification proofs (through the App verification page route) and
 revoking proofs by id. Some calls always need the app's own credentials: code, SLT and
-refresh-token exchange, `revoke`, `introspect`, `issue_user_verification`, `refresh_proof`,
+refresh-token exchange, `revoke`, `introspect`, `introspect_with_account`, `issue_user_verification`, `refresh_proof`,
 `verify_proof` and revoking a proof by token. In author mode they fail before sending anything,
 with `Error::InvalidInput` and code `invalid_input`, like this:
 
@@ -228,6 +228,7 @@ provider](../start/identity-provider.md).
 | `refresh(refresh_token)` | token endpoint, `refresh_token` | `TokenResponse` (store the new refresh token) |
 | `revoke(token)` | `POST /v1/oauth/revoke` | `()` |
 | `introspect(token)` | `POST /v1/oauth/introspect` | `Introspection` |
+| `introspect_with_account(token)` | `POST /v1/oauth/introspect` with `include=account` | `Introspection`, with `account` when the token is active |
 | `userinfo(access_token)` | `GET /v1/userinfo` | `UserInfo` (the `AccountForApp` plus OIDC claims) |
 | `verify_access_token_locally(&jwks, token)` | none | `Claims` (EdDSA signature, `exp`/`nbf`, `aud == app_id`; can't see revocation) |
 | `app()` | `GET /v1/apps/{app_id}` | `AppDetails` |
@@ -248,6 +249,7 @@ provider](../start/identity-provider.md).
 | `revoke_proof(&ProofRef)` | `POST /v1/proofs/revoke` (author mode with `ProofRef::Id`: `DELETE …/proofs/{id}`) | `()` |
 | `proofs(&ProofsQuery)` | `GET /v1/apps/{app_id}/proofs` | `Page<AppProof>` |
 | `lookup(uuid)`, `lookup_by_id(id)`, `resolve(uuid_or_id)` | `/v1/accounts/…` | `AccountSummary` |
+| `lookup_many(&[uuid_or_id, …])` | `POST /v1/accounts/lookup`, one request for every 100 entries | `Vec<Result<AccountSummary>>`, in the order of the entries |
 
 `ImportInput` is `Csv(Bytes)`, `Rows(Vec<ImportRow>)` or `Json(Vec<serde_json::Value>)`.
 `ReplayRequest` is `Deliveries(Vec<String>)` (1 to 100) or `Failed { since: Option<OffsetDateTime> }`.
@@ -342,6 +344,26 @@ let rotated = app.refresh(tokens.refresh_token.as_ref().unwrap().expose()).await
 aud=["briefcase"] scopes=["profile", "timezone"]
 active=true
 ```
+
+### Check a token and learn who it is, and look up many accounts
+
+```rust
+let live = app.introspect_with_account(&access_token).await?;            // one request
+if let Some(account) = live.account {
+    println!("{} is {}", account.uuid, account.id);
+}
+
+let people = ["c:example-only", "00000000-0000-4000-8000-00000000dead"]; // any number, uuids and ids
+for (query, answer) in people.iter().zip(app.lookup_many(&people).await?) {
+    match answer {
+        Ok(account) => println!("{query}: {}", account.uuid),
+        Err(e) => println!("{query}: {}", e.code()),                     // account_not_found
+    }
+}
+```
+
+A backend from before these calls still works: `lookup_many` then looks up one account after the other, and
+`introspect_with_account` needs a second request.
 
 ### Send a browser to the hosted sign-in
 
