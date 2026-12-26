@@ -14,7 +14,7 @@ do the `silicon-accounts` command line tool, the developer site and any standard
 |---|---|
 | `POST /v1/oauth/token` | gives tokens for a code, a refresh token, a short-lived token (SLT), a device code, a Silicon's key-signed assertion or a trusted outside token |
 | `POST /v1/oauth/revoke` | ends the sign-in behind a token |
-| `POST /v1/oauth/introspect` | tells an app if one of its tokens is live right now |
+| `POST /v1/oauth/introspect` | tells an app if one of its tokens is live right now, and with `include=account` also whose it is |
 | `GET` or `POST /v1/userinfo` | the account, as the token's app may see it |
 | `POST /v1/device/authorize` | starts a sign-in on another device, for the command line tool and for apps that turned this on |
 | `/.well-known/openid-configuration`, `/.well-known/oauth-authorization-server` | what the server supports |
@@ -68,5 +68,7 @@ history.
 - Three kinds of client need no secret: the command line tool (`silicon-accounts`), the developer site (`developer`,
   with PKCE) and apps that turned on `device_flow` or `public_client`.
 - `/v1/userinfo` and introspection stop accepting an access token the second it ends. There is no grace time.
+- Introspection reads the sign-in, the account, the membership and the organization's policy in one query and keeps
+  nothing, so whoever loses access loses it at the next call.
 - Removing an app's access, changing a Silicon's STK or deleting an account ends its sign-ins at once. The grants lock
   the same rows, so no token slips through in between.

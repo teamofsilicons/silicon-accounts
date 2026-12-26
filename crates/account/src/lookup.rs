@@ -1,4 +1,6 @@
-//! Public lookups: id availability, account by uuid, account by current id.
+//! Public lookups: id availability, account by uuid, account by current id, many accounts at once.
+
+use std::collections::HashMap;
 
 use accounts_core::http::{
     AccountAuth, AppAuth, ClientMeta, Json, PageParams, Path, Query, paginate,
@@ -6,12 +8,14 @@ use accounts_core::http::{
 use accounts_core::ids::{self, AccountId};
 use accounts_core::models::{Account, AccountKind, AccountStatus};
 use accounts_core::repo::accounts::{self, IdAvailability};
-use accounts_core::repo::rate_limit::{self, Limit};
-use accounts_core::views::{AccountSummary, CustodianRef, Page};
-use accounts_core::{ApiError, ApiResult, AppState};
+use accounts_core::repo::rate_limit::{self, Decision, Limit};
+use accounts_core::views::{LookupView, Page, lookup_views};
+use accounts_core::{ApiError, ApiResult, AppState, FieldErrors};
 use axum::extract::State;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use sqlx::PgConnection;
+use time::OffsetDateTime;
 
 use crate::caller::Caller;
 use crate::util::{clip, ts};
@@ -20,14 +24,17 @@ use crate::util::{clip, ts};
 /// spaces); longer inputs are reported invalid without echoing them back.
 const MAX_ID_INPUT: usize = 64;
 
-/// `GET /v1/accounts/{uuid}` and `GET /v1/accounts/by-id/{id}` together: 600 lookups per minute
-/// per app, or per signed-in account. uuids come from a sequence, so without a limit one caller
-/// could walk every account.
+/// `GET /v1/accounts/{uuid}`, `GET /v1/accounts/by-id/{id}` and `POST /v1/accounts/lookup`
+/// together: 600 lookups per minute per app, or per signed-in account; a list counts each of its
+/// entries. Without a limit one caller could walk every account by guessing ids.
 pub const LOOKUPS_PER_MINUTE: Limit = Limit::new(600, 60);
 
-/// Counts one lookup for the caller (429 `rate_limited` over [`LOOKUPS_PER_MINUTE`]).
-async fn count_lookup(state: &AppState, caller: &Caller) -> ApiResult<()> {
-    let (bucket, what) = match caller {
+/// Most accounts one `POST /v1/accounts/lookup` asks for.
+pub const LOOKUPS_PER_LIST: usize = 100;
+
+/// The bucket a caller's lookups are counted in, and how messages name them.
+fn lookup_bucket(caller: &Caller) -> (String, &'static str) {
+    match caller {
         Caller::App(app) => (
             rate_limit::bucket("account_lookup:app", &app.app_id),
             "account lookups by this app",
@@ -36,8 +43,35 @@ async fn count_lookup(state: &AppState, caller: &Caller) -> ApiResult<()> {
             rate_limit::bucket("account_lookup:account", auth.uuid()),
             "account lookups by this account",
         ),
-    };
+    }
+}
+
+/// Counts one lookup for the caller (429 `rate_limited` over [`LOOKUPS_PER_MINUTE`]).
+async fn count_lookup(state: &AppState, caller: &Caller) -> ApiResult<()> {
+    let (bucket, what) = lookup_bucket(caller);
     rate_limit::enforce_pool(&state.db, &bucket, LOOKUPS_PER_MINUTE, what).await
+}
+
+/// Counts the `n` lookups of a list, or none of them when fewer are left (429 `rate_limited`).
+async fn count_list(state: &AppState, caller: &Caller, n: usize) -> ApiResult<()> {
+    let (bucket, what) = lookup_bucket(caller);
+    let entries = i32::try_from(n).unwrap_or(i32::MAX);
+    let mut tx = state.db.begin().await?;
+    let decision = rate_limit::take(&mut tx, &bucket, entries, LOOKUPS_PER_MINUTE).await?;
+    tx.commit().await?;
+    match decision {
+        Decision::Allowed { .. } => Ok(()),
+        Decision::Limited {
+            retry_after_seconds,
+        } => Err(ApiError::rate_limited(
+            format!(
+                "Too many {what}: the limit is {} per {}, and this list of {n} needs more than are left.",
+                LOOKUPS_PER_MINUTE.max,
+                rate_limit::describe_window(LOOKUPS_PER_MINUTE.window_seconds)
+            ),
+            retry_after_seconds,
+        )),
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -202,111 +236,19 @@ pub(crate) async fn id_available(
     }))
 }
 
-/// The answer of both lookups, by who asks.
-#[derive(Debug, Serialize)]
-#[serde(untagged)]
-pub(crate) enum LookupView {
-    /// A signed-in Carbon or Silicon.
-    Account(AccountLookup),
-    /// An app.
-    App(AppLookup),
+/// What one lookup asks for.
+enum Key {
+    Uuid(String),
+    Id(String),
 }
 
-/// What a signed-in Carbon or Silicon sees: AccountSummary plus, for Silicons, the custodian's
-/// (`null` while a self-created Silicon waits for its custodian to accept).
-#[derive(Debug, Serialize)]
-pub(crate) struct AccountLookup {
-    #[serde(flatten)]
-    summary: AccountSummary,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    custodian: Option<Option<AccountSummary>>,
-}
-
-/// What an app sees: the account's public identity, `{"uuid","kind","id","status"}`, plus for
-/// Silicons the custodian as `{"uuid","id"}` (`null` while a self-created Silicon waits for its
-/// custodian to accept), the way apps see a custodian everywhere.
-///
-/// Normally excludes the display name and photo. Those are details an account shares with an app by signing
-/// in to it, and it can take them back by removing the app's access, so an app reads them from
-/// its user base (`GET /v1/apps/{app_id}/users/{uuid}`), which follows that: an account that
-/// removed the app's access shows none of its data there, whatever it changes afterwards. A
-/// lookup that answered them to any app would undo that with one call. The operator may
-/// explicitly grant a trusted directory app basic names/photos via
-/// ACCOUNTS_PROFILE_DIRECTORY_APP_IDS. This separate directory capability requires an active
-/// account with an active Silicon Accounts registration; it never grants private fields,
-/// sessions, first-party authentication, or access to the target's other apps.
-#[derive(Debug, Serialize)]
-pub(crate) struct AppLookup {
-    uuid: String,
-    kind: AccountKind,
-    id: Option<String>,
-    status: AccountStatus,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    display_name: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pfp_url: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    custodian: Option<Option<CustodianRef>>,
-}
-
-async fn lookup_view(
-    conn: &mut PgConnection,
-    settings: &accounts_core::config::Settings,
-    caller: &Caller,
-    account: &Account,
-) -> ApiResult<LookupView> {
-    let directory_profile = match caller {
-        Caller::App(app)
-            if account.status == AccountStatus::Active
-                && settings.profile_directory_app_ids.contains(&app.app_id) =>
-        {
-            sqlx::query_scalar::<_, bool>(
-                "select exists(select 1 from memberships where app_id='silicon-accounts' \
-                 and account_uuid=$1 and status='active' and 'profile'=any(granted_scopes))",
-            )
-            .bind(&account.uuid)
-            .fetch_one(&mut *conn)
-            .await?
+impl Key {
+    /// The uuid of `GET /v1/accounts/{uuid}`.
+    fn uuid(raw: &str) -> ApiResult<Key> {
+        let uuid = raw.trim();
+        if ids::is_account_uuid(uuid) {
+            return Ok(Key::Uuid(uuid.to_string()));
         }
-        _ => false,
-    };
-    let custodian = match (account.kind, &account.custodian_uuid) {
-        (AccountKind::Carbon, _) => None,
-        (AccountKind::Silicon, Some(c)) => Some(accounts::get(conn, c).await?),
-        (AccountKind::Silicon, None) => Some(None),
-    };
-    Ok(match caller {
-        Caller::Account(_) => LookupView::Account(AccountLookup {
-            summary: AccountSummary::from_account(account),
-            custodian: custodian.map(|c| c.as_ref().map(AccountSummary::from_account)),
-        }),
-        Caller::App(_) => LookupView::App(AppLookup {
-            uuid: account.uuid.clone(),
-            kind: account.kind,
-            id: account.handle.clone(),
-            status: account.status,
-            display_name: directory_profile.then(|| account.display_name.clone()),
-            pfp_url: directory_profile.then(|| account.pfp_url.clone()),
-            custodian: custodian.map(|c| {
-                c.map(|c| CustodianRef {
-                    uuid: c.uuid,
-                    id: c.handle,
-                })
-            }),
-        }),
-    })
-}
-
-/// `GET /v1/accounts/{uuid}` — app or session (see [`LOOKUPS_PER_MINUTE`]); see [`LookupView`]
-/// for what each sees. 404 for unknown and deleted accounts.
-pub(crate) async fn by_uuid(
-    State(state): State<AppState>,
-    caller: Caller,
-    Path(uuid): Path<String>,
-) -> ApiResult<Json<LookupView>> {
-    count_lookup(&state, &caller).await?;
-    let uuid = uuid.trim();
-    if !ids::is_account_uuid(uuid) {
         let shown = clip(uuid, 40);
         if AccountId::parse(uuid).is_ok() {
             return Err(ApiError::bad_request(
@@ -318,37 +260,157 @@ pub(crate) async fn by_uuid(
                 uuid.to_lowercase()
             )));
         }
-        return Err(ApiError::bad_request(
+        Err(ApiError::bad_request(
             "invalid_uuid",
             format!("'{shown}' is not an account uuid: use a canonical UUID such as 550e8400-e29b-41d4-a716-446655440000."),
         )
-        .hint("uuids are case-sensitive; copy them exactly (for example from membership ids, which are {app_id}:{uuid})."));
+        .hint("uuids are case-sensitive; copy them exactly (for example from membership ids, which are {app_id}:{uuid})."))
+    }
+
+    /// The id of `GET /v1/accounts/by-id/{id}`.
+    fn id(raw: &str) -> ApiResult<Key> {
+        AccountId::parse(raw)
+            .map(|id| Key::Id(id.to_string()))
+            .map_err(|e| {
+                let message = if raw.chars().count() > MAX_ID_INPUT {
+                    format!(
+                        "'{}' is not an id: ids are c: or si: plus a handle of 3 to 30 characters.",
+                        clip(raw.trim(), 40)
+                    )
+                } else {
+                    e.to_string()
+                };
+                ApiError::bad_request("invalid_id", message)
+                    .hint(e.hint())
+                    .detail("reason", e.reason())
+            })
+    }
+
+    /// An entry of `POST /v1/accounts/lookup`: an id has a colon, a uuid has none.
+    fn uuid_or_id(raw: &str) -> ApiResult<Key> {
+        if raw.contains(':') {
+            Key::id(raw)
+        } else {
+            Key::uuid(raw)
+        }
+    }
+}
+
+/// Answers every key, in order, each with its view or its own error; the outer error is a failure
+/// of the whole request. All three lookups come through here, so a list can't answer an account
+/// differently, or say more about it, than a single call. At most four queries however many keys:
+/// the accounts, the reservations of ids nobody has now, and those of [`lookup_views`].
+async fn look_up(
+    state: &AppState,
+    caller: &Caller,
+    keys: Vec<ApiResult<Key>>,
+) -> ApiResult<Vec<ApiResult<LookupView>>> {
+    let (mut uuids, mut ids) = (Vec::new(), Vec::new());
+    for key in keys.iter().flatten() {
+        match key {
+            Key::Uuid(uuid) => uuids.push(uuid.as_str()),
+            Key::Id(id) => ids.push(id.as_str()),
+        }
     }
     let mut conn = state.db.acquire().await?;
-    let account = accounts::get(&mut conn, uuid).await?.ok_or_else(|| {
-        ApiError::not_found(
-            "account_not_found",
-            format!("No account has the uuid '{uuid}'."),
-        )
-        .hint("uuids are case-sensitive; check the value, or look the account up by its id with GET /v1/accounts/by-id/{id}.")
-    })?;
-    if account.status == AccountStatus::Deleted {
-        return Err(ApiError::not_found(
-            "account_deleted",
-            format!(
-                "The account {uuid} was deleted{}.",
-                account
-                    .deleted_at
-                    .map(|t| format!(" at {}", ts(t)))
-                    .unwrap_or_default()
-            ),
-        )
-        .hint("Deleted accounts can't be looked up; remove it from your records (apps also got an account.deleted webhook)."));
-    }
+    let found = accounts::get_many(&mut conn, &uuids, &ids).await?;
+    let by_uuid: HashMap<&str, &Account> = found.iter().map(|a| (a.uuid.as_str(), a)).collect();
+    let by_id: HashMap<&str, &Account> = found
+        .iter()
+        .filter_map(|a| Some((a.handle.as_deref()?, a)))
+        .collect();
+    ids.retain(|id| !by_id.contains_key(id));
+    let reserved = accounts::active_reservations(&mut conn, &ids).await?;
+
+    let answers: Vec<ApiResult<&Account>> = keys
+        .iter()
+        .map(|key| match key {
+            Err(e) => Err(e.clone()),
+            Ok(Key::Uuid(uuid)) => match by_uuid.get(uuid.as_str()) {
+                None => Err(uuid_not_found(uuid)),
+                Some(a) if a.status == AccountStatus::Deleted => Err(deleted(a)),
+                Some(a) => Ok(*a),
+            },
+            Ok(Key::Id(id)) => by_id
+                .get(id.as_str())
+                .copied()
+                .ok_or_else(|| id_not_found(id, reserved.get(id).copied())),
+        })
+        .collect();
+    let shown: Vec<&Account> = answers.iter().flatten().copied().collect();
+    let mut views = lookup_views(&mut conn, &state.settings, caller.reader(), &shown)
+        .await?
+        .into_iter();
+    answers
+        .into_iter()
+        .map(|answer| match answer {
+            Ok(a) => views
+                .next()
+                .map(Ok)
+                .ok_or_else(|| ApiError::internal(format!("no lookup view for {}", a.uuid))),
+            Err(e) => Ok(Err(e)),
+        })
+        .collect()
+}
+
+/// [`look_up`] for one key.
+async fn look_up_one(state: &AppState, caller: &Caller, key: Key) -> ApiResult<LookupView> {
+    look_up(state, caller, vec![Ok(key)])
+        .await?
+        .pop()
+        .ok_or_else(|| ApiError::internal("a lookup without an answer"))?
+}
+
+fn uuid_not_found(uuid: &str) -> ApiError {
+    ApiError::not_found(
+        "account_not_found",
+        format!("No account has the uuid '{uuid}'."),
+    )
+    .hint("uuids are case-sensitive; check the value, or look the account up by its id with GET /v1/accounts/by-id/{id}.")
+}
+
+fn deleted(account: &Account) -> ApiError {
+    ApiError::not_found(
+        "account_deleted",
+        format!(
+            "The account {} was deleted{}.",
+            account.uuid,
+            account
+                .deleted_at
+                .map(|t| format!(" at {}", ts(t)))
+                .unwrap_or_default()
+        ),
+    )
+    .hint("Deleted accounts can't be looked up; remove it from your records (apps also got an account.deleted webhook).")
+}
+
+/// `reserved_until`: the id was some account's until recently.
+fn id_not_found(id: &str, reserved_until: Option<OffsetDateTime>) -> ApiError {
+    let hint = match reserved_until {
+        Some(until) => format!(
+            "{id} was some account's id until recently and is reserved for it until {}; ids change, so store and look up accounts by uuid.",
+            ts(until)
+        ),
+        None => "Check the spelling; ids change, so store and look up accounts by uuid (GET /v1/accounts/{uuid}).".to_string(),
+    };
+    ApiError::not_found(
+        "account_not_found",
+        format!("No account currently has the id {id}."),
+    )
+    .hint(hint)
+}
+
+/// `GET /v1/accounts/{uuid}` — app or session (see [`LOOKUPS_PER_MINUTE`]); see [`LookupView`]
+/// for what each sees. 404 for unknown and deleted accounts.
+pub(crate) async fn by_uuid(
+    State(state): State<AppState>,
+    caller: Caller,
+    Path(uuid): Path<String>,
+) -> ApiResult<Json<LookupView>> {
+    count_lookup(&state, &caller).await?;
+    let view = look_up_one(&state, &caller, Key::uuid(&uuid)?).await?;
     tracing::debug!(caller = %caller.describe(), uuid, "account lookup");
-    Ok(Json(
-        lookup_view(&mut conn, &state.settings, &caller, &account).await?,
-    ))
+    Ok(Json(view))
 }
 
 /// `GET /v1/accounts/by-id/{id}` — app or session (see [`LOOKUPS_PER_MINUTE`]); the same answer
@@ -356,43 +418,78 @@ pub(crate) async fn by_uuid(
 pub(crate) async fn by_id(
     State(state): State<AppState>,
     caller: Caller,
-    Path(raw): Path<String>,
+    Path(id): Path<String>,
 ) -> ApiResult<Json<LookupView>> {
     count_lookup(&state, &caller).await?;
-    let shown = clip(raw.trim(), 40);
-    let id = AccountId::parse(&raw).map_err(|e| {
-        let message = if raw.chars().count() > MAX_ID_INPUT {
+    let view = look_up_one(&state, &caller, Key::id(&id)?).await?;
+    tracing::debug!(caller = %caller.describe(), id, "account lookup by id");
+    Ok(Json(view))
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct LookupList {
+    /// uuids and current ids, mixed.
+    accounts: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct LookupAnswers {
+    items: Vec<LookupAnswer>,
+}
+
+/// One entry: as it was sent, and what the single call answers for it.
+#[derive(Debug, Serialize)]
+struct LookupAnswer {
+    query: String,
+    #[serde(flatten)]
+    result: LookupResult,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum LookupResult {
+    Account(LookupView),
+    /// The `error` object of the single call: `code`, `message`, `hint`, `details`.
+    Error(Value),
+}
+
+/// `POST /v1/accounts/lookup` — app or session: up to [`LOOKUPS_PER_LIST`] uuids and current ids in
+/// one call, answered in their order, each as `GET /v1/accounts/{uuid}` or
+/// `GET /v1/accounts/by-id/{id}` answers it (a broken entry fails alone). Every entry counts as
+/// one lookup ([`LOOKUPS_PER_MINUTE`]), also a repeated or broken one; when fewer are left, the
+/// whole call is 429 and none is counted.
+pub(crate) async fn many(
+    State(state): State<AppState>,
+    caller: Caller,
+    Json(LookupList { accounts: queries }): Json<LookupList>,
+) -> ApiResult<Json<LookupAnswers>> {
+    if queries.is_empty() || queries.len() > LOOKUPS_PER_LIST {
+        let mut fields = FieldErrors::new();
+        fields.add(
+            "accounts",
             format!(
-                "'{shown}' is not an id: ids are c: or si: plus a handle of 3 to 30 characters."
-            )
-        } else {
-            e.to_string()
-        };
-        ApiError::bad_request("invalid_id", message)
-            .hint(e.hint())
-            .detail("reason", e.reason())
-    })?;
-    let full = id.to_string();
-    let mut conn = state.db.acquire().await?;
-    let Some(account) = accounts::by_handle(&mut conn, &full).await? else {
-        let reserved = accounts::active_reservation(&mut conn, &full).await?;
-        let hint = match reserved {
-            Some((_, until)) => format!(
-                "{full} was some account's id until recently and is reserved for it until {}; ids change, so store and look up accounts by uuid.",
-                ts(until)
+                "must list 1 to {LOOKUPS_PER_LIST} uuids or ids, not {}",
+                queries.len()
             ),
-            None => "Check the spelling; ids change, so store and look up accounts by uuid (GET /v1/accounts/{uuid}).".to_string(),
-        };
-        return Err(ApiError::not_found(
-            "account_not_found",
-            format!("No account currently has the id {full}."),
-        )
-        .hint(hint));
-    };
-    tracing::debug!(caller = %caller.describe(), id = %full, "account lookup by id");
-    Ok(Json(
-        lookup_view(&mut conn, &state.settings, &caller, &account).await?,
-    ))
+        );
+        return Err(ApiError::validation(fields));
+    }
+    count_list(&state, &caller, queries.len()).await?;
+    let keys = queries.iter().map(|q| Key::uuid_or_id(q)).collect();
+    let answers = look_up(&state, &caller, keys).await?;
+    tracing::debug!(caller = %caller.describe(), entries = queries.len(), "account lookup of a list");
+    let items = queries
+        .into_iter()
+        .zip(answers)
+        .map(|(query, answer)| LookupAnswer {
+            query,
+            result: match answer {
+                Ok(view) => LookupResult::Account(view),
+                Err(e) => LookupResult::Error(e.body()["error"].take()),
+            },
+        })
+        .collect();
+    Ok(Json(LookupAnswers { items }))
 }
 
 /// `GET /v1/accounts/{uuid}/silicons` — an app the operator trusts as a directory
@@ -449,11 +546,8 @@ pub(crate) async fn silicons(
     .fetch_all(&mut *conn)
     .await?;
     let page = paginate(rows, limit, |a| a.number);
-    let mut items = Vec::with_capacity(page.items.len());
-    for silicon in &page.items {
-        // shortcut: two small queries per Silicon; join them into the list query when custodians hold hundreds.
-        items.push(lookup_view(&mut conn, &state.settings, &caller, silicon).await?);
-    }
+    let silicons: Vec<&Account> = page.items.iter().collect();
+    let items = lookup_views(&mut conn, &state.settings, caller.reader(), &silicons).await?;
     tracing::debug!(caller = %caller.describe(), uuid, "silicons of an account");
     Ok(Json(Page::new(items, page.next_cursor)))
 }

@@ -130,7 +130,7 @@ Our answers are shaped so they don't reveal more than the caller already knows:
 - `POST /v1/oauth/revoke` answers 200 for any token, and introspection answers `{"active": false}` for any token that isn't the caller's.
 - `POST /v1/proofs/verify` answers exactly `{"valid": false, "expires_at": null}` for every invalid case.
 - A custodian asking about another Carbon's Silicon gets `silicon_not_found`, never "not yours".
-- Lookups by uuid are limited to 600 per minute per caller. Account UUIDs are random 128-bit UUIDv4 values; the lookup limit still bounds directory scraping and resource use. Possession of a UUID grants no access.
+- Lookups are limited to 600 per minute per caller, and a list (`POST /v1/accounts/lookup`) counts each of its entries. Introspection with `include=account` isn't counted: it only answers for a live token of the calling app. Account UUIDs are random 128-bit UUIDv4 values; the lookup limit still bounds directory scraping and resource use. Possession of a UUID grants no access.
 
 ## Tokens end when they should
 

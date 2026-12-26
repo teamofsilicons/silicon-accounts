@@ -19,9 +19,10 @@ use crate::crypto::{Pepper, pkce, prefix, random_token};
 use crate::error::{ApiError, ApiResult, OAuthError};
 use crate::jwt::{AccessClaims, AccessTokenInput, IdTokenClaims, JwtError};
 use crate::models::{
-    Account, AccountStatus, Scope, TokenOrigin, scope_strings, scopes_from_strings,
-    scopes_to_string,
+    Account, AccountStatus, MembershipStatus, Scope, TokenOrigin, scope_strings,
+    scopes_from_strings, scopes_to_string,
 };
+use crate::repo::organizations::{self, Policy};
 use crate::state::Keys;
 use crate::views::{TokenResponse, load_account_for_app};
 
@@ -679,11 +680,46 @@ pub struct VerifiedAccess {
     pub claims: AccessClaims,
     pub family: TokenFamily,
     pub account: Account,
+    /// The account's membership with the token's app, if it has one. Not judged here: who needs
+    /// an active one decides (first-party apps don't).
+    pub membership: Option<MembershipStatus>,
 }
+
+/// All the database has to say about an access token, read in one query ([`ACCESS_ROW`]).
+#[derive(sqlx::FromRow)]
+struct AccessRow {
+    #[sqlx(flatten)]
+    family: TokenFamily,
+    /// Judged by the database clock.
+    expired: bool,
+    /// `created_at` is the family's here (two tables, one name); its own is the next field.
+    #[sqlx(flatten)]
+    account: Account,
+    account_created_at: OffsetDateTime,
+    org_id: Option<String>,
+    policy: Option<sqlx::types::Json<Policy>>,
+    membership: Option<MembershipStatus>,
+}
+
+/// Four lookups by primary key, joined. A family always has an account (foreign key).
+const ACCESS_ROW: &str = "select f.id, f.app_id, f.account_uuid, f.origin, f.scopes, f.browser_session_id, f.label, \
+        f.created_at, f.expires_at, f.last_used_at, f.revoked_at, f.revoke_reason, f.ip, f.user_agent, f.auth_time, \
+        f.expires_at <= now() as expired, \
+        a.uuid, a.number, a.kind, a.handle, a.status, a.display_name, a.pfp_url, a.dob, a.timezone, \
+        a.custodian_uuid, a.stk_hash, a.stk_failed_attempts, a.stk_locked_until, a.stk_rotated_at, a.webhook_url, \
+        a.webhook_secret_enc, a.created_at as account_created_at, a.updated_at, a.deleted_at, a.version, \
+        a.org_id, to_jsonb(p) as policy, m.status as membership \
+     from token_families f \
+     join accounts a on a.uuid = f.account_uuid \
+     left join organization_account_policies p on p.account_uuid = a.uuid \
+     left join memberships m on m.app_id = f.app_id and m.account_uuid = a.uuid \
+     where f.id = $1";
 
 /// Verifies an access token: signature, issuer, expiry, optional audience, an active family and
 /// a non-deleted account. Errors are 401s with precise codes: `invalid_token`,
-/// `token_wrong_audience`, `token_revoked`, `account_deleted`.
+/// `token_wrong_audience`, `token_revoked`, `account_deleted`; and 403
+/// `organization_app_not_allowed`. One query, never cached: whoever loses access loses it at the
+/// next call.
 pub async fn verify_access_token(
     conn: &mut PgConnection,
     keys: &Keys,
@@ -727,20 +763,25 @@ pub async fn verify_access_token(
             "The access token has no valid family id (fid).",
         )
     })?;
-    let FamilyRow { family, expired } = sqlx::query_as::<_, FamilyRow>(concat!(
-        "select ",
-        family_columns!(),
-        ", expires_at <= now() as expired from token_families where id = $1"
-    ))
-    .bind(family_id)
-    .fetch_optional(&mut *conn)
-    .await?
-    .ok_or_else(|| {
-        ApiError::unauthenticated(
-            "token_revoked",
-            "The sign-in behind this access token no longer exists.",
-        )
-    })?;
+    let AccessRow {
+        family,
+        expired,
+        mut account,
+        account_created_at,
+        org_id,
+        policy,
+        membership,
+    } = sqlx::query_as::<_, AccessRow>(ACCESS_ROW)
+        .bind(family_id)
+        .fetch_optional(&mut *conn)
+        .await?
+        .ok_or_else(|| {
+            ApiError::unauthenticated(
+                "token_revoked",
+                "The sign-in behind this access token no longer exists.",
+            )
+        })?;
+    account.created_at = account_created_at;
     if family.account_uuid != claims.sub || family.app_id != claims.aud {
         tracing::error!(family_id = %family.id, "access token claims don't match their token family");
         return Err(ApiError::unauthenticated(
@@ -767,14 +808,6 @@ pub async fn verify_access_token(
         )
         .hint("Sign in again."));
     }
-    let account = crate::repo::accounts::get(conn, &claims.sub)
-        .await?
-        .ok_or_else(|| {
-            ApiError::unauthenticated(
-                "account_deleted",
-                "The account of this access token no longer exists.",
-            )
-        })?;
     if account.status == AccountStatus::Archived {
         return Err(ApiError::unauthenticated(
             "account_archived",
@@ -787,11 +820,15 @@ pub async fn verify_access_token(
             format!("The account {} was deleted.", account.uuid),
         ));
     }
-    crate::repo::organizations::check(conn, &account.uuid, &claims.aud).await?;
+    let policy = policy.as_ref().map(|p| &p.0);
+    if !organizations::permits(org_id.as_deref(), policy, &claims.aud) {
+        return Err(organizations::refusal(conn, &account.uuid, &claims.aud).await?);
+    }
     Ok(VerifiedAccess {
         claims,
         family,
         account,
+        membership,
     })
 }
 

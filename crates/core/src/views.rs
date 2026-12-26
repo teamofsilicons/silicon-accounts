@@ -1,16 +1,21 @@
 //! API views (the JSON shapes in 02-api.md) and the database-backed builders for them.
 //!
 //! - [`AccountSummary`] — public-ish identity (lookups, custodian refs, lists).
+//! - [`LookupView`] — one account as `GET /v1/accounts/{uuid}` shows it, by who asks; build with
+//!   [`lookup_views`].
 //! - [`MeView`] — `GET /v1/me` (Carbon or Silicon variant); build with [`load_me`].
 //! - [`AccountForApp`] — what an app sees, limited by granted scopes; build with
 //!   [`load_account_for_app`] or [`AccountForApp::build`].
 //! - [`TokenResponse`] — the token endpoint body (built by `repo::tokens::issue_tokens`).
 //! - [`AppSummary`], [`Page`].
 
+use std::collections::{HashMap, HashSet};
+
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use time::{Date, OffsetDateTime};
 
+use crate::config::Settings;
 use crate::error::ApiResult;
 use crate::models::{
     Account, AccountEmail, AccountKind, AccountPhone, AccountStatus, App, Identity, Provider,
@@ -61,6 +66,146 @@ impl From<&AccountSummary> for CustodianRef {
             id: a.id.clone(),
         }
     }
+}
+
+/// Who reads accounts through a lookup.
+#[derive(Debug, Clone, Copy)]
+pub enum LookupReader<'a> {
+    /// An app, by its id.
+    App(&'a str),
+    /// A signed-in Carbon or Silicon.
+    Account,
+}
+
+/// One account as the lookups answer it, by who asks: `GET /v1/accounts/{uuid}`,
+/// `GET /v1/accounts/by-id/{id}`, `POST /v1/accounts/lookup`, and `POST /v1/oauth/introspect`
+/// with `include=account`.
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+pub enum LookupView {
+    /// A signed-in Carbon or Silicon.
+    Account(AccountLookup),
+    /// An app.
+    App(AppLookup),
+}
+
+/// What a signed-in Carbon or Silicon sees: AccountSummary plus, for Silicons, the custodian's
+/// (`null` while a self-created Silicon waits for its custodian to accept).
+#[derive(Debug, Serialize)]
+pub struct AccountLookup {
+    #[serde(flatten)]
+    summary: AccountSummary,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    custodian: Option<Option<AccountSummary>>,
+}
+
+/// What an app sees: the account's public identity, `{"uuid","kind","id","status"}`, plus for
+/// Silicons the custodian as `{"uuid","id"}` (`null` while a self-created Silicon waits for its
+/// custodian to accept), the way apps see a custodian everywhere.
+///
+/// Normally excludes the display name and photo. Those are details an account shares with an app by signing
+/// in to it, and it can take them back by removing the app's access, so an app reads them from
+/// its user base (`GET /v1/apps/{app_id}/users/{uuid}`), which follows that: an account that
+/// removed the app's access shows none of its data there, whatever it changes afterwards. A
+/// lookup that answered them to any app would undo that with one call. The operator may
+/// explicitly grant a trusted directory app basic names/photos via
+/// ACCOUNTS_PROFILE_DIRECTORY_APP_IDS. This separate directory capability requires an active
+/// account with an active Silicon Accounts registration; it never grants private fields,
+/// sessions, first-party authentication, or access to the target's other apps.
+#[derive(Debug, Serialize)]
+pub struct AppLookup {
+    uuid: String,
+    kind: AccountKind,
+    id: Option<String>,
+    status: AccountStatus,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    display_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pfp_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    custodian: Option<Option<CustodianRef>>,
+}
+
+/// The lookup view of each of `accounts`, in their order. At most two queries, however many
+/// accounts: the custodians of the Silicons among them and, for a trusted directory app, whose
+/// name and photo it may see.
+pub async fn lookup_views(
+    conn: &mut PgConnection,
+    settings: &Settings,
+    reader: LookupReader<'_>,
+    accounts: &[&Account],
+) -> ApiResult<Vec<LookupView>> {
+    let active: Vec<&str> = match reader {
+        LookupReader::App(app_id)
+            if settings
+                .profile_directory_app_ids
+                .iter()
+                .any(|id| id == app_id) =>
+        {
+            accounts
+                .iter()
+                .filter(|a| a.status == AccountStatus::Active)
+                .map(|a| a.uuid.as_str())
+                .collect()
+        }
+        _ => Vec::new(),
+    };
+    let profiles: HashSet<String> = if active.is_empty() {
+        HashSet::new()
+    } else {
+        sqlx::query_scalar::<_, String>(
+            "select account_uuid from memberships where app_id='silicon-accounts' \
+             and account_uuid = any($1) and status='active' and 'profile'=any(granted_scopes)",
+        )
+        .bind(&active)
+        .fetch_all(&mut *conn)
+        .await?
+        .into_iter()
+        .collect()
+    };
+    let custodian_uuids: Vec<&str> = accounts
+        .iter()
+        .filter(|a| a.kind == AccountKind::Silicon)
+        .filter_map(|a| a.custodian_uuid.as_deref())
+        .collect();
+    let custodians: HashMap<String, Account> =
+        crate::repo::accounts::get_many(conn, &custodian_uuids, &[])
+            .await?
+            .into_iter()
+            .map(|c| (c.uuid.clone(), c))
+            .collect();
+    Ok(accounts
+        .iter()
+        .map(|account| {
+            let custodian = (account.kind == AccountKind::Silicon).then(|| {
+                let uuid = account.custodian_uuid.as_ref()?;
+                custodians.get(uuid)
+            });
+            match reader {
+                LookupReader::Account => LookupView::Account(AccountLookup {
+                    summary: AccountSummary::from_account(account),
+                    custodian: custodian.map(|c| c.map(AccountSummary::from_account)),
+                }),
+                LookupReader::App(_) => {
+                    let profile = profiles.contains(&account.uuid);
+                    LookupView::App(AppLookup {
+                        uuid: account.uuid.clone(),
+                        kind: account.kind,
+                        id: account.handle.clone(),
+                        status: account.status,
+                        display_name: profile.then(|| account.display_name.clone()),
+                        pfp_url: profile.then(|| account.pfp_url.clone()),
+                        custodian: custodian.map(|c| {
+                            c.map(|c| CustodianRef {
+                                uuid: c.uuid.clone(),
+                                id: c.handle.clone(),
+                            })
+                        }),
+                    })
+                }
+            }
+        })
+        .collect())
 }
 
 /// An email in `Me.emails`.

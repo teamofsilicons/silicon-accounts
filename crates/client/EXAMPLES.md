@@ -126,6 +126,39 @@ let claims = app.verify_access_token_locally(&jwks, &token)?;  // EdDSA, exp, is
 let live = app.introspect(&token).await?;                      // also sees revocation
 ```
 
+Do you also need to know who it is? Ask for both in one request:
+
+```rust
+let live = app.introspect_with_account(&token).await?;
+match live.account {
+    Some(account) => println!("{} is {}", account.uuid, account.id),
+    None => { /* not active: refuse */ }
+}
+```
+
+`account` is what `app.lookup(uuid)` returns. A Silicon Accounts from before this call ignores the question; the
+package then looks the account up with a second request, so your code stays the same.
+
+### Look up many accounts
+
+```rust
+// Any number of uuids and ids, mixed. One request for every 100.
+let wanted = ["c:example-only", "si:example-only", "00000000-0000-4000-8000-00000000dead"];
+for (query, answer) in wanted.iter().zip(app.lookup_many(&wanted).await?) {
+    match answer {
+        Ok(account) => println!("{query}: {}", account.uuid),
+        Err(e) => println!("{query}: {}", e.code()),           // for example account_not_found
+    }
+}
+```
+
+- The answers are in the order of your entries. An unknown or deleted account is an error at its own place and does not
+  fail the others.
+- Every entry counts against the limit of 600 lookups a minute. When fewer are left, the whole call fails with
+  `rate_limited`; `e.retry_after()` says how long to wait.
+- With a Silicon Accounts from before this call, the package looks up one account after the other. The result is the
+  same.
+
 ### Verify proofs (User verification / App verification)
 
 ```rust
