@@ -34,6 +34,9 @@ COPY --from=build /out/server /server
 ENV ACCOUNTS_BIND_ADDR=0.0.0.0:8080
 # A lost setting must not switch the production checks off. A practice run sets `test` itself.
 ENV ACCOUNTS_ENVIRONMENT=production
+# Checking an STK takes 19 MiB. The C library would keep that after the check, once per thread; with
+# this it gives every block of 128 KiB or more back at once.
+ENV MALLOC_MMAP_THRESHOLD_=131072
 EXPOSE 8080
 ENTRYPOINT ["/server"]
 CMD ["serve"]

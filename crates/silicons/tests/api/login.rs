@@ -420,3 +420,21 @@ async fn ting_enrollment_reads_the_bearer_token_as_sign_in_does() {
     .await;
     assert_eq!(r.error_code(), Some("ting_unavailable"), "{}", r.json);
 }
+
+/// More sign-ins at once than STKs are checked at once: the others wait, and none fails.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn forty_silicons_sign_in_at_once() {
+    let ctx = TestContext::new().await;
+    let custodian = ctx.carbon().await;
+    let mut requests = Vec::new();
+    for _ in 0..40 {
+        let (silicon, stk) = ctx.silicon(&custodian.uuid).await;
+        requests
+            .push(Req::post("/v1/silicons/login").json(json!({"id": silicon.handle, "stk": stk})));
+    }
+    let signins: Vec<_> = requests.into_iter().map(|r| spawn_call(&ctx, r)).collect();
+    for signin in signins {
+        let r = signin.await.expect("task");
+        assert_eq!(r.status, 200, "{}", r.json);
+    }
+}

@@ -151,6 +151,17 @@ if [ "${2:-}" = start ]; then
 fi
 if [ "${2:-}" = api ]; then
   python3 deploy/pods/api_test.py --run "$run"
+  # The most each copy ever used, from the kernel. Docker on a Mac doesn't show it.
+  for c in "$run-1" "$run-2"; do
+    peak="/sys/fs/cgroup/system.slice/docker-$(docker inspect -f '{{.Id}}' "$c").scope/memory.peak"
+    [ -r "$peak" ] || { echo "  most memory of $c: not known here"; continue; }
+    most="$(($(<"$peak") / 1048576))"
+    if [ "$most" -ge 192 ]; then
+      echo "  FAILED  $c used $most of its 256 MiB"
+      exit 1
+    fi
+    echo "  ok  $c never used more than $most of its 256 MiB"
+  done
   exit 0
 fi
 python3 deploy/pods/two_copies.py --run "$run" part1
