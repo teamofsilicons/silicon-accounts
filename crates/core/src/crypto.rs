@@ -280,8 +280,15 @@ impl fmt::Debug for Keyring {
 pub mod stk {
     use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
     use argon2::{Algorithm, Argon2, Params, Version};
+    use tokio::sync::Semaphore;
+    use tokio::task::{JoinError, spawn_blocking};
 
     use super::{CryptoError, random_bytes};
+
+    /// Each hash or check takes 19 MiB while it runs. A process does this many at once and lets
+    /// the others wait, so many Silicons signing in together can't use up its memory.
+    pub const AT_ONCE: usize = 4;
+    static PLACES: Semaphore = Semaphore::const_new(AT_ONCE);
 
     /// Self-set STKs are 8..=32 hex characters.
     pub const MIN_HEX_LEN: usize = 8;
@@ -364,16 +371,18 @@ pub mod stk {
         }
 
         /// [`StkHasher::hash`] on the blocking thread pool: Argon2id is deliberately slow and
-        /// memory-hard, so it must not stall the async runtime's threads. Use this in handlers.
+        /// memory-hard, so it must not stall the async runtime's threads. Use this in handlers,
+        /// and hold no database connection meanwhile: it may have to wait ([`AT_ONCE`]).
         pub async fn hash_async(self, stk: String) -> Result<String, CryptoError> {
-            tokio::task::spawn_blocking(move || self.hash(&stk))
+            in_turn(move || self.hash(&stk))
                 .await
                 .map_err(|e| CryptoError::Hash(format!("the STK hashing task failed: {e}")))?
         }
 
-        /// [`StkHasher::verify`] on the blocking thread pool (false if the task fails).
+        /// [`StkHasher::verify`] on the blocking thread pool (false if the task fails); like
+        /// [`StkHasher::hash_async`], it may have to wait.
         pub async fn verify_async(stk: String, phc: String) -> bool {
-            tokio::task::spawn_blocking(move || StkHasher::verify(&stk, &phc))
+            in_turn(move || StkHasher::verify(&stk, &phc))
                 .await
                 .unwrap_or(false)
         }
@@ -384,6 +393,21 @@ pub mod stk {
         pub async fn burn_async(self) {
             let _ = self.hash_async("stk-000000000000".to_string()).await;
         }
+    }
+
+    /// Runs `work` on the blocking thread pool as soon as one of the [`AT_ONCE`] places is free.
+    /// The place belongs to the work and not to the request: when a client hangs up, its check
+    /// still runs to the end, and only then the next one starts.
+    pub(super) async fn in_turn<T: Send + 'static>(
+        work: impl FnOnce() -> T + Send + 'static,
+    ) -> Result<T, JoinError> {
+        let place = PLACES.acquire().await.expect("PLACES is never closed");
+        spawn_blocking(move || {
+            let result = work();
+            drop(place);
+            result
+        })
+        .await
     }
 }
 
@@ -613,6 +637,35 @@ mod tests {
         assert!(stk::StkHasher::verify("stk-abcdef123456", &h));
         assert!(!stk::StkHasher::verify("stk-abcdef123457", &h));
         assert!(!stk::StkHasher::verify("stk-abcdef123456", "not a hash"));
+    }
+
+    #[tokio::test]
+    async fn only_a_few_stk_checks_run_at_once() {
+        use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+        use std::time::Duration;
+        static RUNNING: AtomicUsize = AtomicUsize::new(0);
+        static MOST: AtomicUsize = AtomicUsize::new(0);
+
+        let requests: Vec<_> = (0..40)
+            .map(|_| {
+                tokio::spawn(stk::in_turn(|| {
+                    MOST.fetch_max(RUNNING.fetch_add(1, SeqCst) + 1, SeqCst);
+                    std::thread::sleep(Duration::from_millis(10));
+                    RUNNING.fetch_sub(1, SeqCst);
+                }))
+            })
+            .collect();
+        // Half of the clients hang up while their checks run or wait.
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        for (i, request) in requests.into_iter().enumerate() {
+            if i % 2 == 0 {
+                request.abort();
+            } else {
+                request.await.expect("task").expect("its turn came");
+            }
+        }
+        let most = MOST.load(SeqCst);
+        assert!((1..=stk::AT_ONCE).contains(&most), "{most} at once");
     }
 
     #[test]
