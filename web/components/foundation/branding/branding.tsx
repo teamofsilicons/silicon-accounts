@@ -26,6 +26,7 @@ import type { Branding } from "@/lib/api/types";
 import { brandingAttributes, brandingVariables, type PaintTheme } from "@/lib/branding/apply";
 import { normalizeBranding } from "@/lib/branding/defaults";
 import { loadBrandingFonts } from "@/lib/branding/fonts";
+import { ADDRESSES } from "@/lib/endpoints";
 import { refreshSquircles } from "@/lib/squircle/core";
 import styles from "./powered-by.module.css";
 
@@ -111,7 +112,7 @@ export interface PoweredByProps {
 }
 
 /** Where "Powered by Silicon Accounts" links. Not configurable. */
-export const POWERED_BY_HREF = "https://accounts.teamofsilicons.com";
+export const POWERED_BY_HREF: string = ADDRESSES.accounts;
 
 /**
  * "Powered by Silicon Accounts", linking to accounts.teamofsilicons.com. Render it OUTSIDE BrandingScope so branding

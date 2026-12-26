@@ -19,11 +19,11 @@
   },
   "servers": [
     {
-      "url": "https://accounts.teamofsilicons.com",
+      "url": "https://backend.accounts.teamofsilicons.com",
       "description": "Production"
     },
     {
-      "url": "http://localhost:8590",
+      "url": "http://localhost:8589",
       "description": "Local stack (scripts/dev.sh)"
     }
   ],
@@ -23522,217 +23522,6 @@
         }
       }
     },
-    "/embed/v1/buttons": {
-      "get": {
-        "tags": [
-          "Service"
-        ],
-        "operationId": "getEmbedButtons",
-        "summary": "The sign-in buttons iframe",
-        "description": "The page apps put in an iframe. Its CSP carries `frame-ancestors 'self'` plus the app's `allowed_origins` (`'none'` for an unknown app). Served by the account site; the API serves it only in the legacy static-hosting setup, else 404 `route_not_found`.",
-        "security": [],
-        "parameters": [
-          {
-            "name": "app_id",
-            "in": "query",
-            "required": false,
-            "description": "The app whose buttons to show.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "$ref": "#/components/parameters/AccountsVersionHeader"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The page.",
-            "headers": {
-              "X-Request-Id": {
-                "$ref": "#/components/headers/RequestId"
-              },
-              "Accounts-Version": {
-                "$ref": "#/components/headers/AccountsVersion"
-              }
-            },
-            "content": {
-              "text/html": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "404": {
-            "description": "Not found.\n\n- `route_not_found`: no endpoint has this path",
-            "headers": {
-              "X-Request-Id": {
-                "$ref": "#/components/headers/RequestId"
-              },
-              "Accounts-Version": {
-                "$ref": "#/components/headers/AccountsVersion"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "error": {
-                    "code": "route_not_found",
-                    "message": "There is no endpoint GET /v1/nope in Silicon Accounts."
-                  }
-                }
-              }
-            },
-            "x-error-codes": [
-              "route_not_found"
-            ]
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalError"
-          },
-          "503": {
-            "description": "Service unavailable.\n\n- `web_not_built`: (static hosting only) the account site build is incomplete\n- `database_unavailable`: the database is unreachable; nothing was changed; retry in a few seconds\n- `request_timeout`: the request ran past its time budget (30 s, 60 s for uploads, 5 min for imports)",
-            "headers": {
-              "X-Request-Id": {
-                "$ref": "#/components/headers/RequestId"
-              },
-              "Accounts-Version": {
-                "$ref": "#/components/headers/AccountsVersion"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "error": {
-                    "code": "web_not_built",
-                    "message": "(static hosting only) the account site build is incomplete."
-                  }
-                }
-              }
-            },
-            "x-error-codes": [
-              "web_not_built",
-              "database_unavailable",
-              "request_timeout"
-            ]
-          }
-        }
-      }
-    },
-    "/sdk/v1.js": {
-      "get": {
-        "tags": [
-          "Service"
-        ],
-        "operationId": "getSdk",
-        "summary": "The JavaScript SDK",
-        "description": "CORS `*`, cacheable for 5 minutes. Served by the account site; the API serves it only in the legacy static-hosting setup, else 404 `route_not_found`.",
-        "security": [],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/AccountsVersionHeader"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The script.",
-            "headers": {
-              "X-Request-Id": {
-                "$ref": "#/components/headers/RequestId"
-              },
-              "Accounts-Version": {
-                "$ref": "#/components/headers/AccountsVersion"
-              },
-              "Cache-Control": {
-                "description": "`public, max-age=300`.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "content": {
-              "application/javascript": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "404": {
-            "description": "Not found.\n\n- `route_not_found`: no endpoint has this path",
-            "headers": {
-              "X-Request-Id": {
-                "$ref": "#/components/headers/RequestId"
-              },
-              "Accounts-Version": {
-                "$ref": "#/components/headers/AccountsVersion"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "error": {
-                    "code": "route_not_found",
-                    "message": "There is no endpoint GET /v1/nope in Silicon Accounts."
-                  }
-                }
-              }
-            },
-            "x-error-codes": [
-              "route_not_found"
-            ]
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalError"
-          },
-          "503": {
-            "description": "Service unavailable.\n\n- `web_not_built`: (static hosting only) the account site build is incomplete\n- `database_unavailable`: the database is unreachable; nothing was changed; retry in a few seconds\n- `request_timeout`: the request ran past its time budget (30 s, 60 s for uploads, 5 min for imports)",
-            "headers": {
-              "X-Request-Id": {
-                "$ref": "#/components/headers/RequestId"
-              },
-              "Accounts-Version": {
-                "$ref": "#/components/headers/AccountsVersion"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "error": {
-                    "code": "web_not_built",
-                    "message": "(static hosting only) the account site build is incomplete."
-                  }
-                }
-              }
-            },
-            "x-error-codes": [
-              "web_not_built",
-              "database_unavailable",
-              "request_timeout"
-            ]
-          }
-        }
-      }
-    },
     "/v1/dev/outbox": {
       "get": {
         "tags": [
@@ -34109,7 +33898,7 @@
           },
           "audience": {
             "type": "string",
-            "description": "The `aud` the token must carry; this service's public URL (`https://accounts.teamofsilicons.com`) when left out. Required for Microsoft Entra, whose tokens carry the client ID (v2.0) or Application ID URI (v1.0) of the API app registration they were asked for, never our URL."
+            "description": "The `aud` the token must carry; this service's issuer (`https://accounts.teamofsilicons.com`) when left out. Required for Microsoft Entra, whose tokens carry the client ID (v2.0) or Application ID URI (v1.0) of the API app registration they were asked for, never our URL."
           },
           "conditions": {
             "type": "object",
@@ -37071,7 +36860,8 @@
           "name",
           "version",
           "environment",
-          "public_url"
+          "public_url",
+          "backend_url"
         ],
         "properties": {
           "name": {
@@ -37090,7 +36880,13 @@
           },
           "public_url": {
             "type": "string",
-            "format": "uri"
+            "format": "uri",
+            "description": "The account site, where people open pages. It is also the token issuer (`iss`)."
+          },
+          "backend_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "This service: every API call goes here."
           },
           "silicon_apps_url": {
             "type": "string",

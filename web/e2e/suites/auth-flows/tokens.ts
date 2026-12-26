@@ -147,7 +147,7 @@ const codeReuse: Journey = {
       results.check(`grant_type=${grant} → unsupported_grant_type explaining the alternative (${hint})`, reply.status === 400 && reply.body.error === "unsupported_grant_type" && (reply.body.error_description ?? "").includes(hint), brief(reply));
     }
     const publicClient = await (async () => {
-      const response = await fetch(`${env.site}/v1/oauth/token`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "authorization_code", client_id: "silicon-accounts", code: s.code, redirect_uri: s.started.redirectUri }).toString() });
+      const response = await fetch(`${env.site}/api/v1/oauth/token`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "authorization_code", client_id: "silicon-accounts", code: s.code, redirect_uri: s.started.redirectUri }).toString() });
       return { status: response.status, body: (await response.json()) as { error?: string } };
     })();
     results.check("the first-party public client can't redeem codes → unauthorized_client", publicClient.status === 400 && publicClient.body.error === "unauthorized_client", JSON.stringify(publicClient));
@@ -255,11 +255,11 @@ const endpoints: Journey = {
     results.check("userinfo → the account as briefcase may see it (uuid, membership, email, timezone)", info.status === 200 && u.uuid === uuid && u.membership_id === `briefcase:${uuid}` && u.email === email && u.timezone === "Asia/Tokyo", JSON.stringify(u).slice(0, 300));
     results.check("…with the OIDC aliases sub, name, picture, email_verified, zoneinfo", u.sub === uuid && u.name === u.display_name && u.picture === u.pfp_url && u.email_verified === true && u.zoneinfo === "Asia/Tokyo", JSON.stringify(u).slice(0, 300));
     results.check("…and nothing outside its scopes (no phone, dob, birthdate, phone_number)", !("phone" in u) && !("dob" in u) && !("birthdate" in u) && !("phone_number" in u), Object.keys(u).join(","));
-    const viaForm = await fetch(`${env.site}/v1/userinfo`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ access_token: tokens.body.access_token }).toString() });
+    const viaForm = await fetch(`${env.site}/api/v1/userinfo`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ access_token: tokens.body.access_token }).toString() });
     results.check("POST /v1/userinfo with a form access_token → 200", viaForm.status === 200, String(viaForm.status));
-    const twice = await fetch(`${env.site}/v1/userinfo`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", authorization: `Bearer ${tokens.body.access_token}` }, body: new URLSearchParams({ access_token: tokens.body.access_token }).toString() });
+    const twice = await fetch(`${env.site}/api/v1/userinfo`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", authorization: `Bearer ${tokens.body.access_token}` }, body: new URLSearchParams({ access_token: tokens.body.access_token }).toString() });
     results.check("…the token in both the header and the form → 400", twice.status === 400, String(twice.status));
-    const anonymous = await fetch(`${env.site}/v1/userinfo`);
+    const anonymous = await fetch(`${env.site}/api/v1/userinfo`);
     results.check("no token → 401 with WWW-Authenticate: Bearer", anonymous.status === 401 && /^Bearer/.test(anonymous.headers.get("www-authenticate") ?? ""), `${anonymous.status} ${anonymous.headers.get("www-authenticate")}`);
     const garbage = await userinfo(env, "eyJhbGciOiJFZERTQSJ9.e30.c2ln");
     results.check("a forged token → 401 with WWW-Authenticate error=\"invalid_token\"", garbage.status === 401 && /invalid_token/.test(garbage.headers.get("www-authenticate") ?? ""), `${garbage.status} ${garbage.headers.get("www-authenticate")}`);
@@ -280,7 +280,7 @@ const endpoints: Journey = {
     results.check("no token parameter → 400 invalid_request", noToken.status === 400 && noToken.body.error === "invalid_request", brief(noToken));
     const badClient = await introspect(env, "briefcase", tokens.body.access_token, { secret: "sa_app_wrong" });
     results.check("a wrong app secret → 401 invalid_client", badClient.status === 401 && badClient.body.error === "invalid_client", brief(badClient));
-    const publicIntrospect = await fetch(`${env.site}/v1/oauth/introspect`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ token: tokens.body.access_token, client_id: "silicon-accounts" }).toString() });
+    const publicIntrospect = await fetch(`${env.site}/api/v1/oauth/introspect`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ token: tokens.body.access_token, client_id: "silicon-accounts" }).toString() });
     results.check("the first-party public client can't introspect → 401 invalid_client", publicIntrospect.status === 401, String(publicIntrospect.status));
 
     // Latency of the reads apps make most.
@@ -349,9 +349,9 @@ const developerClient: Journey = {
     const uuid = String(claims.sub ?? "");
     const membership = await sql(env, `select count(*) from memberships where app_id = 'developer' and account_uuid = '${uuid}'`);
     results.check("…and no membership is made for the developer site", membership[0]?.[0] === "0", JSON.stringify(membership));
-    const me = await fetch(`${env.site}/v1/me`, { headers: { authorization: `Bearer ${pub.body.access_token}` } });
+    const me = await fetch(`${env.site}/api/v1/me`, { headers: { authorization: `Bearer ${pub.body.access_token}` } });
     results.check("the developer token reads GET /v1/me (allowed for aud developer)", me.status === 200, String(me.status));
-    const apps = await fetch(`${env.site}/v1/me/apps`, { headers: { authorization: `Bearer ${pub.body.access_token}` } });
+    const apps = await fetch(`${env.site}/api/v1/me/apps`, { headers: { authorization: `Bearer ${pub.body.access_token}` } });
     const appsBody = (await apps.json().catch(() => ({}))) as { error?: { code?: string } };
     results.check("…but not GET /v1/me/apps (the account site's): 401 token_wrong_audience", apps.status === 401 && appsBody.error?.code === "token_wrong_audience", `${apps.status} ${JSON.stringify(appsBody).slice(0, 200)}`);
     const rotated = await refresh(env, "developer", pub.body.refresh_token, {}, { publicClient: true });

@@ -34,8 +34,9 @@ the end.
 
 ## Settings and addresses
 
-`src/config.rs` reads all 58 `ACCOUNTS_*` settings of the server and knows their defaults; `VARIABLES` there is the list.
-[`.env.example`](../../.env.example) explains each one. Locally none is needed. In production the server refuses to
+`src/config.rs` reads all 61 settings of the server (`ACCOUNTS_*`, and `SILICON_*` for the addresses of services) and
+knows their defaults; `VARIABLES` there is the list. [`.env.example`](../../.env.example) explains each one. Locally
+none is needed. `src/endpoints.rs` holds every address of another Silicon service. In production the server refuses to
 start with development keys, `http://` addresses or test switches turned on, and lists every problem at once.
 
 The tests use `ACCOUNTS_TEST_ADMIN_URL`, the address of a Postgres where they may create databases.
@@ -203,7 +204,7 @@ async fn change_my_id(
 
 Constants: `FIRST_PARTY_APP_ID = "silicon-accounts"`, `DEVELOPER_APP_ID = "developer"` (and
 `is_first_party_app_id`), `PRODUCT_NAME`, `PRODUCT_SITE` (`https://accounts.teamofsilicons.com`),
-`VERSION`. Settings: `developer_url` (ACCOUNTS_DEVELOPER_URL), `developer_callback_url()`,
+`VERSION`. Settings: `developer_url` (SILICON_DEVELOPERS_URL), `developer_callback_url()`,
 `developer_redirect_allowed(uri)`.
 
 ### config / state
@@ -218,7 +219,7 @@ the same value for both; `ACCOUNTS_DELIVERY=local`; no Postmark token; `ACCOUNTS
 a public, developer or Ting URL that is not https; insecure cookies; non-contract TTLs (`OTP_TTL 600`,
 `OTP_LOCK 60`, `ACCESS_TOKEN_TTL 1800`).
 
-Useful methods: `settings.issuer()`, `settings.url("/v1/photos/x")`, `settings.public_origin`,
+Useful methods: `settings.issuer()`, `settings.page("/device")` (the account site), `settings.backend("/v1/photos/x")` (this service), `settings.public_origin`,
 `settings.is_allowed_origin(o)`, `settings.allowed_origins()`, `settings.google.managed_configured()`,
 `settings.apple.managed_configured()`, `settings.email_delivery_configured()`,
 `settings.sms_delivery_configured()`, `settings.dev_outbox_enabled()`. Secrets are
@@ -472,7 +473,7 @@ must be normalized first.
 
 ### repo::photos
 
-A photo of this service is `{PUBLIC_URL}/v1/photos/{photo_id}` written exactly as
+A photo of this service is `{BACKEND_URL}/v1/photos/{photo_id}` written exactly as
 `POST /v1/me/photo` returns it (`pfp::photo_ref`; `normalize::validate_pfp_url` refuses other
 spellings). Read uploads with `photo_upload::read`, store them with
 `insert_for_account(&mut tx, owner_uuid, &upload)` (hold the owner's row lock).
@@ -480,7 +481,9 @@ spellings). Read uploads with `photo_upload::read`, store them with
 `validation_failed`, `details.fields.pfp_url`) lets an account show only its own uploads (a
 Silicon: also its custodian's); it share-locks the uploader's row so the photo can't be pruned
 before the change commits. `prune(&mut tx, &settings, uuid)` deletes the account's uploads that no
-account that isn't deleted shows (hold the uploader's row lock).
+account that isn't deleted shows (hold the uploader's row lock); it counts links on the account
+site's address too, where photos were before the API had its own. `move_saved_links(&pool, &settings)`
+moves those links at start-up and tells the accounts' apps.
 
 Sign-up uploads (`POST /v1/flows/{id}/signup/photo`) belong to the sign-up session until the
 account exists (`photos.signup_session_id`; a photo always has exactly one owner). Hold the
@@ -689,7 +692,8 @@ Postmark posts to `{ACCOUNTS_POSTMARK_API_URL}/email`; Twilio to
   `history_actor()` → `"app"` | owner uuid; `audit_actor()`.
 - `ClientMeta { ip, user_agent, ip_timezone, origin }` — serve with
   `into_make_service_with_connect_info::<SocketAddr>()`; with ACCOUNTS_TRUST_FORWARDED_FOR the IP is
-  the right-most `X-Forwarded-For` entry.
+  the right-most `X-Forwarded-For` entry. For the account site's visitors it is the address the site
+  names in `X-Accounts-Visitor-Address`, only with the right `X-Accounts-Site-Key`.
 - `Json<T>` (in and out), `Query<T>`, `Path<T>` — rejections are `ApiError`s naming the field.
   `parse_form_or_json::<T>(&headers, &bytes)` for the token endpoint (wrap the `String` error in
   `OAuthError::invalid_request`).
@@ -748,7 +752,7 @@ cargo run -p silicon-accounts-server --bin accounts-migrate  # applies migration
 - `c:saket` and `si:saket` are different ids; reserved words apply to both.
 - The first-party apps `silicon-accounts` and `developer` (migration 0005) exist after migration; their
   redirect rules are applied in code (`SigninConfig::effective` + `redirect_allowed`: any URL on
-  the public origin for `silicon-accounts`, exactly `{ACCOUNTS_DEVELOPER_URL}/auth/callback` for
+  the public origin for `silicon-accounts`, exactly `{SILICON_DEVELOPERS_URL}/auth/callback` for
   `developer`), they never show the details pages, and signing in to them records no membership
   (every account has its `silicon-accounts` membership from creation, see `repo::memberships`).
 - Contract numbers live in code: OTP 600 s / 60 s lock / 10 tries / 10 sends per 10 min (both per

@@ -138,7 +138,7 @@ export const journey: Journey = {
     // 3. A retried rotation (same Idempotency-Key) rotates once and returns the same STK.
     const keyHeader = `scli-rotate-retry-${t}`;
     const retry = async () =>
-      json<Json>(`${env.site}/v1/me/silicons/${uuid}/stk`, {
+      json<Json>(`${env.site}/api/v1/me/silicons/${uuid}/stk`, {
         method: "POST",
         headers: { cookie: `sa_session=${carbon.session}`, origin: env.site, "content-type": "application/json", "idempotency-key": keyHeader, "x-forwarded-for": carbon.ip },
         body: "{}",

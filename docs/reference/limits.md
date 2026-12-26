@@ -17,7 +17,7 @@ These are the limits we enforce. Values marked **contract** are part of the prod
 Too many requests get `429 rate_limited`. Too many wrong codes or STKs get `423`. Both come with `Retry-After` and `details.retry_after_seconds`, in seconds: wait that long, then try again.
 
 ```sh
-curl -s "$ACCOUNTS_URL/v1/ids/available?id=c:probe"   # the 121st check in one minute from one IP:
+curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/ids/available?id=c:probe"   # the 121st check in one minute from one IP:
 ```
 
 ```json

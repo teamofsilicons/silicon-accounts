@@ -18,7 +18,7 @@ Use App verification when your app calls another app as itself. Say `commit` tel
 
 ```bash
 curl -s -u "commit:$COMMIT_APP_SECRET" \
-  -X POST https://accounts.teamofsilicons.com/v1/proofs/app-verification \
+  -X POST https://backend.accounts.teamofsilicons.com/v1/proofs/app-verification \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: app_verification-remind-1" \
   -d '{"receiving_app":"remind","scopes":["notify"],"access_ttl_seconds":300}'
@@ -95,7 +95,7 @@ The answer has the same fields as a User verification proof, with `user: null`. 
 **As one of the app's authors.** Every app has an App verification page on [developers.teamofsilicons.com](https://developers.teamofsilicons.com) (`/apps/<app_id>/app-verification`) where its owner makes, sees and revokes App verification proofs, one app at a time. Behind it is the owner endpoint. It takes the owner's session instead of the app secret, with the same body and the same answer:
 
 ```bash
-curl -s -X POST https://accounts.teamofsilicons.com/v1/apps/commit/proofs/app-verification \
+curl -s -X POST https://backend.accounts.teamofsilicons.com/v1/apps/commit/proofs/app-verification \
   -H "Authorization: Bearer $AUTHOR_ACCESS_TOKEN" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: app_verification-page-1" \
@@ -162,7 +162,8 @@ use silicon_accounts_client::{AccountsClient, IssueAppVerification, ProofVerific
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let url = std::env::var("ACCOUNTS_URL").unwrap_or_else(|_| "https://accounts.teamofsilicons.com".into());
+    let url = std::env::var("SILICON_ACCOUNTS_BACKEND_URL")
+        .unwrap_or_else(|_| "https://backend.accounts.teamofsilicons.com".into());
     let client = AccountsClient::new(url)?;
 
     // commit: one proof per receiving app.

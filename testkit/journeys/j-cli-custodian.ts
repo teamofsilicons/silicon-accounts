@@ -107,10 +107,10 @@ section('config');
 {
   const homeCfg = newHome('custodian-cfg');
   await run('config get', homeCfg, ['config', 'get']);
-  await run('config set url', homeCfg, ['config', 'set', 'url', accounts.url]);
+  await run('config set accounts-backend-url', homeCfg, ['config', 'set', 'accounts-backend-url', accounts.url]);
   await run('config telemetry off', homeCfg, ['config', 'telemetry', 'off']);
   await run('config home <file> → "not a directory" (exit 2)', homeCfg, ['config', 'home', '/etc/hosts'], (r) => r.code === 2 && /not a directory/i.test(r.json?.error?.message ?? ''));
-  await run('config unset url', homeCfg, ['config', 'unset', 'url']);
+  await run('config unset accounts-backend-url', homeCfg, ['config', 'unset', 'accounts-backend-url']);
 }
 
 section('delete-account');

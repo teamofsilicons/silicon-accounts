@@ -20,6 +20,7 @@ import { Button } from "@teamofsilicons/silicon-ui/button";
 import { Skeleton } from "@teamofsilicons/silicon-ui/skeleton";
 import { Page } from "@/components/foundation/layout/layout";
 import type { Me, MyApp, OrganizationRef } from "@/lib/api/types";
+import { ADDRESSES } from "@/lib/endpoints";
 import { paths } from "@/lib/navigation";
 import { useMe, useMeta } from "@/lib/query/session";
 import { appHref } from "../apps/apps";
@@ -90,7 +91,7 @@ export function Privacy() {
 /** A work account's org closes it, not the account itself (from main's work accounts, 2026-11-03). */
 export function OrgCloses({ org }: { org: OrganizationRef }) {
   const meta = useMeta();
-  return <>This work account belongs to {org.name}. Leave the org in <a href={meta.data?.organizations_url ?? "https://organizations.teamofsilicons.com"}>Silicon Organizations</a> to close it; its last owner must name another owner first.</>;
+  return <>This work account belongs to {org.name}. Leave the org in <a href={meta.data?.organizations_url ?? ADDRESSES.organizations}>Silicon Organizations</a> to close it; its last owner must name another owner first.</>;
 }
 
 /**

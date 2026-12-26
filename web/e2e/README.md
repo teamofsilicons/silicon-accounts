@@ -170,7 +170,9 @@ person may be using it), `scripts/journeys.sh` uses 9690.
 
 ## Site builds
 
-Next.js bakes `ACCOUNTS_API_URL` into a build's rewrites, so every stack needs its own build. `next.config.ts` reads
+Nothing about a stack is baked into its build: the site reads `SILICON_ACCOUNTS_BACKEND_URL` (accounts-api) and
+`SILICON_ACCOUNTS_URL` (its own page address) at request time. Each stack still builds its own copy, so a kept stack
+keeps serving the code it was started with. `next.config.ts` reads
 `NEXT_DIST_DIR` (default `.next`; it must look like `.next-<name>`), and `scripts/dev.sh` builds every stack on a port
 other than 8590 into `web/.next-<port>` (`NEXT_DIST_DIR` overrides it). Two builds in the same `web/` never write the
 same file:
@@ -192,10 +194,9 @@ The standalone server runs from `web/.next-<port>/standalone/server.js` with `st
 as production runs it.
 
 The developer site builds the same way into its `.next-<port>` (its own per-directory tsconfig, no type pass, a
-build slot of its own) and runs its standalone server on base + 5 with `ACCOUNTS_API_URL` (accounts-api, server to
-server), `ACCOUNTS_PUBLIC_URL` (the account site, where its sign-in goes), `ACCOUNTS_DEVELOPER_URL` =
-`DEVELOPER_PUBLIC_URL` = `http://localhost:<base+5>` (its redirect URI `{it}/auth/callback`, which accounts-api gets as
-`ACCOUNTS_DEVELOPER_URL` too, and its CSRF origin) and a per-stack `DEVELOPER_SESSION_SECRET` (it seals the session
+build slot of its own) and runs its standalone server on base + 5 with `SILICON_ACCOUNTS_BACKEND_URL` (accounts-api,
+server to server), `SILICON_ACCOUNTS_URL` (the account site, where its sign-in goes), `SILICON_DEVELOPERS_URL` =
+`http://localhost:<base+5>` (its redirect URI `{it}/auth/callback`, which accounts-api gets too, and its CSRF origin) and a per-stack `DEVELOPER_SESSION_SECRET` (it seals the session
 cookie; a production build refuses to start without one). Nothing of it is baked into the build: it reads its
 environment at request time. `scripts/e2e.sh` deletes both builds at teardown unless `--keep`; for a kept stack,
 `ACCOUNTS_PORT=<base> scripts/stop.sh --clean` stops it and deletes its builds (`--all --clean` for every stack).
@@ -234,7 +235,7 @@ reports per hour. The counters live in the stack's own database, so stacks never
 stacks trust `X-Forwarded-For` (`ACCOUNTS_TRUST_FORWARDED_FOR=true`), and the site passes the header through to
 accounts-api unchanged (Next adds none of its own).
 
-- Every browser context from `newContext` gets its own random 10.x address on its calls to the site's `/v1/…` (a
+- Every browser context from `newContext` gets its own random 10.x address on its API calls to the site (a
   `context.route` that sets the header on those requests only: Playwright's `extraHTTPHeaders` would put it on every
   request, and Chromium then preflights cross-origin fetches such as the SDK's, which the API does not allow).
   `newContext(browser, { forwardedFor: "10.1.2.3" })` picks one (contexts sharing it share its limits), `null` sends

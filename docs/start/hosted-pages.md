@@ -28,7 +28,8 @@ app's `redirect_uris` ([how to register it](add-sign-in.md#before-you-start)).
 import { createServer, type ServerResponse } from "node:http";
 import { createHash, randomBytes } from "node:crypto";
 
-const ACCOUNTS_URL = process.env.ACCOUNTS_URL ?? "https://accounts.teamofsilicons.com";
+const ACCOUNTS_URL = process.env.SILICON_ACCOUNTS_URL ?? "https://accounts.teamofsilicons.com"; // pages
+const ACCOUNTS_BACKEND_URL = process.env.SILICON_ACCOUNTS_BACKEND_URL ?? "https://backend.accounts.teamofsilicons.com"; // API
 const APP_ID = process.env.ACCOUNTS_APP_ID ?? "briefcase";
 const APP_SECRET = process.env.ACCOUNTS_APP_SECRET ?? ""; // sa_app_…: server side only, never in a page
 const PORT = Number(process.env.PORT ?? 3000);
@@ -75,7 +76,7 @@ createServer(async (req, res) => {
     if (!started || cookieState !== state || Date.now() - started.startedAt > 60 * 60_000) {
       return send(res, 400, "This sign-in was not started in this browser (or it expired). Start again at /login.");
     }
-    const response = await fetch(new URL("/v1/oauth/token", ACCOUNTS_URL), {
+    const response = await fetch(new URL("/v1/oauth/token", ACCOUNTS_BACKEND_URL), {
       method: "POST",
       headers: {
         Authorization: `Basic ${Buffer.from(`${APP_ID}:${APP_SECRET}`).toString("base64")}`,
@@ -196,7 +197,7 @@ stops there: an unknown `app_id` (`unknown_app`), a disabled app (`app_disabled`
 From your server, once, within 2 minutes:
 
 ```sh
-curl -s -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" "$ACCOUNTS_URL/v1/oauth/token" \
+curl -s -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" "$SILICON_ACCOUNTS_BACKEND_URL/v1/oauth/token" \
   -d grant_type=authorization_code -d "code=$CODE" \
   -d redirect_uri=http://localhost:3000/callback -d "code_verifier=$CODE_VERIFIER"
 ```
@@ -333,7 +334,7 @@ So the address you register *at the provider* is our callback, never your own:
 
 ```sh
 curl -s -X PATCH -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" \
-  "$ACCOUNTS_URL/v1/apps/$ACCOUNTS_APP_ID/signin-config" -H 'Content-Type: application/json' \
+  "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$ACCOUNTS_APP_ID/signin-config" -H 'Content-Type: application/json' \
   -d '{"methods": {"google": true},
        "google": {"mode": "byo", "client_id": "525053125706-….apps.googleusercontent.com", "client_secret": "GOCSPX-…"}}'
 ```
@@ -397,7 +398,7 @@ use silicon_accounts_client::{AuthorizeParams, Config, pkce_pair, random_state};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // ACCOUNTS_URL (default https://accounts.teamofsilicons.com), ACCOUNTS_APP_ID, ACCOUNTS_APP_SECRET.
+    // SILICON_ACCOUNTS_BACKEND_URL (default https://backend.accounts.teamofsilicons.com), ACCOUNTS_APP_ID, ACCOUNTS_APP_SECRET.
     let config = Config::from_env()?;
     let client = config.client()?;
     let app = config.app_client(&client).ok_or("set ACCOUNTS_APP_ID and ACCOUNTS_APP_SECRET")?;
@@ -411,7 +412,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .state(&state)
             .pkce(&pkce)
             .scopes(["email"]),
-    );
+    ).await?;
     println!("Open this address, sign in, then paste the address you land on:\n{url}");
 
     // 2. The browser comes back to redirect_uri?code=…&state=… (or ?error=…&state=…).

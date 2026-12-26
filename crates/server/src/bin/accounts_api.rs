@@ -2,7 +2,7 @@
 //!
 //! Reads the ACCOUNTS_* settings (and `.env` outside production; every problem is reported at
 //! once), connects to Postgres, refuses a database with pending migrations, loads the
-//! phone-number metadata, records ACCOUNTS_DEVELOPER_URL in the developer platform's stored
+//! phone-number metadata, records SILICON_DEVELOPERS_URL in the developer platform's stored
 //! sign-in setup, starts the background tasks when ACCOUNTS_WORKER_ENABLED, and serves
 //! on ACCOUNTS_BIND_ADDR until Ctrl-C / SIGTERM. On shutdown, at the same moment, it stops
 //! accepting connections and lets in-flight requests finish (at most 30 s), and the worker stops
@@ -47,23 +47,11 @@ async fn run() -> Result<(), (u8, String)> {
         )
     })?;
     accounts_core::logging::init_logging(&settings);
-    // Silicon Accounts records no telemetry: the old telemetry variables do nothing now.
     for var in accounts_core::config::retired_variables_set(|k| std::env::var(k).ok()) {
         tracing::warn!(
             variable = var,
-            "{var} is set but Silicon Accounts records no telemetry and ignores it; remove it from the environment"
+            "{var} is set but no longer read; remove it, or use its new name (.env.example lists every variable)"
         );
-    }
-    if let Some(dist) = &settings.web_dist
-        && !dist.join("index.html").is_file()
-    {
-        return Err((
-            2,
-            format!(
-                "error: ACCOUNTS_WEB_DIST is {} but it has no index.html, so the account site can't be served.\nhint: build it with `pnpm -C web build` and point ACCOUNTS_WEB_DIST at web/dist, or unset ACCOUNTS_WEB_DIST to serve only the API.",
-                dist.display()
-            ),
-        ));
     }
     let db_url = accounts_server::redact_database_url(settings.database_url.expose_secret());
     let pool = accounts_core::db::connect(&settings).await.map_err(|e| {
@@ -128,12 +116,38 @@ async fn run() -> Result<(), (u8, String)> {
             "the identity-token signing key could not be loaded or made; identity tokens and the JWKS will try again on first use"
         ),
     }
+    // Saved photo links follow this service's address. A failure is not fatal: photos stay (pruning
+    // counts both addresses), and the next start continues where this one stopped.
+    match accounts_core::repo::photos::move_saved_links(&state.db, &state.settings).await {
+        Ok(0) => {}
+        Ok(moved) => tracing::info!(
+            moved,
+            "saved photo links now use SILICON_ACCOUNTS_BACKEND_URL"
+        ),
+        Err(e) => tracing::error!(
+            error = %e.message,
+            "not every saved photo link could be moved to SILICON_ACCOUNTS_BACKEND_URL; restart accounts-api to continue"
+        ),
+    }
+    // The same for interfaces' logos, which Silicon Interfaces stores: only once its new address is
+    // set here. A failure is not fatal either: those logos are missing until the next start.
+    match accounts_apps::move_saved_interface_links(&state.db, &state.settings).await {
+        Ok(0) => {}
+        Ok(moved) => tracing::info!(
+            moved,
+            "saved logo links of interfaces now use SILICON_INTERFACES_BACKEND_URL"
+        ),
+        Err(e) => tracing::error!(
+            error = %e.message,
+            "the saved logo links of interfaces could not be moved to SILICON_INTERFACES_BACKEND_URL; restart accounts-api to try again"
+        ),
+    }
     // The stored setup of the developer platform's app says this deployment's callback.
     match accounts_server::first_party::sync_developer_app(&state).await {
         Ok(accounts_server::first_party::DeveloperSync::Updated { version }) => tracing::info!(
             redirect_uri = %state.settings.developer_callback_url(),
             version,
-            "the developer platform's stored redirect URI now follows ACCOUNTS_DEVELOPER_URL"
+            "the developer platform's stored redirect URI now follows SILICON_DEVELOPERS_URL"
         ),
         Ok(accounts_server::first_party::DeveloperSync::Unchanged) => {}
         Ok(accounts_server::first_party::DeveloperSync::Missing) => tracing::warn!(
@@ -141,7 +155,7 @@ async fn run() -> Result<(), (u8, String)> {
         ),
         Err(e) => tracing::warn!(
             error = %e,
-            "could not record ACCOUNTS_DEVELOPER_URL in the developer platform's stored sign-in setup (its sign-ins are unaffected)"
+            "could not record SILICON_DEVELOPERS_URL in the developer platform's stored sign-in setup (its sign-ins are unaffected)"
         ),
     }
     let listener = tokio::net::TcpListener::bind(bind_addr).await.map_err(|e| {
@@ -166,9 +180,9 @@ async fn run() -> Result<(), (u8, String)> {
     tracing::info!(
         bind = %bind_addr,
         public_url = %state.settings.public_url,
+        backend_url = %state.settings.backend_url,
         environment = %state.settings.environment,
         delivery = state.settings.delivery.as_str(),
-        web_dist = ?state.settings.web_dist,
         background_tasks = background.len(),
         "Silicon Accounts is listening"
     );

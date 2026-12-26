@@ -58,6 +58,7 @@ export const meta: Meta = {
   version: "0.2.0",
   environment: "development",
   public_url: "http://localhost:8590",
+  backend_url: "http://127.0.0.1:8589",
   silicon_apps_url: "https://apps.teamofsilicons.com",
   developer_url: "http://localhost:8600",
   docs_url: "http://localhost:8600/docs/accounts",

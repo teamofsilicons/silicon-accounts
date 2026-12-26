@@ -101,10 +101,13 @@ async fn public_calls() {
         Reply::json(
             200,
             json!({"name": "Silicon Accounts", "docs_url": "https://developers.teamofsilicons.com/docs/accounts",
-                "developer_url": "https://developers.teamofsilicons.com"}),
+                "developer_url": "https://developers.teamofsilicons.com", "public_url": "https://accounts.example",
+                "backend_url": "https://backend.example"}),
         ),
     );
     let meta = c.meta().await.unwrap();
+    assert_eq!(meta.public_url, "https://accounts.example");
+    assert_eq!(meta.backend_url.as_deref(), Some("https://backend.example"));
     assert_eq!(
         meta.docs_url.as_deref(),
         Some("https://developers.teamofsilicons.com/docs/accounts")
@@ -126,19 +129,20 @@ async fn public_calls() {
     check!(
         mock,
         "GET",
-        "/.well-known/jwks.json",
-        Reply::json(200, json!({"keys": []})),
-        c.jwks()
+        "/.well-known/openid-configuration",
+        Reply::json(
+            200,
+            json!({"issuer": "https://accounts.example", "authorization_endpoint": "https://accounts.example/authorize",
+                "token_endpoint": "https://backend.example/v1/oauth/token", "jwks_uri": "https://backend.example/.well-known/jwks.json"})
+        ),
+        c.oidc_discovery()
     );
     check!(
         mock,
         "GET",
-        "/.well-known/openid-configuration",
-        Reply::json(
-            200,
-            json!({"issuer": "i", "authorization_endpoint": "a", "token_endpoint": "t", "jwks_uri": "j"})
-        ),
-        c.oidc_discovery()
+        "/.well-known/jwks.json",
+        Reply::json(200, json!({"keys": []})),
+        c.jwks()
     );
     check!(
         mock,
@@ -1379,10 +1383,11 @@ async fn silicon_key_calls() {
     );
     mock.on(
         "GET",
-        "/v1/meta",
+        "/.well-known/openid-configuration",
         Reply::json(
             200,
-            json!({"name": "Silicon Accounts", "public_url": "https://accounts.example"}),
+            json!({"issuer": "https://accounts.example", "authorization_endpoint": "https://accounts.example/authorize",
+                "token_endpoint": "https://backend.example/v1/oauth/token", "jwks_uri": "https://backend.example/.well-known/jwks.json"}),
         ),
     );
     let key = silicon_accounts_client::SiliconSigningKey::generate();
@@ -1404,7 +1409,7 @@ async fn silicon_key_calls() {
     .unwrap();
     assert_eq!(claims["iss"], "si:scout");
     assert_eq!(claims["sub"], "si:scout");
-    assert_eq!(claims["aud"], "https://accounts.example/v1/oauth/token");
+    assert_eq!(claims["aud"], "https://accounts.example");
     assert!(claims["exp"].as_i64().unwrap() - claims["iat"].as_i64().unwrap() <= 300);
 }
 

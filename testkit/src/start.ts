@@ -8,7 +8,7 @@
 //   --messaging-port <n>     [MOCK_MESSAGING_PORT]   default 8592
 //   --fake-apps-port <n>     [FAKE_APPS_PORT]        default 8593
 //   --iris-port <n>          [MOCK_IRIS_PORT]        default 8594
-//   --silicon-apps-port <n>  [MOCK_SILICON_APPS_PORT] the stand-in Silicon Apps API (the developer site's APPS_API_URL);
+//   --silicon-apps-port <n>  [MOCK_SILICON_APPS_PORT] the stand-in Silicon Apps API (the developer site's SILICON_APPS_BACKEND_URL);
 //                                                    not started without it
 //   --accounts-url <url>     [ACCOUNTS_URL]          Silicon Accounts for the fake apps (default http://127.0.0.1:8589)
 //   --ready-file <path>                              write {"oidc","messaging","fake_apps","iris","silicon_apps"} URLs as JSON once listening
@@ -89,7 +89,7 @@ if (!quiet) {
       `  mock-messaging   ${urls.messaging}   (Postmark ${kit.messaging?.postmarkApiUrl}, Twilio ${kit.messaging?.twilioApiUrl})`,
       `  fake apps        ${urls.fake_apps}/   (${kit.fakeApps?.apps.length ?? 0} apps, talking to Silicon Accounts at ${accountsUrl})`,
       `  mock-iris        ${urls.iris}   (default profile photos: ACCOUNTS_IRIS_BASE_URL)`,
-      ...(urls.silicon_apps ? [`  silicon apps     ${urls.silicon_apps}   (the stand-in Silicon Apps API: the developer site's APPS_API_URL)`] : []),
+      ...(urls.silicon_apps ? [`  silicon apps     ${urls.silicon_apps}   (the stand-in Silicon Apps API: the developer site's SILICON_APPS_BACKEND_URL)`] : []),
       '',
       'Point Silicon Accounts at the mocks with: pnpm -s -C testkit accounts-env > .env.mocks (see testkit/README.md)',
       'Press Ctrl-C to stop.',

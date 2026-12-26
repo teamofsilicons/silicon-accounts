@@ -37,11 +37,11 @@ def main():
                 binary.write_bytes(source.read())
         binary.chmod(0o755)
         environment = os.environ.copy()
-        for name in ('APPS_TOKEN', 'ACCOUNTS_URL', 'APPS_TELEMETRY_KEY', 'APPS_TELEMETRY_TABLE_KEY'):
+        for name in ('APPS_TOKEN', 'APPS_TELEMETRY_KEY', 'APPS_TELEMETRY_TABLE_KEY'):
             environment.pop(name, None)
         environment['ACCOUNTS_HOME'] = str(home)
         environment['SILICON_HOME'] = str(home)
-        environment['ACCOUNTS_URL'] = 'http://127.0.0.1:9'
+        environment['SILICON_ACCOUNTS_BACKEND_URL'] = 'http://127.0.0.1:9'
         command_results = []
         def run(arguments):
             result = subprocess.run(runner + [str(binary)] + arguments, env=environment,

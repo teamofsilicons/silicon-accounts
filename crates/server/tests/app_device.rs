@@ -76,7 +76,7 @@ async fn an_apps_cli_signs_a_carbon_in_with_a_code() {
     let user_code = r.json["user_code"].as_str().expect("user_code").to_string();
     assert_eq!(
         r.json["verification_uri"],
-        ctx.state.settings.url("/device").as_str()
+        ctx.state.settings.page("/device").as_str()
     );
     let r = poll(&ctx, &app.app_id, &device_code).await;
     assert_eq!(r.json["error"], "authorization_pending", "{}", r.json);

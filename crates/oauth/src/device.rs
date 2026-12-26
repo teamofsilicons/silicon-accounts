@@ -151,7 +151,7 @@ pub(crate) async fn authorize(
         timezone.as_deref(),
     )
     .await?;
-    let verification_uri = state.settings.url("/device");
+    let verification_uri = state.settings.page("/device");
     let verification_uri_complete = format!("{verification_uri}?code={}", start.user_code);
     Ok(no_store(
         StatusCode::OK,

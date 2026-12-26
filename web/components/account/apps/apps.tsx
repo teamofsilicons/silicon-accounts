@@ -19,6 +19,7 @@ import { Skeleton } from "@teamofsilicons/silicon-ui/skeleton";
 import { ButtonLink } from "@/components/foundation/button-link";
 import { Page } from "@/components/foundation/layout/layout";
 import type { MyApp } from "@/lib/api/types";
+import { ADDRESSES } from "@/lib/endpoints";
 import { formatDate, formatRelative } from "@/lib/format";
 import { paths } from "@/lib/navigation";
 import { useDeveloperUrl, useMeta } from "@/lib/query/session";
@@ -101,7 +102,7 @@ export function Apps() {
             ) : (
               <Section id="apps-none" title="No apps yet" description="Apps appear here after you or your Silicons sign in.">
                 <Row lead={<Tile><MousePointerClick size={16} strokeWidth={2} /></Tile>} title="Open an app" detail="Any app on Silicon Apps">
-                  <ButtonLink href={meta.data?.silicon_apps_url ?? "https://apps.teamofsilicons.com"} external variant="secondary" size="sm">Browse Silicon Apps</ButtonLink>
+                  <ButtonLink href={meta.data?.silicon_apps_url ?? ADDRESSES.apps} external variant="secondary" size="sm">Browse Silicon Apps</ButtonLink>
                 </Row>
                 <Row lead={<Tile><LogIn size={16} strokeWidth={2} /></Tile>} title="Sign in with Silicon Accounts" detail="You choose what it can see" />
                 <Row lead={<Tile><ShieldCheck size={16} strokeWidth={2} /></Tile>} title="It shows up here" detail="Change what it sees, or remove it, at any time" />
@@ -123,7 +124,7 @@ export function Apps() {
               Making an app? Apps are created in{" "}
               {/* The link and its comma stay on one line, so a phone can't start the next line with the comma. */}
               <span className={styles.keep}>
-                <a href={meta.data?.silicon_apps_url ?? "https://apps.teamofsilicons.com"} target="_blank" rel="noopener">
+                <a href={meta.data?.silicon_apps_url ?? ADDRESSES.apps} target="_blank" rel="noopener">
                   Silicon Apps<ArrowUpRight size={14} strokeWidth={2} aria-hidden="true" />
                 </a>
                 ,

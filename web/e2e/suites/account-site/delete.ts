@@ -173,10 +173,10 @@ const deletion: Journey = {
     const failing: string[] = [];
     const signouts: string[] = [];
     leaver.page.on("response", response => {
-      if (response.url().startsWith(`${env.site}/v1/`) && response.status() >= 400) failing.push(`${response.request().method()} ${new URL(response.url()).pathname} ${response.status()}`);
+      if (response.url().startsWith(`${env.site}/api/v1/`) && response.status() >= 400) failing.push(`${response.request().method()} ${new URL(response.url()).pathname} ${response.status()}`);
     });
     leaver.page.on("request", request => {
-      if (request.url().startsWith(`${env.site}/v1/session/signout`)) signouts.push(request.method());
+      if (request.url().startsWith(`${env.site}/api/v1/session/signout`)) signouts.push(request.method());
     });
     const deleteSent = requestSent(leaver.page, "DELETE", "/v1/me");
     await button.click();

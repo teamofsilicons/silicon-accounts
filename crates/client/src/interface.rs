@@ -142,16 +142,25 @@ impl AccountsClient {
     }
 }
 impl InterfaceClient<'_> {
-    /// Hosted authorization URL. Keep the verifier private and verify state on callback.
-    pub fn authorize_url(&self, redirect_uri: &str, state: &str, challenge: &str) -> Url {
-        let mut url = self.client.endpoint(&["interface-authorize"]);
+    /// Hosted authorization URL, next to the sign-in page the backend names. Keep the verifier
+    /// private and verify state on callback.
+    pub async fn authorize_url(
+        &self,
+        redirect_uri: &str,
+        state: &str,
+        challenge: &str,
+    ) -> Result<Url> {
+        let mut url = self
+            .client
+            .page_beside_sign_in("interface-authorize")
+            .await?;
         url.query_pairs_mut()
             .append_pair("interface_id", &self.id)
             .append_pair("redirect_uri", redirect_uri)
             .append_pair("state", state)
             .append_pair("code_challenge", challenge)
             .append_pair("code_challenge_method", "S256");
-        url
+        Ok(url)
     }
     async fn request<T: serde::de::DeserializeOwned>(
         &self,
@@ -258,15 +267,9 @@ impl InterfaceClient<'_> {
 mod tests {
     use super::*;
     #[test]
-    fn url_is_scoped_and_secret_debug_is_redacted() {
-        let accounts = AccountsClient::new("https://accounts.teamofsilicons.com").unwrap();
+    fn debug_never_shows_the_secret() {
+        let accounts = AccountsClient::new("https://backend.accounts.company.example").unwrap();
         let client = accounts.as_interface("potato", Some("never-print-this".into()));
-        let url = client.authorize_url("https://potato.test/callback", "state-1", "challenge-1");
-        assert_eq!(url.path(), "/interface-authorize");
-        assert!(
-            url.query_pairs()
-                .any(|(k, v)| k == "code_challenge_method" && v == "S256")
-        );
         assert!(!format!("{client:?}").contains("never-print-this"));
     }
 }

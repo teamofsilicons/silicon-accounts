@@ -110,12 +110,12 @@ section('embed origins (public config), SDK + discovery CORS');
   check(unknown.status === 404 && unknown.headers.get('access-control-allow-origin') === '*', `unknown app → ${unknown.status}, still readable cross-origin`);
   if (process.env.JOURNEYS_FRONT === 'next') {
     // Behind the Next.js site, the site serves the embed page and the SDK itself.
-    const e = await fetch(`${accounts.url}/embed/v1/buttons?app_id=orbit-games`);
+    const e = await fetch(`${accounts.siteUrl}/embed/v1/buttons?app_id=orbit-games`);
     const ancestors = /frame-ancestors[^;]*/.exec(e.headers.get('content-security-policy') ?? '')?.[0] ?? '';
     check(e.status === 200 && ancestors.includes(allowed) && !ancestors.includes("'none'"), `orbit-games embed (site): ${ancestors}`);
-    const none = /frame-ancestors[^;]*/.exec((await fetch(`${accounts.url}/embed/v1/buttons?app_id=no-such-app`)).headers.get('content-security-policy') ?? '')?.[0] ?? '';
+    const none = /frame-ancestors[^;]*/.exec((await fetch(`${accounts.siteUrl}/embed/v1/buttons?app_id=no-such-app`)).headers.get('content-security-policy') ?? '')?.[0] ?? '';
     check(none.includes("'none'"), `unknown app embed (site): ${none}`);
-    const sdk = await fetch(`${accounts.url}/sdk/v1.js`);
+    const sdk = await fetch(`${accounts.siteUrl}/sdk/v1.js`);
     check(sdk.status === 200 && sdk.headers.get('access-control-allow-origin') === '*', `sdk/v1.js (site) → ${sdk.status}, CORS ${sdk.headers.get('access-control-allow-origin')}`);
   }
   const disc = await accounts.discovery();

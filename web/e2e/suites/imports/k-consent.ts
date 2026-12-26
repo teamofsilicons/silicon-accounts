@@ -50,7 +50,7 @@ export const journey: Journey = {
     // The 409 is asked for (an address parked on an unclaimed import can't be added).
     results.watch(page, "imports-matched", [/status of 409/]);
     await signInOnSite(env, page, email);
-    const me = (await page.evaluate(async () => (await (await fetch("/v1/me")).json()) as { uuid?: string; id?: string; display_name?: string })) ?? {};
+    const me = (await page.evaluate(async () => (await (await fetch("/api/v1/me")).json()) as { uuid?: string; id?: string; display_name?: string })) ?? {};
     const [before] = [...(await accountsByUuid(env, [me.uuid ?? ""], pixel.app_id)).values()];
     results.check("a Carbon signed up on the account site (active, email verified, no membership of pixel-studio)", before?.status === "active" && before.emails[0]?.verified === true && before.membership === null, JSON.stringify(before).slice(0, 300));
 
@@ -65,7 +65,7 @@ export const journey: Journey = {
     results.check("the Carbon was not emailed about it (imports never send email or SMS)", sent.length === 0, sent.map(item => `${item.channel} to ${item.to}`).join(", ") || "nothing captured");
 
     // The Carbon sees it on /apps, and removes its access.
-    const mine = await page.evaluate(async () => (await (await fetch("/v1/me/apps?limit=100")).json()) as { items?: Array<{ app: { app_id: string }; status: string }> });
+    const mine = await page.evaluate(async () => (await (await fetch("/api/v1/me/apps?limit=100")).json()) as { items?: Array<{ app: { app_id: string }; status: string }> });
     results.check("GET /v1/me/apps lists pixel-studio as imported", (mine.items ?? []).some(item => item.app.app_id === "pixel-studio" && item.status === "imported"), JSON.stringify(mine.items?.map(item => `${item.app.app_id}:${item.status}`)));
     await page.goto(`${env.site}/apps`);
     const appRow = page.getByRole("region", { name: "Your apps" }).getByRole("link", { name: new RegExp(`^${pixel.name}`) });
@@ -93,7 +93,7 @@ export const journey: Journey = {
     );
     // "It can no longer see anything about you" (/apps): a detail the Carbon changes afterwards must not reach the app.
     const renamed = `Mira Renamed ${t}`;
-    const patched = await page.evaluate(async name => (await fetch("/v1/me", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ display_name: name }) })).status, renamed);
+    const patched = await page.evaluate(async name => (await fetch("/api/v1/me", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ display_name: name }) })).status, renamed);
     const seenByApp = await appCall<AppUser>(ctx, pixel, `/v1/apps/pixel-studio/users/${me.uuid}`);
     const search = async (q: string) => ((await appCall<{ items: AppUser[] }>(ctx, pixel, `/v1/apps/pixel-studio/users?q=${encodeURIComponent(q)}`)).body.items ?? []).some(user => user.uuid === me.uuid);
     const listedByApp = await appCall<{ items: AppUser[] }>(ctx, pixel, `/v1/apps/pixel-studio/users?status=access_removed&q=${encodeURIComponent(renamed)}`);
@@ -141,7 +141,7 @@ export const journey: Journey = {
     const seqBefore = await lastSeq(env);
     await page.goto(`${env.site}/apps`);
     const added = await page.evaluate(async address => {
-      const answer = await fetch("/v1/me/emails", { method: "POST", headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() }, body: JSON.stringify({ email: address }) });
+      const answer = await fetch("/api/v1/me/emails", { method: "POST", headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() }, body: JSON.stringify({ email: address }) });
       return { status: answer.status, body: (await answer.json().catch(() => null)) as { error?: { code?: string; message?: string; hint?: string } } | null };
     }, other);
     const codes = (await messagesAfter(env, seqBefore)).filter(item => item.to === other);

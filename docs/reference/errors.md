@@ -18,7 +18,7 @@ When a request fails, we tell you why in the error's `code` and `message`, plus 
 Branch on the code in your program, never on the message: we may reword a message, but the code stays. The tables below give the cause of every code and how to recover from it.
 
 ```sh
-curl -s -X POST "$ACCOUNTS_URL/v1/silicons/login" -H 'Content-Type: application/json' \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/silicons/login" -H 'Content-Type: application/json' \
   -d '{"id":"si:scout","stk":"stk-000000000000"}'
 ```
 

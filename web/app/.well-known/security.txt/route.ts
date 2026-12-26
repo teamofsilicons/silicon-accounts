@@ -1,6 +1,6 @@
 /**
  * GET /.well-known/security.txt (RFC 9116): where to report a security problem, the same as the developer site's.
- * next.config.ts forwards every other /.well-known path to the API; this one is the site's own.
+ * proxy.ts forwards every other /.well-known path to the API; this one is the site's own.
  */
 import { publicResponse } from "@/lib/server/public-response";
 import { CANONICAL_ORIGIN, LINKS, ORGANIZATION } from "@/lib/site";

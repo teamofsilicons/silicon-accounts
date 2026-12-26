@@ -104,7 +104,7 @@ async function call<T>(page: Page, path: string, init: { method?: string; body?:
       parsed = text;
     }
     return { status: response.status, body: parsed as T };
-  }, { path, method: init.method, body: init.body });
+  }, { path: `/api${path}`, method: init.method, body: init.body });
 }
 
 /**
@@ -126,7 +126,7 @@ function watch(page: Page, label: string): void {
 /** The newest code sent to `email` after `after` (ms since the epoch), from the dev outbox. */
 async function outboxCode(base: string, email: string, after: number): Promise<string> {
   for (let attempt = 0; attempt < 80; attempt++) {
-    const response = await fetch(`${base}/v1/dev/outbox?to=${encodeURIComponent(email)}&limit=5`);
+    const response = await fetch(`${base}/api/v1/dev/outbox?to=${encodeURIComponent(email)}&limit=5`);
     if (!response.ok) throw new Error(`GET /v1/dev/outbox answered ${response.status}: start the API with ACCOUNTS_EXPOSE_DEV_OUTBOX=true.`);
     const body = (await response.json()) as { items: Array<{ code: string | null; created_at: string }> };
     const code = body.items.find(item => item.code && Date.parse(item.created_at) > after)?.code;
@@ -142,7 +142,7 @@ async function newCarbon(env: Env, label: string, viewport = { width: 1440, heig
   await context.addInitScript({ content: env.axe });
   // Its own forwarded address on the site's /v1 (the stacks trust it), so the per-network limits are its own.
   const ip = `10.${byte()}.${byte()}.${byte()}`;
-  await context.route(`${env.base}/v1/**`, route => route.continue({ headers: { ...route.request().headers(), "x-forwarded-for": ip } }));
+  await context.route(`${env.base}/api/v1/**`, route => route.continue({ headers: { ...route.request().headers(), "x-forwarded-for": ip } }));
   const page = await context.newPage();
   watch(page, label);
   const email = `chk.${label}.${env.run}.${Math.random().toString(36).slice(2, 7)}@example.test`;
@@ -220,12 +220,12 @@ const checks: Check[] = [
         const signouts: string[] = [];
         const failing: string[] = [];
         page.on("request", request => {
-          if (new URL(request.url()).pathname === "/v1/session/signout") signouts.push(`${request.method()} ${request.url()}`);
+          if (new URL(request.url()).pathname === "/api/v1/session/signout") signouts.push(`${request.method()} ${request.url()}`);
         });
         page.on("response", response => {
-          if (response.url().startsWith(`${env.base}/v1/`) && response.status() >= 400) failing.push(`${response.request().method()} ${new URL(response.url()).pathname} ${response.status()}`);
+          if (response.url().startsWith(`${env.base}/api/v1/`) && response.status() >= 400) failing.push(`${response.request().method()} ${new URL(response.url()).pathname} ${response.status()}`);
         });
-        const deleted = page.waitForResponse(response => new URL(response.url()).pathname === "/v1/me" && response.request().method() === "DELETE", { timeout: 20_000 });
+        const deleted = page.waitForResponse(response => new URL(response.url()).pathname === "/api/v1/me" && response.request().method() === "DELETE", { timeout: 20_000 });
         await dialog.getByRole("button", { name: "Delete Account" }).click();
         const answer = await deleted;
         expect(answer.status() === 204, `DELETE /v1/me answered ${answer.status()}, not 204`);
@@ -236,7 +236,7 @@ const checks: Check[] = [
         await sleep(1_500);
         expect(signouts.length === 0, `the site signed out a session the deletion had already ended: ${signouts.join(", ")}`);
         expect(failing.length === 0, `requests failed after the deletion: ${failing.join(", ")}`);
-        const session = await leaver.context.request.get(`${env.base}/v1/session`);
+        const session = await leaver.context.request.get(`${env.base}/api/v1/session`);
         expect(session.status() === 401, `GET /v1/session answered ${session.status()} after the deletion, not 401`);
       } finally {
         await leaver.context.close();

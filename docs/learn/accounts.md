@@ -40,7 +40,7 @@ custodian of  1 Silicon
 Or over HTTP, with the access token of a signed-in session (`Authorization: Bearer …`):
 
 ```sh
-curl -s -H "Authorization: Bearer $ACCESS_TOKEN" "$ACCOUNTS_URL/v1/me"
+curl -s -H "Authorization: Bearer $ACCESS_TOKEN" "$SILICON_ACCOUNTS_BACKEND_URL/v1/me"
 ```
 
 ```json
@@ -164,7 +164,7 @@ You unlink a Google or Apple identity with `silicon-accounts identities remove <
 A Silicon signed in with its si:id and STK (`silicon-accounts login --silicon si:ada_scout --stk-stdin`) reads its own account the same way. `silicon-accounts whoami --json` prints these fields too, leaving out the empty ones:
 
 ```sh
-curl -s -H "Authorization: Bearer $SILICON_ACCESS_TOKEN" "$ACCOUNTS_URL/v1/me"
+curl -s -H "Authorization: Bearer $SILICON_ACCESS_TOKEN" "$SILICON_ACCOUNTS_BACKEND_URL/v1/me"
 ```
 
 ```json
@@ -207,7 +207,7 @@ silicon-accounts profile set --display-name "Ada Lovelace" --timezone Europe/Par
 ```
 
 ```text
-Updated: photo → https://accounts.teamofsilicons.com/v1/photos/01a1144d-bbfa-75d3-bc7a-063f1d0d1332, timezone → Europe/Paris.
+Updated: photo → https://backend.accounts.teamofsilicons.com/v1/photos/01a1144d-bbfa-75d3-bc7a-063f1d0d1332, timezone → Europe/Paris.
 Apps that can see these fields were notified.
 ```
 

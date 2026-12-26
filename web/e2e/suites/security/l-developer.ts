@@ -310,9 +310,9 @@ const bff: Journey = {
     const out = await call(`${env.developer}/auth/sign-out`, { method: "POST", body: "", jar: signIn.devJar, origin: developerOrigin, headers: { "sec-fetch-site": "same-origin" }, ip: ctx.ip });
     const cleared = out.setCookies.some(cookie => cookie.name === DEV_SESSION && cookie.attributes.get("max-age") === "0");
     const replayed = await call(`${env.developer}/api/accounts/apps/${OWNED}`, { headers: { cookie: `${DEV_SESSION}=${copied}` }, ip: ctx.ip });
-    const direct = opened ? await call(`${env.site}/v1/apps/${OWNED}`, { bearer: opened.at, ip: ctx.ip }) : null;
-    const refreshed = opened ? await call<{ error?: string }>(`${env.site}/v1/oauth/token`, { form: { grant_type: "refresh_token", refresh_token: opened.rt, client_id: "developer" }, ip: ctx.ip }) : null;
-    const accountStill = await call(`${env.site}/v1/session`, { jar: account.jar, ip: ctx.ip });
+    const direct = opened ? await call(`${env.site}/api/v1/apps/${OWNED}`, { bearer: opened.at, ip: ctx.ip }) : null;
+    const refreshed = opened ? await call<{ error?: string }>(`${env.site}/api/v1/oauth/token`, { form: { grant_type: "refresh_token", refresh_token: opened.rt, client_id: "developer" }, ip: ctx.ip }) : null;
+    const accountStill = await call(`${env.site}/api/v1/session`, { jar: account.jar, ip: ctx.ip });
     results.check("sign-out (POST /auth/sign-out from the site) answers 204 and clears sa_dev_session; the copied old cookie is dead (401), its access token is refused by the API and its refresh token can't be used; the account site's own session is untouched", out.status === 204 && cleared && replayed.status === 401 && direct?.status === 401 && refreshed?.status === 400 && accountStill.status === 200, `sign-out ${brief(out)}${cleared ? " (cleared)" : ""}; old cookie → ${brief(replayed)}; its access token → ${direct ? brief(direct) : "?"}; its refresh token → ${refreshed ? brief(refreshed) : "?"}; account site session ${accountStill.status}`);
   },
 };

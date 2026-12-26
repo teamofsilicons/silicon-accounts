@@ -56,7 +56,7 @@ export const journey: Journey = {
     ];
     const runs: Array<Case & { run: PipedRun }> = [];
     for (const entry of cases) {
-      const run = await accountsIntoClosedPipe(env, entry.args, { home: entry.home ?? freshDir(), url: entry.url === undefined ? env.site : entry.url, stdin: entry.stdin });
+      const run = await accountsIntoClosedPipe(env, entry.args, { home: entry.home ?? freshDir(), url: entry.url === undefined ? env.api : entry.url, stdin: entry.stdin });
       runs.push({ ...entry, run });
     }
     // One check per kind of output, naming every command of it that did not end quietly.
@@ -90,7 +90,7 @@ export const journey: Journey = {
     // 4. stderr into the closed pipe too (stdout to /dev/null): what goes to stderr (an error, the next steps) is dropped, the exit code stays.
     const stderrGone = [
       { args: ["frobnicate"], exit: 2, url: null as string | null },
-      { args: ["login", "status"], exit: 1, url: env.site as string | null },
+      { args: ["login", "status"], exit: 1, url: env.api as string | null },
     ];
     for (const entry of stderrGone) {
       const run = await accountsIntoClosedPipe(env, entry.args, { home: out, url: entry.url, stderr: "gone" });

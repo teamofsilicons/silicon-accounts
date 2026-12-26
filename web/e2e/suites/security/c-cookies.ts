@@ -50,9 +50,9 @@ export const journeys: Journey[] = [
 
       // 2. Sign-out ends the session on the server, not only in the browser.
       const oldSession = other.jar.get("sa_session") ?? "";
-      const signout = await call(`${env.site}/v1/session/signout`, { method: "POST", body: "", jar: other.jar, origin: env.site, ip: ctx.ip });
+      const signout = await call(`${env.site}/api/v1/session/signout`, { method: "POST", body: "", jar: other.jar, origin: env.site, ip: ctx.ip });
       const clears = signout.setCookies.filter(cookie => cookie.attributes.get("max-age") === "0").map(cookie => cookie.name);
-      const replay = await call(`${env.site}/v1/session`, { headers: { cookie: `sa_session=${oldSession}` }, ip: ctx.ip });
+      const replay = await call(`${env.site}/api/v1/session`, { headers: { cookie: `sa_session=${oldSession}` }, ip: ctx.ip });
       results.check("sign-out answers 204, clears sa_session and sa_signup, and the old cookie value is dead on the server (a copied cookie can't be replayed)", signout.status === 204 && clears.includes("sa_session") && clears.includes("sa_signup") && replay.status === 401, `sign-out ${brief(signout)} clears ${clears.join(", ")}; replayed old cookie → ${brief(replay)}`);
 
       // 3. Session fixation: a browser carrying someone else's session (or a made-up one) signs in as its own Carbon.
@@ -62,24 +62,24 @@ export const journeys: Journey[] = [
       victimJar.set("sa_session", planted);
       const victim = await signInWithEmail(t, { label: "fixed", jar: victimJar });
       const issued = victim.jar.get("sa_session") ?? "";
-      const plantedNow = await call<{ account?: { uuid: string } }>(`${env.site}/v1/session`, { headers: { cookie: `sa_session=${planted}` }, ip: ctx.ip });
+      const plantedNow = await call<{ account?: { uuid: string } }>(`${env.site}/api/v1/session`, { headers: { cookie: `sa_session=${planted}` }, ip: ctx.ip });
       results.check("a session planted in the browser before a sign-up is replaced by a new session for the new Carbon; the planted one never becomes the victim's", issued !== planted && victim.uuid !== attacker.uuid && plantedNow.body.account?.uuid !== victim.uuid, `new cookie ${issued !== planted ? "differs" : "IS THE PLANTED ONE"}; planted cookie now → ${plantedNow.status} ${plantedNow.body.account?.uuid ?? ""} (attacker ${attacker.uuid}, victim ${victim.uuid})`);
       const existingJar = new Jar();
       existingJar.set("sa_session", planted);
       const again = await signInWithEmail(t, { email: victim.email, jar: existingJar });
-      const plantedAfter = await call<{ account?: { uuid: string } }>(`${env.site}/v1/session`, { headers: { cookie: `sa_session=${planted}` }, ip: ctx.ip });
+      const plantedAfter = await call<{ account?: { uuid: string } }>(`${env.site}/api/v1/session`, { headers: { cookie: `sa_session=${planted}` }, ip: ctx.ip });
       results.check("…and the same for an existing Carbon signing in with a code over a planted session", again.uuid === victim.uuid && (again.jar.get("sa_session") ?? planted) !== planted && plantedAfter.body.account?.uuid !== victim.uuid, `signed in as ${again.id}; planted cookie → ${plantedAfter.status} ${plantedAfter.body.account?.uuid ?? ""}`);
       // A session past its lifetime (time travel on the stack's database) is no session, whatever the cookie's Max-Age.
       const expiring = await signInWithEmail(t, { label: "expiry" });
       const expiringCookie = expiring.jar.get("sa_session") ?? "";
-      const liveBefore = await call(`${env.site}/v1/session`, { headers: { cookie: `sa_session=${expiringCookie}` }, ip: ctx.ip });
+      const liveBefore = await call(`${env.site}/api/v1/session`, { headers: { cookie: `sa_session=${expiringCookie}` }, ip: ctx.ip });
       await sql(env, `update browser_sessions set expires_at = now() - interval '1 second' where account_uuid = '${expiring.uuid}'`);
-      const liveAfter = await call(`${env.site}/v1/session`, { headers: { cookie: `sa_session=${expiringCookie}` }, ip: ctx.ip });
-      const mutateAfter = await call(`${env.site}/v1/me`, { method: "PATCH", json: { display_name: "Expired" }, headers: { cookie: `sa_session=${expiringCookie}` }, origin: env.site, ip: ctx.ip });
+      const liveAfter = await call(`${env.site}/api/v1/session`, { headers: { cookie: `sa_session=${expiringCookie}` }, ip: ctx.ip });
+      const mutateAfter = await call(`${env.site}/api/v1/me`, { method: "PATCH", json: { display_name: "Expired" }, headers: { cookie: `sa_session=${expiringCookie}` }, origin: env.site, ip: ctx.ip });
       results.check("a session past its expiry (time travel) is refused (401) for reads and mutations, though the browser would still send the cookie", liveBefore.status === 200 && liveAfter.status === 401 && mutateAfter.status === 401, `before ${liveBefore.status}, after ${brief(liveAfter)}, PATCH ${mutateAfter.status}`);
       const madeUp = new Jar();
       madeUp.set("sa_session", `sas_${"A".repeat(43)}`);
-      const guessed = await call(`${env.site}/v1/session`, { jar: madeUp, ip: ctx.ip });
+      const guessed = await call(`${env.site}/api/v1/session`, { jar: madeUp, ip: ctx.ip });
       results.check("a made-up session cookie is no session", guessed.status === 401, brief(guessed));
 
       // 4. In the browser: the cookies exist with these flags and page scripts can't read them.

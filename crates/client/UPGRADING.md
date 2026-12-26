@@ -1,9 +1,53 @@
-# Moving to silicon-accounts-client 0.9.1
+# Moving to a newer silicon-accounts-client
+
+## To 0.10.0
+
+**Not before `https://backend.accounts.teamofsilicons.com` answers.** 0.10.0 calls that address by default; until then,
+stay on 0.9.1. Once it does, this prints a document whose `issuer` is `https://accounts.teamofsilicons.com`:
+
+```sh
+curl -fsS https://backend.accounts.teamofsilicons.com/.well-known/openid-configuration
+```
+
+Nobody has to sign in again because of this package: the issuer, the keys and the tokens stay the same.
+
+1. Set `silicon-accounts-client = "0.10"` in every `Cargo.toml` that names it, then run
+   `cargo update -p silicon-accounts-client`.
+2. **The address.** Remove `https://accounts.teamofsilicons.com` wherever you pass it as the client's address: use
+   `DEFAULT_BASE_URL`, or let people set `SILICON_ACCOUNTS_BACKEND_URL`. `Config::from_env` no longer uses
+   `ACCOUNTS_URL`, and returns an error when only that one is set.
+3. **Sign-in links** are async, because the page's address is read from the backend the first time:
+
+   ```rust
+   // before
+   let url = client.authorize_url(&params);
+   // after
+   let url = client.authorize_url(&params).await?;
+   ```
+
+   The same goes for `InterfaceClient::authorize_url`. Don't build a page's address from the client's address.
+4. **Checking access tokens** always includes the issuer. Keys from `client.jwks()` know theirs, so most apps change
+   nothing. Code that builds the keys itself, often in tests, says which issuer they belong to:
+
+   ```rust
+   // before
+   let jwks = Jwks::new(vec![key]);
+   // after
+   let jwks = Jwks::new("https://accounts.teamofsilicons.com", vec![key]);
+   ```
+
+   Keys you saved as JSON with an older version have no issuer: fetch them again, or name it with
+   `VerifyOptions::with_issuer`. Tests that sign their own tokens need a matching `iss`.
+5. **Tests with a stand-in for Accounts** also answer `GET /.well-known/openid-configuration`, with `issuer`,
+   `authorization_endpoint`, `token_endpoint` and `jwks_uri`. All must be `https`, or `http` on this machine.
+6. **An Accounts of your own:** set only the backend address. The pages and the issuer come from it.
+
+## To 0.9.1
 
 0.9.1 clears RUSTSEC-2026-0620 (`curve25519-dalek`) and RUSTSEC-2026-0387 (`crypto-bigint`), which every earlier version
 brings into your app. Nobody has to sign in again: tokens, sessions and saved Silicon keys work as before.
 
-## Every app
+### Every app
 
 1. Set the version in every `Cargo.toml` that names it. `cargo update` alone does not cross from 0.8 to 0.9.
 
@@ -23,7 +67,7 @@ brings into your app. Nobody has to sign in again: tokens, sessions and saved Si
    `jsonwebtoken = "11"` or `p256 = "0.13"`, also under `[dev-dependencies]`: move them to `3`, `12` and `0.14`.
 4. Remove your exceptions for those two warnings from `deny.toml` or `.cargo/audit.toml`.
 
-## What to change, by the version you are on
+### What to change, by the version you are on
 
 | From | Change |
 | --- | --- |
@@ -34,7 +78,7 @@ brings into your app. Nobody has to sign in again: tokens, sessions and saved Si
 
 Nothing else was removed or renamed between 0.3.0 and 0.9.1.
 
-### Tokens need `fid` and `mid` (since 0.8.0)
+#### Tokens need `fid` and `mid` (since 0.8.0)
 
 `verify_access_token` refuses a token without them (`TokenError::MissingClaim`). Accounts puts both in every access
 token, so people and Silicons are not affected. Two things in your code can be:
@@ -57,12 +101,12 @@ token, so people and Silicons are not affected. Two things in your code can be:
   verify_access_token(&jwks, &access_token, &options)?;
   ```
 
-### Redirects are not followed (since 0.8.0)
+#### Redirects are not followed (since 0.8.0)
 
-The client never sends a secret on to a second address. If your `ACCOUNTS_URL` only works through a redirect, for example
+The client never sends a secret on to a second address. If the address you set only works through a redirect, for example
 `http://` to `https://`, set the final address.
 
-### `SiliconSelfCreate` has a new field (since 0.8.0)
+#### `SiliconSelfCreate` has a new field (since 0.8.0)
 
 Only for code that builds this struct field by field:
 
@@ -73,7 +117,7 @@ SiliconSelfCreate { id, display_name, custodian, timezone: None, pfp_url: None, 
 SiliconSelfCreate { id, display_name, custodian, ..Default::default() }
 ```
 
-### Telemetry calls do nothing (since 0.6.0)
+#### Telemetry calls do nothing (since 0.6.0)
 
 Accounts records no telemetry. The calls still build but are deprecated, so a build that treats warnings as errors fails.
 Remove them, and `ACCOUNTS_TELEMETRY`, which is ignored:
@@ -90,7 +134,7 @@ client;
 The same goes for `telemetry_enabled`, `send_telemetry`, `TelemetryEvent`, `Config::telemetry` and `TELEMETRY_HEADER`. If
 you send that header on requests of your own, define the constant yourself: `"X-Accounts-Telemetry"`.
 
-## If your own code uses `ed25519-dalek` or `jsonwebtoken`
+### If your own code uses `ed25519-dalek` or `jsonwebtoken`
 
 - `ed25519-dalek` 3 reads and writes the same key files and makes the same signatures as 2. `SigningKey::generate` takes a
   random source from `rand_core` 0.10.

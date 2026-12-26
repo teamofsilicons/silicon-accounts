@@ -159,7 +159,7 @@ pub async fn id(ctx: &Ctx, args: IdArgs) -> CliResult<Outcome> {
             Ok(Outcome::new(to_json(&availability), text).exit(exit))
         }
         IdCommand::Available { id, .. } => {
-            let session = ctx.current_session().ok().flatten();
+            let session = ctx.load_session().ok().flatten();
             let availability = match session {
                 Some(_) => match with_session!(ctx, |s| s.id_available(&id)) {
                     Ok(a) => a,
@@ -246,7 +246,7 @@ pub async fn id(ctx: &Ctx, args: IdArgs) -> CliResult<Outcome> {
 
 pub async fn lookup(ctx: &Ctx, target: &str) -> CliResult<Outcome> {
     let target = target.trim().to_owned();
-    let account = if ctx.current_session()?.is_some() {
+    let account = if ctx.load_session()?.is_some() {
         with_session!(ctx, |s| s.resolve(&target))?
     } else {
         let selection = ctx.app_selection(None, None, false);
@@ -255,10 +255,7 @@ pub async fn lookup(ctx: &Ctx, target: &str) -> CliResult<Outcome> {
                 let app = ctx.app_client(&selection).await?;
                 app.resolve(&target).await?
             }
-            _ => {
-                let (url, _) = ctx.url()?;
-                return Err(crate::ctx::not_signed_in(&url));
-            }
+            _ => return Err(ctx.not_signed_in()),
         }
     };
     Ok(Outcome::new(to_json(&account), render_summary(&account)))

@@ -4,22 +4,26 @@
 use std::time::Duration;
 
 use crate::app::AppClient;
-use crate::client::{AccountsClient, DEFAULT_BASE_URL};
+use crate::client::AccountsClient;
+use crate::endpoints::DEFAULT_BASE_URL;
 use crate::error::{Error, Result};
 
 /// Client configuration read from the environment.
 ///
 /// | variable | meaning |
 /// |---|---|
-/// | `ACCOUNTS_URL` | Silicon Accounts URL (default `https://accounts.teamofsilicons.com`) |
+/// | `SILICON_ACCOUNTS_BACKEND_URL` | the Silicon Accounts backend (default [`DEFAULT_BASE_URL`]) |
 /// | `ACCOUNTS_APP_ID` / `ACCOUNTS_APP_SECRET` | app credentials |
 /// | `ACCOUNTS_TIMEOUT_SECONDS` | request timeout (default 30) |
 /// | `ACCOUNTS_ALLOW_INSECURE_HTTP` | `1` allows plain http to hosts other than this machine |
 ///
+/// `ACCOUNTS_URL`, the name before 0.10.0, is not read. When only that one is set,
+/// [`Config::from_env`] fails instead of sending your app's secret to the default Accounts.
+///
 /// Silicon Accounts records no telemetry: `ACCOUNTS_TELEMETRY` is ignored.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Config {
-    /// Silicon Accounts URL.
+    /// The address of the Silicon Accounts backend.
     pub base_url: String,
     /// App id, when acting as an app.
     pub app_id: Option<String>,
@@ -74,15 +78,23 @@ pub fn parse_flag(value: &str) -> Option<bool> {
 impl Config {
     /// Reads the variables in the table above.
     pub fn from_env() -> Result<Self> {
+        Self::read(|name| std::env::var(name).ok())
+    }
+
+    fn read(variable: impl Fn(&str) -> Option<String>) -> Result<Self> {
         let get = |name: &str| {
-            std::env::var(name)
-                .ok()
+            variable(name)
                 .map(|v| v.trim().to_owned())
                 .filter(|v| !v.is_empty())
         };
         let mut config = Self::default();
-        if let Some(url) = get("ACCOUNTS_URL") {
+        if let Some(url) = get("SILICON_ACCOUNTS_BACKEND_URL") {
             config.base_url = url;
+        } else if get("ACCOUNTS_URL").is_some() {
+            return Err(Error::invalid_input(
+                "ACCOUNTS_URL is set, but it is no longer read.",
+                "Set SILICON_ACCOUNTS_BACKEND_URL to the address of your Silicon Accounts backend instead, or unset ACCOUNTS_URL to use the default one.",
+            ));
         }
         config.app_id = get("ACCOUNTS_APP_ID");
         config.app_secret = get("ACCOUNTS_APP_SECRET");
@@ -116,5 +128,36 @@ impl Config {
             (Some(id), Some(secret)) => Some(client.as_app(id.clone(), secret.clone())),
             _ => None,
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    fn read(variables: &[(&str, &str)]) -> Result<Config> {
+        Config::read(|name| {
+            variables
+                .iter()
+                .find(|(n, _)| *n == name)
+                .map(|(_, v)| (*v).to_owned())
+        })
+    }
+
+    #[test]
+    fn the_backend_address_has_one_name() {
+        assert_eq!(read(&[]).unwrap().base_url, DEFAULT_BASE_URL);
+        let new = ("SILICON_ACCOUNTS_BACKEND_URL", "https://b.company.example");
+        let old = ("ACCOUNTS_URL", "https://accounts.company.example");
+        assert_eq!(read(&[new]).unwrap().base_url, new.1);
+        assert_eq!(read(&[new, old]).unwrap().base_url, new.1);
+        // The old name is never used, and never quietly replaced by the default Accounts.
+        let err = read(&[old]).unwrap_err();
+        assert!(err.hint().unwrap().contains(new.0), "{err}");
+        assert_eq!(
+            read(&[("ACCOUNTS_URL", " ")]).unwrap().base_url,
+            DEFAULT_BASE_URL
+        );
     }
 }

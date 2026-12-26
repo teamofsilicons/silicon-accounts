@@ -135,7 +135,7 @@ export const journey: Journey = {
       await sleep(400);
       await page.keyboard.type(code, { delay: 30 });
       await sleep(1500);
-      const phones = (await (await page.request.get(`${env.site}/v1/me/phones`)).json()) as { items: Array<{ phone: string; verified_at: string | null }> };
+      const phones = (await (await page.request.get(`${env.site}/api/v1/me/phones`)).json()) as { items: Array<{ phone: string; verified_at: string | null }> };
       results.check("…and it is on the account, verified", phones.items.some(item => item.phone === romanian && !!item.verified_at));
     }
     await page.keyboard.press("Escape");

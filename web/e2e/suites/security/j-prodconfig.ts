@@ -42,6 +42,7 @@ const accountsApi: Journey = {
       ACCOUNTS_BIND_ADDR: `127.0.0.1:${port}`,
       ACCOUNTS_DATABASE_URL: env.db,
       ACCOUNTS_PUBLIC_URL: publicUrl,
+      SILICON_ACCOUNTS_BACKEND_URL: "https://backend.accounts.security-e2e.test",
       ACCOUNTS_DELIVERY: "providers",
       ACCOUNTS_POSTMARK_SERVER_TOKEN: credentials.messaging.postmark.server_token,
       ACCOUNTS_POSTMARK_API_URL: `${env.messaging}/postmark`,
@@ -93,15 +94,16 @@ const accountsApi: Journey = {
     const jwt = key32();
     const real = { ...base, ACCOUNTS_TOKEN_PEPPER: pepper, ACCOUNTS_ENCRYPTION_KEYRING: keyring, ACCOUNTS_ENCRYPTION_CURRENT_VERSION: "3", ACCOUNTS_JWT_PRIVATE_KEY: jwt, ACCOUNTS_JWT_KEY_ID: `sec-${tag()}` };
     await refuse(
-      "dev conveniences (local delivery, dev outbox, private webhooks, insecure cookies, http public and developer URLs, short OTP/long token TTLs)",
-      { ...real, ACCOUNTS_DELIVERY: "local", ACCOUNTS_EXPOSE_DEV_OUTBOX: "true", ACCOUNTS_WEBHOOK_ALLOW_PRIVATE: "true", ACCOUNTS_COOKIE_SECURE: "false", ACCOUNTS_PUBLIC_URL: "http://accounts.security-e2e.test", ACCOUNTS_DEVELOPER_URL: "http://developer.security-e2e.test", ACCOUNTS_OTP_TTL_SECONDS: "60", ACCOUNTS_ACCESS_TOKEN_TTL_SECONDS: "86400" },
+      "dev conveniences (local delivery, dev outbox, private webhooks, insecure cookies, http public, backend and developer URLs, short OTP/long token TTLs)",
+      { ...real, ACCOUNTS_DELIVERY: "local", ACCOUNTS_EXPOSE_DEV_OUTBOX: "true", ACCOUNTS_WEBHOOK_ALLOW_PRIVATE: "true", ACCOUNTS_COOKIE_SECURE: "false", ACCOUNTS_PUBLIC_URL: "http://accounts.security-e2e.test", SILICON_ACCOUNTS_BACKEND_URL: "http://backend.accounts.security-e2e.test", SILICON_DEVELOPERS_URL: "http://developer.security-e2e.test", ACCOUNTS_OTP_TTL_SECONDS: "60", ACCOUNTS_ACCESS_TOKEN_TTL_SECONDS: "86400" },
       [
         ["ACCOUNTS_DELIVERY", /local/],
         ["ACCOUNTS_EXPOSE_DEV_OUTBOX", /production/],
         ["ACCOUNTS_WEBHOOK_ALLOW_PRIVATE", /SSRF/],
         ["ACCOUNTS_COOKIE_SECURE", /true in production/],
         ["ACCOUNTS_PUBLIC_URL", /https/],
-        ["ACCOUNTS_DEVELOPER_URL", /https/],
+        ["SILICON_ACCOUNTS_BACKEND_URL", /https/],
+        ["SILICON_DEVELOPERS_URL", /https/],
         ["ACCOUNTS_OTP_TTL_SECONDS", /contract value/],
         ["ACCOUNTS_ACCESS_TOKEN_TTL_SECONDS", /contract value/],
       ],
@@ -188,7 +190,7 @@ const developerSite: Journey = {
       results.check("the stack's developer-site production build exists (silicon-developers/.next-<base>/standalone/server.js)", false, `none for base ${env.base}`);
       return;
     }
-    const base = { NODE_ENV: "production", PORT: String(port), HOSTNAME: "127.0.0.1", ACCOUNTS_API_URL: env.api, ACCOUNTS_PUBLIC_URL: env.site, DEVELOPER_PUBLIC_URL: publicUrl };
+    const base = { NODE_ENV: "production", PORT: String(port), HOSTNAME: "127.0.0.1", SILICON_ACCOUNTS_BACKEND_URL: env.api, SILICON_ACCOUNTS_URL: env.site, SILICON_DEVELOPERS_URL: publicUrl };
 
     /**
      * Starts it and probes the sign-in page, the BFF's sign-in and a BFF read until it serves something (the check

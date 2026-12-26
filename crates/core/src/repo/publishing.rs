@@ -36,9 +36,14 @@ pub async fn token_context(
     audience: &str,
     uuid: &str,
 ) -> ApiResult<Context> {
-    silicon_publishing_policy::fetch(&state.settings.organizations_url, audience, token, uuid)
-        .await
-        .map_err(|e| ApiError::unavailable("organizations_unavailable", e))
+    silicon_publishing_policy::fetch(
+        &state.settings.organizations_backend_url,
+        audience,
+        token,
+        uuid,
+    )
+    .await
+    .map_err(|e| ApiError::unavailable("organizations_unavailable", e))
 }
 
 /// None means a personal app, retaining its original owner/accepted-author rules.

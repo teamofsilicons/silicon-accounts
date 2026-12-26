@@ -71,9 +71,9 @@ fn parse_body(raw: &[u8]) -> ApiResult<LinkBody> {
 fn return_url(settings: &Settings, raw: Option<&str>) -> ApiResult<String> {
     let raw = raw.map(str::trim).filter(|r| !r.is_empty());
     let candidate = match raw {
-        None => settings.url(DEFAULT_RETURN_PATH),
+        None => settings.page(DEFAULT_RETURN_PATH),
         Some(r) if r.starts_with('/') && !r.starts_with("//") && !r.contains('\\') => {
-            settings.url(r)
+            settings.page(r)
         }
         Some(r) => r.to_string(),
     };

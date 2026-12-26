@@ -123,7 +123,7 @@ A Carbon using the CLI to get a short-lived token can't add a detail there, so a
 Every Carbon and Silicon that signed in to your app (or that you imported) is in your user base, with the details it shares with you. The columns are fixed; apps can't add their own.
 
 ```sh
-silicon-accounts app users                 # or: curl -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" "$ACCOUNTS_URL/v1/apps/$ACCOUNTS_APP_ID/users"
+silicon-accounts app users                 # or: curl -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$ACCOUNTS_APP_ID/users"
 ```
 
 ```text
@@ -177,7 +177,7 @@ Use `q` to search the uuid, public id, display name, `external_id` and imported 
 Tokens show the account as it was at sign-in; webhooks tell you when it changes. Register one endpoint for your app. The answer carries the signing secret, shown once:
 
 ```sh
-curl -s -X PUT -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" "$ACCOUNTS_URL/v1/apps/$ACCOUNTS_APP_ID/webhook" \
+curl -s -X PUT -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$ACCOUNTS_APP_ID/webhook" \
   -H 'Content-Type: application/json' -H 'Idempotency-Key: set-webhook-1' \
   -d '{"url": "https://briefcase.example/hooks/accounts"}'
 # {"events":null,"secret":"whsec_ha5wDQgUlYp64OOPVqUSpWQMAPvF7fkye6atRTmyXMY","url":"https://briefcase.example/hooks/accounts"}

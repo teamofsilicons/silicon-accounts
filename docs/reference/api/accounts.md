@@ -21,7 +21,7 @@ The `/v1/me` routes need **account** authentication: a first-party Bearer token 
 Here you read your own account:
 
 ```sh
-curl -s "$ACCOUNTS_URL/v1/me" -H "Authorization: Bearer $TOKEN"
+curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/me" -H "Authorization: Bearer $TOKEN"
 ```
 
 ```json
@@ -69,7 +69,7 @@ prefix. An invalid id isn't an error: you get a normal 200 with `reason: "invali
 saying exactly why.
 
 ```sh
-curl -s "$ACCOUNTS_URL/v1/ids/available?id=c:saket"
+curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/ids/available?id=c:saket"
 ```
 
 ```json
@@ -100,7 +100,7 @@ was renamed from `si:scout` to `si:scout-two`, and its custodian asks whether it
 `si:scout` back:
 
 ```sh
-curl -s "$ACCOUNTS_URL/v1/ids/available?id=si:scout&for=8559a06f-4c3b-4480-ade8-fde4f7428bba" -H "Authorization: Bearer $CARBON_TOKEN"
+curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/ids/available?id=si:scout&for=8559a06f-4c3b-4480-ade8-fde4f7428bba" -H "Authorization: Bearer $CARBON_TOKEN"
 ```
 
 ```json
@@ -128,7 +128,7 @@ A signed-in Carbon or Silicon gets the account summary, and for a Silicon its cu
 summary too:
 
 ```sh
-curl -s "$ACCOUNTS_URL/v1/accounts/8559a06f-4c3b-4480-ade8-fde4f7428bba" -H "Authorization: Bearer $TOKEN"
+curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/accounts/8559a06f-4c3b-4480-ade8-fde4f7428bba" -H "Authorization: Bearer $TOKEN"
 ```
 
 ```json
@@ -151,7 +151,7 @@ see a custodian everywhere. A display name and photo are details an account shar
 to your app, so read them from your [user base](apps.md#get-v1appsapp_idusersuuid):
 
 ```sh
-curl -s "$ACCOUNTS_URL/v1/accounts/8559a06f-4c3b-4480-ade8-fde4f7428bba" -u "$APP_ID:$APP_SECRET"
+curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/accounts/8559a06f-4c3b-4480-ade8-fde4f7428bba" -u "$APP_ID:$APP_SECRET"
 ```
 
 ```json
@@ -187,7 +187,7 @@ The list is the custodian's own (`GET /v1/me/silicons`), oldest first, in pages 
 `cursor`). Each item is what your lookup of that Silicon answers. One call counts as one lookup.
 
 ```sh
-curl -s "$ACCOUNTS_URL/v1/accounts/4143123f-b494-481c-adbf-c14b14cfccc0/silicons" -u "$APP_ID:$APP_SECRET"
+curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/accounts/4143123f-b494-481c-adbf-c14b14cfccc0/silicons" -u "$APP_ID:$APP_SECRET"
 ```
 
 ```json
@@ -281,7 +281,7 @@ Upload a profile photo. The body is the raw image with its `Content-Type`: `imag
 - 20 uploads per account per hour.
 
 ```sh
-curl -s -X POST "$ACCOUNTS_URL/v1/me/photo" -H "Authorization: Bearer $TOKEN" \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/me/photo" -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: image/png' --data-binary @photo.png
 ```
 
@@ -289,7 +289,7 @@ curl -s -X POST "$ACCOUNTS_URL/v1/me/photo" -H "Authorization: Bearer $TOKEN" \
 
 ```json
 {
-  "pfp_url": "https://accounts.teamofsilicons.com/v1/photos/01a11437-b512-76e4-ae95-3378b29e547e",
+  "pfp_url": "https://backend.accounts.teamofsilicons.com/v1/photos/01a11437-b512-76e4-ae95-3378b29e547e",
   "photo": {
     "id": "01a11437-b512-76e4-ae95-3378b29e547e",
     "content_type": "image/png",
@@ -297,7 +297,7 @@ curl -s -X POST "$ACCOUNTS_URL/v1/me/photo" -H "Authorization: Bearer $TOKEN" \
     "width": 64,
     "height": 64
   },
-  "me": { "uuid": "4143123f-b494-481c-adbf-c14b14cfccc0", "pfp_url": "https://accounts.teamofsilicons.com/v1/photos/01a11437-…", "…": "…" }
+  "me": { "uuid": "4143123f-b494-481c-adbf-c14b14cfccc0", "pfp_url": "https://backend.accounts.teamofsilicons.com/v1/photos/01a11437-…", "…": "…" }
 }
 ```
 

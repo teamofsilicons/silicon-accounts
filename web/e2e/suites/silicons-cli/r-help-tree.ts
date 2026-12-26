@@ -29,13 +29,13 @@ export const journey: Journey = {
     const absent = commands.filter(entry => !new RegExp(`\\n {2,}${pathOf(entry.command).join(" ").replace(/[-]/g, "\\-")}( |\\n)`).test(root.stdout));
     results.check("…down to the nested commands, each with its full path (e.g. silicon request status, app webhook replay)", absent.length === 0 && root.stdout.includes("silicon request status <REQUEST_ID>") && root.stdout.includes("app webhook replay"), short(absent.map(entry => entry.command)));
     results.check("…the bundled docs topics", TOPICS.every(topic => root.stdout.includes(`  ${topic}`)), short(TOPICS.filter(topic => !root.stdout.includes(topic))));
-    results.check("…environment (ACCOUNTS_URL, ACCOUNTS_HOME, SILICON_HOME, ACCOUNTS_STK…), exit codes and links (docs, GitHub, the Rust package)", ["Environment:", "ACCOUNTS_URL", "ACCOUNTS_HOME", "SILICON_HOME", "ACCOUNTS_STK", "Exit codes:", "3 sign-in required or refused", "Docs ", "/docs", "https://github.com/teamofsilicons/silicon-accounts", "silicon-accounts-client"].every(text => root.stdout.includes(text)), "");
+    results.check("…environment (SILICON_ACCOUNTS_BACKEND_URL, ACCOUNTS_HOME, SILICON_HOME, ACCOUNTS_STK…), exit codes and links (docs, GitHub, the Rust package)", ["Environment:", "SILICON_ACCOUNTS_BACKEND_URL", "ACCOUNTS_HOME", "SILICON_HOME", "ACCOUNTS_STK", "Exit codes:", "3 sign-in required or refused", "Docs ", "/docs", "https://github.com/teamofsilicons/silicon-accounts", "silicon-accounts-client"].every(text => root.stdout.includes(text)), "");
     // UNDERSTANDING.md: "the service and the account site at `accounts.teamofsilicons.com`" (it was account.… before).
-    const defaultUrl = await local(["config", "get", "url", "--json"]);
+    const defaultUrl = await local(["config", "get", "accounts-backend-url", "--json"]);
     const siteLinks = [...new Set(root.stdout.match(/https?:\/\/[a-z.]*teamofsilicons\.com[^\s\])]*/g) ?? [])];
     results.check(
-      "the CLI talks to and links the account site where UNDERSTANDING.md puts it: https://accounts.teamofsilicons.com (default URL, docs link)",
-      defaultUrl.json?.value === "https://accounts.teamofsilicons.com" && defaultUrl.json?.source === "default" && root.stdout.includes("https://accounts.teamofsilicons.com/docs") && !/\baccount\.teamofsilicons\.com/.test(root.stdout),
+      "the CLI talks to https://backend.accounts.teamofsilicons.com by default, and links the account site where UNDERSTANDING.md puts it: https://accounts.teamofsilicons.com (docs link)",
+      defaultUrl.json?.value === "https://backend.accounts.teamofsilicons.com" && defaultUrl.json?.source === "default" && root.stdout.includes("https://accounts.teamofsilicons.com/docs") && !/\baccount\.teamofsilicons\.com/.test(root.stdout),
       `default url ${short(defaultUrl.json)}; links in --help: ${short(siteLinks)}`,
     );
     results.check("…and that updates belong to Silicon Apps (the CLI never updates itself)", root.stdout.includes("Updates are managed by Silicon Apps; this CLI never updates itself."));
@@ -48,7 +48,7 @@ export const journey: Journey = {
     );
     // `silicon-accounts app new` points at where apps are made and set up, the developer site's address coming from the service.
     const meta = await accounts(env, ["app", "new", "--no-browser", "--json"], { home });
-    const served = obj((await json<Json>(`${env.site}/v1/meta`)).body);
+    const served = obj((await json<Json>(`${env.site}/api/v1/meta`)).body);
     results.check(
       "`silicon-accounts app new --no-browser --json`: Silicon Apps' URL, and the developer platform's from GET /v1/meta (this stack's developer site), nothing opened",
       meta.code === 0 && meta.json?.developer_url === env.developer && served.developer_url === env.developer && str(meta.json?.silicon_apps_url).startsWith("https://") && meta.json?.opened === false,

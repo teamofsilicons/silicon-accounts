@@ -56,15 +56,15 @@ export function accountsEnvForMocks(urls: MockUrls = {}, credentials: DevCredent
 export interface Topology {
   /** accounts-api's port on 127.0.0.1 (default 8589). */
   apiPort?: number;
-  /** The public origin browsers, apps and the CLI use: the account site (default http://localhost:8590). */
+  /** The account site, where people open pages; also the token issuer (default http://localhost:8590). */
   publicUrl?: string;
 }
 
 /**
- * The topology of a local stack: accounts-api listens on 127.0.0.1:<apiPort> behind the account
- * site (Next.js) on the public URL, which proxies /v1/* and /.well-known/* to it. The site passes
- * X-Forwarded-For through, so accounts-api takes the client address from it
- * (ACCOUNTS_TRUST_FORWARDED_FOR=true; the right-most entry wins).
+ * The topology of a local stack: accounts-api answers programs on http://localhost:<apiPort>, and the
+ * account site (Next.js) serves the pages on the public URL and calls accounts-api for them.
+ * Accounts takes the client address from X-Forwarded-For (ACCOUNTS_TRUST_FORWARDED_FOR=true; the
+ * right-most entry wins), as it does behind the load balancer or Caddy in production.
  */
 export function accountsTopologyEnv(topology: Topology = {}): Record<string, string> {
   const apiPort = topology.apiPort ?? 8589;
@@ -73,6 +73,7 @@ export function accountsTopologyEnv(topology: Topology = {}): Record<string, str
   return {
     ACCOUNTS_BIND_ADDR: `127.0.0.1:${apiPort}`,
     ACCOUNTS_PUBLIC_URL: publicUrl,
+    SILICON_ACCOUNTS_BACKEND_URL: `http://localhost:${apiPort}`,
     ACCOUNTS_TRUST_FORWARDED_FOR: 'true',
   };
 }

@@ -11,6 +11,7 @@
  * that looks like the picture itself.
  */
 import { useEffect, useMemo, useState } from "react";
+import { apiPath } from "./api/http";
 
 /** How many colours a ring takes; fewer distinct colours are repeated to fill it. */
 export const PICTURE_COLOURS = 4;
@@ -88,13 +89,13 @@ export function coloursOf(pixels: Uint8ClampedArray): string[] | null {
 }
 
 /**
- * Where to read a picture from. Uploaded photos (`{public_url}/v1/photos/…`) carry no CORS headers, so a site on another
- * origin than the API's public URL (a local server on the live API) reads them through its own `/v1` proxy instead.
+ * Where to read a picture from. Uploaded photos (`{backend}/v1/photos/…`) carry no CORS headers, so their pixels are read
+ * through this site instead (apiPath).
  */
 function readable(src: string): string {
   try {
     const url = new URL(src, window.location.href);
-    if (url.origin !== window.location.origin && url.pathname.startsWith("/v1/photos/")) return url.pathname + url.search;
+    if (url.pathname.startsWith("/v1/photos/")) return apiPath(url.pathname) + url.search;
   } catch {
     // Not a URL (a data: URL parses; anything else is used as given).
   }

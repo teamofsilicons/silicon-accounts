@@ -24,8 +24,7 @@ fn route_label(matched: Option<&MatchedPath>, path: &str) -> String {
     match matched {
         Some(m) => m.as_str().to_string(),
         None if paths::is_api_path(path) => "(no route)".into(),
-        None if paths::is_asset_path(path) => "(static asset)".into(),
-        None => "(account site)".into(),
+        None => "(not an API path)".into(),
     }
 }
 

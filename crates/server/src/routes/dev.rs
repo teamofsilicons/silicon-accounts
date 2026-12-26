@@ -72,7 +72,11 @@ pub async fn outbox(
     Query(q): Query<OutboxQuery>,
 ) -> Result<Json<Value>, ApiError> {
     if state.settings.environment.is_production() {
-        return Err(route_not_found(&Method::GET, "/v1/dev/outbox"));
+        return Err(route_not_found(
+            &Method::GET,
+            "/v1/dev/outbox",
+            &state.settings.docs_url,
+        ));
     }
     if !state.settings.dev_outbox_enabled() {
         return Err(ApiError::not_found(

@@ -45,6 +45,7 @@ mod interfaces;
 mod service_mail;
 mod util;
 
+pub use interfaces::move_saved_interface_links;
 pub use sync::{SeedError, SiliconAppsApp, SyncMode, SyncReport, SyncedApp, seed_fake_apps};
 
 /// HTTP routes of this crate (see the module table above and the build spec 02-api.md).

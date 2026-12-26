@@ -5,18 +5,19 @@
  * the TOS nav, GT Alpina heading, brand-blue buttons, and the Columns shader.
  */
 import Image from "next/image";
+import { ADDRESSES } from "@/lib/endpoints";
 import { ShaderFill } from "./figma-shader/index";
 import { accentShader, columnsShader } from "./columns-shader";
 import { HowItWorks } from "./how-it-works";
 import styles from "./landing.module.css";
 
 const NAV = [
-  { href: "https://teamofsilicons.com/products", label: "Products", menu: true },
-  { href: "https://starter.teamofsilicons.com", label: "Starter" },
+  { href: ADDRESSES.products, label: "Products", menu: true },
+  { href: ADDRESSES.starter, label: "Starter" },
   // Developers is this stack's own developer site (the API's developer_url, read on the server by PublicLanding), so
   // local and staging builds link to theirs.
   { href: "developer", label: "Developers" },
-  { href: "https://writings.teamofsilicons.com", label: "Writings" },
+  { href: ADDRESSES.writings, label: "Writings" },
 ] as const;
 
 export function LandingPage({ developerUrl }: { developerUrl: string }) {
@@ -25,7 +26,7 @@ export function LandingPage({ developerUrl }: { developerUrl: string }) {
       <a className="skip-link" data-sq="surface" href="#main">Skip to content</a>
       <header className={styles.nav}>
         <div className={styles.navLeft}>
-          <a className={styles.logo} href="https://teamofsilicons.com" aria-label="Team of Silicons">
+          <a className={styles.logo} href={ADDRESSES.teamOfSilicons} aria-label="Team of Silicons">
             <Image src="/brand/tos-logo.svg" alt="" width={167} height={24} />
           </a>
           <nav className={styles.navLinks} aria-label="Team of Silicons">

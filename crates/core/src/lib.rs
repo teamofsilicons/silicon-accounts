@@ -29,6 +29,7 @@ pub mod config;
 pub mod crypto;
 pub mod db;
 pub mod delivery;
+pub mod endpoints;
 pub mod error;
 pub mod events;
 pub mod federation;
@@ -103,7 +104,7 @@ pub fn is_privileged_app_id(app_id: &str) -> bool {
 pub const PRODUCT_NAME: &str = "Silicon Accounts";
 
 /// The public site of Silicon Accounts (the `Powered by Silicon Accounts` link target).
-pub const PRODUCT_SITE: &str = "https://accounts.teamofsilicons.com";
+pub const PRODUCT_SITE: &str = endpoints::ACCOUNTS_SITE;
 
 /// Version of the running service (from Cargo).
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

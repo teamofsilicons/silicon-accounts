@@ -9,7 +9,7 @@
  */
 import type { BrowserContext, Page } from "@playwright/test";
 import type { Ctx, Journey } from "../../context";
-import { codeFor, lastSeq, live, signInWithCode, sleep, startAtApp, tag, type Env } from "../../lib";
+import { codeFor, lastSeq, live, signInWithCode, sleep, startAtApp, tag, siteAddress, type Env } from "../../lib";
 import { DEVELOPER_EXPECTED, auditContext, collectConsole, describeMotion, developerCarbon, findingsFor, freshEmail, hostedLink, kit, openDeveloperPage, ownedApp, probeMotion, saveFindings, settle, signedInCarbon, stepReady, type Findings, type MotionSummary } from "./_audit";
 import { freshPhone } from "./_hosted";
 
@@ -156,7 +156,7 @@ export const journeys: Journey[] = [
       // Every account page at rest under reduced motion: no endless animation, nothing left invisible.
       for (const path of ["/", "/sign-in-methods", "/apps", "/silicons", "/proofs", "/activity", "/privacy"]) {
         const page = signed.reduce;
-        await page.goto(`${env.site}${path}`);
+        await page.goto(siteAddress(env.site, path));
         await page.locator("main").first().waitFor({ timeout: 30_000 });
         await settle(page, 600);
         const rest = await probeMotion(page, async () => undefined, 1_200);

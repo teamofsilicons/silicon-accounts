@@ -9,7 +9,7 @@
  */
 import { createPublicKey, verify as cryptoVerify } from "node:crypto";
 import type { Journey } from "../../context";
-import { json, tag } from "../../lib";
+import { backendAddress, json, tag } from "../../lib";
 import { Browserish, brief, drive, exchangeCode, fakeApp, jwtClaims, jwtHeader, redirectUriOf, sendCode, signUpVia } from "./_helpers";
 
 interface OidcConfig {
@@ -75,8 +75,8 @@ const oidc: Journey = {
     // Discovery and JWKS as served through the site (cross-origin readable, cacheable).
     const disc = await json<Record<string, unknown>>(`${env.site}/.well-known/openid-configuration`, { headers: { origin: "https://some-app.example" } });
     const d = disc.body;
-    const at = (path: string) => `${env.site}${path}`;
-    results.check("discovery: issuer is the public origin, every endpoint absolute on it", disc.status === 200 && d.issuer === env.site && d.authorization_endpoint === at("/authorize") && d.token_endpoint === at("/v1/oauth/token") && d.userinfo_endpoint === at("/v1/userinfo") && d.jwks_uri === at("/.well-known/jwks.json") && d.revocation_endpoint === at("/v1/oauth/revoke") && d.introspection_endpoint === at("/v1/oauth/introspect"), JSON.stringify(d).slice(0, 400));
+    const at = (path: string) => `${path === "/authorize" ? env.site : backendAddress(env)}${path}`;
+    results.check("discovery: issuer and sign-in page on the page address, every endpoint software calls on the backend address", disc.status === 200 && d.issuer === env.site && d.authorization_endpoint === at("/authorize") && d.token_endpoint === at("/v1/oauth/token") && d.userinfo_endpoint === at("/v1/userinfo") && d.jwks_uri === at("/.well-known/jwks.json") && d.revocation_endpoint === at("/v1/oauth/revoke") && d.introspection_endpoint === at("/v1/oauth/introspect"), JSON.stringify(d).slice(0, 400));
     const list = (key: string) => (Array.isArray(d[key]) ? (d[key] as string[]) : []);
     results.check("discovery: code flow only, S256 PKCE, EdDSA id_tokens, Basic and post client auth", JSON.stringify(list("response_types_supported")) === '["code"]' && list("code_challenge_methods_supported").includes("S256") && list("id_token_signing_alg_values_supported").includes("EdDSA") && list("token_endpoint_auth_methods_supported").includes("client_secret_basic") && list("token_endpoint_auth_methods_supported").includes("client_secret_post"), JSON.stringify({ r: d.response_types_supported, c: d.code_challenge_methods_supported, a: d.id_token_signing_alg_values_supported }));
     results.check("discovery: grants authorization_code, refresh_token, device_code and the SLT grant; scopes and claims listed", ["authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:device_code", "urn:silicon:params:oauth:grant-type:slt"].every(g => list("grant_types_supported").includes(g)) && ["openid", "profile", "email", "phone"].every(s => list("scopes_supported").includes(s)) && ["sub", "nonce", "auth_time", "email", "email_verified"].every(c => list("claims_supported").includes(c)), JSON.stringify({ g: d.grant_types_supported, s: d.scopes_supported }));

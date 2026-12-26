@@ -107,7 +107,7 @@ const atRest: Journey = {
     let signedInAsVictim = false;
     if (/^\d{6}$/.test(fromDatabase)) {
       const verified = await flowStep(t, attacker, attack?.id ?? "", "verify", { code: fromDatabase });
-      const session = await call<{ account?: { uuid: string; id: string } }>(`${env.site}/v1/session`, { jar: attacker, ip: ctx.ip });
+      const session = await call<{ account?: { uuid: string; id: string } }>(`${env.site}/api/v1/session`, { jar: attacker, ip: ctx.ip });
       remember(ctx, "session cookie", attacker.get("sa_session"));
       signedInAsVictim = session.status === 200 && session.body.account?.uuid === victim.uuid;
       outcome = `code ${fromDatabase === mailed ? "= the mailed one" : "≠ the mailed one"} read from outbound_messages; verify ${brief(verified)} → flow ${flowOf(verified)?.step}; attacker's browser now ${session.status === 200 ? `signed in as ${session.body.account?.id} (${session.body.account?.uuid === victim.uuid ? "THE VICTIM" : "someone else"})` : `not signed in (${session.status})`}`;
@@ -146,19 +146,19 @@ const logs: Journey = {
     const wrongStk = `stk-${randomBytes(6).toString("hex")}`;
     await siliconLogin(t, silicon.id, wrongStk);
     remember(ctx, "wrong stk", wrongStk);
-    const slt = await call<{ slt?: string }>(`${env.site}/v1/me/short-lived-tokens`, { json: { app_id: "remind" }, bearer: login.body.access_token, ip: ctx.ip });
+    const slt = await call<{ slt?: string }>(`${env.site}/api/v1/me/short-lived-tokens`, { json: { app_id: "remind" }, bearer: login.body.access_token, ip: ctx.ip });
     remember(ctx, "slt", slt.body.slt);
-    const exchanged = await call<{ access_token?: string; refresh_token?: string }>(`${env.site}/v1/oauth/token`, { form: { grant_type: "urn:silicon:params:oauth:grant-type:slt", slt: slt.body.slt ?? "" }, basic: appCredentials("remind"), ip: ctx.ip });
+    const exchanged = await call<{ access_token?: string; refresh_token?: string }>(`${env.site}/api/v1/oauth/token`, { form: { grant_type: "urn:silicon:params:oauth:grant-type:slt", slt: slt.body.slt ?? "" }, basic: appCredentials("remind"), ip: ctx.ip });
     remember(ctx, "access token", exchanged.body.access_token);
     remember(ctx, "refresh token", exchanged.body.refresh_token);
-    const pending = await call<{ stk?: string | null; request_token?: string }>(`${env.site}/v1/silicons`, { json: { id: `si:logs-${tag()}${tag()}`.slice(0, 33), display_name: "Logs", custodian: carbon.id }, ip: ctx.ip, headers: { "idempotency-key": `sec-${tag()}` } });
+    const pending = await call<{ stk?: string | null; request_token?: string }>(`${env.site}/api/v1/silicons`, { json: { id: `si:logs-${tag()}${tag()}`.slice(0, 33), display_name: "Logs", custodian: carbon.id }, ip: ctx.ip, headers: { "idempotency-key": `sec-${tag()}` } });
     remember(ctx, "stk", pending.body.stk);
     remember(ctx, "request token", pending.body.request_token);
-    const hook = await call<{ secret?: string }>(`${env.site}/v1/apps/spacestation/webhook`, { method: "PUT", json: { url: `${env.apps}/spacestation/webhooks` }, basic: appCredentials("spacestation"), ip: ctx.ip, headers: { "idempotency-key": `sec-${tag()}` } });
+    const hook = await call<{ secret?: string }>(`${env.site}/api/v1/apps/spacestation/webhook`, { method: "PUT", json: { url: `${env.apps}/spacestation/webhooks` }, basic: appCredentials("spacestation"), ip: ctx.ip, headers: { "idempotency-key": `sec-${tag()}` } });
     remember(ctx, "webhook secret", hook.body.secret);
-    await call(`${env.site}/v1/apps/spacestation/webhook`, { method: "DELETE", basic: appCredentials("spacestation"), ip: ctx.ip });
+    await call(`${env.site}/api/v1/apps/spacestation/webhook`, { method: "DELETE", basic: appCredentials("spacestation"), ip: ctx.ip });
     const wrongSecret = `sa_app_briefcase_${base64url(randomBytes(30))}`;
-    await call(`${env.site}/v1/apps/briefcase`, { basic: ["briefcase", wrongSecret], ip: ctx.ip });
+    await call(`${env.site}/api/v1/apps/briefcase`, { basic: ["briefcase", wrongSecret], ip: ctx.ip });
     remember(ctx, "wrong app secret", wrongSecret);
     remember(ctx, "app secret", appCredentials("briefcase")[1], appCredentials("remind")[1], appCredentials("spacestation")[1]);
     const flowJar = new Jar();
@@ -170,7 +170,7 @@ const logs: Journey = {
     const wrongCode = code === "424242" ? "242424" : "424242";
     await flowStep(t, flowJar, flow?.id ?? "", "verify", { code: wrongCode });
     remember(ctx, "wrong code", wrongCode);
-    await call(`${env.site}/v1/me`, { bearer: `${tokens.access_token.slice(0, -4)}AAAA`, ip: ctx.ip });
+    await call(`${env.site}/api/v1/me`, { bearer: `${tokens.access_token.slice(0, -4)}AAAA`, ip: ctx.ip });
 
     // Give the logger a moment, then read everything the stack logged.
     await sleep(1500);

@@ -1,5 +1,5 @@
 //! Profile photos: the default ones from Iris, and the photos this service serves
-//! (`{PUBLIC_URL}/v1/photos/{photo_id}`, uploaded with `POST /v1/me/photo`).
+//! (`{BACKEND_URL}/v1/photos/{photo_id}`, uploaded with `POST /v1/me/photo`).
 //!
 //! Which uploaded photo an account may show, and deleting uploads nobody shows any more, are in
 //! `repo::photos`.
@@ -33,9 +33,16 @@ pub fn is_default_pfp(iris_base_url: &str, url: &str) -> bool {
         || url.starts_with(&format!("{base}/pfp/silicon?id="))
 }
 
-/// The URL prefix of photos served by this service: `{PUBLIC_URL}/v1/photos/`.
+/// The URL prefix of photos served by this service: `{BACKEND_URL}/v1/photos/`.
 pub fn photo_url_prefix(settings: &Settings) -> String {
-    format!("{}/v1/photos/", settings.public_url)
+    settings.backend("/v1/photos/")
+}
+
+/// The prefix photo URLs had while the API shared the account site's address. Accounts still saved
+/// with it are moved at start-up (`repo::photos::move_saved_links`), and until then pruning counts
+/// both prefixes, so changing the address never deletes a photo somebody shows.
+pub fn old_photo_url_prefix(settings: &Settings) -> String {
+    settings.page("/v1/photos/")
 }
 
 /// The URL of an uploaded photo, exactly as `POST /v1/me/photo` returns it.
@@ -46,9 +53,9 @@ pub fn photo_url(settings: &Settings, photo_id: Uuid) -> String {
 /// What a `pfp_url` says about this service's own photos.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PhotoRef {
-    /// Not a URL under `{PUBLIC_URL}/v1/photos/`.
+    /// Not a URL under `{BACKEND_URL}/v1/photos/`.
     External,
-    /// Exactly `{PUBLIC_URL}/v1/photos/{id}` with the id lowercase and hyphenated: the form
+    /// Exactly `{BACKEND_URL}/v1/photos/{id}` with the id lowercase and hyphenated: the form
     /// `POST /v1/me/photo` returns, and the only form photo pruning recognizes.
     Exact(Uuid),
     /// Under the photos prefix but not in that exact form; the message says why and names the
@@ -62,6 +69,17 @@ pub enum PhotoRef {
 pub fn photo_ref(settings: &Settings, url: &str) -> PhotoRef {
     let prefix = photo_url_prefix(settings);
     let Some(rest) = url.strip_prefix(&prefix) else {
+        // The address photos had before: the photo exists, but this link to it doesn't work.
+        if let Some(id) = url
+            .strip_prefix(&old_photo_url_prefix(settings))
+            .and_then(|rest| Uuid::try_parse(rest).ok())
+        {
+            return PhotoRef::Inexact(format!(
+                "{} is an old photo address; use {prefix}{} exactly",
+                clip(url, 160),
+                id.hyphenated()
+            ));
+        }
         return PhotoRef::External;
     };
     let (id_part, extra) = match rest.find(['?', '#', '/']) {

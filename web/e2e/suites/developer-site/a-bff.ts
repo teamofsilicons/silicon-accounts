@@ -42,7 +42,7 @@ export const journey: Journey = {
     page.on("response", (response: Response) => {
       const url = response.url();
       if (url.startsWith(`${env.developer}/auth/callback`)) callback = { url, status: response.status() };
-      const ours = url.startsWith(env.developer) || url.startsWith(`${env.site}/v1/`) || url.startsWith(`${env.site}/authorize`);
+      const ours = url.startsWith(env.developer) || url.startsWith(`${env.site}/api/v1/`) || url.startsWith(`${env.site}/authorize`);
       if (!ours || /\/_next\/static\//.test(url)) return;
       reads.push((async () => {
         const headers = JSON.stringify(await response.allHeaders().catch(() => ({})));

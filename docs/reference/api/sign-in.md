@@ -22,7 +22,7 @@ A Carbon can also sign a terminal in, with a verification code or by approving a
 Here a Carbon signs in from a terminal with a 6-digit code:
 
 ```sh
-curl -s -X POST "$ACCOUNTS_URL/v1/cli/login/start" \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/cli/login/start" \
   -H 'Content-Type: application/json' -d '{"email":"saket@example.com"}'
 ```
 
@@ -35,7 +35,7 @@ curl -s -X POST "$ACCOUNTS_URL/v1/cli/login/start" \
 ```
 
 ```sh
-curl -s -X POST "$ACCOUNTS_URL/v1/cli/login/verify" -H 'Content-Type: application/json' \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/cli/login/verify" -H 'Content-Type: application/json' \
   -d '{"challenge_id":"01a11434-631f-77f2-ae39-1e04944e2637","code":"594873","client_label":"my script"}'
 ```
 
@@ -72,7 +72,7 @@ Rules every flow endpoint follows:
 - **Bound to the browser.** `POST /v1/flows` sets the `sa_flow` cookie, and every other flow
   endpoint needs it (403 `flow_not_bound` without). So someone who learns a flow id can't
   continue it.
-- **Same origin.** Every flow POST needs an `Origin` header equal to the public origin (403
+- **Same origin.** Every flow POST needs an `Origin` header equal to the pages address (403
   `origin_not_allowed`).
 - **The account site's own cookies.** A verified code or provider answer for an existing account
   sets the browser session cookie `sa_session`. A new address gets a 48-hour sign-up session in
@@ -160,7 +160,7 @@ timezone, which we use to prefill sign-up.
   email or phone: the Carbon always types it on the hosted pages.
 
 ```sh
-curl -s -X POST "$ACCOUNTS_URL/v1/flows" -c jar -b jar -H "Origin: $ACCOUNTS_URL" \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/flows" -c jar -b jar -H "Origin: $SILICON_ACCOUNTS_BACKEND_URL" \
   -H 'Content-Type: application/json' \
   -d '{"app_id":"briefcase","redirect_uri":"http://127.0.0.1:8593/briefcase/callback","state":"st-123","code_challenge":"'"$CHALLENGE"'","code_challenge_method":"S256","scope":"openid email timezone","nonce":"n-456","timezone":"Asia/Kolkata"}'
 ```
@@ -489,7 +489,7 @@ To remove a link, use [`DELETE /v1/me/identities/{provider}/{subject}`](accounts
 {
   "account": {
     "uuid": "4143123f-b494-481c-adbf-c14b14cfccc0", "kind": "carbon", "id": "c:ada", "display_name": "Ada King",
-    "pfp_url": "https://accounts.teamofsilicons.com/v1/photos/01a11437-b512-76e4-ae95-3378b29e547e",
+    "pfp_url": "https://backend.accounts.teamofsilicons.com/v1/photos/01a11437-b512-76e4-ae95-3378b29e547e",
     "status": "active"
   },
   "session": {

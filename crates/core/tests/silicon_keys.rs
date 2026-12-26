@@ -37,7 +37,7 @@ async fn a_sign_in_that_read_the_key_before_its_revocation_is_refused() {
         "{}.{}",
         part(json!({"alg": "EdDSA", "kid": key_id.to_string()})),
         part(json!({
-            "iss": s.uuid, "sub": s.uuid, "aud": ctx.state.settings.url("/v1/oauth/token"),
+            "iss": s.uuid, "sub": s.uuid, "aud": ctx.state.settings.backend("/v1/oauth/token"),
             "exp": now + 60, "jti": "race",
         }))
     );

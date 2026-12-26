@@ -167,7 +167,7 @@ export const journeys: Journey[] = [
       const notice = await wordsOf(page, "main");
       findings.notes.push(`signed-out page: ${notice.slice(0, 300)}`);
       await auditVariants(ctx, page, findings, "developer-signed-out", [VARIANTS[0]!, VARIANTS[3]!], { expectedConsole: expected });
-      const account = await page.request.get(`${env.site}/v1/me`);
+      const account = await page.request.get(`${env.site}/api/v1/me`);
       results.check("developer: signing out of the developer site leaves the account site signed in", account.status() === 200, String(account.status()));
       results.check("developer-signin: findings saved", true, saveFindings(ctx, findings));
       await context.close();
@@ -296,7 +296,7 @@ export const journeys: Journey[] = [
         results.check(`developer-ledgerly-pages: the preview offers ${wanted.source}`, names.some(name => wanted.test(name)), names.join(" | "));
       }
       // Only pages a Carbon can meet: ledgerly offers no Apple, so no Carbon ever sees "Opening Apple" for it.
-      const methods = (await json<{ methods?: string[] }>(`${env.site}/v1/apps/ledgerly/public`)).body.methods ?? [];
+      const methods = (await json<{ methods?: string[] }>(`${env.site}/api/v1/apps/ledgerly/public`)).body.methods ?? [];
       if (!methods.includes("apple")) results.check("developer-ledgerly-pages: the preview offers no page the app cannot show (no Opening Apple: ledgerly has no Apple)", !names.some(name => /Opening Apple/.test(name)), `methods ${methods.join(", ")}; pages ${names.join(" | ")}`);
       for (const [index, chip] of names.entries()) {
         await chips.nth(index).click();
@@ -362,7 +362,7 @@ export const journeys: Journey[] = [
         results.watch(opening, "preview-real-opening");
         const site = new URL(env.site).origin;
         const held: Route[] = [];
-        const isStart = (url: URL) => url.origin === site && /^\/v1\/flows\/[^/]+\/oauth\/google$/.test(url.pathname);
+        const isStart = (url: URL) => url.origin === site && /^\/api\/v1\/flows\/[^/]+\/oauth\/google$/.test(url.pathname);
         await openingContext.route(isStart, route => (route.request().method() === "POST" ? void held.push(route) : void route.continue()));
         await startAtApp(env, opening, "briefcase", { method: "google" });
         for (let i = 0; i < 100 && !held.length; i++) await sleep(100);

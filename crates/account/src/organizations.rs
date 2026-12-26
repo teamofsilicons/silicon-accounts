@@ -140,7 +140,7 @@ async fn upsert(
         let name=string(&body,"name")?.trim();accounts_core::normalize::validate_display_name(name).map_err(|e|ApiError::unprocessable("invalid_display_name",e))?;
         let version=body.get("version").and_then(Value::as_i64).unwrap_or(1);
         let logo=body.get("logo_url").and_then(Value::as_str);
-        if let Some(logo)=logo{validate_logo_url(logo,state.settings.environment,std::env::var("ACCOUNTS_ORGANIZATIONS_URL").ok().as_deref()).map_err(|e|ApiError::unprocessable("invalid_logo_url",e))?;}
+        if let Some(logo)=logo{validate_logo_url(logo,state.settings.environment,Some(&state.settings.organizations_url)).map_err(|e|ApiError::unprocessable("invalid_logo_url",e))?;}
         if version<1{return Err(ApiError::unprocessable("invalid_version","Version must be positive."))}
         let mut tx=state.db.begin().await?;
         let row:Option<(String,Option<String>,i64)>=sqlx::query_as("select name,logo_url,version from organization_projections where org_id=$1 for update").bind(&org).fetch_optional(&mut *tx).await?;

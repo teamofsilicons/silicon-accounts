@@ -58,7 +58,7 @@ async fn a_custodian_uploads_its_silicons_photo() {
     assert_eq!(r.status, 201, "{}", r.json);
     let url = r.json["pfp_url"].as_str().expect("pfp_url").to_string();
     assert!(
-        url.starts_with(&format!("{}/v1/photos/", ctx.state.settings.public_url)),
+        url.starts_with(&format!("{}/v1/photos/", ctx.state.settings.backend_url)),
         "{url}"
     );
     assert_eq!(r.json["photo"]["width"], 96);

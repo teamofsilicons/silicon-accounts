@@ -214,11 +214,6 @@ async fn every_documented_operation_reaches_a_handler() {
                 "delete" => axum::http::Method::DELETE,
                 _ => continue,
             };
-            // The legacy static files only exist with ACCOUNTS_WEB_DIST; the stream would
-            // never end (it needs credentials, so it answers 401 here anyway).
-            if path == "/embed/v1/buttons" || path == "/sdk/v1.js" {
-                continue;
-            }
             let uri = concrete(path);
             let r = send(&ctx, Req::new(m.clone(), &uri).json(json!({}))).await;
             assert_ne!(

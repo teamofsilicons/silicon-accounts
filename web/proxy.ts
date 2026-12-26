@@ -1,13 +1,12 @@
 /**
- * Next 16 proxy (formerly middleware), run before every page: a fresh CSP nonce per request and the security headers
- * for pages. The API (/v1, /.well-known, /openapi.json), static files and the agent files (llms.txt, robots.txt,
- * sitemap.xml, the web manifest) never pass through here: next.config.ts rewrites the API paths to the Rust API
- * untouched (Set-Cookie, Location and Origin pass through), and the agent files are route handlers with headers of
- * their own.
+ * Next 16 proxy (formerly middleware), run before every page and every API call: the API's paths are forwarded to the
+ * backend or refused (lib/server/backend.ts), and pages get a fresh CSP nonce per request and the security headers.
+ * Static files and the agent files (llms.txt, robots.txt, sitemap.xml, security.txt, the web manifest) never pass
+ * through here: the agent files are route handlers with headers of their own.
  *
  * - Content-Security-Policy with the nonce: script-src 'self' 'nonce-…' 'strict-dynamic' (Next adds the nonce to its
  *   own scripts; the root layout adds it to the theme boot script), style-src 'self' 'unsafe-inline',
- *   img-src 'self' https: data: blob: (plus a local stack's mock Iris, see localIrisImageSource),
+ *   img-src 'self' https: data: blob: (plus a local stack's own image hosts, see localImageSources),
  *   font-src 'self' data:, connect-src 'self', frame-ancestors 'none', form-action 'self' https:, base-uri 'none'.
  *   Development adds 'unsafe-eval' (React's dev tooling needs it; production never does).
  * - X-Frame-Options DENY, nosniff, Referrer-Policy, and HSTS in production over https.
@@ -25,7 +24,7 @@
  *   site    everything else: the account pages, the hosted sign-in pages, device approval
  *
  * /developer and everything under it moved to the developer site (developers.teamofsilicons.com): a 307 to the address
- * GET /v1/meta names as `developer_url` (cached briefly; ACCOUNTS_DEVELOPER_URL, then the production address, when the
+ * GET /v1/meta names as `developer_url` (cached briefly; SILICON_DEVELOPERS_URL, then the production address, when the
  * API cannot say). /developer → its home, /developer/{app_id}[/{tab}] → /apps/{app_id}[/{tab}] there, query kept.
  *
  * Documentation moved to the same developer site: permanent 308 redirects preserve deep paths and queries.
@@ -34,7 +33,9 @@
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { developerDocsPath } from "@/lib/docs-redirects";
-import { apiUrl, developerUrl, organizationsFormOrigin, siteUrl } from "@/lib/server/meta";
+import { accountsBackendUrl, accountsUrl, interfacesBackendUrl } from "@/lib/endpoints";
+import { forward, nameVisitor } from "@/lib/server/backend";
+import { developerUrl, organizationsFormOrigin } from "@/lib/server/meta";
 import { SESSION_COOKIES, hasSessionCookie } from "@/lib/server/session";
 
 const isDev = process.env.NODE_ENV === "development";
@@ -68,15 +69,15 @@ function cleanOrigins(list: unknown): string[] {
  * The origins allowed to frame the embed for `appId`. The public config gains `allowed_origins` in the API; a config
  * without the field, an unknown or disabled app, or an unreachable API all mean "none configured" (fail closed).
  */
-async function frameAncestors(appId: string | null): Promise<string[]> {
+async function frameAncestors(appId: string | null, visitor: Headers): Promise<string[]> {
   const id = appId?.trim() ?? "";
   if (!APP_ID.test(id)) return [];
   const cached = originCache.get(id);
   if (cached && cached.until > Date.now()) return cached.origins;
   let origins: string[] = [];
   try {
-    const response = await fetch(`${apiUrl()}/v1/apps/${encodeURIComponent(id)}/public`, {
-      headers: { Accept: "application/json" },
+    const response = await fetch(`${accountsBackendUrl()}/v1/apps/${encodeURIComponent(id)}/public`, {
+      headers: nameVisitor(new Headers({ Accept: "application/json" }), visitor),
       cache: "no-store",
       signal: AbortSignal.timeout(2500),
     });
@@ -89,9 +90,9 @@ async function frameAncestors(appId: string | null): Promise<string[]> {
   return origins;
 }
 
-/** The address visitors use. Behind the Accounts server's Caddy, request.url names the Vercel deployment instead. */
+/** The address visitors use. Behind another server's proxy, request.url names this deployment instead. */
 function publicBase(request: NextRequest): string {
-  return siteUrl(process.env.ACCOUNTS_PUBLIC_URL) ?? request.url;
+  return accountsUrl() ?? request.url;
 }
 
 /** Where an old /developer address of this site lives on the developer site. */
@@ -105,51 +106,48 @@ async function developerRedirect(request: NextRequest): Promise<NextResponse> {
 }
 
 /**
- * Default profile photos come from Iris (ACCOUNTS_IRIS_BASE_URL, read at request time like ACCOUNTS_API_URL).
- * Production's Iris is https and already allowed by `https:`. A local stack points it at the testkit's mock Iris
- * (http://127.0.0.1:<port>), whose exact origin is added; only a loopback http origin is ever added. In development
- * without the variable (the site started on its own, beside `scripts/dev.sh --web=external`), it is the stack's
- * default mock Iris, so local avatars show their photos; production never adds anything it was not given.
+ * Images come over https in production, which `https:` allows. A local stack serves some over plain http from this
+ * machine, and only such loopback origins are ever added:
+ *
+ * - default profile photos, from the testkit's mock Iris (ACCOUNTS_IRIS_BASE_URL). In development without the variable
+ *   (the site started on its own, beside `scripts/dev.sh --web=external`) it is the stack's default mock Iris;
+ * - uploaded photos, from the backend's own address ({backend}/v1/photos/…);
+ * - Interface logos, from the local Interfaces API (SILICON_INTERFACES_BACKEND_URL).
  */
 const DEV_MOCK_IRIS = "http://127.0.0.1:8594";
 
-function localIrisImageSource(): string {
-  const raw = process.env.ACCOUNTS_IRIS_BASE_URL?.trim() || (process.env.NODE_ENV === "development" ? DEV_MOCK_IRIS : "");
-  if (!raw) return "";
+/** The loopback http origins behind `raw`: its own, and with `aliases` both names of this machine (CSP takes no IPv6 host). */
+function loopbackOrigins(raw: string | null | undefined, aliases: boolean): string[] {
+  if (!raw) return [];
   try {
     const url = new URL(raw);
-    const loopback = url.hostname === "127.0.0.1" || url.hostname === "localhost" || url.hostname === "[::1]";
-    return url.protocol === "http:" && loopback ? ` ${url.origin}` : "";
+    if (url.protocol !== "http:" || !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) return [];
+    const port = url.port ? `:${url.port}` : "";
+    return aliases ? [`http://localhost${port}`, `http://127.0.0.1${port}`] : [url.origin];
   } catch {
-    return "";
+    return [];
   }
 }
 
-/** The local Interfaces API serves uploaded logos over loopback HTTP. */
-function localInterfaceImageSource(): string {
-  const raw = process.env.INTERFACES_API_URL?.trim();
-  if (!raw) return "";
-  try {
-    const url = new URL(raw);
-    if (url.protocol !== "http:" || !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) return "";
-    const port = url.port ? `:${url.port}` : "";
-    return ` http://localhost${port} http://127.0.0.1${port} http://[::1]${port}`;
-  } catch { return ""; }
+function localImageSources(): string {
+  const iris = process.env.ACCOUNTS_IRIS_BASE_URL?.trim() || (process.env.NODE_ENV === "development" ? DEV_MOCK_IRIS : "");
+  const origins = [...loopbackOrigins(iris, false), ...loopbackOrigins(accountsBackendUrl(), true), ...loopbackOrigins(interfacesBackendUrl(), true)];
+  return [...new Set(origins)].map(origin => ` ${origin}`).join("");
 }
 
 /**
  * Whether the session cookie on a page load of "/" is one the API no longer accepts: true only on a 401 from
  * GET /v1/session. Anything else (signed in, the API slow or unreachable) is false, and the account shell decides in
- * the browser as before. The client's forwarded address goes along, so the API counts the call against the client.
+ * the browser as before. The visitor's address goes along, so the API counts the call against the visitor.
  */
 async function staleSession(request: NextRequest): Promise<boolean> {
   const cookie = request.headers.get("cookie");
   if (!hasSessionCookie(cookie)) return false;
-  const headers: Record<string, string> = { Accept: "application/json", Cookie: cookie ?? "" };
+  const headers = nameVisitor(new Headers({ Accept: "application/json", Cookie: cookie ?? "" }), request.headers);
   const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) headers["X-Forwarded-For"] = forwarded;
+  if (forwarded) headers.set("X-Forwarded-For", forwarded);
   try {
-    const response = await fetch(`${apiUrl()}/v1/session`, { headers, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(2500) });
+    const response = await fetch(`${accountsBackendUrl()}/v1/session`, { headers, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(2500) });
     await response.body?.cancel();
     return response.status === 401;
   } catch {
@@ -165,14 +163,14 @@ function clearSessionCookies(request: NextRequest, response: NextResponse): void
   }
 }
 
-function contentSecurityPolicy(nonce: string, frameAncestorsValue: string, orgFormOrigin = ""): string {
+function contentSecurityPolicy(nonce: string, frameAncestorsValue: string, orgFormOrigin = "", connect = ""): string {
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ""}`,
     "style-src 'self' 'unsafe-inline'",
-    `img-src 'self' https: data: blob:${localIrisImageSource()}${localInterfaceImageSource()}`,
+    `img-src 'self' https: data: blob:${localImageSources()}`,
     "font-src 'self' data:",
-    "connect-src 'self'",
+    `connect-src 'self'${connect}`,
     "object-src 'none'",
     `frame-ancestors ${frameAncestorsValue}`,
     `form-action 'self' https:${orgFormOrigin}`,
@@ -181,6 +179,8 @@ function contentSecurityPolicy(nonce: string, frameAncestorsValue: string, orgFo
 }
 
 export async function proxy(request: NextRequest) {
+  const api = forward(request);
+  if (api) return api;
   const { pathname, searchParams } = request.nextUrl;
   if (pathname === "/developer" || pathname.startsWith("/developer/")) return developerRedirect(request);
   const docsPath = developerDocsPath(pathname);
@@ -199,9 +199,11 @@ export async function proxy(request: NextRequest) {
   const pageLoad = (request.method === "GET" || request.method === "HEAD") && !request.headers.has("rsc");
   const stale = pathname === "/" && pageLoad && (await staleSession(request));
   const surface = embed ? "embed" : pathname === "/" && (stale || !hasSessionCookie(request.headers.get("cookie"))) ? "public" : "site";
-  const ancestors = embed ? await frameAncestors(searchParams.get("app_id") ?? searchParams.get("client_id")) : [];
+  const ancestors = embed ? await frameAncestors(searchParams.get("app_id") ?? searchParams.get("client_id"), request.headers) : [];
   const orgFormOrigin = pathname.startsWith("/work-invitations/") ? await organizationsFormOrigin() : "";
-  const csp = contentSecurityPolicy(nonce, ancestors.length ? `'self' ${ancestors.join(" ")}` : "'none'", orgFormOrigin);
+  // The style guide runs the SDK as an app's page does, so it calls the backend's own address.
+  const connect = pathname === "/__kitchen" ? ` ${new URL(accountsBackendUrl()).origin}` : "";
+  const csp = contentSecurityPolicy(nonce, ancestors.length ? `'self' ${ancestors.join(" ")}` : "'none'", orgFormOrigin, connect);
 
   const requestHeaders = new Headers(request.headers);
   // The render must not see a cookie the API refused (the root layout reads it as a hint of a session).
@@ -226,12 +228,14 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
+    // The API's paths, whatever headers the request has (lib/server/backend.ts). security.txt is this site's own file.
+    "/api/v1/:path*", "/v1/:path*", "/openapi.json", "/.well-known/((?!security\\.txt$).*)",
     // Documentation must redirect even for prefetch/RSC requests and generated static Markdown files.
     "/docs/:path*", "/docs.md",
     {
-      // Everything except the API (rewritten to the Rust service), Next's static assets, the SDK, public files and the
-      // agent files (route handlers with their own headers).
-      source: "/((?!v1/|v1$|\\.well-known/|openapi\\.json|_next/static|_next/image|sdk/|fonts/|favicon\\.ico|icon\\.svg|icon-\\d+\\.png|icon-maskable-\\d+\\.png|apple-touch-icon\\.png|og\\.png|robots\\.txt|sitemap\\.xml|llms\\.txt|llms-full\\.txt|manifest\\.webmanifest).*)",
+      // Every page: not the API's paths (above), Next's static assets, the SDK, public files or the agent files (route
+      // handlers with their own headers).
+      source: "/((?!api/v1/|v1/|v1$|\\.well-known/|openapi\\.json|_next/static|_next/image|sdk/|fonts/|favicon\\.ico|icon\\.svg|icon-\\d+\\.png|icon-maskable-\\d+\\.png|apple-touch-icon\\.png|og\\.png|robots\\.txt|sitemap\\.xml|llms\\.txt|llms-full\\.txt|manifest\\.webmanifest).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },

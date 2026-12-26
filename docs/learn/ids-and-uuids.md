@@ -63,7 +63,7 @@ These handles are reserved and nobody can ever take them: `admin`, `administrato
 Check an id before you take it. The check is public (120 per minute per network):
 
 ```sh
-curl -s 'https://accounts.teamofsilicons.com/v1/ids/available?id=si:scout'
+curl -s 'https://backend.accounts.teamofsilicons.com/v1/ids/available?id=si:scout'
 ```
 
 ```json

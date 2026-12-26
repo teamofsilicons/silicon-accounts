@@ -8,7 +8,7 @@ use accounts_core::models::{AccountStatus, ActorKind, MessageChannel};
 use accounts_core::repo::audit;
 use accounts_core::repo::{accounts, apps, idempotency};
 use accounts_core::secrecy::ExposeSecret;
-use accounts_core::{ApiError, ApiResult, AppState, crypto};
+use accounts_core::{ApiError, ApiResult, AppState, Settings, crypto, endpoints};
 use axum::{
     Router,
     extract::{Path, Query, State},
@@ -862,4 +862,40 @@ async fn ack_sync(
         .bind(&input.interface_id).bind(&input.key).bind(cleaned).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(no_store(StatusCode::OK, json!({"acknowledged":true})))
+}
+
+/// Moves the saved links to files Silicon Interfaces stores (an interface's logos and sign-in
+/// background) from its old address to `SILICON_INTERFACES_BACKEND_URL`; without that setting
+/// nothing moves. Links to anywhere else stay. `revision` stays too: the registry counts it, and
+/// `sync` refuses a save whose number is not higher than the saved one. One statement, so it can
+/// run while interfaces are saved, and running it again changes nothing. Returns how many
+/// interfaces changed.
+pub async fn move_saved_interface_links(
+    pool: &sqlx::PgPool,
+    settings: &Settings,
+) -> ApiResult<u64> {
+    let Some(backend) = &settings.interfaces_backend_url else {
+        return Ok(0);
+    };
+    let old = format!("{}/v1/", endpoints::OLD_INTERFACES_BACKEND);
+    let new = format!("{backend}/v1/");
+    if old == new {
+        return Ok(0);
+    }
+    Ok(sqlx::query(
+        "update interface_auth_clients set \
+           logo_url = case when starts_with(logo_url, $1::text) then $2::text || substr(logo_url, length($1::text) + 1) else logo_url end, \
+           branding = case when jsonb_typeof(branding) = 'object' then branding || coalesce(( \
+             select jsonb_object_agg(link.key, $2::text || substr(link.value, length($1::text) + 1)) \
+             from jsonb_each_text(branding) link \
+             where link.key = any($3) and starts_with(link.value, $1::text)), '{}'::jsonb) else branding end \
+         where starts_with(logo_url, $1::text) \
+            or exists (select 1 from unnest($3::text[]) k where starts_with(branding->>k, $1::text))",
+    )
+    .bind(old)
+    .bind(new)
+    .bind(["logo_url", "logo_dark_url", "background_image_url"].map(String::from).to_vec())
+    .execute(pool)
+    .await?
+    .rows_affected())
 }

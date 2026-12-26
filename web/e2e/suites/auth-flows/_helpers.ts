@@ -21,7 +21,7 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 import type { BrowserContext, Page } from "@playwright/test";
-import { codeFor, fakeApp, json, lastSeq, sql, type Env } from "../../lib";
+import { codeFor, fakeApp, json, lastSeq, sql, siteAddress, type Env } from "../../lib";
 
 export { fakeApp };
 
@@ -253,7 +253,7 @@ export class Browserish {
   ) {}
 
   async call<T = unknown>(method: string, pathOrUrl: string, options: CallOptions = {}): Promise<Reply<T>> {
-    const url = /^https?:\/\//.test(pathOrUrl) ? pathOrUrl : `${this.env.site}${pathOrUrl}`;
+    const url = /^https?:\/\//.test(pathOrUrl) ? pathOrUrl : siteAddress(this.env.site, pathOrUrl);
     const headers: Record<string, string> = { accept: "application/json", "x-forwarded-for": this.ip, ...options.headers };
     let body: string | undefined;
     if (options.json !== undefined) {
@@ -607,7 +607,7 @@ export const revoke = (env: Env, appId: string, token: string, options: AppCallO
 
 export async function userinfo(env: Env, accessToken: string): Promise<Reply<Record<string, unknown> & ApiErrorBody>> {
   const started = performance.now();
-  const response = await fetch(`${env.site}/v1/userinfo`, { headers: { authorization: `Bearer ${accessToken}`, accept: "application/json" } });
+  const response = await fetch(`${env.site}/api/v1/userinfo`, { headers: { authorization: `Bearer ${accessToken}`, accept: "application/json" } });
   const text = await response.text();
   return { status: response.status, body: parseBody(text) as Record<string, unknown> & ApiErrorBody, headers: response.headers, location: null, ms: performance.now() - started, text };
 }
@@ -615,7 +615,7 @@ export async function userinfo(env: Env, accessToken: string): Promise<Reply<Rec
 /** A JSON call to accounts-api /v1 as the fake app (HTTP Basic with its fixed secret), through the site. */
 export async function asApp<T = unknown>(env: Env, appId: string, method: string, path: string, payload?: unknown, headers: Record<string, string> = {}): Promise<Reply<T>> {
   const started = performance.now();
-  const response = await fetch(`${env.site}${path}`, {
+  const response = await fetch(siteAddress(env.site, path), {
     method,
     headers: {
       accept: "application/json",

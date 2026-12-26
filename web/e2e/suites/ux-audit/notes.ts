@@ -37,26 +37,27 @@ async function uploadPng(page: Page, path: string): Promise<{ status: number; bo
 export const journeys: Journey[] = [
   {
     name: "ux-audit-notes-proxy",
-    title: "UX notes 4 and 5: /v1 and /.well-known through the site (no page CSP), a 12 MB import body through the proxy, the config (52mb, 5 min, agentRules off), Set-Cookie, absolute Location, Origin and X-Forwarded-For unchanged",
+    title: "UX notes 4 and 5: /api/v1 and /.well-known through the site, the API's other paths 404 there (no page CSP), a 12 MB import body through the proxy, the config (52mb, 5 min, agentRules off), Set-Cookie, absolute Location, Origin and X-Forwarded-For unchanged",
     timeoutMs: 600_000,
     async run(ctx) {
       const { env, results } = ctx;
-      const meta = await json<{ public_url?: string; docs_url?: string }>(`${env.site}/v1/meta`);
-      results.check("note 4: /v1/* is rewritten to accounts-api (GET /v1/meta through the site)", meta.status === 200 && meta.body.public_url === env.site, `${meta.status} ${JSON.stringify(meta.body).slice(0, 160)}`);
+      const meta = await json<{ public_url?: string; docs_url?: string }>(`${env.site}/api/v1/meta`);
+      results.check("note 4: /api/v1/* is forwarded to accounts-api (GET /api/v1/meta on the site)", meta.status === 200 && meta.body.public_url === env.site, `${meta.status} ${JSON.stringify(meta.body).slice(0, 160)}`);
       const discovery = await json<{ issuer?: string; jwks_uri?: string }>(`${env.site}/.well-known/openid-configuration`);
-      results.check("note 4: /.well-known/* is rewritten to accounts-api (OIDC discovery through the site)", discovery.status === 200 && typeof discovery.body.issuer === "string", `${discovery.status} ${JSON.stringify(discovery.body).slice(0, 160)}`);
+      results.check("note 4: /.well-known/* is forwarded to accounts-api (OIDC discovery through the site)", discovery.status === 200 && typeof discovery.body.issuer === "string", `${discovery.status} ${JSON.stringify(discovery.body).slice(0, 160)}`);
       const page0 = await fetch(`${env.site}/sign-in`);
       const pageCsp = page0.headers.get("content-security-policy") ?? "";
       const apiCsp = meta.headers.get("content-security-policy") ?? "";
       const wellKnownCsp = discovery.headers.get("content-security-policy") ?? "";
       results.check("note 5: pages carry the nonce CSP of proxy.ts", /'nonce-/.test(pageCsp), pageCsp.slice(0, 160));
-      results.check("note 5: /v1 and /.well-known answers never pass through proxy.ts (no page nonce CSP on them)", !/'nonce-/.test(apiCsp) && !/'nonce-/.test(wellKnownCsp), `v1: ${apiCsp || "(none)"} | well-known: ${wellKnownCsp || "(none)"}`);
+      results.check("note 5: /api/v1 and /.well-known answers keep the API's own CSP (no page nonce CSP on them)", !/'nonce-/.test(apiCsp) && !/'nonce-/.test(wellKnownCsp), `v1: ${apiCsp || "(none)"} | well-known: ${wellKnownCsp || "(none)"}`);
 
       const config = readFileSync(join(E2E_DIR, "..", "next.config.ts"), "utf8");
       results.check("note 4: next.config.ts sets proxyClientMaxBodySize '52mb' and proxyTimeout 300_000", /proxyClientMaxBodySize:\s*["']52mb["']/.test(config) && /proxyTimeout:\s*300_?000/.test(config), (config.match(/experimental:\s*\{[^}]*\}/)?.[0] ?? "no experimental block").replace(/\s+/g, " "));
       results.check("note 4: next.config.ts sets agentRules: false", /agentRules:\s*false/.test(config));
-      // Every /.well-known path but security.txt (the site's own) and /openapi.json go to the API too.
-      results.check("note 4: next.config.ts rewrites /v1/:path*, /.well-known/:path (but security.txt) and /openapi.json to ACCOUNTS_API_URL", /source:\s*["']\/v1\/:path\*["']/.test(config) && /source:\s*["']\/\.well-known\/:path\(\(\?!security\\\\\.txt\$\)\.\+\)["']/.test(config) && /source:\s*["']\/openapi\.json["']/.test(config));
+      // The rest of the API is on the backend's own address; security.txt is the site's own.
+      const statuses = await Promise.all(["/v1/meta", "/v1/me", "/openapi.json"].map(async path => (await fetch(`${env.site}${path}`)).status));
+      results.check("note 4: /v1/* and /openapi.json answer 404 on the page address", statuses.every(status => status === 404), statuses.join(", "));
 
       // A 12 MB import through the site's proxy (Next cuts proxied bodies at 10 MB by default: a 500 after 30 s).
       const owner = await signedInCarbon(ctx, "uxa.notes.big");
@@ -68,7 +69,7 @@ export const journeys: Journey[] = [
       const rows = Array.from({ length: 90_000 }, (_, i) => ({ email: `uxa.big.${i}.${appId}@example.test`, display_name: `Imported Carbon number ${i} with a longer name`, external_id: `ext-${appId}-${i}` }));
       const body = JSON.stringify({ rows, options: { dry_run: true } });
       const started = Date.now();
-      const big = await owner.page.request.post(`${env.site}/v1/apps/${appId}/imports`, { headers: { "content-type": "application/json", origin: env.site, "idempotency-key": `uxa-big-${appId}` }, data: body, timeout: 120_000 }).catch(error => error as Error);
+      const big = await owner.page.request.post(`${env.site}/api/v1/apps/${appId}/imports`, { headers: { "content-type": "application/json", origin: env.site, "idempotency-key": `uxa-big-${appId}` }, data: body, timeout: 120_000 }).catch(error => error as Error);
       const ms = Date.now() - started;
       if (big instanceof Error) results.check("note 4: a 12 MB import body reaches accounts-api through the site", false, big.message.slice(0, 300));
       else {
@@ -90,7 +91,7 @@ export const journeys: Journey[] = [
         }
       }
 
-      // Location, Origin and X-Forwarded-For through the rewrite. A provider's callback lands on the site's
+      // Location, Origin and X-Forwarded-For through the site. A provider's callback lands on the site's
       // /v1/oauth/callback/{provider}, and accounts-api answers it with a 302 to the flow page.
       {
         const context = await auditContext(ctx.browser);
@@ -108,7 +109,7 @@ export const journeys: Journey[] = [
         results.check("note 5: the API's absolute Location passes through the site unchanged (Google's callback → 302 to the flow page)", !!answer && answer.status() >= 300 && answer.status() < 400 && location.startsWith(`${env.site}/authorize/flow/`) && answer.url().startsWith(`${env.site}/v1/oauth/callback/google`), `${answer?.status()} ${answer?.url().slice(0, 80)} → ${location.slice(0, 120)}`);
         await context.close();
       }
-      const foreign = await owner.page.request.patch(`${env.site}/v1/me`, { headers: { "content-type": "application/json", origin: "https://evil.example" }, data: { display_name: "Not me" } });
+      const foreign = await owner.page.request.patch(`${env.site}/api/v1/me`, { headers: { "content-type": "application/json", origin: "https://evil.example" }, data: { display_name: "Not me" } });
       const foreignBody = await foreign.text();
       results.check("note 5: Origin passes through unchanged (a cookie mutation from a foreign Origin is refused 403 origin_not_allowed)", foreign.status() === 403 && /origin_not_allowed/.test(foreignBody), `${foreign.status()} ${foreignBody.slice(0, 160)}`);
       const ip = `10.250.${Math.floor(Math.random() * 250)}.${1 + Math.floor(Math.random() * 250)}`;
@@ -153,9 +154,9 @@ export const journeys: Journey[] = [
     title: "UX note 7: allowed_origins, docs_url, ids/available for= (a custodian reclaims a Silicon's old id), a Silicon photo by its custodian, the sign-up photo, Not you? clearing the sign-up cookie, the telemetry opt-out header and cookie, Silicon history titles with meta.silicon",
     async run(ctx) {
       const { env, results, browser } = ctx;
-      const pub = await json<{ allowed_origins?: string[] }>(`${env.site}/v1/apps/briefcase/public`);
+      const pub = await json<{ allowed_origins?: string[] }>(`${env.site}/api/v1/apps/briefcase/public`);
       results.check("note 7: an app's public config lists allowed_origins", Array.isArray(pub.body.allowed_origins) && pub.body.allowed_origins.includes(new URL(env.apps).origin), JSON.stringify(pub.body.allowed_origins));
-      const meta = await json<{ docs_url?: string }>(`${env.site}/v1/meta`);
+      const meta = await json<{ docs_url?: string }>(`${env.site}/api/v1/meta`);
       results.check("note 7: /v1/meta has docs_url", typeof meta.body.docs_url === "string" && /^https?:\/\//.test(meta.body.docs_url), String(meta.body.docs_url));
 
       // A custodian, a Silicon whose id changes, and the reclaim check with for=.
@@ -195,7 +196,7 @@ export const journeys: Journey[] = [
       await sleep(600);
       const seen: Array<{ url: string; header: string | null }> = [];
       page.on("request", request => {
-        if (request.url().startsWith(`${env.site}/v1/`)) seen.push({ url: request.url(), header: request.headers()["x-accounts-telemetry"] ?? null });
+        if (request.url().startsWith(`${env.site}/api/v1/`)) seen.push({ url: request.url(), header: request.headers()["x-accounts-telemetry"] ?? null });
       });
       await page.goto(`${env.site}/apps`);
       await page.locator("main").first().waitFor({ timeout: 30_000 });

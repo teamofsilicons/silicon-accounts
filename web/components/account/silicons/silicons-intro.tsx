@@ -21,12 +21,10 @@ import { useEffect, useState, type CSSProperties, type KeyboardEvent, type Point
 import { ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
 import { Button } from "@teamofsilicons/silicon-ui/button";
 import { ButtonLink } from "@/components/foundation/button-link";
+import { ADDRESSES } from "@/lib/endpoints";
 import { CopyChip } from "../home-identity";
 import { AppsShot, CareShot, IdShot, KeyShot, MeetShot } from "./stories/shots";
 import styles from "./silicons-intro.module.css";
-
-/** Silicon Starter: the registry of ready-made Silicons (starters), genes, ISIs and functions. */
-export const STARTER_URL = "https://starter.teamofsilicons.com";
 
 /** How long one beat plays before the next. */
 const BEAT_MS = 5000;
@@ -169,7 +167,7 @@ export function SiliconsIntro({ carbonId, onCreate }: { carbonId: string | null;
                   <span className={styles.wayTitle}>Start from a Starter</span>
                   <span className={styles.wayLine}>Pick a ready-made Silicon on Silicon Starter and run it with Silicon.</span>
                 </span>
-                <ButtonLink href={STARTER_URL} external variant="secondary" size="sm">Browse Starters</ButtonLink>
+                <ButtonLink href={ADDRESSES.starter} external variant="secondary" size="sm">Browse Starters</ButtonLink>
               </li>
               <li className={styles.way}>
                 <span className={styles.wayWords}>

@@ -23,6 +23,7 @@ import { Skeleton } from "@teamofsilicons/silicon-ui/skeleton";
 import { Page } from "@/components/foundation/layout/layout";
 import type { ManagedSilicon } from "@/lib/api/types";
 import { useRegisterCommands } from "@/lib/commands";
+import { ADDRESSES } from "@/lib/endpoints";
 import { paths } from "@/lib/navigation";
 import { useMe } from "@/lib/query/session";
 import { SiliconRequests } from "../home-needs";
@@ -35,7 +36,7 @@ import { dismissReveal, usePendingReveals, type Reveal } from "../parts/reveals"
 import { SecretReveal } from "../parts/secret-reveal";
 import { SiliconCard } from "../parts/silicon-card";
 import { PageBar } from "@teamofsilicons/silicon-ui/page-bar";
-import { STARTER_URL, SiliconsIntro } from "./silicons-intro";
+import { SiliconsIntro } from "./silicons-intro";
 import styles from "./silicons.module.css";
 
 /** Creating a Silicon: its own page (Anil, 2026-11-01: a page, not a side panel). */
@@ -145,7 +146,7 @@ function AddSilicon({ onCreate }: { onCreate: () => void }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent>
         <DropdownMenuItem className={styles.tight} icon={<Plus size={15} strokeWidth={2} />} onSelect={onCreate}>Create one here</DropdownMenuItem>
-        <DropdownMenuItem className={styles.tight} icon={<ArrowUpRight size={15} strokeWidth={2} />} onSelect={() => window.open(STARTER_URL, "_blank", "noopener")}>Start from a Starter</DropdownMenuItem>
+        <DropdownMenuItem className={styles.tight} icon={<ArrowUpRight size={15} strokeWidth={2} />} onSelect={() => window.open(ADDRESSES.starter, "_blank", "noopener")}>Start from a Starter</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenuRoot>
   );

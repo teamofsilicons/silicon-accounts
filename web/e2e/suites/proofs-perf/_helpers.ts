@@ -18,7 +18,7 @@ import { availableParallelism, loadavg } from "node:os";
 import { join } from "node:path";
 import type { BrowserContext, Page } from "@playwright/test";
 import type { Ctx } from "../../context";
-import { REPO_ROOT, api, codeFor, fakeApp, json, lastSeq, randomIp, sleep, sql, tag, type Env, type JsonAnswer } from "../../lib";
+import { REPO_ROOT, api, codeFor, fakeApp, json, lastSeq, randomIp, sleep, sql, tag, siteAddress, type Env, type JsonAnswer } from "../../lib";
 
 /* ------------------------------------------------------------------------------------------------------------------ */
 /* Apps                                                                                                                */
@@ -214,7 +214,7 @@ export class SiteSession {
     const all: Record<string, string> = { accept: "application/json", "x-forwarded-for": this.ip, origin: this.env.site, ...headers };
     if (body !== undefined) all["content-type"] = "application/json";
     if (this.jar.size) all.cookie = [...this.jar].map(([name, value]) => `${name}=${value}`).join("; ");
-    const response = await fetch(`${this.env.site}${path}`, { method, headers: all, redirect: "manual", ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    const response = await fetch(siteAddress(this.env.site, path), { method, headers: all, redirect: "manual", ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     for (const line of response.headers.getSetCookie()) {
       const [pair = ""] = line.split(";");
       const at = pair.indexOf("=");

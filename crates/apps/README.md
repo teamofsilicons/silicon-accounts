@@ -39,7 +39,7 @@ Read in `crates/core/src/config.rs`:
 
 - `ACCOUNTS_INTERNAL_TOKEN`: the shared secret of the `/v1/internal/apps…` calls. Without it they are off.
 - `ACCOUNTS_INTERFACES_INTERNAL_TOKEN`: the same for `/v1/internal/interfaces/…`.
-- `ACCOUNTS_SILICON_APPS_URL`, `ACCOUNTS_DEVELOPER_URL`, `ACCOUNTS_PUBLIC_URL`: links in answers and emails.
+- `SILICON_APPS_URL`, `SILICON_DEVELOPERS_URL`, `ACCOUNTS_PUBLIC_URL`: links in answers and emails.
 - `ACCOUNTS_REPORT_RECIPIENTS`: who gets the bug reports and review requests that Silicon Apps mails through here.
 - `ACCOUNTS_IRIS_BASE_URL`: the service that draws default photos.
 

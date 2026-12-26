@@ -17,16 +17,8 @@ fn stderr(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).into_owned()
 }
 
-fn silicon_login(env: &Env, mock: &Mock, stk: &str, extra: &[&str]) -> Output {
-    let mut args = vec![
-        "--url",
-        mock.url.as_str(),
-        "login",
-        "--silicon",
-        "si:scout",
-        "--stk-stdin",
-        "--json",
-    ];
+fn silicon_login(env: &Env, stk: &str, extra: &[&str]) -> Output {
+    let mut args = vec!["login", "--silicon", "si:scout", "--stk-stdin", "--json"];
     args.extend_from_slice(extra);
     env.cmd()
         .args(&args)
@@ -35,8 +27,8 @@ fn silicon_login(env: &Env, mock: &Mock, stk: &str, extra: &[&str]) -> Output {
         .unwrap()
 }
 
-fn carbon_login(env: &Env, mock: &Mock) {
-    let base = ["--url", mock.url.as_str(), "login", "--email", CARBON_EMAIL];
+fn carbon_login(env: &Env) {
+    let base = ["login", "--email", CARBON_EMAIL];
     env.cmd().args(base).arg("--json").assert().success();
     env.cmd()
         .args(base)
@@ -48,15 +40,15 @@ fn carbon_login(env: &Env, mock: &Mock) {
 #[test]
 fn login_checks_a_stored_session_before_reusing_it() {
     let mock = Mock::start();
-    let (fresh, with_app, stale) = (Env::new(), Env::new(), Env::new());
+    let (fresh, with_app, stale) = (Env::at(&mock), Env::at(&mock), Env::at(&mock));
     for env in [&fresh, &with_app, &stale] {
-        let output = silicon_login(env, &mock, STK, &[]);
+        let output = silicon_login(env, STK, &[]);
         assert!(output.status.success(), "{}", stderr(&output));
     }
 
     // Alive: reused after the service confirmed it (verified), no second sign-in.
     let logins = mock.count("POST", "/v1/silicons/login");
-    let again = silicon_login(&fresh, &mock, STK, &[]);
+    let again = silicon_login(&fresh, STK, &[]);
     assert!(again.status.success(), "{}", stderr(&again));
     let json = stdout_json(&again);
     assert_eq!(json["authenticated"], true);
@@ -69,7 +61,7 @@ fn login_checks_a_stored_session_before_reusing_it() {
     mock.rotate_stk(rotated);
 
     // The new STK, where a session from before the rotation is stored: a real sign-in.
-    let output = silicon_login(&fresh, &mock, rotated, &[]);
+    let output = silicon_login(&fresh, rotated, &[]);
     assert!(output.status.success(), "{}", stderr(&output));
     let json = stdout_json(&output);
     assert_eq!(json["authenticated"], true);
@@ -88,12 +80,12 @@ fn login_checks_a_stored_session_before_reusing_it() {
     assert_eq!(status["verified"], true);
 
     // …with --app: signs in and prints the token, not session_ended.
-    let output = silicon_login(&with_app, &mock, rotated, &["--app", "remind"]);
+    let output = silicon_login(&with_app, rotated, &["--app", "remind"]);
     assert!(output.status.success(), "{}", stderr(&output));
     assert_eq!(stdout_json(&output)["slt"], "slt_test_token");
 
     // The old STK: refused, never "authenticated" on the strength of the dead stored session.
-    let output = silicon_login(&stale, &mock, STK, &[]);
+    let output = silicon_login(&stale, STK, &[]);
     assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
     assert_eq!(stdout_json(&output)["error"]["code"], "invalid_credentials");
 }
@@ -101,8 +93,8 @@ fn login_checks_a_stored_session_before_reusing_it() {
 #[test]
 fn login_where_the_session_was_revoked_elsewhere_starts_a_new_sign_in() {
     let mock = Mock::start();
-    let env = Env::new();
-    carbon_login(&env, &mock);
+    let env = Env::at(&mock);
+    carbon_login(&env);
 
     // Still alive: `silicon-accounts login` says so without a new sign-in.
     let output = env
@@ -142,8 +134,8 @@ fn login_where_the_session_was_revoked_elsewhere_starts_a_new_sign_in() {
 #[test]
 fn a_silicon_and_its_custodian_see_and_replay_its_webhook_deliveries() {
     let mock = Mock::start();
-    let silicon = Env::new();
-    assert!(silicon_login(&silicon, &mock, STK, &[]).status.success());
+    let silicon = Env::at(&mock);
+    assert!(silicon_login(&silicon, STK, &[]).status.success());
 
     // The tree has the commands.
     silicon
@@ -222,8 +214,8 @@ fn a_silicon_and_its_custodian_see_and_replay_its_webhook_deliveries() {
     assert!(message.contains("<IDS>"), "{message}");
 
     // The custodian, for the Silicon.
-    let custodian = Env::new();
-    carbon_login(&custodian, &mock);
+    let custodian = Env::at(&mock);
+    carbon_login(&custodian);
     let output = custodian
         .cmd()
         .args(["silicon", "webhook", "deliveries", "si:scout", "--json"])
@@ -266,9 +258,9 @@ fn a_silicon_and_its_custodian_see_and_replay_its_webhook_deliveries() {
 #[test]
 fn a_reader_that_closed_stdout_never_makes_the_cli_panic() {
     let mock = Mock::start();
-    let signed_in = Env::new();
-    assert!(silicon_login(&signed_in, &mock, STK, &[]).status.success());
-    let signed_out = Env::new();
+    let signed_in = Env::at(&mock);
+    assert!(silicon_login(&signed_in, STK, &[]).status.success());
+    let signed_out = Env::at(&mock);
     let cases: Vec<(&Env, Vec<&str>, i32)> = vec![
         (&signed_out, vec![], 0),
         (&signed_out, vec!["--json"], 0),
@@ -356,12 +348,12 @@ fn json_argument_errors_name_the_missing_argument() {
 #[test]
 fn report_diagnostics_never_make_a_message_too_long() {
     let mock = Mock::start();
-    let env = Env::new();
+    let env = Env::at(&mock);
     let typed = format!("edge {}", "e".repeat(9985));
     assert_eq!(typed.chars().count(), 9990);
     let output = env
         .cmd()
-        .args(["--url", &mock.url, "report", "-", "--json"])
+        .args(["report", "-", "--json"])
         .write_stdin(typed.clone())
         .output()
         .unwrap();
@@ -373,7 +365,7 @@ fn report_diagnostics_never_make_a_message_too_long() {
     // A short one carries them.
     let output = env
         .cmd()
-        .args(["--url", &mock.url, "report", "login is slow", "--json"])
+        .args(["report", "login is slow", "--json"])
         .output()
         .unwrap();
     assert!(output.status.success(), "{}", stderr(&output));
@@ -390,7 +382,7 @@ fn report_diagnostics_never_make_a_message_too_long() {
     // Over the limit as typed: refused before sending, with the typed length.
     let output = env
         .cmd()
-        .args(["--url", &mock.url, "report", "-", "--json"])
+        .args(["report", "-", "--json"])
         .write_stdin(format!("{typed}{}", "o".repeat(11)))
         .output()
         .unwrap();
@@ -409,16 +401,8 @@ fn report_diagnostics_never_make_a_message_too_long() {
 #[test]
 fn import_status_exits_1_for_a_failed_job_and_says_when_it_was_a_dry_run() {
     let mock = Mock::start();
-    let env = Env::new();
-    let app = [
-        "--url",
-        mock.url.as_str(),
-        "app",
-        "--app-id",
-        APP_ID,
-        "--app-secret",
-        APP_SECRET,
-    ];
+    let env = Env::at(&mock);
+    let app = ["app", "--app-id", APP_ID, "--app-secret", APP_SECRET];
     for wait in [true, false] {
         let mut args = app.to_vec();
         args.extend(["import", "status", "job-failed", "--json"]);
@@ -456,15 +440,8 @@ fn import_status_exits_1_for_a_failed_job_and_says_when_it_was_a_dry_run() {
 #[test]
 fn silicon_app_owner_uses_session_without_secret_and_server_keeps_authority() {
     let mock = Mock::start();
-    let env = Env::new();
-    let base = [
-        "--url",
-        mock.url.as_str(),
-        "--json",
-        "app",
-        "--app-id",
-        APP_ID,
-    ];
+    let env = Env::at(&mock);
+    let base = ["--json", "app", "--app-id", APP_ID];
     let missing = env
         .cmd()
         .args(base)
@@ -478,7 +455,7 @@ fn silicon_app_owner_uses_session_without_secret_and_server_keeps_authority() {
     );
     assert_eq!(mock.count("GET", "/v1/apps/briefcase"), 0);
 
-    assert!(silicon_login(&env, &mock, STK, &[]).status.success());
+    assert!(silicon_login(&env, STK, &[]).status.success());
     mock.state.lock().unwrap().app_owner_session = true;
     let before = env
         .cmd()
@@ -538,16 +515,8 @@ fn silicon_app_owner_uses_session_without_secret_and_server_keeps_authority() {
 #[test]
 fn a_sign_in_setup_change_that_changes_nothing_says_so() {
     let mock = Mock::start();
-    let env = Env::new();
-    let app = [
-        "--url",
-        mock.url.as_str(),
-        "app",
-        "--app-id",
-        APP_ID,
-        "--app-secret",
-        APP_SECRET,
-    ];
+    let env = Env::at(&mock);
+    let app = ["app", "--app-id", APP_ID, "--app-secret", APP_SECRET];
     let same = r#"{"redirect_uris":["http://127.0.0.1:8593/briefcase/callback"]}"#;
     let mut args = app.to_vec();
     args.extend(["config", "set", "-"]);
@@ -627,8 +596,8 @@ fn help_points_at_a_docs_topic_that_is_not_a_command() {
 #[test]
 fn custodians_manage_their_silicons_apps() {
     let mock = Mock::start();
-    let custodian = Env::new();
-    carbon_login(&custodian, &mock);
+    let custodian = Env::at(&mock);
+    carbon_login(&custodian);
     let output = custodian
         .cmd()
         .args(["silicon", "apps", "list", "si:scout", "--json"])
@@ -704,8 +673,8 @@ fn custodians_manage_their_silicons_apps() {
 #[test]
 fn silicons_sign_in_with_a_key() {
     let mock = Mock::start();
-    let custodian = Env::new();
-    carbon_login(&custodian, &mock);
+    let custodian = Env::at(&mock);
+    carbon_login(&custodian);
     let key_file = custodian.path().join("keys").join("scout.key");
     let output = custodian
         .cmd()
@@ -769,17 +738,10 @@ fn silicons_sign_in_with_a_key() {
         .stdout(predicate::str::contains("SHA256:abc"));
 
     // The Silicon signs in with the key: no STK anywhere.
-    let silicon = Env::new();
+    let silicon = Env::at(&mock);
     let output = silicon
         .cmd()
-        .args([
-            "--url",
-            &mock.url,
-            "login",
-            "--silicon",
-            "si:scout",
-            "--key",
-        ])
+        .args(["login", "--silicon", "si:scout", "--key"])
         .arg(&key_file)
         .arg("--json")
         .env_remove("ACCOUNTS_STK")
@@ -801,9 +763,9 @@ fn silicons_sign_in_with_a_key() {
         .success()
         .stdout(predicate::str::contains("si:scout"));
     // --key without a Silicon, or with an STK, is refused before anything is sent.
-    Env::new()
+    Env::at(&mock)
         .cmd()
-        .args(["--url", &mock.url, "login", "--key"])
+        .args(["login", "--key"])
         .arg(&key_file)
         .env_remove("ACCOUNTS_SILICON")
         .assert()
@@ -821,8 +783,8 @@ fn silicons_sign_in_with_a_key() {
 #[test]
 fn switching_to_a_linked_account_revokes_the_previous_session() {
     let mock = Mock::start();
-    let env = Env::new();
-    carbon_login(&env, &mock);
+    let env = Env::at(&mock);
+    carbon_login(&env);
     let output = env
         .cmd()
         .args(["linked-accounts", "switch", "si:scout", "--json"])
@@ -840,8 +802,8 @@ fn switching_to_a_linked_account_revokes_the_previous_session() {
 #[test]
 fn linking_with_an_empty_token_sends_nothing() {
     let mock = Mock::start();
-    let env = Env::new();
-    carbon_login(&env, &mock);
+    let env = Env::at(&mock);
+    carbon_login(&env);
     env.cmd()
         .args(["linked-accounts", "link", "--target-token-stdin"])
         .write_stdin("\n")
@@ -856,8 +818,8 @@ fn linking_with_an_empty_token_sends_nothing() {
 #[test]
 fn trusts_for_other_identity_providers_are_built_from_their_flags() {
     let mock = Mock::start();
-    let custodian = Env::new();
-    carbon_login(&custodian, &mock);
+    let custodian = Env::at(&mock);
+    carbon_login(&custodian);
     let add = |args: &[&str]| {
         let output = custodian
             .cmd()
@@ -1019,10 +981,10 @@ fn trusts_for_other_identity_providers_are_built_from_their_flags() {
     );
 
     // The providers are listed without a sign-in.
-    let anyone = Env::new();
+    let anyone = Env::at(&mock);
     anyone
         .cmd()
-        .args(["--url", &mock.url, "silicon", "trust", "providers"])
+        .args(["silicon", "trust", "providers"])
         .assert()
         .success()
         .stdout(predicate::str::contains("Microsoft Entra (entra)"))
@@ -1036,8 +998,8 @@ fn trusts_for_other_identity_providers_are_built_from_their_flags() {
 #[test]
 fn a_silicon_gets_a_jwt_svid_with_the_spiffe_flag() {
     let mock = Mock::start();
-    let env = Env::new();
-    let output = silicon_login(&env, &mock, STK, &[]);
+    let env = Env::at(&mock);
+    let output = silicon_login(&env, STK, &[]);
     assert!(output.status.success(), "{}", stderr(&output));
     let output = env
         .cmd()

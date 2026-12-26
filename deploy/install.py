@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Install a checksummed Accounts release on its dedicated AL2023 host (root via SSM)."""
-import argparse, hashlib, json, os, pathlib, pwd, shutil, subprocess, tarfile, time, urllib.request, urllib.parse
+import argparse, hashlib, json, os, pathlib, pwd, re, shutil, subprocess, tarfile, time, urllib.request, urllib.parse
 P=pathlib.Path
 
 def run(*cmd, **kw):
@@ -16,13 +16,15 @@ def env(path, values):
         return '"'+v.replace('\\','\\\\').replace('"','\\"')+'"'
     write(path,''.join(k+'='+quote(str(v))+'\n' for k,v in values.items()),0o600)
 
-# Silicon Accounts records no telemetry: these keys do nothing now (accounts-api warns when one is set).
-RETIRED=('ACCOUNTS_TELEMETRY_ENABLED','ACCOUNTS_TELEMETRY_TABLE_KEY')
+# Keys accounts-api no longer reads: telemetry, the built site, and the old names of other apps' addresses.
+RETIRED=('ACCOUNTS_TELEMETRY_ENABLED','ACCOUNTS_TELEMETRY_TABLE_KEY','ACCOUNTS_WEB_DIST','ACCOUNTS_DEVELOPER_URL','ACCOUNTS_SILICON_APPS_URL','ACCOUNTS_ORGANIZATIONS_URL','ACCOUNTS_TING_URL')
+# Where apps answer and have their pages (.env.example); the same names in every Silicon app.
+ADDRESS=re.compile(r'SILICON_[A-Z]+(_BACKEND)?_URL')
 
 def api_environment(secret):
-    # Every ACCOUNTS_* key of the secret except the retired ones, which never reach the host.
+    # Every ACCOUNTS_* key and app address of the secret except the retired ones, which never reach the host.
     for k in sorted(k for k in secret if k in RETIRED):print('Skipping retired '+k+'; remove it from the secret')
-    return {k:v for k,v in secret.items() if k.startswith('ACCOUNTS_') and k not in RETIRED}
+    return {k:v for k,v in secret.items() if (k.startswith('ACCOUNTS_') or ADDRESS.fullmatch(k)) and k not in RETIRED}
 
 def healthy(url):
     for _ in range(45):

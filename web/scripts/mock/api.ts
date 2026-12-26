@@ -1,12 +1,14 @@
 /**
  * A Playwright-side mock of the Silicon Accounts API for screenshots and page work without the Rust server.
- * `mockApi(page, options)` answers /v1/*, /healthz, /readyz and /.well-known/* inside the browser from the fixtures;
- * add or override routes per screen with `routes`. Unknown routes answer 404 with an API error body, like the server.
+ * `mockApi(page, options)` answers the API's paths inside the browser from the fixtures, wherever they are called: on
+ * the site (/api/v1/*, /.well-known/*) and on the backend's own address (/v1/*, for the SDK). Routes name the API's
+ * paths (/v1/me); add or override them per screen with `routes`. Unknown routes answer 404 with an API error body, like
+ * the server.
  *
  *   await mockApi(page, { as: "carbon", routes: [["GET /v1/me/apps", () => ({ json: { items: [], next_cursor: null } })]] });
  *
  * Requests the Next server makes itself (proxy.ts reading an app's allowed origins for the embed's frame-ancestors)
- * never reach the browser, so they go to the real ACCOUNTS_API_URL; scripts/screens.ts handles that for the style
+ * never reach the browser, so they go to the real SILICON_ACCOUNTS_BACKEND_URL; scripts/screens.ts handles that for the style
  * guide's embed samples.
  */
 import type { Page, Route } from "@playwright/test";
@@ -59,6 +61,8 @@ export function defaultRoutes(signedIn: boolean): MockRoute[] {
   return [
     ["GET /healthz", () => ({ text: "ok" })],
     ["GET /readyz", () => ({ json: { database: "ok" } })],
+    // The SDK learns the API's address here (CORS *, like the server).
+    ["GET /.well-known/openid-configuration", () => ({ json: { issuer: data.meta.public_url, token_endpoint: `${data.meta.backend_url}/v1/oauth/token` }, headers: { "access-control-allow-origin": "*" } })],
     ["GET /v1/meta", () => ({ json: data.meta })],
     ["GET /v1/session", auth(() => ({ json: data.session }))],
     ["GET /v1/session/accounts", auth(() => ({ json: { accounts: [{ ...data.carbonSummary, org: null, is_main: true }] } }))],
@@ -113,6 +117,7 @@ export async function mockApi(page: Page, options: MockOptions = {}): Promise<vo
   const handle = async (route: Route) => {
     const request = route.request();
     const url = new URL(request.url());
+    const path = url.pathname.replace(/^\/api(?=\/v1\/)/, "");
     let body: unknown = null;
     try {
       body = request.postDataJSON();
@@ -124,10 +129,10 @@ export async function mockApi(page: Page, options: MockOptions = {}): Promise<vo
     for (let index = table.length - 1; index >= 0; index--) {
       const entry = table[index];
       if (!entry || entry.method !== method) continue;
-      const match = entry.regex.exec(url.pathname);
+      const match = entry.regex.exec(path);
       if (!match) continue;
       const params = Object.fromEntries(entry.keys.map((key, i) => [key, decodeURIComponent(match[i + 1] ?? "")]));
-      const mockRequest: MockRequest = { method, path: url.pathname, params, query: url.searchParams, body };
+      const mockRequest: MockRequest = { method, path, params, query: url.searchParams, body };
       options.onRequest?.(mockRequest);
       const reply = await entry.handler(mockRequest);
       if (!reply) continue;
@@ -140,9 +145,9 @@ export async function mockApi(page: Page, options: MockOptions = {}): Promise<vo
         body: reply.text ?? JSON.stringify(reply.json ?? null),
       });
     }
-    const reply = apiError(404, "not_found", `${method} ${url.pathname} is not part of the mock API.`, "Add a route to the screen's mocks (see web/README.md).");
+    const reply = apiError(404, "not_found", `${method} ${path} is not part of the mock API.`, "Add a route to the screen's mocks (see web/README.md).");
     return route.fulfill({ status: 404, headers: { "content-type": "application/json", "x-request-id": "mock" }, body: JSON.stringify(reply.json) });
   };
 
-  await page.route(url => /^\/(v1|healthz|readyz|\.well-known)(\/|$)/.test(new URL(url).pathname), handle);
+  await page.route(url => /^\/((api\/)?v1|healthz|readyz|\.well-known)(\/|$)/.test(new URL(url).pathname), handle);
 }

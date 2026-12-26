@@ -51,15 +51,15 @@ export const journey: Journey = {
     await sleep(800);
     await shot(env, page, "a-03-home");
     results.check("the identity home shows the new c:id", (await page.locator("main").innerText()).includes(id), id);
-    const session = await page.request.get(`${env.site}/v1/session`);
+    const session = await page.request.get(`${env.site}/api/v1/session`);
     results.check("the session cookie works through the site's proxy", session.status() === 200, String(session.status()));
-    const me = (await (await page.request.get(`${env.site}/v1/me`)).json()) as { id?: string; uuid?: string; dob?: string; timezone?: string };
+    const me = (await (await page.request.get(`${env.site}/api/v1/me`)).json()) as { id?: string; uuid?: string; dob?: string; timezone?: string };
     results.check("GET /v1/me answers for the new Carbon", me.id === `c:${id}`, JSON.stringify(me).slice(0, 200));
     results.check("the account's timezone is the browser's", /Kolkata/.test(me.timezone ?? ""), String(me.timezone));
     const expectedDob = eighteenYearsAgoDate("Asia/Kolkata");
     results.check("the account's date of birth is exactly 18 years before the Carbon's own today", me.dob === expectedDob, `${me.dob} (want ${expectedDob})`);
     // Building apps lives on the developer site now: the account site says where it is and links there.
-    const meta = (await (await page.request.get(`${env.site}/v1/meta`)).json()) as { developer_url?: string };
+    const meta = (await (await page.request.get(`${env.site}/api/v1/meta`)).json()) as { developer_url?: string };
     results.check("GET /v1/meta names the developer site (developer_url)", meta.developer_url === env.developer, String(meta.developer_url));
     const developerLinks = await page.locator(`a[href^="${env.developer}"]`).evaluateAll(links => links.map(link => (link as HTMLAnchorElement).href));
     results.check("the account site's navigation links to the developer site", developerLinks.length > 0, developerLinks.slice(0, 3).join(" "));

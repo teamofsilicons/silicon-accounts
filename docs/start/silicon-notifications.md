@@ -70,7 +70,7 @@ STK rotation ends existing sign-ins, including Ting authority. The notification 
 
 The Accounts outbox commits with each account change. Worker claims are leased and completion is fenced. Retry keys and bodies stay unchanged after uncertain responses. Missing consent, unavailable Ting, and schema/authentication failures keep the notification queued with backoff; Ambiguous attempts stop after 13 days, before Ting’s 14-day deduplication window, and stay recorded as `ting_retry_window_ended` for operator reconciliation. Definitively rejected sends can keep waiting for consent. Receipt acceptance is separate from a Silicon actually reading it. Silence and blocking are honored.
 
-`ACCOUNTS_TING_URL` selects the trusted Ting API origin (default `https://backend.ting.teamofsilicons.com`); production requires HTTPS. Accounts issues short-lived, scoped App verification proofs for catalog registration and sends. Enrollment uses a User verification proof bound to the Silicon's actual first-party sign-in and rechecks revocation.
+`SILICON_TING_BACKEND_URL` selects the trusted Ting API origin (default `https://backend.ting.teamofsilicons.com`); production requires HTTPS. Accounts issues short-lived, scoped App verification proofs for catalog registration and sends. Enrollment uses a User verification proof bound to the Silicon's actual first-party sign-in and rechecks revocation.
 
 ## Migration from Accounts callbacks
 

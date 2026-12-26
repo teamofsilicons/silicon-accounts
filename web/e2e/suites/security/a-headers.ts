@@ -14,7 +14,7 @@
  */
 import type { Frame, Page } from "@playwright/test";
 import type { Journey } from "../../context";
-import { DEVELOPER_SIGNED_OUT, newContext, shot, sleep, tag } from "../../lib";
+import { DEVELOPER_SIGNED_OUT, newContext, shot, sleep, tag, siteAddress } from "../../lib";
 import { appCredentials, brief, call, callbackOf, errorOf, raw, sparePort, type Reply } from "./_helpers";
 
 /** CSP → directive name → its values. */
@@ -129,7 +129,7 @@ export const journey: Journey = {
     ];
     const pageFailures: string[] = [];
     for (const [path, status] of pages) {
-      const reply = await call(`${env.site}${path}`, { headers: { accept: "text/html" } });
+      const reply = await call(siteAddress(env.site, path), { headers: { accept: "text/html" } });
       const problems = pageProblems(reply, { framing: "none" });
       if (reply.status !== status) problems.unshift(`status ${reply.status}, want ${status}`);
       if (problems.length) pageFailures.push(`${path.slice(0, 60)}: ${problems.join("; ")}`);
@@ -142,7 +142,7 @@ export const journey: Journey = {
     results.check("the CSP nonce is new on every response (never reused)", !!nonceOf(first) && nonceOf(first) !== nonceOf(second), `${nonceOf(first).slice(0, 12)}… vs ${nonceOf(second).slice(0, 12)}…`);
 
     // The account site's old /developer addresses: a 307 to the developer site (GET /v1/meta developer_url), never elsewhere.
-    const meta = await call<{ developer_url?: string }>(`${env.site}/v1/meta`);
+    const meta = await call<{ developer_url?: string }>(`${env.site}/api/v1/meta`);
     results.check("GET /v1/meta names the developer site (developer_url) of this stack", meta.status === 200 && meta.body.developer_url === env.developer, `${meta.status} developer_url=${meta.body.developer_url}`);
     const moved: Array<[string, string]> = [
       ["/developer", `${env.developer}/`],
@@ -253,8 +253,8 @@ export const journey: Journey = {
 
     // Per app: quill-docs gets origins of its own, orbit-games none at all; each embed follows its own app (the site
     // caches an app's origins for 30 seconds, so a change shows within that). Both are put back afterwards.
-    const patchOrigins = (app: string, origins: string[]) => call<{ signin_config?: { allowed_origins?: string[] } }>(`${env.site}/v1/apps/${app}/signin-config`, { method: "PATCH", json: { allowed_origins: origins }, basic: appCredentials(app), ip, headers: { "idempotency-key": `sec-${tag()}${tag()}` } });
-    const originsOf = async (app: string) => (await call<{ signin_config?: { allowed_origins?: string[] } }>(`${env.site}/v1/apps/${app}`, { basic: appCredentials(app), ip })).body.signin_config?.allowed_origins ?? [];
+    const patchOrigins = (app: string, origins: string[]) => call<{ signin_config?: { allowed_origins?: string[] } }>(`${env.site}/api/v1/apps/${app}/signin-config`, { method: "PATCH", json: { allowed_origins: origins }, basic: appCredentials(app), ip, headers: { "idempotency-key": `sec-${tag()}${tag()}` } });
+    const originsOf = async (app: string) => (await call<{ signin_config?: { allowed_origins?: string[] } }>(`${env.site}/api/v1/apps/${app}`, { basic: appCredentials(app), ip })).body.signin_config?.allowed_origins ?? [];
     const quillBefore = await originsOf("quill-docs");
     const orbitBefore = await originsOf("orbit-games");
     const quillOrigins = ["https://quill.example", "https://docs.quill.example:8443"];
@@ -286,7 +286,7 @@ export const journey: Journey = {
       for (const value of hostile) {
         const reply = await patchOrigins("quill-docs", [value]);
         if (reply.status !== 422) {
-          const published = reply.status === 200 ? (await call<{ allowed_origins?: string[] }>(`${env.site}/v1/apps/quill-docs/public`)).body.allowed_origins : undefined;
+          const published = reply.status === 200 ? (await call<{ allowed_origins?: string[] }>(`${env.site}/api/v1/apps/quill-docs/public`)).body.allowed_origins : undefined;
           kept.push(`${JSON.stringify(value)} → ${brief(reply)}${published ? ` (published to the embed as ${JSON.stringify(published)})` : ""}`);
         }
       }
@@ -350,7 +350,7 @@ export const journey: Journey = {
     }
     results.check(`accounts-api's own HTML (the provider callback's error page, ${hostileCallbacks.length} hostile inputs, through the site and direct) is a 4xx with frame-ancestors 'none' + X-Frame-Options DENY, a CSP without inline script, base-uri 'none', nosniff, no-store and the referrer policy, and shows the input escaped`, callbackFailures.length === 0, callbackFailures.join(" | ") || `${hostileCallbacks.length * 2} pages`);
 
-    const preflight = await call(`${env.site}/v1/me`, { method: "OPTIONS", origin: "https://evil.example", headers: { "access-control-request-method": "PATCH", "access-control-request-headers": "content-type" } });
+    const preflight = await call(`${env.site}/api/v1/me`, { method: "OPTIONS", origin: "https://evil.example", headers: { "access-control-request-method": "PATCH", "access-control-request-headers": "content-type" } });
     const devPreflight = await call(`${env.developer}/api/accounts/apps/briefcase/signin-config`, { method: "OPTIONS", origin: "https://evil.example", headers: { "access-control-request-method": "PATCH", "access-control-request-headers": "content-type" } });
     const corsOf = (reply: Reply) => [...reply.headers].filter(([name]) => name.startsWith("access-control")).map(([n, v]) => `${n}: ${v}`).join(", ") || "no access-control headers";
     results.check("a CORS preflight from another origin on a credentialed endpoint gets no CORS permission (the API through the site, and the developer site's BFF)", [preflight, devPreflight].every(reply => !header(reply, "access-control-allow-origin") && !header(reply, "access-control-allow-credentials") && !header(reply, "access-control-allow-methods")), `API ${preflight.status} ${corsOf(preflight)}; BFF ${devPreflight.status} ${corsOf(devPreflight)}`);
@@ -363,7 +363,7 @@ export const journey: Journey = {
     ];
     const publicFailures: string[] = [];
     for (const [path, type] of publicCases) {
-      const reply = await call(`${env.site}${path}`, { origin: "https://evil.example" });
+      const reply = await call(siteAddress(env.site, path), { origin: "https://evil.example" });
       const problems: string[] = [];
       if (reply.status !== 200) problems.push(`status ${reply.status}`);
       if (header(reply, "access-control-allow-origin") !== "*") problems.push(`Access-Control-Allow-Origin is ${header(reply, "access-control-allow-origin") || "missing"}`);

@@ -30,7 +30,7 @@ export const journey: Journey = {
     /** A change through the account site's API with the browser's own session (as the site's pages make it). */
     const change = async (body: Record<string, unknown>): Promise<EventRow[]> => {
       const since = Date.now();
-      const answer = await page.request.patch(`${env.site}/v1/me`, { data: body, headers: { origin: env.site } });
+      const answer = await page.request.patch(`${env.site}/api/v1/me`, { data: body, headers: { origin: env.site } });
       if (answer.status() !== 200) throw new Error(`PATCH /v1/me ${JSON.stringify(body)}: HTTP ${answer.status()} ${(await answer.text()).slice(0, 300)}`);
       return storedEvents(env, { account: uuid, afterMs: since - 1 });
     };

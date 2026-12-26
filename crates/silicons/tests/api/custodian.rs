@@ -674,7 +674,7 @@ async fn deleting_a_silicon_deletes_its_uploaded_photos() {
     }
     sqlx::query("update accounts set pfp_url = $2 where uuid = $1")
         .bind(&silicon.uuid)
-        .bind(ctx.state.settings.url(&format!("/v1/photos/{photo}")))
+        .bind(ctx.state.settings.backend(&format!("/v1/photos/{photo}")))
         .execute(&ctx.state.db)
         .await
         .expect("pfp");

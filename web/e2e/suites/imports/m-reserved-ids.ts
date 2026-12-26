@@ -25,10 +25,10 @@ export const journey: Journey = {
     await signInOnSite(env, page, `rex.${t}@example.test`);
     const change = (id: string) =>
       page.evaluate(async next => {
-        const answer = await fetch("/v1/me/id", { method: "POST", headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() }, body: JSON.stringify({ id: next }) });
+        const answer = await fetch("/api/v1/me/id", { method: "POST", headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() }, body: JSON.stringify({ id: next }) });
         return { status: answer.status, body: (await answer.json().catch(() => null)) as { error?: { code?: string } } | null };
       }, id);
-    const me = await page.evaluate(async () => ((await (await fetch("/v1/me")).json()) as { uuid?: string }).uuid ?? "");
+    const me = await page.evaluate(async () => ((await (await fetch("/api/v1/me")).json()) as { uuid?: string }).uuid ?? "");
     const first = await change(oldId);
     const second = await change(newId);
     const [reservation] = await rowsOf<{ account_uuid: string; days: number }>(env, `select account_uuid, extract(epoch from reserved_until - now()) / 86400 as days from handle_reservations where handle = ${lit(oldId)}`);

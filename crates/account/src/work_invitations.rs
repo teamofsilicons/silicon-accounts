@@ -66,7 +66,7 @@ async fn register(
         }else{None};
         if email.is_none()&&account_uuid.is_none(){return Err(ApiError::unprocessable("invite_target_required","Provide an email or Carbon account_uuid."))}
         let return_to=string(&body,"return_to")?;
-        let base=std::env::var("ACCOUNTS_ORGANIZATIONS_URL").unwrap_or_else(|_|"https://organizations.teamofsilicons.com".into());
+        let base=state.settings.organizations_url.clone();
         if !return_to.starts_with(&format!("{}/",base.trim_end_matches('/'))){return Err(ApiError::unprocessable("invalid_return_to","Invitation return_to must be on the configured Silicon Organizations site."))}
         let expires=body.get("expires_at").and_then(Value::as_str).map(accounts_core::timefmt::parse_rfc3339).transpose().map_err(|_|ApiError::unprocessable("invalid_expiry","expires_at must be an RFC 3339 timestamp."))?;
         let token=accounts_core::crypto::random_token("sawi_");

@@ -42,7 +42,7 @@ Read in `crates/core/src/config.rs`:
 - `ACCOUNTS_DELIVERY`: `local` sends no email or SMS and marks messages `local` (the dev outbox shows them);
   `providers` really sends.
 - `ACCOUNTS_POSTMARK_*` and `ACCOUNTS_TWILIO_*`: the email and SMS providers.
-- `ACCOUNTS_TING_URL`: the address of Ting.
+- `SILICON_TING_BACKEND_URL`: the address of Ting.
 - `ACCOUNTS_WEBHOOK_ALLOW_PRIVATE`: allow webhooks to private addresses. Only for development; production refuses it.
 
 ## Where data is kept
@@ -103,7 +103,7 @@ finished after another node claimed the message again is `claim_lost` (not recor
 
 ### Notifications to Ting (`tings`)
 
-Each send is `POST {ACCOUNTS_TING_URL}/v1/tings` with an App verification proof that lives 5 minutes,
+Each send is `POST {SILICON_TING_BACKEND_URL}/v1/tings` with an App verification proof that lives 5 minutes,
 made for that one call. A failed send is tried again after 20 s, doubling up to about 43 minutes. Ting
 remembers a message's key for 14 days, so an unclear send is given up after 13 days (`failed`)
 rather than sent twice. A row bound to one connection is `cancelled` when that connection ends; it

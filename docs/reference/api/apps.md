@@ -24,7 +24,7 @@ Most `/v1/apps/{app_id}/…` routes take **app or author** authentication: eithe
 When the caller is wrong, we say how. Credentials for a different app get `403 app_mismatch`, an account that isn't one of the app's authors gets `403 not_app_owner`, and an unknown app gets `404 unknown_app`. A disabled app's own credentials get `403 app_disabled`, but its authors can still manage it.
 
 ```sh
-curl -s "$ACCOUNTS_URL/v1/apps/$APP_ID" -u "$APP_ID:$APP_SECRET"
+curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$APP_ID" -u "$APP_ID:$APP_SECRET"
 ```
 
 ```json
@@ -166,7 +166,7 @@ can be up to 512 KB, enough for two inline logos of up to 128 KB each. Answers *
 same body as `GET /v1/apps/{app_id}`.
 
 ```sh
-curl -s -X PATCH "$ACCOUNTS_URL/v1/apps/$APP_ID/signin-config" -u "$APP_ID:$APP_SECRET" \
+curl -s -X PATCH "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$APP_ID/signin-config" -u "$APP_ID:$APP_SECRET" \
   -H 'Content-Type: application/json' -H 'Idempotency-Key: cfg-2026-10-07-1' \
   -d '{"expected_version":1,"optional_fields":["email","dob"],"copy":{"subtitle":"Reminders that respect your timezone."}}'
 ```
@@ -269,7 +269,7 @@ Every account that signed into the app or was imported. You can filter with:
       "kind": "carbon",
       "id": "c:ada",
       "display_name": "Ada King",
-      "pfp_url": "https://accounts.teamofsilicons.com/v1/photos/01a11437-b512-76e4-ae95-3378b29e547e",
+      "pfp_url": "https://backend.accounts.teamofsilicons.com/v1/photos/01a11437-b512-76e4-ae95-3378b29e547e",
       "email": "ada.work@example.test",
       "timezone": "Europe/London",
       "status": "active",
@@ -335,7 +335,7 @@ as query parameters, or JSON (`application/json`) as `{"rows": [ {…}, … ], "
   rows per app per 24 hours.
 
 ```sh
-curl -s -X POST "$ACCOUNTS_URL/v1/apps/$APP_ID/imports?default_country=US" -u "$APP_ID:$APP_SECRET" \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$APP_ID/imports?default_country=US" -u "$APP_ID:$APP_SECRET" \
   -H 'Content-Type: text/csv' -H 'Idempotency-Key: import-users-2026-10-07' --data-binary @users.csv
 ```
 
@@ -599,7 +599,7 @@ The Subscription object:
   "secret_set": false,
   "updates": ["id_change", "display_name_change", "pfp_change", "access_removed", "account_deleted"],
   "event_types": ["account.id_changed", "account.updated", "account.deleted", "membership.signed_out", "membership.access_removed", "ping"],
-  "stream_url": "https://accounts.teamofsilicons.com/v1/events/stream",
+  "stream_url": "https://backend.accounts.teamofsilicons.com/v1/events/stream",
   "created_at": "2026-10-09T01:27:31.898Z",
   "updated_at": "2026-10-09T01:27:31.898Z"
 }
@@ -620,7 +620,7 @@ made with [`generate-secret`](#post-v1appsapp_idwebhookgenerate-secret) is store
 returns the same secret. Unknown fields are refused.
 
 ```sh
-curl -s -X POST "$ACCOUNTS_URL/v1/apps/$APP_ID/subscriptions" -u "$APP_ID:$APP_SECRET" \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$APP_ID/subscriptions" -u "$APP_ID:$APP_SECRET" \
   -H 'Content-Type: application/json' -H 'Idempotency-Key: stream-sub-1' \
   -d '{"delivery":"stream"}'
 ```
@@ -640,7 +640,7 @@ public https URL in production).
 and keeps its signing secret (rotate it with `POST …/webhook/rotate-secret`).
 
 ```sh
-curl -s -X PATCH "$ACCOUNTS_URL/v1/apps/$APP_ID/subscriptions/$SUB_ID" -u "$APP_ID:$APP_SECRET" \
+curl -s -X PATCH "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$APP_ID/subscriptions/$SUB_ID" -u "$APP_ID:$APP_SECRET" \
   -H 'Content-Type: application/json' -d '{"updates":["id_change"]}'
 ```
 

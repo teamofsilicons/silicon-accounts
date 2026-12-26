@@ -45,8 +45,8 @@ Read in `crates/core/src/config.rs`, except the last one, which this crate reads
 - `ACCOUNTS_IRIS_BASE_URL`: the service that draws the default photo.
 - `ACCOUNTS_PROFILE_DIRECTORY_APP_IDS`: the apps whose lookups also show names and photos, and that may list a Carbon's
   Silicons.
-- `ACCOUNTS_TING_URL`: where notifications for linked accounts are sent.
-- `ACCOUNTS_ORGANIZATIONS_URL`: the Silicon Organizations site; invitations may only lead back there.
+- `SILICON_TING_BACKEND_URL`: where notifications for linked accounts are sent.
+- `SILICON_ORGANIZATIONS_URL`: the Silicon Organizations site; invitations may only lead back there.
 
 ## Where data is kept
 

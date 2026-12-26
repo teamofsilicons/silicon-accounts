@@ -21,7 +21,7 @@
       ],
       "env": {
         "PORT": "9100",
-        "ACCOUNTS_API_URL": "https://accounts.teamofsilicons.com",
+        "SILICON_ACCOUNTS_BACKEND_URL": "https://backend.accounts.teamofsilicons.com",
         "NEXT_DIST_DIR": ".next-9100"
       },
       "port": 9100

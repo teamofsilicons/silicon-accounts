@@ -2,14 +2,14 @@
 //!
 //! Security headers (02-api.md): every response gets `X-Content-Type-Options: nosniff` and
 //! `Referrer-Policy: strict-origin-when-cross-origin`, plus `Strict-Transport-Security` when
-//! cookies are secure (production). HTML gets the site CSP [`SPA_CSP`] (`frame-ancestors
-//! 'none'`) and `X-Frame-Options: DENY` unless the handler set its own policy (the embed page
-//! does, and marks its response with [`AllowFraming`]). JSON under `/v1` defaults to
+//! cookies are secure (production). The few HTML answers (a provider sign-in that
+//! failed) get [`HTML_CSP`] (`frame-ancestors 'none'`) unless the handler set its own policy, and
+//! `X-Frame-Options: DENY`. JSON under `/v1` defaults to
 //! `Cache-Control: no-store` (tokens, codes and personal data must never sit in a cache) and a
 //! `default-src 'none'` CSP.
 //!
 //! CORS: `Access-Control-Allow-Origin: *` (and preflights) only for `/v1/apps/{app_id}/public`,
-//! `/sdk/*`, `/.well-known/*`, and the Interface public-client token operations. The latter use
+//! `/.well-known/*`, and the Interface public-client token operations. The latter use
 //! bearer credentials in the request body, enforce registered browser origins and never allow
 //! cross-origin cookies. Cookie-bound flows and verified backend endpoints have no CORS access.
 //!
@@ -29,19 +29,14 @@ use crate::middleware::errors;
 use crate::middleware::limits::payload_too_large;
 use crate::paths;
 
-/// CSP for the account site and every HTML page without a policy of its own.
-pub const SPA_CSP: &str = "default-src 'self'; img-src 'self' https: data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; form-action 'self' https:; base-uri 'none'";
+/// CSP for an HTML answer without a policy of its own.
+pub const HTML_CSP: &str = "default-src 'self'; img-src 'self' https: data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; form-action 'self' https:; base-uri 'none'";
 
 /// CSP for JSON responses (nothing in them may load or be framed).
 pub const API_CSP: &str = "default-src 'none'; frame-ancestors 'none'";
 
 /// HSTS when cookies are secure (production): two years, subdomains included.
 pub const HSTS: &str = "max-age=63072000; includeSubDomains";
-
-/// Response extension: this HTML page sets its own `frame-ancestors` and may be framed by the
-/// origins listed there, so no `X-Frame-Options: DENY` is added.
-#[derive(Debug, Clone, Copy)]
-pub struct AllowFraming;
 
 /// Applies the response policy around the rest of the stack.
 pub async fn response_policy(State(state): State<AppState>, req: Request, next: Next) -> Response {
@@ -135,7 +130,6 @@ fn is_html(headers: &HeaderMap) -> bool {
 
 /// CORS + security headers.
 pub fn finish(response: &mut Response, settings: &Settings, path: &str, public_cors: bool) {
-    let allow_framing = response.extensions().get::<AllowFraming>().is_some();
     let h = response.headers_mut();
     if public_cors {
         h.insert(
@@ -171,11 +165,9 @@ pub fn finish(response: &mut Response, settings: &Settings, path: &str, public_c
     }
     if is_html(h) {
         h.entry(header::CONTENT_SECURITY_POLICY)
-            .or_insert(HeaderValue::from_static(SPA_CSP));
-        if !allow_framing {
-            h.entry(header::X_FRAME_OPTIONS)
-                .or_insert(HeaderValue::from_static("DENY"));
-        }
+            .or_insert(HeaderValue::from_static(HTML_CSP));
+        h.entry(header::X_FRAME_OPTIONS)
+            .or_insert(HeaderValue::from_static("DENY"));
     } else if is_json(h) {
         h.entry(header::CONTENT_SECURITY_POLICY)
             .or_insert(HeaderValue::from_static(API_CSP));
@@ -255,11 +247,6 @@ async fn json_errors(response: Response, method: &Method, path: &str) -> Respons
             ApiError::new(status, "method_not_allowed", message).hint(hint)
         }
         StatusCode::PAYLOAD_TOO_LARGE => payload_too_large(method, path, None),
-        StatusCode::NOT_FOUND if paths::is_asset_path(path) => ApiError::not_found(
-            "not_found",
-            format!("The file {path} does not exist in this build of the account site."),
-        )
-        .hint("The site was probably updated since this page loaded; reload the page."),
         StatusCode::NOT_FOUND => {
             ApiError::not_found("not_found", format!("Nothing exists at {method} {path}."))
                 .hint(DOCS_HINT)

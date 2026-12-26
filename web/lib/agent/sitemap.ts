@@ -1,7 +1,7 @@
 /**
  * /sitemap.xml: every public address of the account site with its last change: the landing pages, pricing, the how-to
- * guides (lib/audiences.ts) and the agent files (llms.txt, llms-full.txt, the API's OpenAPI description). Account
- * pages and sign-in pages are not pages to index.
+ * guides (lib/audiences.ts) and the agent files (llms.txt, llms-full.txt). Account pages and sign-in pages are not
+ * pages to index; the API's OpenAPI description is on the API's own address.
  */
 import { LLMS_FULL_TXT_MODIFIED, LLMS_TXT_MODIFIED } from "@/lib/agent/generated/llms";
 import { guides, topicPath } from "@/lib/audiences";
@@ -31,7 +31,6 @@ export function sitemapEntries(): Entry[] {
     ...guides.map(slug => ({ path: topicPath(slug), modified: LANDING_MODIFIED, priority: 0.6, changefreq: "monthly" as const })),
     { path: "/llms.txt", modified: LLMS_TXT_MODIFIED, priority: 0.6, changefreq: "weekly" },
     { path: "/llms-full.txt", modified: LLMS_FULL_TXT_MODIFIED ?? LLMS_TXT_MODIFIED, priority: 0.5, changefreq: "weekly" },
-    { path: "/openapi.json", modified: null, priority: 0.4, changefreq: "weekly" },
   ];
 }
 

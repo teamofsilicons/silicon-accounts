@@ -10,7 +10,7 @@
 //!   time budgets, panic recovery). Silicon Accounts records no telemetry.
 //! - [`spawn_background`]: every crate's background tasks, with a graceful stop for the worker.
 //! - [`first_party::sync_developer_app`]: at start-up, the stored redirect URI of the developer
-//!   platform's first-party app follows `ACCOUNTS_DEVELOPER_URL`.
+//!   platform's first-party app follows `SILICON_DEVELOPERS_URL`.
 //! - [`shutdown_signal`]: Ctrl-C / SIGTERM.
 //!
 //! The binaries live in `src/bin/`: `accounts-api` (the service), `accounts-migrate` (applies
@@ -24,7 +24,6 @@ pub mod first_party;
 pub mod middleware;
 pub mod paths;
 pub mod routes;
-pub mod web;
 
 pub use background::{BackgroundTasks, spawn_background};
 pub use middleware::Policy;
@@ -52,7 +51,6 @@ pub fn build_router_with_streams(state: AppState, policy: Policy, hub: StreamHub
         .merge(accounts_proofs::router())
         .merge(accounts_worker::router())
         .merge(routes::router())
-        .merge(web::router())
         .fallback(routes::fallback::fallback)
         .layer(axum::Extension(hub));
     middleware::apply(app, &state, policy).with_state(state)

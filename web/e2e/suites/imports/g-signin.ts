@@ -155,7 +155,7 @@ export const journeys: Journey[] = [
 
       // The Carbon removes legacy-crm's access on the account site; an import never brings it back.
       await page.goto(`${env.site}/apps`);
-      const removed = await page.evaluate(async () => (await fetch("/v1/me/apps/legacy-crm", { method: "DELETE" })).status);
+      const removed = await page.evaluate(async () => (await fetch("/api/v1/me/apps/legacy-crm", { method: "DELETE" })).status);
       const [afterRemoval] = await rowsOf<{ status: string }>(env, `select status from memberships where app_id = 'legacy-crm' and account_uuid = ${lit(uuid)}`);
       results.check("the Carbon removes legacy-crm's access", [200, 204].includes(removed) && afterRemoval?.status === "access_removed", `${removed} → ${afterRemoval?.status}`);
       const third = await importOne(ctx, crm, row);

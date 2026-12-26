@@ -16,8 +16,11 @@ use crate::cli::{
     SiliconCreateArgs, SiliconKeysCommand, SiliconTrustCommand, SiliconWebhookCommand,
 };
 use crate::cmd::app::{deliveries_outcome, delivery_outcome, replay_outcome, replay_request};
-use crate::ctx::{Ctx, StoredRequest, UrlSource};
-use crate::error::{CliError, CliResult, EXIT_FAILURE, EXIT_INTERRUPTED, EXIT_NOT_FOUND};
+use crate::ctx::{Ctx, StoredRequest};
+use crate::endpoints::ACCOUNTS_SITE;
+use crate::error::{
+    CliError, CliResult, EXIT_AUTH, EXIT_FAILURE, EXIT_INTERRUPTED, EXIT_NOT_FOUND,
+};
 use crate::home;
 use crate::output::{Outcome, json_time, kv, stamp, table, to_json, when};
 use crate::util;
@@ -292,7 +295,7 @@ pub async fn silicon(ctx: &Ctx, args: SiliconArgs) -> CliResult<Outcome> {
                         "Use the same --home that created the Silicon.",
                     )
                 })?;
-                let client = AccountsClient::new(&stored.url)?;
+                let client = request_client(ctx, &stored)?;
                 let value = client
                     .silicon_request_ting_session(&request_id, &stored.request_token, &session_id)
                     .await?;
@@ -456,7 +459,7 @@ async fn create(ctx: &Ctx, args: SiliconCreateArgs) -> CliResult<Outcome> {
     let carbon = if args.self_create {
         None
     } else {
-        match ctx.current_session()? {
+        match ctx.load_session()? {
             Some(s) if s.kind == AccountKind::Carbon => Some(ctx.session().await?),
             _ => None,
         }
@@ -551,7 +554,7 @@ async fn create(ctx: &Ctx, args: SiliconCreateArgs) -> CliResult<Outcome> {
     };
     let client = ctx.client()?;
     let created = client.silicon_self_create(&request, Some(&key)).await?;
-    let (url, _) = ctx.url()?;
+    let (url, _) = ctx.backend_url()?;
     let stored = StoredRequest {
         request_id: created.request.id.clone(),
         request_token: created.request_token.expose().to_owned(),
@@ -658,10 +661,13 @@ async fn create(ctx: &Ctx, args: SiliconCreateArgs) -> CliResult<Outcome> {
             .is_some_and(|s| s.account.uuid != stored.silicon_uuid);
         if other_account {
             text.push_str(&format!(
-                "Not signing in as {} because this home is signed in as {}; run `silicon-accounts login --silicon {} --stk-stdin` where the Silicon runs.\n",
+                "Not signing in as {} because this home is signed in as {}; run `{}` where the Silicon runs.\n",
                 stored.silicon_id,
                 existing.as_ref().map_or("", |s| s.who()),
-                stored.silicon_id
+                ctx.suggest(&format!(
+                    "silicon-accounts login --silicon {} --stk-stdin",
+                    stored.silicon_id
+                ))
             ));
         } else {
             let label = util::client_label(None);
@@ -678,6 +684,26 @@ async fn create(ctx: &Ctx, args: SiliconCreateArgs) -> CliResult<Outcome> {
         "silicon-accounts login --app <app_id>",
         "get a short-lived token for an app",
     ))
+}
+
+/// The client for a saved custodian request: always the backend it was made at, whichever one
+/// this command uses, because that one issued its private token.
+fn request_client(ctx: &Ctx, stored: &StoredRequest) -> CliResult<AccountsClient> {
+    if stored.url == ACCOUNTS_SITE {
+        return Err(CliError::new(
+            EXIT_AUTH,
+            "saved_for_another_address",
+            format!(
+                "An earlier version saved request {} for {ACCOUNTS_SITE}, so its private token isn't sent to another address.",
+                stored.request_id
+            ),
+            format!(
+                "Once {} accepts, sign in with `silicon-accounts login --silicon {} --stk-stdin`. To ask for the status anyway, pass the token with --token.",
+                stored.custodian, stored.silicon_id
+            ),
+        ));
+    }
+    ctx.client_for(&stored.url)
 }
 
 fn request_file(ctx: &Ctx, request_id: &str) -> CliResult<std::path::PathBuf> {
@@ -794,9 +820,22 @@ async fn request_status(
 ) -> CliResult<Outcome> {
     let path = request_file(ctx, request_id)?;
     let stored: Option<StoredRequest> = home::read_json(&path)?;
-    let token = match (token, &stored) {
-        (Some(token), _) => util::arg_or_stdin(&token, "the request token")?,
-        (None, Some(stored)) => stored.request_token.clone(),
+    let (current_url, _) = ctx.backend_url()?;
+    let own_client;
+    let (token, client, asked_url) = match (token, &stored) {
+        (Some(token), _) => (
+            util::arg_or_stdin(&token, "the request token")?,
+            ctx.client()?,
+            current_url.clone(),
+        ),
+        (None, Some(stored)) => {
+            own_client = request_client(ctx, stored)?;
+            (
+                stored.request_token.clone(),
+                &own_client,
+                stored.url.clone(),
+            )
+        }
         (None, None) => {
             return Err(CliError::invalid(
                 format!(
@@ -807,25 +846,6 @@ async fn request_status(
             ));
         }
     };
-    // A request lives at the URL it was created at, unless a URL was given explicitly.
-    let (current_url, source) = ctx.url()?;
-    let own_client;
-    let client: &AccountsClient = match &stored {
-        Some(stored)
-            if stored.url != current_url && !matches!(source, UrlSource::Flag | UrlSource::Env) =>
-        {
-            own_client = AccountsClient::builder()
-                .base_url(&stored.url)
-                .user_agent(format!(
-                    "silicon-accounts-cli/{}",
-                    env!("CARGO_PKG_VERSION")
-                ))
-                .allow_insecure_http(true)
-                .build()?;
-            &own_client
-        }
-        _ => ctx.client()?,
-    };
     let fallback = StoredRequest {
         request_id: request_id.to_owned(),
         request_token: token.clone(),
@@ -833,7 +853,7 @@ async fn request_status(
         silicon_id: String::new(),
         custodian: "the custodian".to_owned(),
         expires_at: None,
-        url: current_url,
+        url: current_url.clone(),
         created_at: OffsetDateTime::now_utc(),
     };
     let mut known = stored.clone().unwrap_or(fallback);
@@ -878,7 +898,14 @@ async fn request_status(
     let mut outcome = Outcome::new(to_json(&status), text);
     outcome = match status.status.as_str() {
         "accepted" => outcome.next(
-            format!("silicon-accounts login --silicon {silicon_id} --stk-stdin"),
+            // The Silicon exists where the request was made: its STK belongs there too.
+            if asked_url == current_url {
+                format!("silicon-accounts login --silicon {silicon_id} --stk-stdin")
+            } else {
+                format!(
+                    "silicon-accounts --accounts-backend-url {asked_url} login --silicon {silicon_id} --stk-stdin"
+                )
+            },
             "sign in",
         ),
         "pending" => outcome.next(

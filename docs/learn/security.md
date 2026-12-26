@@ -23,7 +23,7 @@ This page explains those rules and the protections behind them, so you can decid
 You can see two of these protections from a terminal. A cookie-authenticated change without the account site's `Origin` is refused, even with a valid session:
 
 ```sh
-curl -s -X POST "$ACCOUNTS_URL/v1/me/custodian-requests/$REQUEST_ID/accept" -b "sa_session=$COOKIE"
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/me/custodian-requests/$REQUEST_ID/accept" -b "sa_session=$COOKIE"
 ```
 
 ```json
@@ -39,7 +39,7 @@ curl -s -X POST "$ACCOUNTS_URL/v1/me/custodian-requests/$REQUEST_ID/accept" -b "
 And every API response carries headers that keep it out of caches, frames and content sniffing:
 
 ```sh
-curl -s -D - -o /dev/null "$ACCOUNTS_URL/v1/me" -H "Authorization: Bearer $TOKEN"
+curl -s -D - -o /dev/null "$SILICON_ACCOUNTS_BACKEND_URL/v1/me" -H "Authorization: Bearer $TOKEN"
 ```
 
 ```text

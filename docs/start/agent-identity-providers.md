@@ -68,7 +68,7 @@ The CLI lists what we know about each provider, and so does the API. Neither nee
 
 ```sh
 silicon-accounts silicon trust providers
-curl -s https://accounts.teamofsilicons.com/v1/federation/providers
+curl -s https://backend.accounts.teamofsilicons.com/v1/federation/providers
 ```
 
 ## Microsoft Entra
@@ -161,7 +161,7 @@ refuse those. You can add more conditions with `--claim`, for example `--claim a
 Over HTTP:
 
 ```sh
-curl -s -X POST "$ACCOUNTS_URL/v1/silicons/si:scout/federations" -H "Authorization: Bearer $TOKEN" \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/silicons/si:scout/federations" -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"issuer":"https://login.microsoftonline.com/TENANT_ID/v2.0","audience":"API_CLIENT_ID","conditions":{"oid":"AGENT_OBJECT_ID"}}'
 ```
@@ -202,7 +202,7 @@ silicon-accounts login --silicon si:scout --federated env:ENTRA_TOKEN
 Or over HTTP:
 
 ```sh
-curl -s -X POST https://accounts.teamofsilicons.com/v1/oauth/token \
+curl -s -X POST https://backend.accounts.teamofsilicons.com/v1/oauth/token \
   -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
   --data-urlencode subject_token="$ENTRA_TOKEN" \
   -d subject_token_type=urn:ietf:params:oauth:token-type:jwt \

@@ -37,6 +37,7 @@ Object.assign(globalThis, {
   location: { href: "https://app.example.test/", origin: "https://app.example.test", assign: (url: string) => assigned.push(url) },
   sessionStorage: { setItem() {} },
   requestAnimationFrame: () => 0,
+  getComputedStyle: () => ({ backgroundColor: "rgb(255, 255, 255)", colorScheme: "light", getPropertyValue: () => "" }),
   cancelAnimationFrame() {},
 });
 const sdk = async () => {
@@ -53,8 +54,8 @@ test("method: null leaves the script tag's data-method out", async () => {
   assert.equal(new URL(assigned.at(-1)!).searchParams.get("method"), null);
 });
 
-test("a failed render stops following the page once the host is rendered again", async () => {
-  const api = await sdk();
+/** An element with just enough of a shadow root for the SDK to render into. */
+function fakeHost(): unknown {
   let root: { parentNode: object | null } | null = null;
   const shadow = {
     set innerHTML(_: string) {
@@ -63,11 +64,40 @@ test("a failed render stops following the page once the host is rendered again",
     },
     querySelector: () => root,
   };
-  const host = { shadowRoot: shadow };
+  return { shadowRoot: shadow };
+}
+
+test("a failed render stops following the page once the host is rendered again", async () => {
+  const api = await sdk();
+  const host = fakeHost();
   await assert.rejects(api.renderButtons(host, { theme: "light" }), /data-app-id is missing/);
   await assert.rejects(api.renderButtons(host, { theme: "light" }), /data-app-id is missing/);
   observers[0]!.callback();
   assert.equal(observers[0]!.disconnected, true);
   assert.equal(observers[1]!.disconnected, false);
   assert.equal(mediaListeners.size, 1);
+});
+
+test("API calls go to the backend address the site's discovery names, without cookies, read once", async () => {
+  const api = await sdk();
+  const originalFetch = globalThis.fetch;
+  const asked: Array<{ url: string; credentials?: string }> = [];
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    asked.push({ url, credentials: init?.credentials });
+    if (url.endsWith("/.well-known/openid-configuration")) return Response.json({ issuer: "https://accounts.example.test", token_endpoint: "https://backend.accounts.example.test/v1/oauth/token" });
+    return Response.json({ error: { code: "app_not_found", message: "No such app." } }, { status: 404 });
+  };
+  try {
+    for (const appId of ["first_app", "second_app"]) await assert.rejects(api.renderButtons(fakeHost(), { appId, redirectUri: "https://app.example.test/callback" }), /No such app/);
+    const urls = asked.map(call => call.url);
+    assert.deepEqual(urls, [
+      "https://accounts.example.test/.well-known/openid-configuration",
+      "https://backend.accounts.example.test/v1/apps/first_app/public",
+      "https://backend.accounts.example.test/v1/apps/second_app/public",
+    ]);
+    for (const call of asked) assert.equal(call.credentials, "omit", call.url);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

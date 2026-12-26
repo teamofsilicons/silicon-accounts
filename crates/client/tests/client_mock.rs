@@ -194,7 +194,10 @@ async fn connection_failures_name_the_url_and_a_fix() {
         err.message().contains(&format!("127.0.0.1:{port}")),
         "{err}"
     );
-    assert!(err.hint().unwrap().contains("--url"), "{err}");
+    assert!(
+        err.hint().unwrap().contains("--accounts-backend-url"),
+        "{err}"
+    );
 }
 
 #[tokio::test]

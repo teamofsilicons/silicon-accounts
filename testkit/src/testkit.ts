@@ -3,7 +3,7 @@
 // acme-notes (Google) and orbit-games (Apple); mock-messaging accepts the dev
 // Postmark/Twilio credentials; the fake app server talks to Silicon Accounts at accountsUrl;
 // mock-iris draws the default profile photos (ACCOUNTS_IRIS_BASE_URL); mock-silicon-apps (only when given a port)
-// stands in for the Silicon Apps API the developer site publishes through (its APPS_API_URL).
+// stands in for the Silicon Apps API the developer site publishes through (its SILICON_APPS_BACKEND_URL).
 
 import { accountsEnvForMocks } from '../lib/env.ts';
 import { loadDevCredentials, type DevCredentials } from './credentials.ts';

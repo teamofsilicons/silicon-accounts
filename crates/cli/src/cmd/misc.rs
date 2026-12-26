@@ -60,7 +60,7 @@ pub async fn report(ctx: &Ctx, args: ReportArgs) -> CliResult<Outcome> {
         .unwrap_or_else(util::idempotency_key);
     let client = ctx.client()?;
     // Signed-in reports carry the account; a dead session must not block a report.
-    let token = match ctx.current_session() {
+    let token = match ctx.load_session() {
         Ok(Some(_)) => ctx.session().await.ok().map(|s| s.access_token),
         _ => None,
     };

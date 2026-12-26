@@ -9,6 +9,7 @@ mod cli;
 mod cmd;
 mod ctx;
 mod docs;
+mod endpoints;
 mod error;
 mod home;
 mod output;
@@ -16,7 +17,7 @@ mod tree;
 mod util;
 
 use clap::FromArgMatches;
-use clap::error::ErrorKind;
+use clap::error::{ContextKind, ContextValue, ErrorKind};
 
 use crate::cli::Cli;
 use crate::ctx::Ctx;
@@ -66,7 +67,10 @@ fn run() -> i32 {
             Some(command) => cmd::run(&ctx, command).await,
         };
         match result {
-            Ok(outcome) => {
+            Ok(mut outcome) => {
+                for (command, _) in &mut outcome.next {
+                    *command = ctx.suggest(command);
+                }
                 // A result stdout could not take is a failure, unless the command already failed.
                 if ctx.out.outcome(&outcome) || outcome.exit != 0 {
                     outcome.exit
@@ -74,7 +78,8 @@ fn run() -> i32 {
                     EXIT_FAILURE
                 }
             }
-            Err(err) => {
+            Err(mut err) => {
+                err.hint = err.hint.as_deref().map(|hint| ctx.suggest_in(hint));
                 ctx.out.error(&err);
                 err.exit
             }
@@ -90,6 +95,15 @@ fn clap_error(err: &clap::Error, json: bool) -> i32 {
         }
         ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand => {
             let _ = err.print();
+            EXIT_INVALID
+        }
+        // The name before 0.9: it isn't taken, only answered.
+        ErrorKind::UnknownArgument if matches!(err.get(ContextKind::InvalidArg), Some(ContextValue::String(arg)) if arg == "--url") =>
+        {
+            Output { json, quiet: false }.error(&CliError::invalid(
+                "`--url` is no longer used.",
+                "Pass the address of the Silicon Accounts backend with --accounts-backend-url.",
+            ));
             EXIT_INVALID
         }
         _ if json => {

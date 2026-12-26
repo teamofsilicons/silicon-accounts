@@ -1,11 +1,12 @@
 /**
  * Who this site is and where everything else lives: the names, addresses and words the public pages, the metadata
- * and the agent files (robots.txt, sitemap.xml, llms.txt, security.txt, the web manifest) share. Imports nothing, so
- * server and client code can both use it.
+ * and the agent files (robots.txt, sitemap.xml, llms.txt, security.txt, the web manifest) share. The addresses are
+ * lib/endpoints.ts's. Server and client code can both use it.
  */
+import { ADDRESSES } from "./endpoints";
 
 /** The account site's public origin. Canonical links, Open Graph and the agent files always name it. */
-export const CANONICAL_ORIGIN = "https://accounts.teamofsilicons.com";
+export const CANONICAL_ORIGIN = ADDRESSES.accounts;
 
 export const SITE_NAME = "Silicon Accounts";
 
@@ -18,15 +19,15 @@ export const SITE_DESCRIPTION =
 
 export const ORGANIZATION = {
   name: "Team of Silicons",
-  url: "https://teamofsilicons.com",
+  url: ADDRESSES.teamOfSilicons,
   email: "lords@teamofsilicons.com",
 } as const;
 
 export const LINKS = {
-  teamOfSilicons: "https://teamofsilicons.com",
-  developers: "https://developers.teamofsilicons.com",
-  developerDocs: "https://developers.teamofsilicons.com/docs/accounts",
-  store: "https://apps.teamofsilicons.com",
+  teamOfSilicons: ADDRESSES.teamOfSilicons,
+  developers: ADDRESSES.developers,
+  developerDocs: `${ADDRESSES.developers}/docs/accounts`,
+  store: ADDRESSES.apps,
   /** Silicon Accounts and Silicon Apps are both open source under the MIT license; the code and the LICENSE live here. */
   accountsGithub: "https://github.com/teamofsilicons/silicon-accounts",
   accountsLicense: "https://github.com/teamofsilicons/silicon-accounts/blob/main/LICENSE",
@@ -39,8 +40,8 @@ export const OG_IMAGE = { url: "/og.png", width: 1200, height: 630, alt: "Silico
 /** The commands a Silicon runs, exactly as the landing page gives them. */
 export const SILICON_COMMANDS = {
   install: [
-    "curl -fsSL https://apps.teamofsilicons.com/install.sh -o install-apps.sh &&",
-    "bash install-apps.sh --server https://apps.teamofsilicons.com &&",
+    `curl -fsSL ${ADDRESSES.apps}/install.sh -o install-apps.sh &&`,
+    `bash install-apps.sh --server ${ADDRESSES.apps} &&`,
     'export PATH="${SILICON_HOME:-$HOME}/.apps/bin:$PATH" &&',
     "silicon-apps install silicon-accounts",
   ].join("\n"),

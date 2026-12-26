@@ -140,7 +140,7 @@ async fn view(state: &AppState, conn: &mut PgConnection, s: &Subscription) -> Ap
         SubscriptionDelivery::Stream => (None, false),
     };
     let stream_url = (s.delivery == SubscriptionDelivery::Stream)
-        .then(|| format!("{}/v1/events/stream", state.settings.public_url));
+        .then(|| state.settings.backend("/v1/events/stream"));
     Ok(json!({
         "id": s.id,
         "app_id": s.app_id,

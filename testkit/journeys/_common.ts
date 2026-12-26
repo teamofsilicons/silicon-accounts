@@ -2,9 +2,9 @@
 // (scripts/dev.sh or scripts/journeys.sh) with the testkit helpers and the real `silicon-accounts` CLI.
 //
 // Environment (defaults = scripts/dev.sh's ports):
-//   ACCOUNTS_URL         where these calls go: accounts-api   (http://127.0.0.1:8589), or the public
-//                        site/proxy in front of it (scripts/journeys.sh --proxy / --next)
-//   ACCOUNTS_PUBLIC_URL  browser-facing URL (CLI --url)       (/v1/meta public_url)
+//   ACCOUNTS_URL         accounts-api: apps and the CLI       (http://127.0.0.1:8589)
+//   ACCOUNTS_SITE_URL    where the site or proxy answers: browsers call it (scripts/journeys.sh --proxy / --next)
+//   ACCOUNTS_PUBLIC_URL  browser-facing URL                   (/v1/meta public_url)
 //   MOCK_OIDC_URL / MOCK_MESSAGING_URL / FAKE_APPS_URL       (127.0.0.1:8591 / 8592 / 8593)
 //   ACCOUNTS_CLI         the `silicon-accounts` binary                ($CARGO_TARGET_DIR or target)/debug/silicon-accounts
 //   TESTKIT_FORWARDED_FOR=random  per-process X-Forwarded-For (needs ACCOUNTS_TRUST_FORWARDED_FOR=true)
@@ -129,12 +129,6 @@ if (!existsSync(CLI)) {
   process.exit(2);
 }
 
-let publicUrlCache: string | null = process.env.ACCOUNTS_PUBLIC_URL ?? null;
-async function publicUrl(): Promise<string> {
-  publicUrlCache ??= await accounts.publicUrl();
-  return publicUrlCache;
-}
-
 const homes: string[] = [];
 process.on('exit', () => {
   // CLI homes hold (dev-only) sessions and app secrets: remove them unless asked to keep them.
@@ -158,10 +152,9 @@ export interface CliResult {
   ms: number;
 }
 
-/** Starts `silicon-accounts --url <public> --home <home> …args` and returns the child and its result. */
+/** Starts `silicon-accounts --accounts-backend-url <backend> --home <home> …args` and returns the child and its result. */
 export async function cliSpawn(home: string, args: string[], opts: { stdin?: string; env?: Record<string, string> } = {}) {
-  const url = await publicUrl();
-  const child = spawn(CLI, ['--url', url, '--home', home, ...args], {
+  const child = spawn(CLI, ['--accounts-backend-url', accounts.url, '--home', home, ...args], {
     env: { ...process.env, ACCOUNTS_NO_BROWSER: '1', ...(opts.env ?? {}) },
     stdio: ['pipe', 'pipe', 'pipe'],
   });

@@ -32,7 +32,7 @@ async fn upload_serve_replace_and_remove() {
     assert_status(&r, 201);
     let url = r.json["pfp_url"].as_str().expect("pfp_url").to_string();
     assert!(
-        url.starts_with(&format!("{}/v1/photos/", ctx.state.settings.public_url)),
+        url.starts_with(&format!("{}/v1/photos/", ctx.state.settings.backend_url)),
         "{url}"
     );
     assert_eq!(r.json["me"]["pfp_url"], url);
@@ -463,4 +463,71 @@ async fn revalidation_answers_without_the_bytes() {
     );
     let r = call(&ctx, Req::get(&path).header("if-none-match", &etag)).await;
     assert_error(&r, 404, "photo_not_found");
+}
+
+/// The API got its own address: links saved with the account site's address must follow it, apps
+/// must hear about it, and no photo may be lost on the way.
+#[tokio::test]
+async fn saved_links_move_to_the_backend_address_and_no_photo_is_lost() {
+    let ctx = TestContext::new().await;
+    let settings = &ctx.state.settings;
+    let carbon = ctx.carbon().await;
+    let other = ctx.carbon().await;
+    let app = member_app(&ctx, "photos", &carbon, &[Scope::Profile]).await;
+    let tok = token(&ctx, &carbon).await;
+    let upload = || {
+        call(
+            &ctx,
+            raw(
+                Req::post("/v1/me/photo").bearer(&tok),
+                Some("image/png"),
+                images::png(256, 256),
+            ),
+        )
+    };
+    let r = upload().await;
+    assert_status(&r, 201);
+    let new_url = r.json["pfp_url"].as_str().expect("pfp_url").to_string();
+    let old_url = new_url.replace(&settings.backend_url, &settings.public_url);
+    assert_ne!(old_url, new_url);
+    sqlx::query("update accounts set pfp_url = $2 where uuid = $1")
+        .bind(&carbon.uuid)
+        .bind(&old_url)
+        .execute(&mut *ctx.conn().await)
+        .await
+        .expect("save the old address");
+
+    // A clean-up before the move: the photo is still shown, so it stays.
+    let mut conn = ctx.conn().await;
+    let deleted = accounts_core::repo::photos::prune(&mut conn, settings, &carbon.uuid)
+        .await
+        .expect("prune");
+    assert_eq!(deleted, 0);
+    drop(conn);
+    assert_status(&call(&ctx, Req::get(&photo_path(&new_url))).await, 200);
+
+    let before = events(&ctx, &app, types::ACCOUNT_UPDATED).await.len();
+    let moved = || accounts_core::repo::photos::move_saved_links(&ctx.state.db, settings);
+    assert_eq!(moved().await.expect("move"), 1, "only the uploaded photo");
+    let saved: Vec<(String, String)> =
+        sqlx::query_as("select uuid, pfp_url from accounts where uuid = any($1)")
+            .bind(vec![carbon.uuid.clone(), other.uuid.clone()])
+            .fetch_all(&mut *ctx.conn().await)
+            .await
+            .expect("accounts");
+    for (uuid, url) in saved {
+        if uuid == carbon.uuid {
+            assert_eq!(url, new_url);
+        } else {
+            assert_eq!(url, other.pfp_url, "a default photo is not touched");
+        }
+    }
+    let evs = events(&ctx, &app, types::ACCOUNT_UPDATED).await;
+    assert_eq!(evs.len(), before + 1, "the app hears about it once");
+    assert!(
+        evs.iter()
+            .any(|e| e["data"]["account"]["pfp_url"] == new_url.as_str())
+    );
+    assert_eq!(moved().await.expect("again"), 0, "nothing left to do");
+    assert_status(&call(&ctx, Req::get(&photo_path(&new_url))).await, 200);
 }

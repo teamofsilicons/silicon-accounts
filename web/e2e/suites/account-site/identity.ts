@@ -4,7 +4,7 @@
  * timezone, date of birth and photo, with the server's limits enforced and apps told only what they can see.
  */
 import type { Journey } from "../../context";
-import { json, shot, sleep, tag } from "../../lib";
+import { backendAddress, json, shot, sleep, tag, siteAddress } from "../../lib";
 import { addContact, call, codeOf, deliveredAfter, expectContinuePost, formatDate, getMe, inbox, jpegHeader, mainText, newCarbon, oversizedUploads, queuedEvents, requestSent, signIntoApp, solidPng, until, waitEvent } from "./_helpers";
 
 /** A PNG header that claims width×height (no pixels): the service reads only the header. */
@@ -77,7 +77,7 @@ const identityCard: Journey = {
     // On a phone: no horizontal scroll on Home or Personal info, the CarbonID still shown.
     await page.setViewportSize({ width: 390, height: 844 });
     for (const path of ["/", "/personal"]) {
-      await page.goto(`${env.site}${path}`);
+      await page.goto(siteAddress(env.site, path));
       await page.locator("main").waitFor({ timeout: 30_000 });
       await sleep(900);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -227,7 +227,7 @@ const profileEdits: Journey = {
     results.metric("photo upload (96×96 PNG)", Date.now() - uploadStarted);
     results.check("the PNG uploads (201)", upload.status() === 201, String(upload.status()));
     const withPhoto = await until(() => getMe(probe), me => me.pfp_url !== me0.pfp_url, 10_000);
-    results.check("the account's photo is now served by the site (/v1/photos/…)", withPhoto.pfp_url.startsWith(`${env.site}/v1/photos/`), withPhoto.pfp_url);
+    results.check("the account's photo is now served by the API's own address (/v1/photos/…)", withPhoto.pfp_url.startsWith(`${backendAddress(env)}/v1/photos/`), withPhoto.pfp_url);
     await page.goto(`${env.site}/personal`);
     const shown = await until(async () => rowOf("photo").locator("img").first().getAttribute("src").catch(() => null), src => src === withPhoto.pfp_url, 10_000);
     results.check("Personal info shows the new photo", shown === withPhoto.pfp_url, String(shown));
@@ -261,7 +261,7 @@ const profileEdits: Journey = {
     const cookie = (await carbon.context.cookies(env.site)).map(entry => `${entry.name}=${entry.value}`).join("; ");
     const asking = { "content-type": "image/png", cookie, origin: env.site, "x-forwarded-for": carbon.ip };
     const askedSite: Array<{ status: number; text: string; continued: boolean; ms: number }> = [];
-    for (let i = 0; i < 5; i++) askedSite.push(await expectContinuePost(`${env.site}/v1/me/photo`, huge, asking));
+    for (let i = 0; i < 5; i++) askedSite.push(await expectContinuePost(`${env.site}/api/v1/me/photo`, huge, asking));
     const askedApi = await expectContinuePost(`${env.api}/v1/me/photo`, huge, asking);
     results.check("a client sending Expect: 100-continue with 2 MB + 1 byte gets the 413 too, through the site (5 tries) and straight at accounts-api", askedSite.every(entry => entry.status === 413 && /payload_too_large/.test(entry.text)) && askedApi.status === 413 && /payload_too_large/.test(askedApi.text), `site ${askedSite.map(entry => `${entry.status}${entry.continued ? "+100" : ""}`).join(",")}; direct ${askedApi.status} (100 Continue sent: ${askedApi.continued}, ${askedApi.ms} ms) ${askedApi.status === 413 ? "" : askedApi.text}`);
     // The 64 KB limit of every other write, through the site.

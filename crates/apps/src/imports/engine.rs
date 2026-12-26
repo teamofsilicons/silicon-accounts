@@ -233,7 +233,7 @@ pub struct JobCtx {
     pub options: ImportOptions,
     pub today: Date,
     pub iris_base_url: String,
-    /// `{PUBLIC_URL}/v1/photos/`: photos accounts uploaded here, which an import can't use.
+    /// `{BACKEND_URL}/v1/photos/`: photos accounts uploaded here, which an import can't use.
     pub photo_url_prefix: String,
 }
 

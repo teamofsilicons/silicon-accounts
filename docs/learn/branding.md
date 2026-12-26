@@ -19,7 +19,7 @@ The line, in one example: you can make the button green, but not so pale that it
 ```sh
 curl -s -X PATCH -u "$APP_ID:$APP_SECRET" -H 'Content-Type: application/json' \
   -d '{"branding": {"light": {"primary": "#22C55E", "primary_foreground": "#FFFFFF"}}}' \
-  "$ACCOUNTS_URL/v1/apps/$APP_ID/signin-config"
+  "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$APP_ID/signin-config"
 ```
 
 ```json

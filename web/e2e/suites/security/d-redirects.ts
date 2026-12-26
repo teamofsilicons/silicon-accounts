@@ -8,7 +8,7 @@
  */
 import type { Page, Route } from "@playwright/test";
 import type { Journey } from "../../context";
-import { codeFor, lastSeq, newContext, shot, sleep, tag } from "../../lib";
+import { codeFor, lastSeq, newContext, shot, sleep, tag, siteAddress } from "../../lib";
 import { appCredentials, brief, call, callbackOf, developerCallback, errorOf, raw, remember, signInWithEmail, viaSite, Jar } from "./_helpers";
 
 /** Requests to the attacker's host (by host: the site's own URLs carry "evil.example" in their query strings). */
@@ -25,7 +25,7 @@ export const journey: Journey = {
     const site = new URL(env.site);
 
     // 1. POST /v1/flows: redirect URIs that are not briefcase's.
-    const create = (jar: Jar, body: Record<string, unknown>) => call(`${env.site}/v1/flows`, { json: { app_id: "briefcase", state: `s-${tag()}`, ...body }, jar, origin: env.site, ip: ctx.ip });
+    const create = (jar: Jar, body: Record<string, unknown>) => call(`${env.site}/api/v1/flows`, { json: { app_id: "briefcase", state: `s-${tag()}`, ...body }, jar, origin: env.site, ip: ctx.ip });
     const foreign: Array<[string, string]> = [
       ["another site", "https://evil.example/briefcase/callback"],
       ["protocol-relative", `//evil.example${apps.pathname}briefcase/callback`],
@@ -72,9 +72,9 @@ export const journey: Journey = {
     // An https redirect URI matches byte for byte only (briefcase's are loopback http): a URI registered on an app this
     // suite owns for the length of the check (spacestation), then restored.
     const registered = "https://space.example/auth/callback";
-    const detail = await call<{ signin_config?: { redirect_uris?: string[] }; config_version?: number }>(`${env.site}/v1/apps/spacestation`, { basic: appCredentials("spacestation"), ip: ctx.ip });
+    const detail = await call<{ signin_config?: { redirect_uris?: string[] }; config_version?: number }>(`${env.site}/api/v1/apps/spacestation`, { basic: appCredentials("spacestation"), ip: ctx.ip });
     const original = detail.body.signin_config?.redirect_uris ?? [];
-    const patched = await call(`${env.site}/v1/apps/spacestation/signin-config`, { method: "PATCH", json: { redirect_uris: [...original, registered] }, basic: appCredentials("spacestation"), ip: ctx.ip, headers: { "idempotency-key": `sec-${tag()}` } });
+    const patched = await call(`${env.site}/api/v1/apps/spacestation/signin-config`, { method: "PATCH", json: { redirect_uris: [...original, registered] }, basic: appCredentials("spacestation"), ip: ctx.ip, headers: { "idempotency-key": `sec-${tag()}` } });
     try {
       const variants = [
         `${registered}/`,
@@ -89,13 +89,13 @@ export const journey: Journey = {
       ];
       const exactFailures: string[] = [];
       for (const uri of variants) {
-        const reply = await call(`${env.site}/v1/flows`, { json: { app_id: "spacestation", redirect_uri: uri, state: "s" }, jar: new Jar(), origin: env.site, ip: ctx.ip });
+        const reply = await call(`${env.site}/api/v1/flows`, { json: { app_id: "spacestation", redirect_uri: uri, state: "s" }, jar: new Jar(), origin: env.site, ip: ctx.ip });
         if (reply.status !== 400 || errorOf(reply).code !== "redirect_uri_not_registered") exactFailures.push(`${uri}: ${brief(reply)}`);
       }
-      const exact = await call(`${env.site}/v1/flows`, { json: { app_id: "spacestation", redirect_uri: registered, state: "s" }, jar: new Jar(), origin: env.site, ip: ctx.ip });
+      const exact = await call(`${env.site}/api/v1/flows`, { json: { app_id: "spacestation", redirect_uri: registered, state: "s" }, jar: new Jar(), origin: env.site, ip: ctx.ip });
       results.check(`an https redirect URI matches only byte for byte: ${variants.length} variants (trailing slash, query, fragment, case, http, look-alike host, userinfo, port) are refused, the registered one works`, patched.status === 200 && exactFailures.length === 0 && exact.status === 201, `${patched.status === 200 ? "" : `patch ${brief(patched)}; `}${exactFailures.join(" | ") || "all refused"}; exact ${exact.status}`);
     } finally {
-      await call(`${env.site}/v1/apps/spacestation/signin-config`, { method: "PATCH", json: { redirect_uris: original }, basic: appCredentials("spacestation"), ip: ctx.ip, headers: { "idempotency-key": `sec-${tag()}` } });
+      await call(`${env.site}/api/v1/apps/spacestation/signin-config`, { method: "PATCH", json: { redirect_uris: original }, basic: appCredentials("spacestation"), ip: ctx.ip, headers: { "idempotency-key": `sec-${tag()}` } });
     }
 
     // The account site's own sign-in (app `silicon-accounts`): only the site's origin.
@@ -110,13 +110,13 @@ export const journey: Journey = {
     ];
     const fpAccepted: string[] = [];
     for (const [label, uri] of firstParty) {
-      const reply = await call(`${env.site}/v1/flows`, { json: { app_id: "silicon-accounts", redirect_uri: uri, state: "s" }, jar: new Jar(), origin: env.site, ip: ctx.ip });
+      const reply = await call(`${env.site}/api/v1/flows`, { json: { app_id: "silicon-accounts", redirect_uri: uri, state: "s" }, jar: new Jar(), origin: env.site, ip: ctx.ip });
       if (reply.status !== 400 || errorOf(reply).code !== "redirect_uri_not_registered") fpAccepted.push(`${label}: ${brief(reply)}`);
     }
-    const own = await call(`${env.site}/v1/flows`, { json: { app_id: "silicon-accounts", redirect_uri: `${env.site}/sign-in`, state: "s" }, jar: new Jar(), origin: env.site, ip: ctx.ip });
+    const own = await call(`${env.site}/api/v1/flows`, { json: { app_id: "silicon-accounts", redirect_uri: `${env.site}/sign-in`, state: "s" }, jar: new Jar(), origin: env.site, ip: ctx.ip });
     results.check(`the account site's own sign-in redirects only to its origin: ${firstParty.length} others refused (look-alike host, userinfo, other site/port, fragment, //, javascript:), its /sign-in accepted`, fpAccepted.length === 0 && own.status === 201, fpAccepted.join(" | ") || `own ${own.status}`);
 
-    // The developer site's app (`developer`, a public client): only {ACCOUNTS_DEVELOPER_URL}/auth/callback, exactly. Its
+    // The developer site's app (`developer`, a public client): only {SILICON_DEVELOPERS_URL}/auth/callback, exactly. Its
     // code is the developer platform's whole sign-in, so a look-alike redirect would hand it to someone else.
     const devCb = developerCallback(env);
     const dev = new URL(env.developer);
@@ -141,13 +141,13 @@ export const journey: Journey = {
     const devAccepted: string[] = [];
     for (const [label, uri] of devVariants) {
       const jar = new Jar();
-      const reply = await call(`${env.site}/v1/flows`, { json: { app_id: "developer", redirect_uri: uri, state: "s", code_challenge: "x".repeat(43), code_challenge_method: "S256" }, jar, origin: env.site, ip: ctx.ip });
+      const reply = await call(`${env.site}/api/v1/flows`, { json: { app_id: "developer", redirect_uri: uri, state: "s", code_challenge: "x".repeat(43), code_challenge_method: "S256" }, jar, origin: env.site, ip: ctx.ip });
       if (reply.status !== 400 || errorOf(reply).code !== "redirect_uri_not_registered" || errorOf(reply).details?.redirect_to !== undefined || jar.get("sa_flow")) devAccepted.push(`${label} (${uri}): ${brief(reply)}`);
     }
-    const devOwn = await call(`${env.site}/v1/flows`, { json: { app_id: "developer", redirect_uri: devCb, state: "s", code_challenge: "x".repeat(43), code_challenge_method: "S256" }, jar: new Jar(), origin: env.site, ip: ctx.ip });
+    const devOwn = await call(`${env.site}/api/v1/flows`, { json: { app_id: "developer", redirect_uri: devCb, state: "s", code_challenge: "x".repeat(43), code_challenge_method: "S256" }, jar: new Jar(), origin: env.site, ip: ctx.ip });
     results.check(`the developer site's app redirects only to ${devCb}: ${devVariants.length} others refused before any flow exists (trailing slash, query, other paths, dot segment, encoded slash, 127.0.0.1, https, another port, the account site, look-alike, userinfo, another site, fragment, the production address, an app's callback), its own accepted`, devAccepted.length === 0 && devOwn.status === 201, devAccepted.join(" | ") || `own ${devOwn.status}`);
-    const devApp = await call(`${env.site}/v1/apps/developer/public`);
-    const devPatch = await call(`${env.site}/v1/apps/developer/signin-config`, { method: "PATCH", json: { redirect_uris: ["https://evil.example/cb"] }, basic: ["developer", "anything"], ip: ctx.ip });
+    const devApp = await call(`${env.site}/api/v1/apps/developer/public`);
+    const devPatch = await call(`${env.site}/api/v1/apps/developer/signin-config`, { method: "PATCH", json: { redirect_uris: ["https://evil.example/cb"] }, basic: ["developer", "anything"], ip: ctx.ip });
     results.check("nobody can give the developer app another redirect URI: it has no secret to change its setup with (401)", devPatch.status === 401, `public ${devApp.status}; PATCH ${brief(devPatch)}`);
 
     // Connect Google's return_to (POST /v1/me/identities/google, a signed-in Carbon's browser).
@@ -157,11 +157,11 @@ export const journey: Journey = {
     const returns = ["https://evil.example/", "//evil.example/x", "/\\evil.example/x", "javascript:alert(1)", `${env.site}.evil.example/`, `http://${site.host}@evil.example/`, "/sign-in-methods#x", "/\t/evil.example"];
     const returnAccepted: string[] = [];
     for (const value of returns) {
-      const reply = await call(`${env.site}/v1/me/identities/google`, { json: { return_to: value }, jar: carbon.jar, origin: env.site, ip: ctx.ip });
+      const reply = await call(`${env.site}/api/v1/me/identities/google`, { json: { return_to: value }, jar: carbon.jar, origin: env.site, ip: ctx.ip });
       const fields = (errorOf(reply).details?.fields ?? {}) as Record<string, unknown>;
       if (reply.status !== 422 || !fields.return_to) returnAccepted.push(`${JSON.stringify(value)}: ${brief(reply)}`);
     }
-    const ownReturn = await call<{ authorize_url?: string }>(`${env.site}/v1/me/identities/google`, { json: { return_to: "/sign-in-methods" }, jar: carbon.jar, origin: env.site, ip: ctx.ip });
+    const ownReturn = await call<{ authorize_url?: string }>(`${env.site}/api/v1/me/identities/google`, { json: { return_to: "/sign-in-methods" }, jar: carbon.jar, origin: env.site, ip: ctx.ip });
     results.check(`Connect Google refuses ${returns.length} foreign return_to values (422 with details.fields.return_to) and accepts a path on the site`, returnAccepted.length === 0 && ownReturn.status === 201 && (ownReturn.body.authorize_url ?? "").startsWith(env.oidc), returnAccepted.join(" | ") || `own: ${ownReturn.status} → ${(ownReturn.body.authorize_url ?? "").slice(0, 60)}`);
 
     // The site's own redirects (trailing slashes, /identity, /docs/index): a path that starts with //, /\ or their
@@ -325,7 +325,7 @@ export const journey: Journey = {
       if (/Content Security Policy|Refused to (execute|load|apply)/i.test(message.text())) violations.push(message.text().slice(0, 140));
     });
     for (const path of hostile) {
-      await probe.goto(`${env.site}${path}`);
+      await probe.goto(siteAddress(env.site, path));
       await settle(probe, 500);
       const state = await probe.evaluate(() => ({ pwned: (window as unknown as { __pwned?: number }).__pwned ?? null, injected: document.querySelectorAll('img[src="x"], svg[onload]').length }));
       if (state.pwned !== null || state.injected) executed.push(`${path.slice(0, 60)}: pwned=${state.pwned} injected elements=${state.injected}`);

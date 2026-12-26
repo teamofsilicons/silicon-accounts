@@ -120,11 +120,14 @@ fn help_is_a_traversable_tree() {
     ] {
         assert!(text.contains(needle), "root --help lacks `{needle}`");
     }
+    // Names of settings and addresses, not prose.
+    let prose = text
+        .to_lowercase()
+        .replace("accounts-backend-url", "")
+        .replace("accounts_backend_url", "")
+        .replace("backend.accounts.", "");
     for banned in ["human", "organisation", "frontend", "backend"] {
-        assert!(
-            !text.to_lowercase().contains(banned),
-            "help uses `{banned}`"
-        );
+        assert!(!prose.contains(banned), "help uses `{banned}`");
     }
 
     // Every command in the tree has its own help, and leaf commands with examples show them.
@@ -194,21 +197,42 @@ fn help_is_a_traversable_tree() {
 }
 
 #[test]
+fn config_home_names_the_sign_in_file() {
+    let mock = Mock::start();
+    let env = Env::at(&mock);
+    let session_file = || {
+        let output = env
+            .cmd()
+            .args(["config", "home", "--json"])
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        stdout_json(&output)["session_file"].clone()
+    };
+
+    // Named before there is a sign-in, and it is the file a sign-in writes.
+    let path = session_file();
+    let file = std::path::PathBuf::from(path.as_str().unwrap());
+    assert!(!file.exists());
+    env.cmd()
+        .args(["login", "--silicon", "si:scout", "--stk-stdin"])
+        .write_stdin(format!("{STK}\n"))
+        .assert()
+        .success();
+    // The command resolves links on the way to the home (macOS keeps temporary files behind one).
+    let saved = env.saved_file(&mock, "session.json");
+    assert_eq!(file, saved.canonicalize().unwrap());
+    assert_eq!(session_file(), path);
+}
+
+#[test]
 fn silicon_login_whoami_slt_and_logout() {
     let mock = Mock::start();
-    let env = Env::new();
+    let env = Env::at(&mock);
 
     let output = env
         .cmd()
-        .args([
-            "--url",
-            &mock.url,
-            "login",
-            "--silicon",
-            "si:scout",
-            "--stk-stdin",
-            "--json",
-        ])
+        .args(["login", "--silicon", "si:scout", "--stk-stdin", "--json"])
         .write_stdin(format!("{STK}\n"))
         .output()
         .unwrap();
@@ -231,8 +255,8 @@ fn silicon_login_whoami_slt_and_logout() {
     assert_eq!(stdout_json(&enabled)["enabled"], true);
     assert_eq!(mock.count("POST", "/v1/me/notifications/ting"), 1);
 
-    // The session is stored privately and remembers its URL.
-    let session_path = env.state_file("session.json");
+    // The session is stored privately, with the backend it belongs to.
+    let session_path = env.saved_file(&mock, "session.json");
     let session: Value = serde_json::from_slice(&std::fs::read(&session_path).unwrap()).unwrap();
     assert_eq!(session["access_token"], "at-1");
     assert_eq!(session["url"], mock.url);
@@ -247,7 +271,6 @@ fn silicon_login_whoami_slt_and_logout() {
         assert_eq!(mode, 0o600, "session.json must be private");
     }
 
-    // Later commands use the session's URL without --url.
     let output = env.cmd().args(["whoami", "--json"]).output().unwrap();
     assert!(
         output.status.success(),
@@ -305,7 +328,7 @@ fn silicon_login_whoami_slt_and_logout() {
     assert!(!session_path.exists());
     assert_eq!(mock.count("POST", "/v1/oauth/revoke"), 1);
     env.cmd()
-        .args(["--url", &mock.url, "login", "status", "--json"])
+        .args(["login", "status", "--json"])
         .assert()
         .success();
 }
@@ -313,18 +336,10 @@ fn silicon_login_whoami_slt_and_logout() {
 #[test]
 fn wrong_stk_is_a_precise_auth_error() {
     let mock = Mock::start();
-    let env = Env::new();
+    let env = Env::at(&mock);
     let output = env
         .cmd()
-        .args([
-            "--url",
-            &mock.url,
-            "login",
-            "--silicon",
-            "si:scout",
-            "--stk-stdin",
-            "--json",
-        ])
+        .args(["login", "--silicon", "si:scout", "--stk-stdin", "--json"])
         .write_stdin("stk-ffffffffffff")
         .output()
         .unwrap();
@@ -337,14 +352,7 @@ fn wrong_stk_is_a_precise_auth_error() {
 
     // A malformed STK never leaves the machine.
     env.cmd()
-        .args([
-            "--url",
-            &mock.url,
-            "login",
-            "--silicon",
-            "si:scout",
-            "--stk-stdin",
-        ])
+        .args(["login", "--silicon", "si:scout", "--stk-stdin"])
         .write_stdin("not-hex")
         .assert()
         .code(2)
@@ -356,16 +364,16 @@ fn wrong_stk_is_a_precise_auth_error() {
 #[test]
 fn expiring_sessions_refresh_automatically_and_dead_ones_say_so() {
     let mock = Mock::start();
-    let env = Env::new();
+    let env = Env::at(&mock);
     let session = json!({
         "url": mock.url, "access_token": "at-old", "refresh_token": "sar_1",
         "expires_at": "2020-01-01T00:00:00Z", "refresh_expires_at": "2099-01-01T00:00:00Z",
         "kind": "silicon", "account": { "uuid": "b9Z", "id": "si:scout", "display_name": "Scout" },
         "signed_in_at": "2020-01-01T00:00:00Z", "method": "silicon_stk"
     });
-    std::fs::create_dir_all(env.path().join(".accounts")).unwrap();
+    std::fs::create_dir_all(env.saved_file(&mock, "")).unwrap();
     std::fs::write(
-        env.state_file("session.json"),
+        env.saved_file(&mock, "session.json"),
         serde_json::to_vec(&session).unwrap(),
     )
     .unwrap();
@@ -378,7 +386,8 @@ fn expiring_sessions_refresh_automatically_and_dead_ones_say_so() {
     );
     assert_eq!(mock.count("POST", "/v1/oauth/token"), 1);
     let stored: Value =
-        serde_json::from_slice(&std::fs::read(env.state_file("session.json")).unwrap()).unwrap();
+        serde_json::from_slice(&std::fs::read(env.saved_file(&mock, "session.json")).unwrap())
+            .unwrap();
     assert_eq!(stored["access_token"], "at-2");
     assert_eq!(stored["refresh_token"], "sar_2");
 
@@ -386,7 +395,7 @@ fn expiring_sessions_refresh_automatically_and_dead_ones_say_so() {
     let mut dead = session.clone();
     dead["refresh_token"] = json!("sar_revoked");
     std::fs::write(
-        env.state_file("session.json"),
+        env.saved_file(&mock, "session.json"),
         serde_json::to_vec(&dead).unwrap(),
     )
     .unwrap();
@@ -400,16 +409,14 @@ fn expiring_sessions_refresh_automatically_and_dead_ones_say_so() {
             .unwrap()
             .contains("already used")
     );
-    assert!(!env.state_file("session.json").exists());
+    assert!(!env.saved_file(&mock, "session.json").exists());
 }
 
 #[test]
 fn proof_verify_exit_codes() {
     let mock = Mock::start();
-    let env = Env::new();
+    let env = Env::at(&mock);
     let base = [
-        "--url",
-        mock.url.as_str(),
         "app",
         "--app-id",
         APP_ID,
@@ -474,13 +481,13 @@ fn proof_verify_exit_codes() {
     env.cmd()
         .env("ACCOUNTS_APP_ID", APP_ID)
         .env("ACCOUNTS_APP_SECRET", APP_SECRET)
-        .args(["--url", &mock.url, "app", "proof", "verify", "sap_valid"])
+        .args(["app", "proof", "verify", "sap_valid"])
         .assert()
         .success();
 
     // No app at all: a precise usage error.
     env.cmd()
-        .args(["--url", &mock.url, "app", "proof", "verify", "sap_valid"])
+        .args(["app", "proof", "verify", "sap_valid"])
         .assert()
         .code(2)
         .stderr(predicate::str::contains("No app selected"));
@@ -490,13 +497,11 @@ fn proof_verify_exit_codes() {
 fn a_pkce_verifier_may_start_with_a_hyphen() {
     // PKCE verifiers are random base64url: one in 64 starts with "-", and it is still the value.
     let mock = Mock::start();
-    let env = Env::new();
+    let env = Env::at(&mock);
     let verifier = "-nVb8kQ2xZ_example-verifier-with-a-leading-hyphen-0123456789";
     let output = env
         .cmd()
         .args([
-            "--url",
-            mock.url.as_str(),
             "app",
             "--app-id",
             APP_ID,
@@ -533,27 +538,27 @@ fn a_pkce_verifier_may_start_with_a_hyphen() {
 #[test]
 fn id_availability_and_report() {
     let mock = Mock::start();
-    let env = Env::new();
+    let env = Env::at(&mock);
     env.cmd()
-        .args(["--url", &mock.url, "id", "available", "c:free"])
+        .args(["id", "available", "c:free"])
         .assert()
         .success()
         .stdout(predicate::str::contains("c:free is available"));
     let output = env
         .cmd()
-        .args(["--url", &mock.url, "id", "available", "c:taken", "--json"])
+        .args(["id", "available", "c:taken", "--json"])
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(5));
     assert_eq!(stdout_json(&output)["reason"], "taken");
     env.cmd()
-        .args(["--url", &mock.url, "id", "available", "c:has space"])
+        .args(["id", "available", "c:has space"])
         .assert()
         .code(2);
 
     let output = env
         .cmd()
-        .args(["--url", &mock.url, "report", "login --app fails", "--json"])
+        .args(["report", "login --app fails", "--json"])
         .output()
         .unwrap();
     assert!(
@@ -565,21 +570,14 @@ fn id_availability_and_report() {
     assert_eq!(json["report_id"], "rep-1");
     assert_eq!(json["recipients"], 3);
     env.cmd()
-        .args(["--url", &mock.url, "report", "something broke"])
+        .args(["report", "something broke"])
         .assert()
         .success()
         .stdout(predicate::str::contains(
             "You can also open a PR at https://github.com/teamofsilicons/silicon-accounts",
         ));
     env.cmd()
-        .args([
-            "--url",
-            &mock.url,
-            "report",
-            "fixed it",
-            "--pr",
-            "http://insecure.example/pr/1",
-        ])
+        .args(["report", "fixed it", "--pr", "http://insecure.example/pr/1"])
         .assert()
         .code(2)
         .stderr(predicate::str::contains("not an https URL"));
@@ -590,11 +588,11 @@ fn telemetry_is_never_sent_and_its_commands_are_no_ops() {
     const REMOVED: &str =
         "Telemetry was removed from Silicon Accounts; there is nothing to turn on or off.";
     let mock = Mock::start();
-    let env = Env::new();
+    let env = Env::at(&mock);
     // Even with the old opt-in variable set, nothing is sent.
     env.cmd()
         .env("ACCOUNTS_TELEMETRY", "1")
-        .args(["--url", &mock.url, "id", "available", "c:free"])
+        .args(["id", "available", "c:free"])
         .assert()
         .success();
     assert!(mock.telemetry().is_empty());
@@ -665,24 +663,24 @@ fn bad_arguments_are_usage_errors_also_in_json() {
 #[test]
 fn app_use_stores_credentials_for_later_commands() {
     let mock = Mock::start();
-    let env = Env::new();
+    let env = Env::at(&mock);
     // A wrong secret is rejected and nothing is stored.
     env.cmd()
-        .args(["--url", &mock.url, "app", "use", APP_ID, "--secret-stdin"])
+        .args(["app", "use", APP_ID, "--secret-stdin"])
         .write_stdin("sa_app_wrong")
         .assert()
         .code(3);
-    assert!(!env.state_file("apps/briefcase.json").exists());
+    assert!(!env.saved_file(&mock, "apps/briefcase.json").exists());
 
     env.cmd()
-        .args(["--url", &mock.url, "app", "use", APP_ID, "--secret-stdin"])
+        .args(["app", "use", APP_ID, "--secret-stdin"])
         .write_stdin(APP_SECRET)
         .assert()
         .success()
         .stdout(predicate::str::contains(
             "Using briefcase (Briefcase) with its app secret",
         ));
-    let stored = env.state_file("apps/briefcase.json");
+    let stored = env.saved_file(&mock, "apps/briefcase.json");
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -693,14 +691,10 @@ fn app_use_stores_credentials_for_later_commands() {
     }
     // Later commands need neither the app id nor the secret.
     env.cmd()
-        .args(["--url", &mock.url, "app", "proof", "verify", "sap_valid"])
+        .args(["app", "proof", "verify", "sap_valid"])
         .assert()
         .success();
-    let output = env
-        .cmd()
-        .args(["--url", &mock.url, "app", "show", "--json"])
-        .output()
-        .unwrap();
+    let output = env.cmd().args(["app", "show", "--json"]).output().unwrap();
     assert!(
         output.status.success(),
         "{}",
@@ -715,29 +709,28 @@ fn app_use_stores_credentials_for_later_commands() {
             .contains("app credentials")
     );
     env.cmd()
-        .args(["--url", &mock.url, "app", "show"])
+        .args(["app", "show"])
         .assert()
         .success()
         .stdout(predicate::str::contains("google, email"))
         .stdout(predicate::str::contains("acting as"));
     // A secret in argv works but warns.
     env.cmd()
-        .args([
-            "--url",
-            &mock.url,
-            "app",
-            "--app-secret",
-            APP_SECRET,
-            "show",
-        ])
+        .args(["app", "--app-secret", APP_SECRET, "show"])
         .assert()
         .success()
         .stderr(predicate::str::contains("exposes it"));
-    // The stored secret is only sent to the URL it was stored for.
+    // The stored secret is only sent to the backend it was stored for.
     let other = Mock::start();
     let output = env
         .cmd()
-        .args(["--url", &other.url, "app", "show", "--json"])
+        .args([
+            "--accounts-backend-url",
+            &other.url,
+            "app",
+            "show",
+            "--json",
+        ])
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(3));
@@ -748,36 +741,10 @@ fn app_use_stores_credentials_for_later_commands() {
 }
 
 #[test]
-fn an_expired_code_sign_in_no_longer_chooses_the_url() {
-    let env = Env::new();
-    std::fs::create_dir_all(env.state_file("")).unwrap();
-    let url_after = |expires_at: &str| {
-        std::fs::write(
-            env.state_file("login-challenge.json"),
-            json!({"challenge_id": "ch1", "contact": "me@example.com", "destination": "m***@example.com",
-                   "expires_at": expires_at, "url": "https://staging.example"})
-            .to_string(),
-        )
-        .unwrap();
-        stdout_json(
-            &env.cmd()
-                .args(["config", "get", "url", "--json"])
-                .output()
-                .unwrap(),
-        )["source"]
-            .clone()
-    };
-    assert_eq!(url_after("2099-01-01T00:00:00Z"), "pending_login");
-    assert_eq!(url_after("2000-01-01T00:00:00Z"), "default");
-}
-
-#[test]
 fn app_verification_proofs_are_for_exactly_one_app() {
     let mock = Mock::start();
-    let env = Env::new();
+    let env = Env::at(&mock);
     let base = [
-        "--url",
-        mock.url.as_str(),
         "app",
         "--app-id",
         APP_ID,
@@ -816,7 +783,7 @@ fn app_verification_proofs_are_for_exactly_one_app() {
 
     // The product terminology is an alias only: the same API path, payload and JSON kind.
     let mut alias = base;
-    alias[7] = "app-verification";
+    alias[5] = "app-verification";
     let aliased = env
         .cmd()
         .args(alias)
@@ -866,14 +833,25 @@ fn package_discovery_is_offline_and_names_the_canonical_app() {
     let env = Env::new();
     let out = env
         .cmd()
-        .args(["--url", "http://127.0.0.1:9", "accounts", "--json"])
+        .args([
+            "--accounts-backend-url",
+            "http://127.0.0.1:9",
+            "accounts",
+            "--json",
+        ])
         .output()
         .unwrap();
     assert!(out.status.success());
     assert_eq!(stdout_json(&out)["app_id"], "silicon-accounts");
     let out = env
         .cmd()
-        .args(["--url", "http://127.0.0.1:9", "login", "status", "--json"])
+        .args([
+            "--accounts-backend-url",
+            "http://127.0.0.1:9",
+            "login",
+            "status",
+            "--json",
+        ])
         .output()
         .unwrap();
     assert!(out.status.success());

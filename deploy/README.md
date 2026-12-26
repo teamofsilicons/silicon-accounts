@@ -15,8 +15,9 @@ to `main`.
 3. The archive goes to the release bucket. On the host, `install.py` checks the checksum, unpacks the release into its
    own folder, writes the settings, saves a copy of the database, runs the migrations, switches the `current` link and
    starts the services. It ends only when the API says it is ready.
-4. The host runs `accounts-api`, Caddy, Postgres and a small service that sends mail for Silicon Apps. The `Caddyfile`
-   says where each request goes: API paths to `accounts-api`, page requests to the site on Vercel.
+4. The host runs `accounts-api`, Caddy, Postgres and a small service that sends mail for Silicon Apps. It answers
+   `backend.accounts.teamofsilicons.com` and serves no pages: Caddy passes the calls on to `accounts-api`, and the sites
+   on Vercel call it from their own servers.
 
 The other files: `stack.json` (the AWS stack of the host), `browser-sessions.template.json` (the table and role for the
 developer site's sign-ins), `production.json` (the record of the live release), `*-cutover.py` (scripts of single past
@@ -33,7 +34,7 @@ A release, a rollback and a restore are done by hand. Follow "Release" and "Back
 
 ## Settings and addresses
 
-- The server's settings are `ACCOUNTS_*` variables kept in AWS Secrets Manager. `install.py` writes them to
+- The server's settings are `ACCOUNTS_*` and `SILICON_*` variables kept in AWS Secrets Manager. `install.py` writes them to
   `/etc/accounts/api.env` on the host. Their meaning is in [`.env.example`](../.env.example).
 - `install.py` takes `--archive`, `--sha256`, `--revision`, `--secret`, `--bucket` and `--region`.
 - `Caddyfile` holds the public host names and where each path goes. `production.json` is the record of the live
@@ -49,8 +50,8 @@ in the same bucket and in `/opt/accounts/releases/`.
 
 - A merge to `main` publishes the web sites but not the server. A page that needs a new API route must wait for the
   server's release.
-- `accounts.teamofsilicons.com` points at the host, not at Vercel. Caddy answers API calls itself and fetches only the
-  pages from Vercel.
+- `Caddyfile` answers only for `backend.accounts`. While DNS still sends `accounts.teamofsilicons.com` to the host, a
+  release packed without `--while-dns-moves` takes the sign-in pages down (see "Moving the pages to Vercel").
 - Never go back to old code after a migration without checking that it fits the new tables.
 - The dated sections below say what was true on that day. The `Caddyfile` and the first sections say what is true now.
 - The change of account UUIDs is a separate offline job, never part of a normal release.
@@ -62,49 +63,69 @@ AWS profile `silicon-production`, account `234951665042`, region `us-east-2`.
 fixed public IP, SSM administration (no SSH ingress), private release/backup
 bucket, and an instance role scoped to the Accounts secret and bucket.
 
-The host runs only the Rust services (the Accounts API and the Apps mail bridge), Caddy
-and PostgreSQL, as separate systemd users. PostgreSQL and application ports bind to
-loopback; only HTTP/HTTPS are public. Caddy overwrites incoming X-Forwarded-For with the
-actual peer address. Production secrets reside in Secrets Manager and root-only
-environment files. Both front ends are on Vercel (next section).
-`ACCOUNTS_DEVELOPER_URL` in the secret is `https://developers.teamofsilicons.com`. The former
-nested developer hostname redirects there; Silicon Apps hosts the store separately.
-Provision destination DNS before changing origins; the runtime validates the
-first-party callback at exactly `/auth/callback` on that origin. An OAuth flow
-started on a former hostname must restart; host-only cookies are never copied.
+The host answers `backend.accounts.teamofsilicons.com` and serves no pages. It runs only the
+Rust services (the Accounts API and the Apps mail bridge), Caddy and PostgreSQL, as separate
+systemd users. PostgreSQL and application ports bind to loopback; only HTTP/HTTPS are public.
+Caddy overwrites incoming X-Forwarded-For with the actual peer address. Production secrets
+reside in Secrets Manager and root-only environment files. Both front ends are on Vercel (next
+section).
+
+| Setting in the secret | Production value | What it is |
+| --- | --- | --- |
+| `ACCOUNTS_PUBLIC_URL` | `https://accounts.teamofsilicons.com` | the pages, and the token issuer (`iss`). It never changes: apps and clouds know Accounts by it |
+| `SILICON_ACCOUNTS_BACKEND_URL` | `https://backend.accounts.teamofsilicons.com` | this host, as handed out to programs |
+| `ACCOUNTS_SITE_KEY` | a random value of at least 32 characters, the same in both Vercel projects | lets the two sites name each visitor's address |
+| `SILICON_DEVELOPERS_URL` | `https://developers.teamofsilicons.com` | the developer site; its sign-in returns to exactly `/auth/callback` there |
+| `SILICON_INTERFACES_BACKEND_URL` | `https://backend.interfaces.teamofsilicons.com`, set only when that address answers | the next start of `accounts-api` moves the saved logo links of interfaces there |
+
+Other apps' addresses have defaults (`crates/core/src/endpoints.rs`, `.env.example`).
 Preserve all unrelated DNS records.
 
 ### Front ends on Vercel
 
 Since 2026-12-26. Vercel team `shubham-guptas-projects-7ecb7811`, functions in `cle1` beside this host.
 
-| Site | Repository | Vercel project | How visitors reach it |
-| --- | --- | --- | --- |
-| accounts.teamofsilicons.com (and `/__interface`, the sign-in design preview) | this one, `web/` | `silicon-accounts-web` | DNS points at this host. Caddy answers the API here and passes page requests to `silicon-accounts-web.vercel.app` |
-| developers.teamofsilicons.com | [silicon-developers](https://github.com/teamofsilicons/silicon-developers) | `silicon-developers` | DNS (`A developers 216.198.79.1`, Namecheap) points at Vercel |
+| Address | Repository | Vercel project |
+| --- | --- | --- |
+| accounts.teamofsilicons.com (and `/__interface`, the sign-in design preview) | this one, `web/` | `silicon-accounts-web` |
+| developers.teamofsilicons.com | [silicon-developers](https://github.com/teamofsilicons/silicon-developers) | `silicon-developers` |
+
+Both addresses point at Vercel in DNS (Namecheap). `backend.accounts` points at this host.
 
 **A merge to `main` goes live.** Vercel builds `main` and publishes it when the build passes; every other pushed branch
 gets a preview address. The API is still released by hand, as below.
 
-**Why accounts.teamofsilicons.com stays on this host:** sign-ins, tokens and every product's API calls share that
-address with the pages. Kept here, they never pass through Vercel, see the visitor's own address for limits and
-history, and are not bound by Vercel's 4.5 MB bodies. [Caddyfile](Caddyfile) is the whole routing, exactly as it runs;
-`python3 -m unittest discover -s deploy` checks it with stand-ins. Only `/` is passed the sign-in cookies (it asks the
-API whether the session still holds); every other page gets their names with the values blanked.
+**How the pages reach the API.** A browser only calls the site it is on, so the sign-in cookies stay on
+accounts.teamofsilicons.com. The site's own server passes these on to this host (`web/lib/server/backend.ts`):
+
+| On accounts.teamofsilicons.com | On this host | Why |
+| --- | --- | --- |
+| `/api/v1/*` | `/v1/*` | every call a page makes |
+| `/v1/oauth/callback/google`, `/apple` | the same | the addresses registered with Google and Apple |
+| `/.well-known/*`, except `security.txt` | the same | OpenID Connect looks for these at the issuer |
+
+Any other `/v1/*` there is a 404 that names this host. Vercel limits a request body to 4.5 MB; the largest a page sends
+is a 2 MB photo. [Caddyfile](Caddyfile) is this host's whole routing, exactly as it runs;
+`python3 -m unittest discover -s deploy` checks it with stand-ins.
+
+**Visitors' addresses.** This host sees Vercel's address on the site's calls. The site therefore sends the visitor's in
+`X-Accounts-Visitor-Address`, and proves it is the site with `ACCOUNTS_SITE_KEY`; the developer site does the same on its calls. Without the key on both sides, everybody
+on the site shares one address, and per-address limits (codes sent, wrong tries) would stop real people from signing in.
 
 Each project's variables are in its Vercel settings. The developer site keeps session state in the DynamoDB table
 `silicon-browser-sessions-production` and passes large uploads through the S3 bucket
 `silicon-developers-uploads-234951665042` (files go after a day); it reaches both through the role `silicon-developers-web`,
 which only that project's production can take. `https://developers.teamofsilicons.com/api/ready` checks both.
 
-**If the sign-in pages answer 403** with an `x-vercel-mitigated` header while the API works, Vercel's protection is
-stopping the pages. "Go back to this host" below is the way out.
-
 **Undo a bad release:** in Vercel, open the project's Deployments and promote the previous one, or
 `vercel rollback --scope shubham-guptas-projects-7ecb7811`.
 
-**Go back to this host** (possible while the release directories below exist). The old units are stopped and disabled,
-not deleted, and `/root/accounts-vercel/` holds the old Caddyfile and unit files:
+Until `accounts` itself points at Vercel, Caddy on this host fetches the pages. **If the sign-in pages then answer 403**
+with an `x-vercel-mitigated` header while the API works, Vercel's protection is stopping them. The way out is below.
+
+**Go back to this host** (possible while the release directories below exist, and only with a release from before the
+move to `backend.accounts`). The old units are stopped and disabled, not deleted, and `/root/accounts-vercel/` holds the
+old Caddyfile and unit files:
 
 ```sh
 systemctl enable --now accounts-web accounts-developer accounts-consent-preview
@@ -113,7 +134,7 @@ cp /root/accounts-vercel/Caddyfile.before-vercel /etc/accounts-caddy/Caddyfile
 systemctl reload accounts-caddy
 ```
 
-For the developer site, also set the `developers` A record back to `3.138.98.112`. They need
+The `accounts` and `developers` A records then have to name this host. It needs
 `/opt/accounts/releases/accounts-landing-55d9e99-2`, `/opt/accounts/releases/accounts-developer-66fc6a3` and
 `/opt/accounts/consent-preview-7869138`: keep those three when clearing old releases.
 
@@ -137,10 +158,26 @@ This releases the API. The front ends release themselves (above).
    `ACCOUNTS_TELEMETRY_ENABLED` and `ACCOUNTS_TELEMETRY_TABLE_KEY` out of
    `/etc/accounts/api.env` (printing their names) if the secret still holds them;
    remove them from the secret.
-5. Verify public HTTPS, `/readyz`, `/v1/meta`, discovery, developer authentication
-   redirect and real provider flows. Provider console callbacks must include
+5. Verify `https://backend.accounts.teamofsilicons.com/readyz` and `/v1/meta` (`backend_url`, `public_url`),
+   discovery on both addresses, developer authentication redirect and real provider flows. Provider console callbacks must include
    `https://accounts.teamofsilicons.com/v1/oauth/callback/google` and `/apple`.
    A redirect reaching a provider is not proof of a completed sign-in.
+
+### Moving the pages to Vercel
+
+`Caddyfile` no longer answers on accounts.teamofsilicons.com. Installing it while DNS still sends that address here
+takes the sign-in pages down. Until the move is done, pack the release with
+
+```sh
+python3 deploy/package.py --while-dns-moves
+```
+
+It installs [Caddyfile.move](Caddyfile.move) instead: backend.accounts as in `Caddyfile`, and accounts as before the
+move, with the pages' `/api/v1/*` calls sent straight to the API. Through Vercel those calls would arrive without the
+sign-in cookies' values, and every visitor would share this host's address.
+
+Release the API this way first, then the site, then move the DNS record. A day after the record moved, install
+`Caddyfile` and delete `Caddyfile.move`, its tests and the option.
 
 ### Backups and recovery
 
@@ -166,8 +203,8 @@ automatically.
 
 `http://localhost:9100` is the explicit development origin for the Accounts frontend.
 Keep it in `ACCOUNTS_EXTRA_ALLOWED_ORIGINS` in Secrets Manager and `/etc/accounts/api.env`.
-Start the frontend with `scripts/dev-live.sh`; its API rewrites target the public HTTPS
-Accounts origin. This is a same-origin local proxy, not credentialed CORS.
+Start the frontend with `scripts/dev-live.sh`; it passes its calls on to
+`https://backend.accounts.teamofsilicons.com`. This is a same-origin local proxy, not credentialed CORS.
 
 First-party Google/Apple flows returning to an explicitly allowed `http://localhost`
 origin park their provider answer on the production API, redirect an opaque single-use

@@ -62,7 +62,7 @@ export const journeys: Journey[] = [
 
       // v2: building apps lives on the developer site. The dock's Developer item (1440) and the phone sheet lead there,
       // named as the site they open; the apps page says where apps are set up.
-      const meta = await json<{ developer_url?: string }>(`${ctx.env.site}/v1/meta`);
+      const meta = await json<{ developer_url?: string }>(`${ctx.env.site}/api/v1/meta`);
       const developerUrl = (meta.body.developer_url ?? "").replace(/\/+$/, "");
       await openAccountPage(ctx, carbon.page, "/", /./);
       await carbon.page.setViewportSize({ width: 1440, height: 900 });

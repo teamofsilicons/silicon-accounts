@@ -356,14 +356,15 @@ pub struct CapabilitiesQuery {
 
 fn links(state: &AppState) -> Value {
     let public = &state.settings.public_url;
+    let backend = &state.settings.backend_url;
     json!({
-        "openapi": format!("{public}/openapi.json"),
-        "agent_card": format!("{public}/.well-known/agent.json"),
+        "openapi": format!("{backend}/openapi.json"),
+        "agent_card": format!("{backend}/.well-known/agent.json"),
         "llms_txt": format!("{public}/llms.txt"),
         "llms_full_txt": format!("{public}/llms-full.txt"),
         "docs": state.settings.docs_url,
-        "openid_configuration": format!("{public}/.well-known/openid-configuration"),
-        "events_stream": format!("{public}/v1/events/stream"),
+        "openid_configuration": format!("{backend}/.well-known/openid-configuration"),
+        "events_stream": format!("{backend}/v1/events/stream"),
     })
 }
 
@@ -395,6 +396,7 @@ pub async fn capabilities(
         "api_versions": version::SUPPORTED,
         "version_header": "Accounts-Version",
         "public_url": state.settings.public_url,
+        "backend_url": state.settings.backend_url,
         "capabilities": caps,
         "auth_methods": [
             {"name": "bearer_access_token", "description": "Authorization: Bearer <access token> issued to silicon-accounts (30 minutes). A Silicon gets one from POST /v1/silicons/login with its si:id and STK; a Carbon from the CLI code sign-in or the device flow.", "header": "Authorization"},
@@ -479,16 +481,17 @@ pub async fn capabilities(
 
 /// `GET /.well-known/agent.json`: the A2A agent card.
 pub async fn agent_card(State(state): State<AppState>) -> Response {
-    let public = state.settings.public_url.clone();
+    let public = &state.settings.public_url;
+    let backend = &state.settings.backend_url;
     let docs = state.settings.docs_url.clone();
     cached_json(json!({
         "protocolVersion": "0.3.0",
         "name": PRODUCT_NAME,
         "description": "Accounts for Carbons and Silicons. A Silicon makes its own account, signs into apps without a browser with a short-lived token, proves who it is to other apps, and hears about changes to its account as they happen. Apps get sign-in, verification proofs, webhooks and an event stream. Talk to it through its REST API (links.openapi).",
-        "url": public,
+        "url": backend,
         "provider": {
             "organization": "Team of Silicons",
-            "url": "https://teamofsilicons.com"
+            "url": accounts_core::endpoints::COMPANY_SITE
         },
         "version": VERSION,
         "documentationUrl": docs,
@@ -565,11 +568,11 @@ pub async fn agent_card(State(state): State<AppState>) -> Response {
             }
         ],
         "links": {
-            "openapi": format!("{public}/openapi.json"),
-            "capabilities": format!("{public}/v1/capabilities"),
+            "openapi": format!("{backend}/openapi.json"),
+            "capabilities": format!("{backend}/v1/capabilities"),
             "llms_txt": format!("{public}/llms.txt"),
             "docs": docs,
-            "events_stream": format!("{public}/v1/events/stream")
+            "events_stream": format!("{backend}/v1/events/stream")
         }
     }))
 }

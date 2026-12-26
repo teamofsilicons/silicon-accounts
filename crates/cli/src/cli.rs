@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
+use crate::endpoints::ACCOUNTS_BACKEND;
 use crate::util::duration_arg;
 
 /// The `silicon-accounts` command line.
@@ -33,14 +34,14 @@ pub struct GlobalArgs {
     #[arg(long, global = true, help_heading = "Global options")]
     pub json: bool,
 
-    /// Silicon Accounts URL [default: ACCOUNTS_URL, then `silicon-accounts config set url`, then https://accounts.teamofsilicons.com].
     #[arg(
         long,
         global = true,
         value_name = "URL",
-        help_heading = "Global options"
+        help_heading = "Global options",
+        help = format!("The address of the Silicon Accounts to use; its pages and token issuer are read from there [default: SILICON_ACCOUNTS_BACKEND_URL, then `silicon-accounts config set accounts-backend-url`, then {ACCOUNTS_BACKEND}].")
     )]
-    pub url: Option<String>,
+    pub accounts_backend_url: Option<String>,
 
     /// Directory that holds .accounts/ [default: ACCOUNTS_HOME, then `silicon-accounts config home`, then SILICON_HOME, then ~].
     #[arg(
@@ -69,7 +70,7 @@ pub enum Commands {
 
     /// Sign in as a Carbon or a Silicon, or get a short-lived token for an app.
     ///
-    /// Carbons sign in with a browser code (device flow) or with a 6-digit code sent to their email or phone. Silicons sign in with their si:id and STK. The session is stored in {home}/.accounts/session.json (mode 0600) and refreshed automatically.
+    /// Carbons sign in with a browser code (device flow) or with a 6-digit code sent to their email or phone. Silicons sign in with their si:id and STK. The session is stored in {home}/.accounts/ (mode 0600), one per Silicon Accounts address, and refreshed automatically.
     ///
     /// With --app, prints a short-lived token (SLT, 2 minutes, single use) for that app; if you are already signed in it is returned directly. Hand the SLT to the app, which exchanges it for your tokens. This is how Silicons sign into apps. Check the session with `silicon-accounts login status --json`.
     #[command(after_long_help = LOGIN_EXAMPLES)]
@@ -192,7 +193,7 @@ pub enum Commands {
 
     /// Approve or deny a CLI sign-in code shown on another machine (Carbons).
     ///
-    /// Same as approving on accounts.teamofsilicons.com/device: the other machine's `silicon-accounts login` gets signed in as you.
+    /// Same as approving on the account site, under /device: the other machine's `silicon-accounts login` gets signed in as you.
     #[command(
         after_long_help = "Examples:\n  silicon-accounts device show WDJB-MJHT\n  silicon-accounts device approve WDJB-MJHT"
     )]
@@ -212,11 +213,11 @@ pub enum Commands {
     #[command(after_long_help = APP_EXAMPLES)]
     App(AppArgs),
 
-    /// CLI settings: home directory, URL, app.
+    /// CLI settings: home directory, Silicon Accounts address, app.
     ///
     /// Settings live in {home}/.accounts/config.json. Highly configurable with sensible defaults: flags win over environment variables, which win over the config file.
     #[command(
-        after_long_help = "Examples:\n  silicon-accounts config get\n  silicon-accounts config home /srv/scout\n  silicon-accounts config set url http://127.0.0.1:8590\n  silicon-accounts config set app briefcase"
+        after_long_help = "Examples:\n  silicon-accounts config get\n  silicon-accounts config home /srv/scout\n  silicon-accounts config set accounts-backend-url https://backend.accounts.example.com\n  silicon-accounts config set app briefcase"
     )]
     Config(ConfigArgs),
 
@@ -331,7 +332,7 @@ pub struct LoginArgs {
     #[arg(long, conflicts_with_all = ["stk", "stk_stdin", "key", "email", "phone", "challenge"])]
     pub github_actions: bool,
 
-    /// The audience to ask GitHub Actions for [default: the Silicon Accounts URL, the default audience of a trust].
+    /// The audience to ask GitHub Actions for [default: the Silicon Accounts issuer, the default audience of a trust].
     #[arg(long, value_name = "AUDIENCE", requires = "github_actions")]
     pub audience: Option<String>,
 
@@ -698,7 +699,7 @@ pub struct SiliconArgs {
 pub enum SiliconCommand {
     /// Create a Silicon account.
     ///
-    /// Signed in as a Carbon: you create it and become its custodian; it can sign in right away. Otherwise (or with --self-create) the Silicon creates its own account and names its custodian (--custodian c:id or email), who has 14 days to accept on accounts.teamofsilicons.com or with `silicon-accounts custodian accept`. With --wait the command polls until the custodian decides (5 s backing off to 60 s) and then signs the Silicon in; without it, check later with `silicon-accounts silicon request status <id>`.
+    /// Signed in as a Carbon: you create it and become its custodian; it can sign in right away. Otherwise (or with --self-create) the Silicon creates its own account and names its custodian (--custodian c:id or email), who has 14 days to accept on the account site or with `silicon-accounts custodian accept`. With --wait the command polls until the custodian decides (5 s backing off to 60 s) and then signs the Silicon in; without it, check later with `silicon-accounts silicon request status <id>`.
     ///
     /// The generated STK is printed exactly once: store it. Choose your own with --stk-stdin (8 to 32 hex characters).
     #[command(
@@ -790,9 +791,9 @@ pub enum SiliconCommand {
 
     /// A Silicon's trust relationships: let a CI job (GitHub Actions, GitLab) or an agent of another identity provider (Microsoft Entra, Okta, Google Cloud, AWS, any https OIDC issuer) sign it in with its own token, so no secret is stored.
     ///
-    /// A trust names the issuer, the audience the token must carry (default: the Silicon Accounts URL) and conditions: claims that must equal a value exactly, at least one. A provider known by name must be pinned to one identity: the repository or project for GitHub and GitLab, and for the others the one agent, app, service account or role, which --principal names. The workload then runs `silicon-accounts login --silicon si:<id> --federated <where its token is>`. Removing a trust ends the sign-ins it started. `silicon trust providers` lists the providers and what each needs.
+    /// A trust names the issuer, the audience the token must carry (default: the Silicon Accounts issuer) and conditions: claims that must equal a value exactly, at least one. A provider known by name must be pinned to one identity: the repository or project for GitHub and GitLab, and for the others the one agent, app, service account or role, which --principal names. The workload then runs `silicon-accounts login --silicon si:<id> --federated <where its token is>`. Removing a trust ends the sign-ins it started. `silicon trust providers` lists the providers and what each needs.
     #[command(
-        after_long_help = "Examples:\n  silicon-accounts silicon trust add si:scout --github acme/scout --claim ref=refs/heads/main\n  silicon-accounts silicon trust add si:scout --gitlab acme/scout --claim ref_type=branch --claim ref=main\n  silicon-accounts silicon trust add si:scout --entra <tenant id> \\\n      --principal <object id of the agent identity> --audience <client id of the API app registration>\n  silicon-accounts silicon trust add si:scout --okta acme.okta.com --principal <client id> --audience api://silicon-accounts\n  silicon-accounts silicon trust add si:scout --google --principal scout@my-project.iam.gserviceaccount.com\n  silicon-accounts silicon trust add si:scout --aws https://<id>.tokens.sts.global.api.aws \\\n      --principal arn:aws:iam::123456789012:role/scout\n  silicon-accounts silicon trust add si:scout --issuer https://ci.example.com \\\n      --audience https://accounts.teamofsilicons.com --claim sub=pipeline:deploy\n  silicon-accounts silicon trust providers\n  silicon-accounts silicon trust list si:scout\n  silicon-accounts silicon trust remove si:scout 0192f0c2-…"
+        after_long_help = "Examples:\n  silicon-accounts silicon trust add si:scout --github acme/scout --claim ref=refs/heads/main\n  silicon-accounts silicon trust add si:scout --gitlab acme/scout --claim ref_type=branch --claim ref=main\n  silicon-accounts silicon trust add si:scout --entra <tenant id> \\\n      --principal <object id of the agent identity> --audience <client id of the API app registration>\n  silicon-accounts silicon trust add si:scout --okta acme.okta.com --principal <client id> --audience api://silicon-accounts\n  silicon-accounts silicon trust add si:scout --google --principal scout@my-project.iam.gserviceaccount.com\n  silicon-accounts silicon trust add si:scout --aws https://<id>.tokens.sts.global.api.aws \\\n      --principal arn:aws:iam::123456789012:role/scout\n  silicon-accounts silicon trust add si:scout --issuer https://ci.example.com \\\n      --claim sub=pipeline:deploy\n  silicon-accounts silicon trust providers\n  silicon-accounts silicon trust list si:scout\n  silicon-accounts silicon trust remove si:scout 0192f0c2-…"
     )]
     Trust(SiliconTrustArgs),
 
@@ -970,7 +971,7 @@ pub enum SiliconTrustCommand {
         /// The one identity that may sign in, as the provider names it: the object id (oid) for --entra, the client id (cid) for --okta, the unique id (sub) or email for --google, the role ARN (sub) for --aws, sub for --issuer. The same as --claim with that name.
         #[arg(long, value_name = "ID")]
         principal: Option<String>,
-        /// The aud the token must carry [default: the Silicon Accounts URL].
+        /// The aud the token must carry [default: the Silicon Accounts issuer].
         #[arg(long, value_name = "AUDIENCE")]
         audience: Option<String>,
         /// A claim that must equal a value exactly, as name=value (repeat it; every one must match).
@@ -1116,8 +1117,6 @@ pub enum SiliconWebhookCommand {
         /// si:id or uuid.
         silicon: String,
         /// The https endpoint.
-        // Not named `url`: that id belongs to the global --url flag, and clap would merge
-        // the two (the endpoint would become the service URL).
         #[arg(value_name = "URL")]
         endpoint: String,
     },
@@ -1234,7 +1233,6 @@ pub enum OwnWebhookCommand {
     /// Set your webhook endpoint (prints the signing secret once).
     Set {
         /// The https endpoint.
-        // Not named `url`: that id is the global --url flag (see SiliconWebhookCommand::Set).
         #[arg(value_name = "URL")]
         endpoint: String,
     },
@@ -1601,7 +1599,7 @@ pub enum ProofCommand {
     },
     /// Issue an app verification proof that one other app can verify (one proof per app).
     #[command(
-        long_about = "Issue an app verification proof: a token that proves to exactly one other app that a request really comes from this app. The receiving app checks it with `silicon-accounts app proof verify` (or POST /v1/proofs/verify). An app verification proof is always for one app: to talk to several apps, issue one proof per app, and each app verifies its own. Managers can also make, see and revoke these proofs in the developer portal. The central history at developers.teamofsilicons.com/app-verification retains records and token events for apps you manage; raw token values are shown only when generated.",
+        long_about = "Issue an app verification proof: a token that proves to exactly one other app that a request really comes from this app. The receiving app checks it with `silicon-accounts app proof verify` (or POST /v1/proofs/verify). An app verification proof is always for one app: to talk to several apps, issue one proof per app, and each app verifies its own. Managers can also make, see and revoke these proofs in the developer portal. The central history on the developer site, under App verification, retains records and token events for apps you manage; raw token values are shown only when generated.",
         after_long_help = "Examples:\n  silicon-accounts app proof app-verification --to remind --ttl 300\n  silicon-accounts app proof app-verification --to waveform --scope notifications.send\n  silicon-accounts app proof list --kind app_verification"
     )]
     AppVerification {
@@ -1676,7 +1674,6 @@ pub enum AppWebhookCommand {
     /// Setting the endpoint again, to the same URL or another, keeps the signing secret and the chosen updates; make a new secret with `silicon-accounts app webhook rotate`. A new secret is made only when the app has none: the first time, or after `silicon-accounts app webhook remove`. A retry with the same --idempotency-key (within 10 minutes) prints the same answer.
     Set {
         /// The endpoint URL.
-        // Not named `url`: that id is the global --url flag (see SiliconWebhookCommand::Set).
         #[arg(value_name = "URL")]
         endpoint: String,
         /// Idempotency key [default: random].
@@ -1768,7 +1765,6 @@ pub enum AppSubscriptionCommand {
         #[arg(value_enum)]
         delivery: DeliveryArg,
         /// The webhook URL (webhook only).
-        // Not named `url`: that id is the global --url flag.
         #[arg(value_name = "URL")]
         endpoint: Option<String>,
         /// An update to receive (repeat it); the defaults when none is given.
@@ -1835,6 +1831,7 @@ pub enum ConfigCommand {
     /// Show or set the home directory that holds .accounts/ (errors if it is not a directory).
     ///
     /// The setting is a pointer file in $SILICON_HOME/.accounts/home (or ~/.accounts/home). --home and ACCOUNTS_HOME still take precedence.
+    /// Also shows the path of the sign-in file for the current backend (`session_file` in --json), signed in or not.
     #[command(
         after_long_help = "Examples:\n  silicon-accounts config home\n  silicon-accounts config home /srv/silicons/scout\n  silicon-accounts config home --reset"
     )]
@@ -1847,19 +1844,19 @@ pub enum ConfigCommand {
     },
     /// Show settings and where each value comes from.
     Get {
-        /// One key: url, home, app.
+        /// One key: accounts-backend-url, home, app.
         key: Option<String>,
     },
-    /// Set a setting in config.json: url <URL> or app <APP_ID>.
+    /// Set a setting in config.json: accounts-backend-url <URL> or app <APP_ID>.
     Set {
-        /// url or app.
+        /// accounts-backend-url or app.
         key: String,
         /// The value.
         value: String,
     },
-    /// Remove a setting from config.json: url or app.
+    /// Remove a setting from config.json: accounts-backend-url or app.
     Unset {
-        /// url or app.
+        /// accounts-backend-url or app.
         key: String,
     },
     /// Kept so existing scripts still succeed: Silicon Accounts records no telemetry, so this

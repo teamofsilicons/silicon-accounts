@@ -10,7 +10,7 @@
  */
 import type { Locator, Page } from "@playwright/test";
 import type { Journey } from "../../context";
-import { api, developerApi, issueAppVerification, shot, sleep, sql, tag, verifyProof } from "../../lib";
+import { backendAddress, api, developerApi, issueAppVerification, shot, sleep, sql, tag, verifyProof } from "../../lib";
 import { addTag, appBasic, errorCode, errorMessage, ownerSignIn, pressSegment } from "./_helpers";
 import { until } from "./_kit";
 
@@ -111,7 +111,7 @@ export const journey: Journey = {
       results.metric("Make the proof → shown", first.ms, "ms");
       await shot(env, page, "ds-o-01-proof");
       results.check("both tokens are shown once, masked until shown (sap_… and sapr_…), naming the receiver and the scope", /^sap_•+$/.test(first.masked) && /^sap_/.test(first.token) && /^sapr_/.test(first.refresh) && /Commit → remind, scopes notify\.send/.test(first.text) && /This is the only time they are shown/.test(first.text), `${first.masked} ${first.token.slice(0, 8)} ${first.refresh.slice(0, 9)} — ${first.text.slice(0, 160)}`);
-      results.check("…with the receiving app's verify call ready to copy (its own credentials, /v1/proofs/verify)", /curl -u remind:\$APP_SECRET/.test(first.text) && first.text.includes(`${env.site}/v1/proofs/verify`), first.text.slice(first.text.indexOf("Verify it"), first.text.indexOf("Verify it") + 160));
+      results.check("…with the receiving app's verify call ready to copy (its own credentials, /v1/proofs/verify)", /curl -u remind:\$APP_SECRET/.test(first.text) && first.text.includes(`${backendAddress(env)}/v1/proofs/verify`), first.text.slice(first.text.indexOf("Verify it"), first.text.indexOf("Verify it") + 160));
 
       const verified = await verifyProof(ctx, "remind", first.token, { direct: true });
       const expiresIn = verified.body.expires_at ? Date.parse(verified.body.expires_at) - Date.now() : NaN;

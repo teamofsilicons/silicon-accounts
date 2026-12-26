@@ -58,14 +58,14 @@ patch:
 curl -s -X PATCH -u "$APP_ID:$APP_SECRET" \
   -H 'Content-Type: application/json' \
   --data-binary @branding.json \
-  "$ACCOUNTS_URL/v1/apps/$APP_ID/signin-config"
+  "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$APP_ID/signin-config"
 ```
 
 The pages read the result from `GET /v1/apps/{app_id}/public` (no credentials, CORS `*`), and
 your own code can read it there too:
 
 ```sh
-curl -s "$ACCOUNTS_URL/v1/apps/waveform/public"
+curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/waveform/public"
 ```
 
 ```json
@@ -163,7 +163,7 @@ ratio, rounded down to two decimals:
 ```sh
 curl -s -X PATCH -u "$APP_ID:$APP_SECRET" -H 'Content-Type: application/json' \
   -d '{"branding": {"light": {"primary": "#22C55E", "primary_foreground": "#FFFFFF"}}}' \
-  "$ACCOUNTS_URL/v1/apps/$APP_ID/signin-config"
+  "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$APP_ID/signin-config"
 ```
 
 ```json

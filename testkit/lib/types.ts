@@ -56,11 +56,14 @@ export interface Meta {
   name: string;
   version: string;
   environment: string;
+  /** The account site (ACCOUNTS_PUBLIC_URL); also the token issuer. */
   public_url: string;
+  /** The API (SILICON_ACCOUNTS_BACKEND_URL). */
+  backend_url?: string;
   silicon_apps_url: string;
   /** Where the published docs live (ACCOUNTS_DOCS_URL). */
   docs_url?: string;
-  /** developer.teamofsilicons.com (ACCOUNTS_DEVELOPER_URL). */
+  /** developer.teamofsilicons.com (SILICON_DEVELOPERS_URL). */
   developer_url?: string;
   providers: { google: boolean; apple: boolean };
   delivery: 'local' | 'providers';

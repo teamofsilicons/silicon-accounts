@@ -262,7 +262,7 @@ export const journeys: Journey[] = [
 
         // Warm up both paths (connections, the app credential cache, the site's proxy).
         await measure("warm-up api", 100, 10, [verifyKind(env.api, "briefcase", user_verification.proof_token, valid), readyz]);
-        await measure("warm-up site", 100, 10, [verifyKind(env.site, "briefcase", user_verification.proof_token, valid), passthrough(env.site), readyz]);
+        await measure("warm-up site", 100, 10, [verifyKind(`${env.site}/api`, "briefcase", user_verification.proof_token, valid), passthrough(`${env.site}/api`), readyz]);
 
         // For reading the numbers (never gated), each with /readyz interleaved: the HTTP stack without the database, and
         // verifies of other kinds of tokens.
@@ -283,7 +283,7 @@ export const journeys: Journey[] = [
         let calmBudget = Number(process.env.E2E_BENCH_CALM_WAIT_MS ?? 180_000);
         const gated = async (label: string, n: number, concurrency: number, path: "api" | "site") => {
           const runs: GatedRun[] = [];
-          const base = path === "api" ? env.api : env.site;
+          const base = path === "api" ? env.api : `${env.site}/api`;
           for (let attempt = 1; attempt <= LATENCY_GATE.attempts; attempt++) {
             if (runs.length && calmBudget > 0) {
               const calm = await waitForCalm(calmBudget);
@@ -291,7 +291,7 @@ export const journeys: Journey[] = [
               results.metric(`${label}: wait for a calmer machine before run ${attempt}`, calm.waitedMs);
               console.log(`        waited ${(calm.waitedMs / 1000).toFixed(1)} s for a calmer machine before run ${attempt}: load ${calm.load} on ${calm.cores} cores${calm.calm ? "" : " (still busy)"}`);
             }
-            const control = path === "api" ? readyz : passthrough(env.site);
+            const control = path === "api" ? readyz : passthrough(`${env.site}/api`);
             const kinds = path === "api" ? [verifyKind(base, "briefcase", user_verification.proof_token, valid), readyz] : [verifyKind(base, "briefcase", user_verification.proof_token, valid), control, readyz];
             const logFrom = apiLogSize(env);
             const measured = await measureAwake(ctx, `${label}${attempt > 1 ? ` (run ${attempt})` : ""}`, n, concurrency, kinds);

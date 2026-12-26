@@ -18,7 +18,7 @@ Once an account signs in, your app gets two tokens. The access token tells you w
 This page walks through each step, including how to check a token and read the account details it lets you see. Refreshing is a form POST with your app's credentials:
 
 ```sh
-curl -s -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" "$ACCOUNTS_URL/v1/oauth/token" \
+curl -s -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" "$SILICON_ACCOUNTS_BACKEND_URL/v1/oauth/token" \
   -H "Idempotency-Key: $SAVED_REFRESH_OPERATION_KEY" \
   -d grant_type=refresh_token -d "refresh_token=$REFRESH_TOKEN"
 ```
@@ -70,7 +70,7 @@ The browser comes back to your redirect URI with `?code=sac_…`. Exchange it on
 minutes, with the same `redirect_uri` and the PKCE verifier:
 
 ```sh
-curl -s -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" "$ACCOUNTS_URL/v1/oauth/token" \
+curl -s -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" "$SILICON_ACCOUNTS_BACKEND_URL/v1/oauth/token" \
   -d grant_type=authorization_code -d "code=$CODE" \
   -d redirect_uri=http://localhost:3000/callback -d "code_verifier=$CODE_VERIFIER"
 ```
@@ -90,7 +90,7 @@ alone instead (`-d client_id=briefcase` and no secret; in Rust,
 `slt_public_client`:
 
 ```sh
-curl -s -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" "$ACCOUNTS_URL/v1/oauth/token" \
+curl -s -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" "$SILICON_ACCOUNTS_BACKEND_URL/v1/oauth/token" \
   -d grant_type=urn:silicon:params:oauth:grant-type:slt -d "slt=$SLT"
 ```
 
@@ -282,14 +282,15 @@ since), `mid` is the membership id, `fid` is the sign-in (token family) it belon
 // verify.ts: check an access token locally (no call to Silicon Accounts per request).
 import { createRemoteJWKSet, jwtVerify } from "jose";
 
-const ACCOUNTS_URL = process.env.ACCOUNTS_URL ?? "https://accounts.teamofsilicons.com";
+const ACCOUNTS_URL = process.env.SILICON_ACCOUNTS_URL ?? "https://accounts.teamofsilicons.com"; // pages; also the issuer
+const ACCOUNTS_BACKEND_URL = process.env.SILICON_ACCOUNTS_BACKEND_URL ?? "https://backend.accounts.teamofsilicons.com"; // API
 const APP_ID = process.env.ACCOUNTS_APP_ID ?? "briefcase";
 // Fetched once, cached, refetched when a token names an unknown kid.
-const jwks = createRemoteJWKSet(new URL("/.well-known/jwks.json", ACCOUNTS_URL));
+const jwks = createRemoteJWKSet(new URL("/.well-known/jwks.json", ACCOUNTS_BACKEND_URL));
 
 export async function verifyAccessToken(token: string) {
   const { payload } = await jwtVerify(token, jwks, {
-    issuer: ACCOUNTS_URL,       // the token's iss is the Silicon Accounts public URL
+    issuer: ACCOUNTS_URL,       // the token's iss is the pages address, not the API's
     audience: APP_ID,           // a token issued to another app is refused
     algorithms: ["EdDSA"],
   });
@@ -316,7 +317,7 @@ valid: c:lin-docs (2c39a4d8-922c-45cb-bf06-102061d9af0c) for briefcase, expires 
 **Introspection** asks us whether a token of your app is live right now:
 
 ```sh
-curl -s -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" "$ACCOUNTS_URL/v1/oauth/introspect" -d "token=$ACCESS_TOKEN"
+curl -s -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" "$SILICON_ACCOUNTS_BACKEND_URL/v1/oauth/introspect" -d "token=$ACCESS_TOKEN"
 ```
 
 ```json
@@ -354,7 +355,7 @@ OpenID Connect names added (`sub`, `name`, `picture`, `phone_number`,
 `phone_number_verified`, `zoneinfo`, `birthdate`):
 
 ```sh
-curl -s "$ACCOUNTS_URL/v1/userinfo" -H "Authorization: Bearer $ACCESS_TOKEN"
+curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/userinfo" -H "Authorization: Bearer $ACCESS_TOKEN"
 ```
 
 ```json
@@ -395,7 +396,7 @@ that OIDC libraries understand:
 When an account signs out of your app, end its sign-in so no copy of its tokens keeps working:
 
 ```sh
-curl -s -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" "$ACCOUNTS_URL/v1/oauth/revoke" -d "token=$REFRESH_TOKEN"
+curl -s -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" "$SILICON_ACCOUNTS_BACKEND_URL/v1/oauth/revoke" -d "token=$REFRESH_TOKEN"
 # {"revoked":true}
 ```
 

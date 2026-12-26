@@ -60,7 +60,7 @@ Messages, sign-ins and events are only in memory and are gone when it stops. Thr
 | **mock-messaging** | 8592 | the Postmark Email API under `/postmark` and the Twilio Messages API under `/twilio`; captures every message and extracts the 6-digit code |
 | **fake app server** | 8593 | the server side of the 15 fake apps (`/briefcase/…`, `/dm/…`, …): sign-in pages, OAuth callbacks, webhook receivers, User verification/App verification proof demos |
 | **mock-iris** | 8594 | Iris, which draws every account's default profile photo: `/pfp/carbon?id=<uuid>` and `/pfp/silicon?id=<uuid>` answer a small SVG that depends only on the id (`ACCOUNTS_IRIS_BASE_URL`), so no page loads a photo from the internet |
-| **mock-silicon-apps** | 8596 (base + 6), only with `--silicon-apps-port` | the Silicon Apps API the developer site publishes through (its `APPS_API_URL`; `scripts/dev.sh --apps=stand-in`, the default): it lists no apps and no invitations, knows no app (404 `not_found`) and creates none (503), and needs a bearer token. `PUT /_refuse` makes it refuse every token with 401 `invalid_token`, as an Apps API that trusts another Silicon Accounts does (`DELETE /_refuse` undoes it); `GET /_requests` shows what it was asked and the token's `aud` |
+| **mock-silicon-apps** | 8596 (base + 6), only with `--silicon-apps-port` | the Silicon Apps API the developer site publishes through (its `SILICON_APPS_BACKEND_URL`; `scripts/dev.sh --apps=stand-in`, the default): it lists no apps and no invitations, knows no app (404 `not_found`) and creates none (503), and needs a bearer token. `PUT /_refuse` makes it refuse every token with 401 `invalid_token`, as an Apps API that trusts another Silicon Accounts does (`DELETE /_refuse` undoes it); `GET /_requests` shows what it was asked and the token's `aud` |
 | **fake-apps.json** | — | the 15 fake apps "as Silicon Apps would deliver them": fixed app ids and secrets, owners, logos, sign-in setups |
 | **fixtures/imports/** | — | CSV/JSON files for the user import flow, with the expected outcome of every row |
 | **lib/** | — | a TypeScript helper library for the e2e suites (sign-in flows over HTTP, OTP codes, webhooks, PKCE, signatures) |
@@ -86,7 +86,7 @@ In another terminal, point Silicon Accounts at the mocks and seed the fake apps:
 pnpm -s -C testkit accounts-env >> .env      # or: eval "$(pnpm -s -C testkit accounts-env --format shell)"
 cargo run -p silicon-accounts-server --bin accounts-seed -- --fake-apps testkit/fake-apps.json
 cargo run -p silicon-accounts-server --bin accounts-api        # 127.0.0.1:8589
-PORT=8590 ACCOUNTS_API_URL=http://127.0.0.1:8589 pnpm -C web dev   # the site (or: node scripts/dev-proxy.mjs --port 8590 --target http://127.0.0.1:8589)
+PORT=8590 SILICON_ACCOUNTS_BACKEND_URL=http://localhost:8589 pnpm -C web dev   # the site (or: node scripts/dev-proxy.mjs --port 8590 --target http://127.0.0.1:8589)
 open http://127.0.0.1:8593/                  # the fake apps; sign in to any of them
 ```
 
@@ -277,7 +277,7 @@ caching. `irisSvg(kind, id)` (`src/mock-iris.ts`) gives the same SVG in code.
 ### fake app server (port 8593)
 
 One server hosts every app by path prefix. It calls Silicon Accounts server-to-server at `ACCOUNTS_URL`
-(default accounts-api at `http://127.0.0.1:8589`; the public site, which proxies `/v1/*`, works too) and builds browser links with `ACCOUNTS_PUBLIC_URL`, else `/v1/meta`'s
+(default accounts-api at `http://127.0.0.1:8589`) and builds browser links with `ACCOUNTS_PUBLIC_URL`, else `/v1/meta`'s
 `public_url`, else `ACCOUNTS_URL`. Its own base is `FAKE_APPS_PUBLIC_URL` or the address it listens on.
 Each app keeps a session cookie `fakeapp_sid` scoped to `Path=/<app_id>`, so apps on the one origin
 behave like separate sites.
@@ -397,11 +397,12 @@ or all together (`pnpm -C testkit journeys`, which exits 1 when any check failed
 | `l-client-contract` | the Rust client's typed values (CLI `--json`) against the raw API: no field dropped or invented |
 
 `scripts/journeys.sh` runs them on a fresh stack in one of three topologies: API only (default:
-every call goes straight to accounts-api), `--proxy` (through `scripts/dev-proxy.mjs`, which
-forwards `/v1/*` and `/.well-known/*` exactly like the Next.js site's rewrites, so cookies,
-`Set-Cookie`, `Location`, `Origin`, `X-Forwarded-For` and Apple's `form_post` all cross a proxy) and
-`--next` (through the real site). The journeys read `ACCOUNTS_URL` (where calls go),
-`ACCOUNTS_PUBLIC_URL` and `JOURNEYS_FRONT` (`none`, `proxy` or `next`).
+every call goes straight to accounts-api), `--proxy` (the browser's calls go through
+`scripts/dev-proxy.mjs`, which passes on what the Next.js site passes on, so cookies, `Set-Cookie`,
+`Location`, `Origin` and Apple's `form_post` all cross a proxy) and `--next` (the browser's calls go
+through the real site). Apps and the CLI always call accounts-api itself, as in production. The
+journeys read `ACCOUNTS_URL` (accounts-api), `ACCOUNTS_SITE_URL` (where the site answers, empty
+without one), `ACCOUNTS_PUBLIC_URL` and `JOURNEYS_FRONT` (`none`, `proxy` or `next`).
 
 They need the per-network code limit (30 per 10 minutes) to apply per journey: run accounts-api
 with `ACCOUNTS_TRUST_FORWARDED_FOR=true`, and every `AccountsClient` sends `X-Forwarded-For` from

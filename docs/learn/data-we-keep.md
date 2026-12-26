@@ -229,7 +229,7 @@ Run it again with `--status deleted` added for the deleted accounts. Over HTTP, 
 
 ```sh
 curl -s -u "$ACCOUNTS_APP_ID:$ACCOUNTS_APP_SECRET" \
-  "$ACCOUNTS_URL/v1/apps/$ACCOUNTS_APP_ID/users?limit=200&cursor=$CURSOR"
+  "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$ACCOUNTS_APP_ID/users?limit=200&cursor=$CURSOR"
 ```
 
 An account's last 20 sign-ins to your app (time, method and outcome, never an IP address) are at `GET /v1/apps/{app_id}/users/{uuid}` (`silicon-accounts app user <uuid>`), and the rows of your imports at `GET /v1/apps/{app_id}/imports/{job_id}/rows`. [The user base](../reference/api/apps.md#the-user-base) has every field and filter.

@@ -1,7 +1,7 @@
 //! Start-up upkeep of Silicon Accounts' own apps.
 //!
 //! The first-party app `developer` (the developer platform, migration 0005) may only send its
-//! sign-ins back to `{ACCOUNTS_DEVELOPER_URL}/auth/callback`. The rule itself is applied in code
+//! sign-ins back to `{SILICON_DEVELOPERS_URL}/auth/callback`. The rule itself is applied in code
 //! from the settings (`SigninConfig::effective` / `redirect_allowed`); this keeps the stored
 //! sign-in setup saying the same thing, so whatever reads the stored document (the config
 //! history, an operator in psql) sees this deployment's URL rather than migration 0005's
@@ -69,7 +69,7 @@ pub async fn sync_developer_app(state: &AppState) -> Result<DeveloperSync, sqlx:
         "path": "redirect_uris",
         "before": before,
         "after": wanted,
-        "reason": "ACCOUNTS_DEVELOPER_URL of this deployment (written at start-up by accounts-api)",
+        "reason": "SILICON_DEVELOPERS_URL of this deployment (written at start-up by accounts-api)",
     }]))
     .execute(&mut *tx)
     .await?;

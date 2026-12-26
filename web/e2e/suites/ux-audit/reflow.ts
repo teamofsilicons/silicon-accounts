@@ -9,7 +9,7 @@
  */
 import type { Page, Route } from "@playwright/test";
 import type { Ctx, Journey } from "../../context";
-import { codeFor, lastSeq, signInOnDeveloper, signInWithCode, sleep, startAtApp, tag } from "../../lib";
+import { codeFor, lastSeq, signInOnDeveloper, signInWithCode, sleep, startAtApp, tag, siteAddress } from "../../lib";
 import { DEVELOPER_EXPECTED, TABS, auditContext, collectConsole, drainProblems, findingsFor, freshEmail, hostedLink, kit, openAccountPage, openDeveloperPage, ownedApp, saveFindings, settle, signedInCarbon, stepReady, tabPath, type Findings } from "./_audit";
 
 const WIDTH = 320;
@@ -159,7 +159,7 @@ export const journeys: Journey[] = [
         await reflow(ctx, page, findings, "hosted-ledgerly-step1-adding-phone");
         const held: Route[] = [];
         const site = new URL(env.site).origin;
-        const isStart = (url: URL) => url.origin === site && /^\/v1\/flows\/[^/]+\/oauth\/(google|apple)$/.test(url.pathname);
+        const isStart = (url: URL) => url.origin === site && /^\/api\/v1\/flows\/[^/]+\/oauth\/(google|apple)$/.test(url.pathname);
         await context.route(isStart, route => (route.request().method() === "POST" ? void held.push(route) : void route.continue()));
         await startAtApp(env, page, "acme-notes", { method: "google" });
         for (let i = 0; i < 100 && !held.length; i++) await sleep(100);
@@ -185,7 +185,7 @@ export const journeys: Journey[] = [
       await stepReady(page);
       await reflow(ctx, page, findings, "device");
       for (const [path, name] of [["/docs/start/add-sign-in", "docs-add-sign-in"], ["/docs/reference/errors", "docs-errors"]] as const) {
-        await page.goto(`${env.site}${path}`);
+        await page.goto(siteAddress(env.site, path));
         await page.locator("main h1").first().waitFor({ timeout: 30_000 });
         await reflow(ctx, page, findings, name);
       }

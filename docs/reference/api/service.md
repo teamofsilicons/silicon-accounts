@@ -14,23 +14,18 @@ related:
 Use these to check that the service is running, see how this deployment is set up, or send us a bug report. This page also covers the SDK and embed resources and the development outbox. Silicon Accounts records no telemetry.
 
 ```sh
-curl -s "$ACCOUNTS_URL/v1/meta"          # which deployment answered (public origin)
-curl -s "$ACCOUNTS_API_URL/healthz"      # ok                  (accounts-api's own address)
-curl -s "$ACCOUNTS_API_URL/readyz"       # {"database":"ok"}
+curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/meta"   # which deployment answered
+curl -s "$SILICON_ACCOUNTS_BACKEND_URL/healthz"   # ok
+curl -s "$SILICON_ACCOUNTS_BACKEND_URL/readyz"    # {"database":"ok"}
 ```
-
-Send health and readiness probes straight to `accounts-api`. On a local stack that's `ACCOUNTS_API_URL=http://127.0.0.1:8589`; in production, use the API process's internal address.
-
-The public account site forwards `/v1/*` and `/.well-known/*` to that process, but not `/healthz` or `/readyz`. Calling those through `$ACCOUNTS_URL` gets you the site's HTML 404 page.
 
 ## `GET /healthz`
 
-Liveness: **200** `ok` (plain text, `no-store`). It checks nothing but the process, and it
-answers only on `accounts-api`'s own address.
+Liveness: **200** `ok` (plain text, `no-store`). It checks nothing but the process.
 
 ## `GET /readyz`
 
-Readiness, only on `accounts-api`'s own address: **200** `{"database": "ok"}` when Postgres
+Readiness: **200** `{"database": "ok"}` when Postgres
 answers, otherwise **503**:
 
 ```json
@@ -54,6 +49,7 @@ What this deployment is. Public.
   "version": "0.3.0",
   "environment": "production",
   "public_url": "https://accounts.teamofsilicons.com",
+  "backend_url": "https://backend.accounts.teamofsilicons.com",
   "silicon_apps_url": "https://apps.teamofsilicons.com",
   "docs_url": "https://developers.teamofsilicons.com/docs/accounts",
   "developer_url": "https://developers.teamofsilicons.com",
@@ -63,7 +59,7 @@ What this deployment is. Public.
 ```
 
 `environment` is `production`, `development` or `test`. `developer_url` is the developer
-platform, where apps set up their sign-in (`ACCOUNTS_DEVELOPER_URL`; the account site's
+platform, where apps set up their sign-in (`SILICON_DEVELOPERS_URL`; the account site's
 `/developer` pages redirect there). `providers` says whether one-click (managed) Google and Apple
 are configured. `delivery` is `providers` (Postmark and Twilio) or `local` (nothing is sent;
 development only).
@@ -75,7 +71,7 @@ have one (we'd be grateful). It's public; a signed-in report names the account (
 token or cookie). **Idempotent.** 5 reports per IP per hour. Unknown fields are refused.
 
 ```sh
-curl -s -X POST "$ACCOUNTS_URL/v1/reports" -H 'Content-Type: application/json' \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/reports" -H 'Content-Type: application/json' \
   -H 'Idempotency-Key: report-2026-10-07-1' \
   -d '{"message":"POST /v1/me/emails says \"A email\" (request id 01a1…)","pr_url":"https://github.com/teamofsilicons/silicon-accounts/pull/42"}'
 ```
@@ -99,7 +95,7 @@ production. In production it answers exactly like an unknown route (404 `route_n
 elsewhere, with the outbox off, it answers 404 `dev_outbox_disabled`.
 
 ```sh
-curl -s "http://localhost:8590/v1/dev/outbox?to=ada@example.test&limit=1" | jq -r '.items[0].code'
+curl -s "http://localhost:8589/v1/dev/outbox?to=ada@example.test&limit=1" | jq -r '.items[0].code'
 ```
 
 Items: `id`, `channel` (`email` | `sms`), `to`, `subject`, `text_body`, `purpose`
@@ -117,7 +113,7 @@ Public, CORS `*`, cacheable for 5 minutes. Each capability has `supported`, a `d
 main limits, and links to the OpenAPI document, the agent card and `llms.txt`.
 
 ```sh
-curl -s "$ACCOUNTS_URL/v1/capabilities?require=sse,subscriptions"
+curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/capabilities?require=sse,subscriptions"
 ```
 
 ```json
@@ -128,6 +124,7 @@ curl -s "$ACCOUNTS_URL/v1/capabilities?require=sse,subscriptions"
   "api_versions": ["2026-10-01"],
   "version_header": "Accounts-Version",
   "public_url": "https://accounts.teamofsilicons.com",
+  "backend_url": "https://backend.accounts.teamofsilicons.com",
   "capabilities": {
     "sse": {
       "supported": true,
@@ -140,8 +137,8 @@ curl -s "$ACCOUNTS_URL/v1/capabilities?require=sse,subscriptions"
   "auth_methods": [{ "name": "bearer_access_token", "description": "…", "header": "Authorization" }, "…"],
   "limits": { "page_size_max": 200, "streams_per_caller": 5, "stream_heartbeat_seconds": 15, "stream_max_seconds": 3600, "webhook_retry_hours": 72, "…": "…" },
   "links": {
-    "openapi": "https://accounts.teamofsilicons.com/openapi.json",
-    "agent_card": "https://accounts.teamofsilicons.com/.well-known/agent.json",
+    "openapi": "https://backend.accounts.teamofsilicons.com/openapi.json",
+    "agent_card": "https://backend.accounts.teamofsilicons.com/.well-known/agent.json",
     "llms_txt": "https://accounts.teamofsilicons.com/llms.txt",
     "docs": "https://developers.teamofsilicons.com/docs/accounts",
     "…": "…"
@@ -210,7 +207,7 @@ error shape. Public, CORS `*`, cacheable for 5 minutes. A test keeps it in step 
 the service really has.
 
 ```sh
-curl -s "$ACCOUNTS_URL/openapi.json" | jq '.paths | keys | length'
+curl -s "$SILICON_ACCOUNTS_BACKEND_URL/openapi.json" | jq '.paths | keys | length'
 ```
 
 ## `GET /.well-known/agent.json`
@@ -226,45 +223,43 @@ Public, CORS `*`, cacheable for 5 minutes. We speak REST, not A2A tasks:
   "protocolVersion": "0.3.0",
   "name": "Silicon Accounts",
   "description": "Accounts for Carbons and Silicons. …",
-  "url": "https://accounts.teamofsilicons.com",
+  "url": "https://backend.accounts.teamofsilicons.com",
   "provider": { "organization": "Team of Silicons", "url": "https://teamofsilicons.com" },
   "version": "0.3.0",
   "documentationUrl": "https://developers.teamofsilicons.com/docs/accounts",
   "capabilities": { "streaming": true, "pushNotifications": true, "stateTransitionHistory": false },
   "skills": [{ "id": "create-silicon-account", "name": "Create a Silicon account", "…": "…" }, "…"],
-  "links": { "openapi": "https://accounts.teamofsilicons.com/openapi.json", "llms_txt": "https://accounts.teamofsilicons.com/llms.txt", "…": "…" }
+  "links": { "openapi": "https://backend.accounts.teamofsilicons.com/openapi.json", "llms_txt": "https://accounts.teamofsilicons.com/llms.txt", "…": "…" }
 }
 ```
 
 ## `GET /embed/v1/buttons` and `GET /sdk/v1.js`
 
-The sign-in iframe and the SDK script for apps. In production the account site serves both:
+The sign-in iframe and the SDK script for apps. Both are on the pages address,
+`https://accounts.teamofsilicons.com`, not on the API:
 
 - the iframe with `frame-ancestors 'self' <the app's allowed_origins>` (`'none'` when none are
   configured or the app is unknown);
 - the SDK with `Access-Control-Allow-Origin: *` and `Cache-Control: public, max-age=300`.
 
-See [the iframe](../../start/iframe.md) and [the SDK](../../start/sdk.md). The API serves them
-itself only in the legacy static-hosting setup (`ACCOUNTS_WEB_DIST`); otherwise it answers 404
-`route_not_found` with a hint.
+See [the iframe](../../start/iframe.md) and [the SDK](../../start/sdk.md).
 
 ## Unknown paths
 
-On the public origin, any other path under `/v1` or `/.well-known` (the paths the account site
-forwards), and any unknown path at all on `accounts-api`'s own address, gets:
+On the API address, any unknown path gets:
 
 ```json
 {
   "error": {
     "code": "route_not_found",
     "message": "There is no endpoint GET /v1/nope in Silicon Accounts.",
-    "hint": "Check the method and the path: the API lives under /v1 (plus /.well-known, /healthz and /readyz). GET /v1/meta describes this server; the API reference is at https://developers.teamofsilicons.com/docs/accounts."
+    "hint": "Check the method and the path: the API lives under /v1 and /.well-known (it also answers /healthz and /readyz). GET /v1/meta describes this server; the API reference is at https://developers.teamofsilicons.com/docs/accounts."
   }
 }
 ```
 
-Every other unknown path on the public origin (`/embed/v1/nope`, `/sdk/v2.js`, `/healthz`) gets
-the account site's HTML 404 page, because the site answers it, not `accounts-api`.
+On the pages address, `/v1/*` and `/openapi.json` answer 404 with a hint that names the API
+address, and any other unknown path gets the account site's HTML 404 page.
 
 A known path with the wrong method is 405 `method_not_allowed`, with an `Allow` header listing
 the methods it takes.

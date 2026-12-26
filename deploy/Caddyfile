@@ -1,10 +1,10 @@
-# The routing of accounts.teamofsilicons.com, exactly as it runs on the host (deploy/install.py installs this file).
-# The API stays here; every page comes from Vercel. See "Front ends on Vercel" in deploy/README.md.
+# The routing of backend.accounts.teamofsilicons.com, exactly as it runs on the host (deploy/install.py installs this
+# file). The host answers programs only: the pages are on Vercel, at accounts.teamofsilicons.com (deploy/README.md).
 {
 	email lords@teamofsilicons.com
 }
-accounts.teamofsilicons.com {
-	# Repeated or trailing slashes are redirected, as the Next.js site in front of the API did.
+backend.accounts.teamofsilicons.com {
+	# Repeated or trailing slashes are redirected, never answered as another address.
 	@doubled expression `{http.request.uri.path}.contains("//")`
 	handle @doubled {
 		route {
@@ -19,31 +19,22 @@ accounts.teamofsilicons.com {
 			redir {uri} 308
 		}
 	}
-	# Apps mail bridge 82c621d, keep other requests on hosted sign-in.
+	# Apps mail bridge 82c621d.
 	handle /v1/internal/apps/mail {
 		reverse_proxy 127.0.0.1:18598 {
 			header_up X-Forwarded-For {remote_host}
 		}
 	}
-	@readiness path /readyz /healthz
-	handle @readiness {
-		reverse_proxy 127.0.0.1:8589
-	}
-	# The event stream goes straight to the API and is flushed as it is written (Server-Sent
-	# Events must not wait in a buffer); the OpenAPI document lives on the API too.
-	@api_direct path /v1/events/stream /openapi.json
-	handle @api_direct {
+	# The event stream is flushed as it is written: Server-Sent Events must not wait in a buffer.
+	handle /v1/events/stream {
 		reverse_proxy 127.0.0.1:8589 {
 			header_up X-Forwarded-For {remote_host}
 			flush_interval -1
 		}
 	}
-	# The API. Sign-in, tokens and every product's calls never leave this server.
-	@api {
-		path /v1 /v1/* /.well-known/*
-		not path /.well-known/security.txt
-	}
-	handle @api {
+	# Everything else is the API, which answers unknown paths with a JSON 404. The caller's address is the one that
+	# connected; for visitors of the account site, the API takes the address the site names (ACCOUNTS_SITE_KEY).
+	handle {
 		encode {
 			gzip
 			minimum_length 1024
@@ -52,51 +43,4 @@ accounts.teamofsilicons.com {
 			header_up X-Forwarded-For {remote_host}
 		}
 	}
-	# The pages: Vercel project silicon-accounts-web (deploy/README.md, "Front ends on Vercel").
-	# Only "/" checks the session on the server, so only it is sent the sign-in cookies. Every other page needs just
-	# their names (is someone signed in?): the values stay here. The design preview gets no cookies at all.
-	@preview path /__interface /__interface/*
-	handle @preview {
-		reverse_proxy https://silicon-accounts-web.vercel.app {
-			header_up Host {upstream_hostport}
-			header_up -Cookie
-			header_up -Authorization
-			header_down Strict-Transport-Security "max-age=63072000; includeSubDomains"
-			transport http {
-				dial_timeout 5s
-				response_header_timeout 60s
-				keepalive 2m
-			}
-		}
-	}
-	@home path /
-	handle @home {
-		reverse_proxy https://silicon-accounts-web.vercel.app {
-			header_up Host {upstream_hostport}
-			header_up -Authorization
-			header_down Strict-Transport-Security "max-age=63072000; includeSubDomains"
-			transport http {
-				dial_timeout 5s
-				response_header_timeout 60s
-				keepalive 2m
-			}
-		}
-	}
-	handle {
-		reverse_proxy https://silicon-accounts-web.vercel.app {
-			header_up Host {upstream_hostport}
-			header_up Cookie "((?:__Host-)?sa_[A-Za-z0-9_-]+)=[^;]*" "$1=1"
-			header_up -Authorization
-			header_down Strict-Transport-Security "max-age=63072000; includeSubDomains"
-			transport http {
-				dial_timeout 5s
-				response_header_timeout 60s
-				keepalive 2m
-			}
-		}
-	}
-}
-
-developer.accounts.teamofsilicons.com {
-	redir https://developers.teamofsilicons.com{uri} permanent
 }

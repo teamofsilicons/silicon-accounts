@@ -117,7 +117,7 @@ export type FlowAnswer = JsonAnswer<{ flow?: FlowSeen & Record<string, unknown>;
  * API's CSRF guard wants).
  */
 export async function flowApi(env: Env, page: Page, id: string, path: string, body?: unknown, ip?: string): Promise<FlowAnswer> {
-  const url = `${env.site}/v1/flows/${id}${path}`;
+  const url = `${env.site}/api/v1/flows/${id}${path}`;
   const headers: Record<string, string> = { origin: env.site, ...(ip ? { "x-forwarded-for": ip } : {}) };
   const response =
     path === ""

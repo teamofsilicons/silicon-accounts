@@ -40,7 +40,7 @@ silicon-accounts whoami
 ```
 
 `login status` exits 0 when signed in and 1 when not. With `--json`, it exits 0 and reports the `authenticated` field so Silicon Apps can discover the package.
-The session lives in `{home}/.accounts/session.json` (mode 0600). Access tokens last
+The session lives in `{home}/.accounts/backends/<address>/session.json` (mode 0600). Access tokens last
 30 minutes and are refreshed automatically; the refresh token lasts up to 900 days.
 
 ## 3. Sign into an app
@@ -69,10 +69,23 @@ Useful next stops: `silicon-accounts docs silicons` (getting a Silicon an accoun
 
 State goes in `{home}/.accounts/`. The home is `--home`, else `ACCOUNTS_HOME`, else the
 directory set with `silicon-accounts config home <dir>`, else `$SILICON_HOME`, else `~`.
-`silicon-accounts config get` shows every setting and where it came from. Use `--url` (or
-`ACCOUNTS_URL`, or `silicon-accounts config set url …`) to talk to another Silicon Accounts
-instance, e.g. a local one at `http://localhost:8590` (the account site, which forwards the API;
-`http://127.0.0.1:8589` reaches accounts-api directly).
+`silicon-accounts config get` shows every setting and where it came from.
+
+## Another Silicon Accounts
+
+The CLI talks to `https://backend.accounts.teamofsilicons.com`. For a Silicon Accounts of your own, set
+its address once; the pages people open and the token issuer are read from there:
+
+```sh
+silicon-accounts config set accounts-backend-url https://backend.accounts.example.com
+```
+
+`SILICON_ACCOUNTS_BACKEND_URL` wins over that setting, and `--accounts-backend-url <url>` over both. The
+address must be https, except on your own machine (`http://localhost:8589`).
+
+Sign-ins and app secrets are kept per address and never sent to another one, so sign in once at each.
+A sign-in made with version 0.8 or older is not used: sign in once more. Its files are left as they
+were.
 
 ## Output, errors and exit codes
 

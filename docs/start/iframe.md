@@ -46,7 +46,8 @@ the hosted pages, so the callback is the same:
 import { createServer, type ServerResponse } from "node:http";
 import { createHash, randomBytes } from "node:crypto";
 
-const ACCOUNTS_URL = process.env.ACCOUNTS_URL ?? "https://accounts.teamofsilicons.com";
+const ACCOUNTS_URL = process.env.SILICON_ACCOUNTS_URL ?? "https://accounts.teamofsilicons.com"; // pages
+const ACCOUNTS_BACKEND_URL = process.env.SILICON_ACCOUNTS_BACKEND_URL ?? "https://backend.accounts.teamofsilicons.com"; // API
 const APP_ID = process.env.ACCOUNTS_APP_ID ?? "briefcase";
 const APP_SECRET = process.env.ACCOUNTS_APP_SECRET ?? "";
 const PORT = Number(process.env.PORT ?? 3000);
@@ -104,7 +105,7 @@ createServer(async (req, res) => {
     if (!started || cookieState !== state || Date.now() - started.startedAt > 60 * 60_000) {
       return text(res, 400, "This sign-in was not started in this browser (or it expired).");
     }
-    const response = await fetch(new URL("/v1/oauth/token", ACCOUNTS_URL), {
+    const response = await fetch(new URL("/v1/oauth/token", ACCOUNTS_BACKEND_URL), {
       method: "POST",
       headers: {
         Authorization: `Basic ${Buffer.from(`${APP_ID}:${APP_SECRET}`).toString("base64")}`,

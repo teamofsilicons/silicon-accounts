@@ -44,7 +44,7 @@ before subscriptions existed keeps every update.
 Read a stream subscription with your app's credentials:
 
 ```sh
-curl -N -u "$APP_ID:$APP_SECRET" https://accounts.teamofsilicons.com/v1/events/stream
+curl -N -u "$APP_ID:$APP_SECRET" https://backend.accounts.teamofsilicons.com/v1/events/stream
 ```
 
 Each event arrives as `id: <event_id>`, `event: <type>` and `data: <the webhook body>`.

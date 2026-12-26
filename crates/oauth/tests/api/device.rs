@@ -60,7 +60,7 @@ async fn a_device_sign_in_from_start_to_tokens() {
     let user_code = s(&r.json, "user_code").to_string();
     assert!(device_code.starts_with("sad_"));
     assert_user_code(&user_code);
-    let site = ctx.state.settings.url("/device");
+    let site = ctx.state.settings.page("/device");
     assert_eq!(r.json["verification_uri"], site.as_str());
     assert_eq!(
         r.json["verification_uri_complete"],

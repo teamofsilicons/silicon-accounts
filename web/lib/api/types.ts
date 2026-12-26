@@ -375,8 +375,10 @@ export interface Meta {
   name: string;
   version: string;
   environment: "development" | "test" | "production";
-  /** Browser-facing origin of the site and API (the OIDC issuer). */
+  /** The site's address, for people (the OIDC issuer). */
   public_url: string;
+  /** The API's own address, for software; uploaded photos live there (`{backend_url}/v1/photos/{id}`). */
+  backend_url?: string | null;
   /** Where apps are created ("Make a new app" opens it). */
   silicon_apps_url: string;
   /** Whether managed ("one click") Google and Apple credentials are configured. */
@@ -388,7 +390,7 @@ export interface Meta {
    */
   docs_url?: string | null;
   /**
-   * The developer site (ACCOUNTS_DEVELOPER_URL; https://developers.teamofsilicons.com, http://localhost:8600 in
+   * The developer site (SILICON_DEVELOPERS_URL; https://developers.teamofsilicons.com, http://localhost:8600 in
    * development), where apps' sign-in is set up. The sidebar's Developers link and /developer[/*] lead there. Optional for
    * servers before it existed (the site then uses the production address).
    */

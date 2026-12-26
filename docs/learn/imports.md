@@ -27,7 +27,7 @@ curl -s -u "$APP_ID:$APP_SECRET" -H 'Content-Type: application/json' -d '{
     {"email": "kofi@example.com", "phone": "+14155550163"}
   ],
   "options": {"dry_run": true}
-}' "$ACCOUNTS_URL/v1/apps/$APP_ID/imports"
+}' "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$APP_ID/imports"
 ```
 
 `silicon-accounts app import rows <job-id>` then shows:

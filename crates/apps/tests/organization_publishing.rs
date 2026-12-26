@@ -23,7 +23,7 @@ async fn organization_projection_keeps_ownership_and_revokes_departed_manager() 
     let base = format!("http://{}", listener.local_addr().unwrap());
     let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
     let mut settings = Settings::for_tests();
-    settings.organizations_url = base;
+    settings.organizations_backend_url = base;
     settings.internal_token = Some(SecretString::from(INTERNAL));
     let ctx = TestContext::with_settings(settings).await;
     let owner = ctx.carbon().await;

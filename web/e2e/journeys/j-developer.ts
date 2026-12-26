@@ -92,7 +92,7 @@ export const journey: Journey = {
     await page.waitForURL(url => url.href.startsWith(`${env.developer}/sign-in`), { timeout: 20_000 });
     await shot(env, page, "j-04-signed-out");
     results.check("signed out of the developer site: its BFF answers 401", (await developerApi(env, page, "/me")).status === 401);
-    results.check("…while the account site's own sign-in stays", (await page.request.get(`${env.site}/v1/session`)).status() === 200);
+    results.check("…while the account site's own sign-in stays", (await page.request.get(`${env.site}/api/v1/session`)).status() === 200);
     await context.close();
   },
 };

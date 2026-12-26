@@ -20,7 +20,7 @@ pub async fn run(ctx: &Ctx, command: Commands) -> CliResult<Outcome> {
             command: crate::cli::NotificationCommand::Enable,
         } => silicon::enable_tings(ctx).await,
         Commands::Accounts => Ok(Outcome::new(
-            serde_json::json!({"app_id": silicon_accounts_client::FIRST_PARTY_APP_ID, "accounts_url": ctx.url()?.0}),
+            serde_json::json!({"app_id": silicon_accounts_client::FIRST_PARTY_APP_ID, "accounts_backend_url": ctx.backend_url()?.0}),
             format!(
                 "Silicon Accounts ({})",
                 silicon_accounts_client::FIRST_PARTY_APP_ID

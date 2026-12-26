@@ -6,12 +6,12 @@
 #   → accounts-api on 127.0.0.1:8589, wired to the mocks (ACCOUNTS_DELIVERY=providers, dev outbox on, the default
 #     profile photos from mock Iris, so no page loads anything from the internet)
 #   → the account site (Next.js, web/) on http://localhost:8590: the public origin. It serves the
-#     pages and proxies /v1/* and /.well-known/* to accounts-api (ACCOUNTS_API_URL).
+#     pages and calls accounts-api for them (SILICON_ACCOUNTS_BACKEND_URL). Programs call accounts-api itself.
 #   → the developer platform (Next.js, the silicon-developers repository) on http://localhost:8600, when it is checked
 #     out beside this one (../silicon-developers) or ACCOUNTS_DEVELOPER_DIR names it:
 #     its Next server signs Carbons in through the account site (first-party app `developer`) and calls
-#     accounts-api server to server. accounts-api gets ACCOUNTS_DEVELOPER_URL so the developer platform's sign-ins may return to
-#     {its URL}/auth/callback. Its publishing calls go to the Silicon Apps API at APPS_API_URL (below): the testkit's
+#     accounts-api server to server. accounts-api gets SILICON_DEVELOPERS_URL so the developer platform's sign-ins may return to
+#     {its URL}/auth/callback. Its publishing calls go to the Silicon Apps API at SILICON_APPS_BACKEND_URL (below): the testkit's
 #     stand-in by default, or with --apps=on the sibling silicon-apps checkout's apps-server, trusting this stack's
 #     accounts site, so the apps workspace and publishing work end to end.
 #
@@ -24,24 +24,24 @@
 #   scripts/dev.sh --web=MODE    what serves the public origin:
 #       auto      (default) next when web/package.json depends on "next", else none (with a warning)
 #       next      the Next.js site: `pnpm -C web dev` (or build + start with --prod)
-#       proxy     scripts/dev-proxy.mjs: forwards /v1/* and /.well-known/* like the site's rewrites,
+#       proxy     scripts/dev-proxy.mjs: passes on what the site passes on (/api/v1/*, /.well-known/*),
 #                 serves no pages (proves the API behind a proxy without building the site)
 #       external  nothing; you run the site yourself:
-#                 PORT=8590 ACCOUNTS_API_URL=http://127.0.0.1:8589 pnpm -C web dev
+#                 PORT=8590 SILICON_ACCOUNTS_BACKEND_URL=http://localhost:8589 pnpm -C web dev
 #       none      API only: the public URL is accounts-api's own origin (http://localhost:8589)
 #   scripts/dev.sh --developer=MODE   the developer platform (../silicon-developers):
 #       auto      (default) start it when its package.json depends on "next" and the site mode is next
 #                 (its sign-in goes through the account site's hosted pages)
 #       on        always start it (fails when there is no checkout)
 #       off       never start it
-#   scripts/dev.sh --apps=MODE        the Silicon Apps API the developer platform publishes through (APPS_API_URL):
+#   scripts/dev.sh --apps=MODE        the Silicon Apps API the developer platform publishes through (SILICON_APPS_BACKEND_URL):
 #       stand-in  (default) the testkit's stand-in on APPS_API_PORT (testkit/src/mock-silicon-apps.ts): it lists no
 #                 apps and creates none, so the apps workspace loads and nothing leaves the machine
 #       on        start $SILICON_APPS_DIR's apps-server on APPS_API_PORT, trusting this stack's accounts site
-#                 (APPS_ACCOUNTS_URL = the public URL), its data in .dev/apps/<ACCOUNTS_PORT>/; accounts-api and it share
+#                 (SILICON_ACCOUNTS_BACKEND_URL = its accounts-api), its data in .dev/apps/<ACCOUNTS_PORT>/; accounts-api and it share
 #                 a per-stack ACCOUNTS_INTERNAL_TOKEN (local only) for creating apps
-#       off       start nothing: the developer platform calls APPS_API_URL as you give it (the default when you set
-#                 APPS_API_URL). An Apps API that trusts another Silicon Accounts refuses this stack's tokens, and the
+#       off       start nothing: the developer platform calls SILICON_APPS_BACKEND_URL as you give it (the default when you set
+#                 SILICON_APPS_BACKEND_URL). An Apps API that trusts another Silicon Accounts refuses this stack's tokens, and the
 #                 developer platform says so on its pages
 #   scripts/dev.sh --api-only    same as --web=none;   scripts/dev.sh --proxy   same as --web=proxy
 #   scripts/dev.sh --no-build    use the binaries that are already built (skip cargo build)
@@ -57,12 +57,12 @@
 #   ACCOUNTS_PORT [8590] (the public site)   ACCOUNTS_API_PORT [8589] (accounts-api)
 #   MOCK_OIDC_PORT [8591]   MOCK_MESSAGING_PORT [8592]   FAKE_APPS_PORT [8593]   MOCK_IRIS_PORT [8594]
 #   DEVELOPER_PORT [8600 on the default stack, else ACCOUNTS_PORT+5] (the developer platform)
-#   ACCOUNTS_DEVELOPER_URL [http://localhost:$DEVELOPER_PORT]   the developer platform's public URL (accounts-api's
+#   SILICON_DEVELOPERS_URL [http://localhost:$DEVELOPER_PORT]   the developer platform's public URL (accounts-api's
 #                redirect rule for the `developer` app, GET /v1/meta developer_url, and the developer site's own origin)
 #   ACCOUNTS_DEVELOPER_DIR [../silicon-developers]   the developer platform's checkout
 #   DEVELOPER_NEXT_DIST_DIR [like NEXT_DIST_DIR]   the developer platform's build directory inside its directory
 #   APPS_API_PORT [ACCOUNTS_PORT+6]   the Silicon Apps API's port (the stand-in, or the real one with --apps=on)
-#   APPS_API_URL [http://127.0.0.1:$APPS_API_PORT]   where the developer platform calls Silicon Apps, server to server
+#   SILICON_APPS_BACKEND_URL [http://127.0.0.1:$APPS_API_PORT]   where the developer platform calls Silicon Apps, server to server
 #                (setting it means --apps=off unless --apps says otherwise)
 #   SILICON_APPS_DIR [../silicon-apps]   the Silicon Apps checkout for --apps=on
 #   APPS_SERVER_BIN [$SILICON_APPS_DIR/target/integration/debug/apps-server]   its built apps-server
@@ -74,8 +74,8 @@
 #   ACCOUNTS_IRIS_BASE_URL [mock Iris: http://127.0.0.1:$MOCK_IRIS_PORT]   the default profile photos
 #   ACCOUNTS_WEB_DIR [web]   the Next.js site to run (another checkout or a probe app)
 #   NEXT_DIST_DIR [.next on port 8590, else .next-$ACCOUNTS_PORT]   the site's build directory inside the site's
-#                directory: Next bakes ACCOUNTS_API_URL into each build, so every stack builds into its own and
-#                stacks running at the same time never share or overwrite a build
+#                directory: every stack builds into its own, so stacks running at the same time never share or
+#                overwrite a build
 #   ACCOUNTS_WEB_BUILD_SLOTS [2]   production builds of the site that may run at once across stacks (others wait)
 #   CARGO_TARGET_DIR [target]   PG_BIN [/opt/homebrew/opt/postgresql@16/bin]
 #
@@ -134,9 +134,9 @@ case "$DEVELOPER_MODE" in
     exit 2
     ;;
 esac
-# An Apps API you name yourself (APPS_API_URL) is used as it is; otherwise the testkit stands in for it.
+# An Apps API you name yourself (SILICON_APPS_BACKEND_URL) is used as it is; otherwise the testkit stands in for it.
 if [ -z "$APPS_MODE" ]; then
-  if [ -n "${APPS_API_URL:-}" ]; then APPS_MODE=off; else APPS_MODE=stand-in; fi
+  if [ -n "${SILICON_APPS_BACKEND_URL:-}" ]; then APPS_MODE=off; else APPS_MODE=stand-in; fi
 fi
 case "$APPS_MODE" in
   stand-in|on|off) ;;
@@ -240,6 +240,11 @@ public_port="$(node -e 'const u = new URL(process.argv[1]); process.stdout.write
 EXTRA_ORIGINS="${ACCOUNTS_EXTRA_ALLOWED_ORIGINS-http://127.0.0.1:$public_port}"
 TRUST_FORWARDED_FOR="${ACCOUNTS_TRUST_FORWARDED_FOR:-true}"
 API_URL="http://127.0.0.1:$API_PORT"
+# The backend's own address, as Accounts hands it out (photos, discovery, /v1/meta backend_url).
+BACKEND_URL="${SILICON_ACCOUNTS_BACKEND_URL:-http://localhost:$API_PORT}"
+BACKEND_URL="${BACKEND_URL%/}"
+# Lets the site tell accounts-api which visitor it calls for. Every local stack makes its own.
+SITE_KEY="${ACCOUNTS_SITE_KEY:-local-stack-$ACCOUNTS_PORT-site-key-not-for-production}"
 FRONT_URL="http://127.0.0.1:$ACCOUNTS_PORT"
 TESTKIT_ACCOUNTS_URL="${TESTKIT_ACCOUNTS_URL:-$API_URL}"
 DB_URL="postgres://postgres@127.0.0.1:$PGPORT/$DB"
@@ -247,28 +252,28 @@ IRIS_URL="${ACCOUNTS_IRIS_BASE_URL:-http://127.0.0.1:$MOCK_IRIS_PORT}"
 IRIS_URL="${IRIS_URL%/}"
 # The developer platform's public URL: accounts-api only lets the `developer` app's sign-ins return to
 # {DEVELOPER_URL}/auth/callback, and reports it as GET /v1/meta developer_url (the account site's /developer redirect).
-DEVELOPER_URL="${ACCOUNTS_DEVELOPER_URL:-http://localhost:$DEVELOPER_PORT}"
+DEVELOPER_URL="${SILICON_DEVELOPERS_URL:-http://localhost:$DEVELOPER_PORT}"
 DEVELOPER_URL="${DEVELOPER_URL%/}"
 DEVELOPER_FRONT_URL="http://127.0.0.1:$DEVELOPER_PORT"
-APPS_API_URL="${APPS_API_URL:-http://127.0.0.1:$APPS_API_PORT}"
-APPS_API_URL="${APPS_API_URL%/}"
+SILICON_APPS_BACKEND_URL="${SILICON_APPS_BACKEND_URL:-http://127.0.0.1:$APPS_API_PORT}"
+SILICON_APPS_BACKEND_URL="${SILICON_APPS_BACKEND_URL%/}"
 SILICON_APPS_DIR="${SILICON_APPS_DIR:-$ROOT/../silicon-apps}"
 APPS_SERVER_BIN="${APPS_SERVER_BIN:-$SILICON_APPS_DIR/target/integration/debug/apps-server}"
 # --apps=on: accounts-api and the Apps API share this (local only) for the Apps API's private calls (creating apps).
 APPS_INTERNAL_TOKEN="${ACCOUNTS_INTERNAL_TOKEN:-local-stack-$ACCOUNTS_PORT-internal-token-not-for-production}"
-if [ "$APPS_MODE" = stand-in ] && [ "$APPS_API_URL" != "http://127.0.0.1:$APPS_API_PORT" ]; then
-  fail "--apps=stand-in serves the stand-in Silicon Apps API on http://127.0.0.1:$APPS_API_PORT, but APPS_API_URL is $APPS_API_URL" \
-    "leave APPS_API_URL unset (set APPS_API_PORT to move it), or use --apps=off to call $APPS_API_URL"
+if [ "$APPS_MODE" = stand-in ] && [ "$SILICON_APPS_BACKEND_URL" != "http://127.0.0.1:$APPS_API_PORT" ]; then
+  fail "--apps=stand-in serves the stand-in Silicon Apps API on http://127.0.0.1:$APPS_API_PORT, but SILICON_APPS_BACKEND_URL is $SILICON_APPS_BACKEND_URL" \
+    "leave SILICON_APPS_BACKEND_URL unset (set APPS_API_PORT to move it), or use --apps=off to call $SILICON_APPS_BACKEND_URL"
 fi
 if [ "$APPS_MODE" = on ]; then
   [ -x "$APPS_SERVER_BIN" ] || fail "--apps=on needs the Silicon Apps API, but $APPS_SERVER_BIN does not exist" \
     "build it: (cd $SILICON_APPS_DIR && CARGO_TARGET_DIR=target/integration cargo build -p silicon-apps-server), or set APPS_SERVER_BIN"
-  [ "$APPS_API_URL" = "http://127.0.0.1:$APPS_API_PORT" ] || fail "--apps=on starts the Apps API on http://127.0.0.1:$APPS_API_PORT, but APPS_API_URL is $APPS_API_URL" \
-    "leave APPS_API_URL unset with --apps=on (set APPS_API_PORT to move it)"
+  [ "$SILICON_APPS_BACKEND_URL" = "http://127.0.0.1:$APPS_API_PORT" ] || fail "--apps=on starts the Apps API on http://127.0.0.1:$APPS_API_PORT, but SILICON_APPS_BACKEND_URL is $SILICON_APPS_BACKEND_URL" \
+    "leave SILICON_APPS_BACKEND_URL unset with --apps=on (set APPS_API_PORT to move it)"
 fi
 
 # The site's build directory (inside the site's directory). The default stack keeps Next's own .next; any other port
-# gets .next-<port>, because ACCOUNTS_API_URL is baked into each build (web/next.config.ts reads NEXT_DIST_DIR).
+# gets .next-<port>, so stacks running side by side never share a build (web/next.config.ts reads NEXT_DIST_DIR).
 if [ "$ACCOUNTS_PORT" = 8590 ]; then DEFAULT_DIST_DIR=.next; else DEFAULT_DIST_DIR=".next-$ACCOUNTS_PORT"; fi
 DIST_DIR="${NEXT_DIST_DIR:-$DEFAULT_DIST_DIR}"
 case "$DIST_DIR" in
@@ -346,8 +351,9 @@ base_env() {
   export ACCOUNTS_DATABASE_URL="$DB_URL"
   export ACCOUNTS_BIND_ADDR="127.0.0.1:$API_PORT"
   export ACCOUNTS_PUBLIC_URL="$PUBLIC_URL"
+  export SILICON_ACCOUNTS_BACKEND_URL="$BACKEND_URL"
   export ACCOUNTS_EXTRA_ALLOWED_ORIGINS="$EXTRA_ORIGINS"
-  export ACCOUNTS_DEVELOPER_URL="$DEVELOPER_URL"
+  export SILICON_DEVELOPERS_URL="$DEVELOPER_URL"
   # accounts-seed creates the fake apps' owner Carbons, whose default photo is an Iris URL: without this they would
   # point at the production Iris while every account made at runtime points at this stack's mock Iris.
   export ACCOUNTS_IRIS_BASE_URL="$IRIS_URL"
@@ -539,14 +545,15 @@ ENV_FILE="$RUN_DIR/accounts-api.env"
     "ACCOUNTS_DATABASE_URL=$DB_URL" \
     "ACCOUNTS_BIND_ADDR=127.0.0.1:$API_PORT" \
     "ACCOUNTS_PUBLIC_URL=$PUBLIC_URL" \
+    "SILICON_ACCOUNTS_BACKEND_URL=$BACKEND_URL" \
+    "ACCOUNTS_SITE_KEY=$SITE_KEY" \
     "ACCOUNTS_EXTRA_ALLOWED_ORIGINS=$EXTRA_ORIGINS" \
-    "ACCOUNTS_DEVELOPER_URL=$DEVELOPER_URL" \
+    "SILICON_DEVELOPERS_URL=$DEVELOPER_URL" \
     "ACCOUNTS_TRUST_FORWARDED_FOR=$TRUST_FORWARDED_FOR" \
     "ACCOUNTS_IRIS_BASE_URL=$IRIS_URL" \
     "ACCOUNTS_DELIVERY=providers" \
     "ACCOUNTS_EXPOSE_DEV_OUTBOX=true" \
-    "ACCOUNTS_WORKER_ENABLED=true" \
-    "ACCOUNTS_WEB_DIST=${ACCOUNTS_WEB_DIST-}"; do
+    "ACCOUNTS_WORKER_ENABLED=true"; do
     printf 'export %s=%q\n' "${kv%%=*}" "${kv#*=}"
   done
   if [ "$APPS_MODE" = on ]; then printf 'export %s=%q\n' ACCOUNTS_INTERNAL_TOKEN "$APPS_INTERNAL_TOKEN"; fi
@@ -572,7 +579,7 @@ case "$WEB_MODE" in
         || { tail -n 20 "$LOG_DIR/web-install.log" >&2; fail "pnpm install in web/ failed (log: $LOG_DIR/web-install.log)"; }
     fi
     # ACCOUNTS_IRIS_BASE_URL: the site's CSP lets pages show the mock Iris's photos (web/proxy.ts).
-    web_env=(PORT="$ACCOUNTS_PORT" ACCOUNTS_API_URL="$API_URL" ACCOUNTS_PUBLIC_URL="$PUBLIC_URL" ACCOUNTS_DEVELOPER_URL="$DEVELOPER_URL" ACCOUNTS_IRIS_BASE_URL="$IRIS_URL" NEXT_DIST_DIR="$DIST_DIR" NEXT_TELEMETRY_DISABLED=1)
+    web_env=(PORT="$ACCOUNTS_PORT" SILICON_ACCOUNTS_BACKEND_URL="$BACKEND_URL" SILICON_ACCOUNTS_URL="$PUBLIC_URL" ACCOUNTS_SITE_KEY="$SITE_KEY" SILICON_DEVELOPERS_URL="$DEVELOPER_URL" ACCOUNTS_IRIS_BASE_URL="$IRIS_URL" NEXT_DIST_DIR="$DIST_DIR" NEXT_TELEMETRY_DISABLED=1)
     printf '%s\n' "$WEB_DIR" >"$RUN_DIR/web.match"
     printf '%s\n' "$WEB_DIR/$DIST_DIR" >"$RUN_DIR/web.dist"
     if [ "$PROD" = 1 ]; then
@@ -603,13 +610,13 @@ case "$WEB_MODE" in
       fi
       FRONT_PID="$LAST_PID"
       FRONT_NAME=web
-      wait_ready web "$FRONT_URL/v1/meta" "$FRONT_PID" 120
+      wait_ready web "$FRONT_URL/api/v1/meta" "$FRONT_PID" 120
     else
       say "starting the site (next dev, build directory $(rel "$WEB_DIR")/$DIST_DIR) on $FRONT_URL"
       launch web env "${web_env[@]}" pnpm -C "$WEB_DIR" dev
       FRONT_PID="$LAST_PID"
       FRONT_NAME=web
-      wait_ready web "$FRONT_URL/v1/meta" "$FRONT_PID" 180
+      wait_ready web "$FRONT_URL/api/v1/meta" "$FRONT_PID" 180
       restore_next_env
     fi
     ;;
@@ -618,7 +625,7 @@ case "$WEB_MODE" in
     launch proxy node "$ROOT/scripts/dev-proxy.mjs" --port "$ACCOUNTS_PORT" --target "$API_URL"
     FRONT_PID="$LAST_PID"
     FRONT_NAME=proxy
-    wait_ready proxy "$FRONT_URL/v1/meta" "$FRONT_PID" 30
+    wait_ready proxy "$FRONT_URL/api/v1/meta" "$FRONT_PID" 30
     ;;
 esac
 
@@ -631,15 +638,15 @@ if [ "$APPS_MODE" = on ]; then
   APPS_DATA_DIR="$ROOT/.dev/apps/$ACCOUNTS_PORT"
   mkdir -p "$APPS_DATA_DIR"
   printf '%s\n' "apps-server" >"$RUN_DIR/apps.match"
-  say "starting the Silicon Apps API ($(rel "$APPS_SERVER_BIN")) on $APPS_API_URL (trusts $PUBLIC_URL; data $(rel "$APPS_DATA_DIR"))"
+  say "starting the Silicon Apps API ($(rel "$APPS_SERVER_BIN")) on $SILICON_APPS_BACKEND_URL (trusts $BACKEND_URL; data $(rel "$APPS_DATA_DIR"))"
   launch apps env -u APPS_ACCOUNTS_APP_SECRET -u APPS_RUNNER_URL -u APPS_RUNNER_TOKEN -u APPS_MAIL_URL -u APPS_MAIL_TOKEN \
     -u APPS_TELEMETRY_URL -u APPS_TELEMETRY_TABLE_KEY \
-    APPS_BIND="127.0.0.1:$APPS_API_PORT" APPS_PUBLIC_URL="$APPS_API_URL" APPS_ALLOWED_ORIGINS="$DEVELOPER_URL" \
-    APPS_DATA_DIR="$APPS_DATA_DIR" APPS_DEV_AUTH=0 APPS_ACCOUNTS_URL="$PUBLIC_URL" \
+    APPS_BIND="127.0.0.1:$APPS_API_PORT" SILICON_APPS_BACKEND_URL="$SILICON_APPS_BACKEND_URL" APPS_ALLOWED_ORIGINS="$DEVELOPER_URL" \
+    APPS_DATA_DIR="$APPS_DATA_DIR" APPS_DEV_AUTH=0 SILICON_ACCOUNTS_BACKEND_URL="$BACKEND_URL" \
     APPS_ACCOUNTS_SERVICE_TOKEN="$APPS_INTERNAL_TOKEN" APPS_IMPORT_ACCOUNTS=0 APPS_TELEMETRY_ENABLED=false \
     "$APPS_SERVER_BIN"
   APPS_PID="$LAST_PID"
-  wait_http apps "$APPS_API_URL/v1/apps" "$APPS_PID" 60
+  wait_http apps "$SILICON_APPS_BACKEND_URL/v1/apps" "$APPS_PID" 60
 fi
 
 # --- 8. the developer platform --------------------------------------------------------------------
@@ -657,10 +664,10 @@ if [ "$START_DEVELOPER" = 1 ]; then
   fi
   # DEVELOPER_SESSION_SECRET seals the developer platform's session cookies; a production build refuses to run
   # without one, so every local stack gets its own (local only, never a real secret).
-  dev_env=(PORT="$DEVELOPER_PORT" ACCOUNTS_API_URL="$API_URL" ACCOUNTS_PUBLIC_URL="$PUBLIC_URL"
-    ACCOUNTS_DEVELOPER_URL="$DEVELOPER_URL" DEVELOPER_PUBLIC_URL="$DEVELOPER_URL" ACCOUNTS_IRIS_BASE_URL="$IRIS_URL"
+  dev_env=(PORT="$DEVELOPER_PORT" SILICON_ACCOUNTS_BACKEND_URL="$BACKEND_URL" SILICON_ACCOUNTS_URL="$PUBLIC_URL"
+    SILICON_DEVELOPERS_URL="$DEVELOPER_URL" ACCOUNTS_IRIS_BASE_URL="$IRIS_URL" ACCOUNTS_SITE_KEY="$SITE_KEY"
     DEVELOPER_SESSION_SECRET="${DEVELOPER_SESSION_SECRET:-local-stack-$ACCOUNTS_PORT-developer-session-secret-not-for-production}"
-    APPS_API_URL="$APPS_API_URL" NEXT_DIST_DIR="$DEVELOPER_DIST_DIR" NEXT_TELEMETRY_DISABLED=1)
+    SILICON_APPS_BACKEND_URL="$SILICON_APPS_BACKEND_URL" NEXT_DIST_DIR="$DEVELOPER_DIST_DIR" NEXT_TELEMETRY_DISABLED=1)
   printf '%s\n' "$DEVELOPER_DIR" >"$RUN_DIR/developer.match"
   printf '%s\n' "$DEVELOPER_DIR/$DEVELOPER_DIST_DIR" >"$RUN_DIR/developer.dist"
   if [ "$PROD" = 1 ]; then
@@ -698,17 +705,17 @@ fi
 # Up: from here on a detached stack stays up even if printing the summary fails (closed pipe).
 started=1
 case "$WEB_MODE" in
-  next) site_line="$PUBLIC_URL   (Next.js $( [ "$PROD" = 1 ] && echo 'production build' || echo 'dev server'); proxies /v1/* and /.well-known/* to the API)" ;;
-  proxy) site_line="$PUBLIC_URL   (scripts/dev-proxy.mjs: /v1/* and /.well-known/* only, no pages)" ;;
-  external) site_line="$PUBLIC_URL   (not started: PORT=$ACCOUNTS_PORT ACCOUNTS_API_URL=$API_URL pnpm -C $(rel "$WEB_DIR") dev)" ;;
+  next) site_line="$PUBLIC_URL   (Next.js $( [ "$PROD" = 1 ] && echo 'production build' || echo 'dev server'); calls accounts-api for its pages)" ;;
+  proxy) site_line="$PUBLIC_URL   (scripts/dev-proxy.mjs: what the site passes on, no pages)" ;;
+  external) site_line="$PUBLIC_URL   (not started: PORT=$ACCOUNTS_PORT SILICON_ACCOUNTS_BACKEND_URL=$BACKEND_URL pnpm -C $(rel "$WEB_DIR") dev)" ;;
   none) site_line="$PUBLIC_URL   (API only: no site; this is accounts-api itself)" ;;
 esac
 if [ "$APPS_MODE" = on ]; then
-  apps_line="$APPS_API_URL   (silicon-apps apps-server, trusts this stack's accounts site; log apps.log)"
+  apps_line="$SILICON_APPS_BACKEND_URL   (silicon-apps apps-server, trusts this stack's accounts-api; log apps.log)"
 elif [ "$APPS_MODE" = stand-in ]; then
-  apps_line="$APPS_API_URL   (the testkit's stand-in: no apps, creates none; --apps=on runs the real one)"
+  apps_line="$SILICON_APPS_BACKEND_URL   (the testkit's stand-in: no apps, creates none; --apps=on runs the real one)"
 elif [ "$START_DEVELOPER" = 1 ]; then
-  apps_line="$APPS_API_URL   (not started here; it must trust $PUBLIC_URL, or it refuses this stack's tokens)"
+  apps_line="$SILICON_APPS_BACKEND_URL   (not started here; it must trust $BACKEND_URL, or it refuses this stack's tokens)"
 else
   apps_line="not used (no developer platform)"
 fi
@@ -723,14 +730,14 @@ Silicon Accounts dev stack is up
   public URL (site)    $site_line
   developer platform   $developer_line
   Silicon Apps API     $apps_line
-  accounts-api         $API_URL   (readiness: /readyz, dev outbox: /v1/dev/outbox)
+  accounts-api         $BACKEND_URL   (where programs call; readiness: /readyz, dev outbox: /v1/dev/outbox)
   fake apps            http://127.0.0.1:$FAKE_APPS_PORT/
   mock Google/Apple    http://127.0.0.1:$MOCK_OIDC_PORT   (/_requests, /_identities)
   mock email/SMS       http://127.0.0.1:$MOCK_MESSAGING_PORT/_messages
   profile photos       $IRIS_URL   ($( [ "$IRIS_URL" = "http://127.0.0.1:$MOCK_IRIS_PORT" ] && echo 'mock Iris' || echo 'ACCOUNTS_IRIS_BASE_URL'))
   database             $DB_URL
   logs                 $(rel "$LOG_DIR")/ (accounts-api.log, testkit.log$( [ -n "$FRONT_NAME" ] && echo ", $FRONT_NAME.log")$( [ "$START_DEVELOPER" = 1 ] && echo ", developer.log")$( [ "$APPS_MODE" = on ] && echo ", apps.log"), migrate.log, seed.log)$( [ "$WEB_MODE" = next ] && printf '\n  site build           %s/%s' "$(rel "$WEB_DIR")" "$DIST_DIR")
-  CLI                  $(rel "$BIN")/silicon-accounts --url $PUBLIC_URL --help
+  CLI                  $(rel "$BIN")/silicon-accounts --accounts-backend-url $BACKEND_URL --help
 EOF
 
 if [ "$DETACH" = 1 ]; then

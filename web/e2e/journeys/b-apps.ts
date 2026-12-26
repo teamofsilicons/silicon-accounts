@@ -63,7 +63,7 @@ export const journey: Journey = {
     results.check("dm received the account with its verified phone", dm?.phone === phone && dm.phone_verified === true, JSON.stringify(dm).slice(0, 240));
     results.check("dm received the email the Carbon ticked, and not the unticked timezone", dm?.email === email && dm.timezone === undefined, `${String(dm?.email)} / ${String(dm?.timezone)}`);
     results.check("the same uuid in both apps", dm?.uuid === account?.uuid);
-    const phones = (await (await page.request.get(`${env.site}/v1/me/phones`)).json()) as { items?: Array<{ phone: string; verified_at: string | null; primary?: boolean }> };
+    const phones = (await (await page.request.get(`${env.site}/api/v1/me/phones`)).json()) as { items?: Array<{ phone: string; verified_at: string | null; primary?: boolean }> };
     results.check("the phone added on dm's page is on the account, verified", !!phones.items?.some(item => item.phone === phone && !!item.verified_at), JSON.stringify(phones.items ?? []).slice(0, 200));
 
     // briefcase again: continue as goes straight back (nothing new to share).
@@ -74,7 +74,7 @@ export const journey: Journey = {
     results.check("a second briefcase sign-in: Continue as, and no details page again", again.pages.length === 0 && !again.review, `${again.pages.length} pages, ${Date.now() - started} ms`);
     results.metric("continue as, back at briefcase", Date.now() - started);
 
-    const me = (await (await page.request.get(`${env.site}/v1/me`)).json()) as { id?: string; uuid?: string };
+    const me = (await (await page.request.get(`${env.site}/api/v1/me`)).json()) as { id?: string; uuid?: string };
     shared.brook = { email, phone, id: me.id ?? "", uuid: me.uuid ?? String(account?.uuid ?? ""), cookies: await context.cookies() };
     await context.close();
   },
