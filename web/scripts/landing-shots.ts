@@ -67,7 +67,7 @@ const SHOTS: Shot[] = [
     prepare: page => page.evaluate(() => {
       const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        node.nodeValue = (node.nodeValue ?? "").replace("saketdev12@gmail.com", "you@example.com").replace("127.0.0.1:8593", "briefcase.example");
+        node.nodeValue = (node.nodeValue ?? "").replace("saketdev@example.com", "you@example.com").replace("127.0.0.1:8593", "briefcase.example");
       }
     }),
   },

@@ -24,7 +24,7 @@ const PR = "https://github.com/teamofsilicons/silicon-accounts/pull/42";
 
 export const journey: Journey = {
   name: "silicons-cli-report",
-  title: "`silicon-accounts report`: each report is emailed through Postmark (the mock) to exactly saketdev12@gmail.com, shubhastro2@gmail.com and bugs@teamofsilicons.com, with the PR link when given; signed-in reports name the account; retries don't send twice; invalid input, a message at the edge of the 10,000-character limit (with the CLI's own diagnostics appended) and the 5-per-hour limit are explained",
+  title: "`silicon-accounts report`: each report is emailed through Postmark (the mock) to exactly the three addresses of ACCOUNTS_REPORT_RECIPIENTS, with the PR link when given; signed-in reports name the account; retries don't send twice; invalid input, a message at the edge of the 10,000-character limit (with the CLI's own diagnostics appended) and the 5-per-hour limit are explained",
   // No browser: the CLI and the API only, so the engine changes nothing (the browser journeys run in WebKit too).
   engines: ["chromium"],
   async run(ctx) {

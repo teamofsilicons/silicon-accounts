@@ -131,6 +131,6 @@ async fn system_mail_goes_only_to_the_configured_report_recipients() {
     };
     let r = call(&ctx, send("ops@example.com")).await;
     assert_status(&r, 202);
-    let r = call(&ctx, send("saketdev12@gmail.com")).await;
+    let r = call(&ctx, send("someone@example.com")).await;
     assert_error(&r, 403, "report_recipient_forbidden");
 }

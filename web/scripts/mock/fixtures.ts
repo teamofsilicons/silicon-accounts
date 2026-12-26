@@ -79,11 +79,11 @@ export const carbon: CarbonMe = {
   updated_at: iso(-90),
   version: 7,
   emails: [
-    { email: "saketdev12@gmail.com", is_primary: true, verified_at: "2026-09-01T09:00:00.000Z", verified_via: "google" },
-    { email: "cricketdrop6@gmail.com", is_primary: false, verified_at: "2026-09-14T17:22:00.000Z", verified_via: "code" },
+    { email: "saketdev@example.com", is_primary: true, verified_at: "2026-09-01T09:00:00.000Z", verified_via: "google" },
+    { email: "cricket@example.com", is_primary: false, verified_at: "2026-09-14T17:22:00.000Z", verified_via: "code" },
   ],
   phones: [{ phone: "+919876543210", is_primary: true, verified_at: "2026-09-02T08:10:00.000Z" }],
-  identities: [{ provider: "google", subject: "108233491177834234", email: "saketdev12@gmail.com", created_at: "2026-09-01T09:00:00.000Z", last_used_at: iso(-60 * 26) }],
+  identities: [{ provider: "google", subject: "108233491177834234", email: "saketdev@example.com", created_at: "2026-09-01T09:00:00.000Z", last_used_at: iso(-60 * 26) }],
   passkeys: [{ id: "019a8d6e-5b1c-7f3a-9c2d-4e8f1a2b3c4d", name: "iCloud Keychain on macOS", backed_up: true, created_at: "2026-09-20T10:15:00.000Z", last_used_at: iso(-60 * 5) }],
   custodian_of: 3,
 };
@@ -210,7 +210,7 @@ export function appDetail(appId: string): AppDetail | null {
 }
 
 export const appUsers: AppUser[] = [
-  { membership_id: "briefcase:a8K", uuid: "a8K", kind: "carbon", id: "c:saket", display_name: "Saket Dev", pfp_url: carbon.pfp_url, email: "saketdev12@gmail.com", phone: null, timezone: "Asia/Kolkata", status: "active", account_status: "active", source: "signin", external_id: null, granted_scopes: ["profile", "email", "timezone"], first_signed_in_at: iso(-60 * 24 * 30), last_signed_in_at: iso(-2), created_at: iso(-60 * 24 * 30) },
+  { membership_id: "briefcase:a8K", uuid: "a8K", kind: "carbon", id: "c:saket", display_name: "Saket Dev", pfp_url: carbon.pfp_url, email: "saketdev@example.com", phone: null, timezone: "Asia/Kolkata", status: "active", account_status: "active", source: "signin", external_id: null, granted_scopes: ["profile", "email", "timezone"], first_signed_in_at: iso(-60 * 24 * 30), last_signed_in_at: iso(-2), created_at: iso(-60 * 24 * 30) },
   { membership_id: "briefcase:Qz4", uuid: "Qz4", kind: "silicon", id: "si:scout", display_name: "Scout", pfp_url: portrait("Scout", 160), status: "active", account_status: "active", source: "slt", external_id: null, granted_scopes: ["profile", "timezone"], timezone: "Asia/Kolkata", first_signed_in_at: iso(-60 * 24 * 12), last_signed_in_at: iso(-60 * 3), created_at: iso(-60 * 24 * 12) },
   { membership_id: "briefcase:Pn3", uuid: "Pn3", kind: "carbon", id: "c:mira", display_name: "Mira Chen", pfp_url: portrait("Mira Chen", 340), email: "mira@northwind.test", status: "imported", account_status: "unclaimed", source: "import", external_id: "crm-1042", granted_scopes: ["profile"], first_signed_in_at: null, last_signed_in_at: null, created_at: iso(-60 * 24 * 2) },
 ];

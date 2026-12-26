@@ -118,6 +118,7 @@ Run the testkit's own tests: `pnpm -C testkit test` (node:test) and `pnpm -C tes
 | `ACCOUNTS_POSTMARK_API_URL` | `http://127.0.0.1:8592/postmark` (Accounts POSTs `{url}/email`) |
 | `ACCOUNTS_POSTMARK_SERVER_TOKEN` | `messaging.postmark.server_token` |
 | `ACCOUNTS_POSTMARK_FROM` | `accounts@teamofsilicons.com` (the only sender signature the mock accepts) |
+| `ACCOUNTS_REPORT_RECIPIENTS` | `bugs@example.test,ops@example.test,team@example.test` (who gets the bug reports) |
 | `ACCOUNTS_TWILIO_API_URL` | `http://127.0.0.1:8592/twilio` (Accounts POSTs `{url}/2010-04-01/Accounts/{sid}/Messages.json`) |
 | `ACCOUNTS_TWILIO_ACCOUNT_SID` / `_AUTH_TOKEN` | `messaging.twilio.account_sid` / `auth_token` |
 | `ACCOUNTS_TWILIO_MESSAGING_SERVICE_SID` / `_FROM` | `messaging.twilio.messaging_service_sid` / `+15005550006` |

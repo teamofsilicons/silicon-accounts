@@ -62,7 +62,7 @@ with `local` delivery, the outbox, private webhooks, plain http addresses or one
 
 - Codes arrive at the stand-in for Postmark: `ACCOUNTS_POSTMARK_API_URL`, and `ACCOUNTS_TWILIO_API_URL` and
   `ACCOUNTS_TWILIO_VERIFY_API_URL` for SMS. Leave all three out in real production.
-- Set `ACCOUNTS_REPORT_RECIPIENTS`: without it, bug reports go to real people.
+- Set `ACCOUNTS_REPORT_RECIPIENTS` to a made-up address: the server doesn't start without it, and bug reports go there.
 - Its own certificate authority: mount the certificate and set `SSL_CERT_FILE` to its path. That replaces the public
   authorities for everything Accounts calls.
 

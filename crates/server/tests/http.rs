@@ -357,7 +357,11 @@ async fn report_messages(ctx: &TestContext) -> Vec<(String, String, String, Stri
 
 #[tokio::test]
 async fn reports_mail_every_recipient() {
-    let ctx = TestContext::new().await;
+    let mut settings = Settings::for_tests();
+    settings.report_recipients = ["bugs", "ops", "team"]
+        .map(|name| format!("{name}@example.com"))
+        .into();
+    let ctx = TestContext::with_settings(settings).await;
     let pr = "https://github.com/teamofsilicons/silicon-accounts/pull/7";
     let r = send(
         &ctx,
@@ -375,11 +379,7 @@ async fn reports_mail_every_recipient() {
     let to: Vec<&str> = sent.iter().map(|m| m.0.as_str()).collect();
     assert_eq!(
         to,
-        vec![
-            "bugs@teamofsilicons.com",
-            "saketdev12@gmail.com",
-            "shubhastro2@gmail.com"
-        ]
+        ["bugs@example.com", "ops@example.com", "team@example.com"]
     );
     for (_, subject, text, status) in &sent {
         assert_eq!(

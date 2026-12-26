@@ -1,8 +1,8 @@
 // `silicon-accounts report` → mock Postmark receives one email per recipient, to exactly the three
-// addresses UNDERSTANDING.md names. (POST /v1/reports allows 5 per hour per network.)
+// addresses of ACCOUNTS_REPORT_RECIPIENTS (lib/env.ts). (POST /v1/reports allows 5 per hour per network.)
 import { check, cli, done, messaging, newHome, rid, section, show, sleep } from './_common.ts';
 
-const RECIPIENTS = ['bugs@teamofsilicons.com', 'saketdev12@gmail.com', 'shubhastro2@gmail.com'];
+const RECIPIENTS = ['bugs@example.test', 'ops@example.test', 'team@example.test'];
 const home = newHome('report');
 const tag = `journey-report-${rid()}`;
 
@@ -16,7 +16,7 @@ for (let i = 0; i < 50 && got.size < 3; i++) {
   if (got.size < 3) await sleep(200);
 }
 check(JSON.stringify([...got.keys()].sort()) === JSON.stringify(RECIPIENTS), `mock Postmark got exactly ${[...got.keys()].sort().join(', ')}`);
-const one = got.get('bugs@teamofsilicons.com');
+const one = got.get('bugs@example.test');
 check(String(one?.text ?? '').includes('pull/1') && String(one?.from ?? '').includes('accounts@teamofsilicons.com'), `from ${one?.from}, carries the PR link`, one);
 
 section('without --pr the CLI points at the repository');

@@ -74,7 +74,7 @@ export function Identity() {
       <Specimen title="UserMenu: the account in the dock" single>
         <div className={styles.row}>
           <UserMenu
-            user={{ name: "Saket Dev", email: "saketdev12@gmail.com", avatarSrc: portrait("Saket Dev", 206) }}
+            user={{ name: "Saket Dev", email: "saketdev@example.com", avatarSrc: portrait("Saket Dev", 206) }}
             status={status}
             onStatusChange={setStatus}
             theme={preference}
