@@ -571,7 +571,9 @@ def before_move(run, state):
     state["secret"] = new_secret()
     register_app(copies[0], state["secret"])
     bea = Browser(copies)
-    tokens(copies[0], state["secret"], grant_type="authorization_code", code=bea.sign_in("bea@example.test"), redirect_uri=REDIRECT).expect(200)
+    code = bea.sign_in("bea@example.test")
+    signed_in = tokens(copies[0], state["secret"], grant_type="authorization_code", code=code, redirect_uri=REDIRECT)
+    state["refresh"] = signed_in.expect(200)["refresh_token"]
     state["session"] = bea.cookies["sa_session"]
     copies[0].call("POST", f"/v1/apps/{APP}/subscriptions", {"delivery": "stream"}, basic=(APP, state["secret"])).expect(201)
     # Postgres numbers its transactions. This one has counted much further than a new one.
@@ -597,6 +599,10 @@ def after_move(run, state):
         c.wait_ready()
         c.call("GET", "/v1/me", headers={"Cookie": f"sa_session={state['session']}"}).expect(200)
     ok("the browser is still signed in on both copies")
+    refresh = state["refresh"]
+    for c in copies:
+        refresh = tokens(c, state["secret"], grant_type="refresh_token", refresh_token=refresh).expect(200)["refresh_token"]
+    ok("the app's refresh token from before the move still works, on both")
     check(sql(run, "select count(*) from accounts") == state["accounts"], f"all {state['accounts']} accounts are there")
     for c in copies:
         stream = Stream(c, (APP, state["secret"]), state["last_event"])

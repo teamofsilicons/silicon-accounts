@@ -156,6 +156,20 @@ start_copy 1
 start_copy 2
 python3 deploy/pods/two_copies.py --run "$run" before-move
 docker rm -fv "$run-1" "$run-2" >/dev/null
+# As the data is before this version: up to migration 0046, with everything a server wrote.
+docker exec -i "$run-old" psql -q -v ON_ERROR_STOP=1 -U postgres -d accounts <<'SQL'
+drop index webhook_events_subscription_era_idx, webhook_events_silicon_era_idx, webhook_events_era_idx;
+alter table webhook_events drop column feed_era;
+drop table webhook_feed;
+delete from _sqlx_migrations where version >= 47;
+SQL
+count_rows() { # name: how many rows each table has
+  docker exec -i "$1" psql -v ON_ERROR_STOP=1 -At -F ' ' -U postgres -d accounts <<'SQL'
+select format('select %L, count(*) from %I', tablename, tablename) from pg_tables
+where schemaname = 'public' and tablename not in ('_sqlx_migrations', 'webhook_feed') order by tablename \gexec
+SQL
+}
+rows="$(count_rows "$run-old")"
 docker exec "$run-old" pg_dump -U postgres -Fc accounts >"$dump"
 
 # Two certificate authorities, both made for this run: the database's own, and a stranger's.
@@ -194,6 +208,13 @@ refused migrate
 refused serve
 pod+=(-v "$certificates/ours.pem:/certificates/rds.pem:ro")
 docker run --rm "${pod[@]}" "$image" migrate | tee /dev/stderr | grep -q "event feeds go on in era 1"
+if ! diff <(echo "$rows") <(count_rows "$run-new"); then
+  echo "  FAILED  the tables don't have as many rows as before the move"
+  exit 1
+fi
+for table in accounts apps browser_sessions refresh_tokens webhook_events; do
+  grep -E "^$table [1-9]" <<<"$rows" || { echo "  FAILED  $table was empty before the move"; exit 1; }
+done | xargs echo "  ok  every table has as many rows as before the move:"
 start_copy 1
 start_copy 2
 python3 deploy/pods/two_copies.py --run "$run" after-move

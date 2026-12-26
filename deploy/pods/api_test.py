@@ -4,7 +4,7 @@
   python3 deploy/pods/api_test.py --ports 8001,8002 [--only WORD]     against copies that already run
 
 The list of calls comes from the running image's own /openapi.json, so a new call can't be forgotten:
-a call that no story uses fails the test.
+a call that no story uses fails the test, unless NOT_YET names it. Those are printed as open.
 
 HOW TO ADD STORIES
 
@@ -71,7 +71,8 @@ SITE = os.environ.get("ACCOUNTS_PUBLIC_URL", "http://localhost:8590")
 REDIRECT = "https://notes.example/auth/callback"
 PUBLIC_LOG = bool(os.environ.get("GITHUB_ACTIONS"))
 
-# Calls that have no story yet, and why. This list must end up empty.
+# Calls that may still be without a story, and why. They are printed as open and get only the generated
+# checks. Any other call without a story fails the run.
 NOT_YET = {
     "POST /v1/flows/{id}/select-account": "Organizations: needs a work account",
     "POST /v1/me/linked-accounts/link": "Organizations: needs a work account",
@@ -378,6 +379,11 @@ def without_secrets(value, name=""):
     return value
 
 
+def another(key):
+    """A key of its own for a request that must fail. Without one, some calls look at nothing else."""
+    return key and f"{key}-{os.urandom(6).hex()}"
+
+
 class Test:
     def __init__(self, copies, hook=None):
         self.copies, self.hook, self.turn = copies, hook, 0
@@ -445,7 +451,7 @@ class Test:
         request = dict(path=path, query=query, body=body, form=form, data=data, kind=kind)
         if probe and call not in self.probed and set(wanted) & set(good):
             self.probed.add(call)
-            self.probe(call, who, request, mine, open)
+            self.probe(call, who, request, mine, open, key)
         if open:
             self.open[call] = open
         r = self.last = self.send(call, who, key=key, **request)
@@ -478,24 +484,24 @@ class Test:
 
     # The three ways a request must fail.
 
-    def probe(self, call, who, request, mine=False, open=None):
+    def probe(self, call, who, request, mine=False, open=None, key=None):
         ways = self.api.sign_in(call)
         if ways:
-            r = self.send(call, SameWithoutSignIn(who), **request)
+            r = self.send(call, SameWithoutSignIn(who), key=another(key), **request)
             self.refused(call, r, (400, 401, 403, 404, 410), "without sign-in")
             named = [p for p in request["path"] if p != "provider"]
             exists = any(s[0] in "23" for s in self.api.calls[call]["responses"])
             if who.stranger and exists and not open and (named or mine):
-                r = self.send(call, who.stranger, **request)
+                r = self.send(call, who.stranger, key=another(key), **request)
                 # OAuth says 400 invalid_grant for somebody else's code or token.
                 oauth = (400,) if "/oauth/" in call else ()
                 self.refused(call, r, (401, 403, 404, *oauth), "with somebody else's sign-in")
             elif who.stranger and exists and not open and call.startswith("GET "):
-                r = self.send(call, who.stranger, **request)
+                r = self.send(call, who.stranger, key=another(key), **request)
                 said = r.body.decode(errors="replace")
                 if r.status < 400 and any(word and word in said for word in who.knows):
                     self.missing(call, r, "with somebody else's sign-in")
-        self.wrong(call, who, request)
+        self.wrong(call, who, request, key)
 
     def refused(self, call, r, statuses, how):
         if r.status not in statuses:
@@ -526,12 +532,13 @@ class Test:
             code = error["code"] if ours else error
             self.failures.append(f"{call} {how}: {r.status} {code} is not in openapi.json")
 
-    def wrong(self, call, who, request):
+    def wrong(self, call, who, request, key=None):
         """Requests that can't be right. Each must get a 4xx."""
 
         def try_(how, extra=None, **change):
             # From another address each time, so that the limits per address don't answer.
-            r = self.send(call, who, extra=extra, visitor=Caller().visitor, **{**request, **change})
+            r = self.send(call, who, key=another(key), extra=extra, visitor=Caller().visitor,
+                          **{**request, **change})
             if not 400 <= r.status < 500 or r.status == 429:
                 self.failures.append(f"{call} {how}: {r.status}: {self.words(r)}")
             else:
@@ -720,8 +727,9 @@ class Test:
         for call, why in self.open.items():
             self.say(f"  everybody may ask: {call} ({why})")
         forgotten = [c for c in left if c not in NOT_YET]
+        self.say(f"{len(left) - len(forgotten)} calls are open: they got only the generated checks")
         for call in left:
-            self.say(f"  only the generated checks: {call}" + (f" ({NOT_YET[call]})" if call in NOT_YET else ""))
+            self.say(f"  open: {call} ({NOT_YET[call]})" if call in NOT_YET else f"  FAILED  no story calls {call}")
         for call in NOT_YET:
             if call not in left:
                 self.say(f"  no longer needed in NOT_YET: {call}")
