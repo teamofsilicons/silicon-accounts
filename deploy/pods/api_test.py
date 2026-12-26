@@ -383,7 +383,7 @@ class Test:
             self.open[call] = open
         r = self.last = self.send(call, who, key=key, **request)
         who.took(r)
-        if r.status in good and set(wanted) <= {401, 403, 404, 410}:
+        if r.status < 400 and set(wanted) <= {401, 403, 404, 410}:
             # Must be refused, and wasn't: only counted in public.
             self.missing(call, r, "in a story")
             return r.json if r.json is not None else r.body
