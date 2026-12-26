@@ -147,14 +147,15 @@ Silicon Apps deletes nothing on a schedule. The only things it removes by itself
 - a key: `silicon-apps keys revoke KEY_ID` (it stays, marked revoked);
 - a subscription: `silicon-apps subscriptions cancel ID` (it stays, marked cancelled).
 
-Telemetry goes to Space Station too. The Apps API records each request's method, route template, status and duration. Its `POST /v1/telemetry` takes a step and its progress, and keeps only a target, a status code, item and byte counts, a duration, an error code and a route template. The `silicon-apps` CLI records one `command_completed` event (operating system, architecture and versions), and only when `APPS_TELEMETRY_TABLE_KEY` is set. `silicon-apps config telemetry off` turns it off and sends `X-Apps-Telemetry: off` with every request, which the API honours too.
+Silicon Apps records no telemetry. `silicon-apps config telemetry …` still exits 0, so old scripts keep working, and changes nothing. The `X-Apps-Telemetry` header that older clients send is accepted and ignored.
 
 ## Where it lives, and backups
 
-Both services run on AWS in `us-east-2` (Ohio). Silicon Accounts is one ARM64 server that runs the API, the account site, the developer platform and PostgreSQL. Silicon Apps is one ARM64 server for the API and the store, plus a separate x86_64 server that runs uploaded packages to validate them. Production secrets are kept in AWS Secrets Manager.
+Both services run on AWS in Mumbai (`ap-south-1`). They run as containers, and more copies start when there's more to do. Each has its own database on a shared PostgreSQL server, which is encrypted. Their websites run on Vercel and get everything from these services. Production secrets are kept encrypted in AWS Parameter Store.
 
-- **Silicon Accounts:** PostgreSQL is dumped every hour to a private, encrypted, versioned bucket, and a dump is also taken before every release. A rule expires each dump 14 days after it was written, and the copies kept on the server itself are deleted after 3 days. The bucket keeps older versions of what it stores, and its rule doesn't remove those yet, so until it does an expired dump can still be recovered.
-- **Silicon Apps:** the catalog, with its package and media files, is backed up every hour to a private, encrypted, versioned bucket. Each backup, and every older version of it, expires after 14 days.
+- **Databases:** either service's database can be brought back to any minute of the last 7 days, up to a few minutes ago. AWS makes these backups, and older ones expire by themselves.
+- **Package and media files of Silicon Apps:** they're in a private, encrypted, versioned bucket. A file that was replaced or deleted can be brought back for 30 days.
+- **From before the move:** until 26 December 2026 both services ran in Ohio (`us-east-2`) and were backed up there every hour. The last of those backups are still there, private and encrypted.
 
 So something deleted from a database can still be in a backup until that backup expires.
 
@@ -162,11 +163,11 @@ So something deleted from a database can still be in a backup until that backup 
 
 | who | what they get | when |
 |---|---|---|
-| AWS (`us-east-2`) | Everything on this page: both services, their databases, files, backups and secrets. | Always. |
+| AWS (Mumbai, `ap-south-1`) | Everything on this page: both services, their databases, files, backups and secrets. Backups from before 26 December 2026 are in Ohio (`us-east-2`). | Always. |
+| Vercel | What your browser sends to our websites and gets back, including sign-in codes: the account site, the developer site and the store run there and pass it on to our services. | Whenever you use one of these websites. |
 | Postmark | The address, subject and text of every email Silicon Accounts sends: verification codes, custodian requests, reports to the Team, and Silicon Apps' invitations and reports, which Silicon Apps sends through us. | Whenever we email. |
 | Twilio | The phone number and text of every SMS (verification codes). | Whenever we text. |
 | Google and Apple | Your sign-in with them. We get back your subject at that provider, your email, whether it's verified, and your name (from Google, also a photo address) to suggest on the sign-up page. | Only when a Carbon signs in with Google or Apple. If the app set up its own Google or Apple client, the sign-in goes through that client. |
-| Space Station | The telemetry Silicon Apps records, described above. It's run by the Team. | Unless you turn it off. |
 | Iris | The address of a default profile photo carries the account's uuid, so whoever shows that photo asks Iris for it. It's run by the Team. | Whenever a default photo is shown. |
 | GitHub | The download of `silicon-apps` itself by the install script. Every app after that, and every update, comes from us. | When you run `install.sh` or `install.ps1`. |
 

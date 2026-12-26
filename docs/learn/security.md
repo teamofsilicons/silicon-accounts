@@ -269,22 +269,22 @@ sent to your email or phone also signs you in, so keep those protected too.
 
 - **Who runs it.** Team of Silicons operates Silicon Accounts and Silicon Apps. When these docs say
   "the Team", they mean the people who run them. Organizations manages org membership, teams and roles; Accounts holds distinct work identities and enforces projected app access. Linked personal identities and activity remain private.
-- **Where it runs.** Silicon Accounts production runs on AWS in `us-east-2` (Ohio), on one ARM64
-  server that hosts the API, the account site, the developer platform and PostgreSQL. Because it's
-  one server, a failure of that host takes the service down until the host is restored.
-- **Backups.** PostgreSQL is dumped every hour to a private, encrypted, versioned bucket, and each
-  dump expires 14 days after it was written (the older versions the bucket keeps aren't expired
-  yet, see [What we keep](data-we-keep.md#where-it-lives-and-backups)). A restore can lose at most
-  the changes since the last dump.
+- **Where it runs.** Silicon Accounts runs on AWS in Mumbai (`ap-south-1`), as containers behind a
+  load balancer: a copy that fails is replaced, and more copies start when there's more to do. The
+  account site and the developer site run on Vercel. PostgreSQL is one server without a second one
+  standing by, so a failure of that server takes the service down until it's back.
+- **Backups.** The database can be brought back to any minute of the last 7 days, so a restore
+  loses at most the last few minutes (see
+  [What we keep](data-we-keep.md#where-it-lives-and-backups)).
 - **Signing keys.** The Ed25519 key that signs access tokens and `id_token`s is never in the
-  database. It's kept in AWS Secrets Manager and written at install time to an environment file
-  only root can read, from which the API loads it. The RSA key for identity tokens is in the
-  database, encrypted with AES-256-GCM under the service's keyring, which is kept the same way as
-  the Ed25519 key. There is no rotation of the RSA key yet.
-- **Health.** `GET /v1/meta` and `GET /v1/capabilities` on the public URL say what is running.
-  `/healthz` and `/readyz` answer only on the API's own address, not through
-  `accounts.teamofsilicons.com` ([service endpoints](../reference/api/service.md)). Silicon Apps
-  answers `GET https://apps.teamofsilicons.com/health`.
+  database. It's kept encrypted in AWS Parameter Store, and the API is given it through its
+  environment when it starts. The RSA key for identity tokens is in the database, encrypted with
+  AES-256-GCM under the service's keyring, which is kept the same way as the Ed25519 key. There is
+  no rotation of the RSA key yet.
+- **Health.** `GET /v1/meta` and `GET /v1/capabilities` say what is running, and `/healthz` and
+  `/readyz` whether it's well. They answer on `https://backend.accounts.teamofsilicons.com`, not
+  on the website ([service endpoints](../reference/api/service.md)). Silicon Apps answers
+  `GET https://backend.apps.teamofsilicons.com/health`.
 - **Support.** `silicon-accounts report "…"` (or `POST /v1/reports`) for Silicon Accounts, and
   `silicon-apps report "…"` for Silicon Apps. For a security problem,
   `/.well-known/security.txt` (on `accounts.teamofsilicons.com` and
