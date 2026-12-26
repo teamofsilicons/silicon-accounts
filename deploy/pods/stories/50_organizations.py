@@ -236,7 +236,7 @@ def mail(t):
     orgs, olga = service(t), founder(t)
     call = f"POST {BRIDGE}/mail"
     body = {"to_uuid": olga.work["uuid"], "subject": "Hello", "text_body": "You are an admin now."}
-    with loose(t, call, "to_email", "to_uuid", "kind", empty_list=True):
+    with loose(t, call, "to_email", "to_uuid", "kind"):
         sent = t.call(call, orgs, org="acme", key="mail-1", body=body)
     t.check(sent["queued"] == 1 and len(sent["message_ids"]) == 1, "one mail, to her own address", sent)
     t.check(t.call(call, orgs, org="acme", key="mail-1", body=body) == sent, "the same request again sends nothing new")

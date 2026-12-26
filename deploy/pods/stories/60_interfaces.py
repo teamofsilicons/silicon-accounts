@@ -224,12 +224,10 @@ def silicons(t):
     token.knows = (uuid, "si:fern")
     t.check([s["uuid"] for s in t.call(f"GET {mine}", token)["items"]] == [uuid], "it is listed")
     t.check(t.call(f"GET {mine}/{{uuid}}", token, uuid=uuid)["custodian"]["uuid"] == iris.uuid, "it belongs to the Carbon")
-    with loose(t, f"PATCH {mine}/{{uuid}}", empty_list=True):
-        t.check(t.call(f"PATCH {mine}/{{uuid}}", token, uuid=uuid, body={"display_name": "Fern II"})["display_name"] == "Fern II", "the new name")
+    t.check(t.call(f"PATCH {mine}/{{uuid}}", token, uuid=uuid, body={"display_name": "Fern II"})["display_name"] == "Fern II", "the new name")
     login = lambda stk, **more: t.call("POST /v1/silicons/login", body={"id": "si:fern", "stk": stk}, probe=False, **more)
     login(made["stk"])
-    with loose(t, f"POST {mine}/{{uuid}}/stk", empty_list=True):
-        new = t.call(f"POST {mine}/{{uuid}}/stk", token, uuid=uuid, body={})["stk"]
+    new = t.call(f"POST {mine}/{{uuid}}/stk", token, uuid=uuid, body={})["stk"]
     login(made["stk"], expect=401)
     login(new)
     t.call(f"DELETE {mine}/{{uuid}}", token, uuid=uuid, body={"confirm": "si:fern"})
