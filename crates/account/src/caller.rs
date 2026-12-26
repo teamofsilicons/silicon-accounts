@@ -1,10 +1,11 @@
-//! "App or session" authentication for the account lookups (`GET /v1/accounts/…`): apps send
+//! "App or session" authentication for the account lookups (`/v1/accounts/…`): apps send
 //! their credentials (`Authorization: Basic`), Carbons and Silicons their session cookie or a
 //! first-party Bearer access token.
 
 use accounts_core::http::cookies::{SESSION_COOKIE, read_cookie};
 use accounts_core::http::{AccountAuth, AppAuth};
 use accounts_core::models::App;
+use accounts_core::views::LookupReader;
 use accounts_core::{ApiError, AppState};
 use axum::extract::{FromRef, FromRequestParts};
 use axum::http::header::AUTHORIZATION;
@@ -25,6 +26,14 @@ impl Caller {
         match self {
             Caller::App(app) => format!("app:{}", app.app_id),
             Caller::Account(a) => format!("account:{}", a.uuid()),
+        }
+    }
+
+    /// As core's lookup views name it.
+    pub(crate) fn reader(&self) -> LookupReader<'_> {
+        match self {
+            Caller::App(app) => LookupReader::App(&app.app_id),
+            Caller::Account(_) => LookupReader::Account,
         }
     }
 }
