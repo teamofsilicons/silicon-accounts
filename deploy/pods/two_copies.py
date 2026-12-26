@@ -54,9 +54,9 @@ class Response:
 class Copy:
     """One running copy, reached on its own port."""
 
-    def __init__(self, run, number):
-        self.container = f"{run}-{number}"
-        self.port = int(docker("port", self.container, "8080/tcp").splitlines()[0].rsplit(":", 1)[1])
+    def __init__(self, run, number, port=None):
+        self.container = f"{run}-{number}" if run else f"port {port}"
+        self.port = port or int(docker("port", self.container, "8080/tcp").splitlines()[0].rsplit(":", 1)[1])
 
     def connect(self, timeout=30):
         return http.client.HTTPConnection("127.0.0.1", self.port, timeout=timeout)

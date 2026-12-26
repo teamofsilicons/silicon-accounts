@@ -3,8 +3,9 @@
 #
 #   deploy/pods/test.sh IMAGE
 #
-# Today: two copies that work as one, the move to a new Postgres with a dump, and encrypted and
-# checked database connections. All three are in two-copies.sh.
+# 1. two-copies.sh IMAGE: two copies that work as one, the move to a new Postgres with a dump, and
+#    encrypted and checked database connections.
+# 2. two-copies.sh IMAGE api: every call of the API (api_test.py).
 set -euo pipefail
 image="${1:?Say which image: deploy/pods/test.sh IMAGE}"
 cd "$(dirname "$0")/../.."
@@ -19,3 +20,9 @@ if [ "$passed" -lt 40 ] || ! grep -q '^two copies: everything passed$' "$log"; t
   exit 1
 fi
 echo "$passed checks passed"
+
+deploy/pods/two-copies.sh "$image" api 2>&1 | tee "$log"
+if ! grep -q '^API test: everything passed$' "$log"; then
+  echo "the API test did not finish"
+  exit 1
+fi

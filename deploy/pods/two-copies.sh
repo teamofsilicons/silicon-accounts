@@ -5,6 +5,7 @@
 #   deploy/pods/two-copies.sh               builds the image and tests it
 #   deploy/pods/two-copies.sh IMAGE         tests an image that is already built
 #   deploy/pods/two-copies.sh IMAGE start   only: it migrates, starts and answers
+#   deploy/pods/two-copies.sh IMAGE api     every call of the API instead (api_test.py)
 #   KEEP=1 deploy/pods/two-copies.sh        leaves everything running to look around
 #
 # Every secret is made here, for this run only. Containers and the network are removed at the end,
@@ -67,6 +68,11 @@ ACCOUNTS_JWT_PRIVATE_KEY="$(secret)"
 export ACCOUNTS_ENCRYPTION_CURRENT_VERSION=1
 export ACCOUNTS_JWT_KEY_ID=two-copies
 export ACCOUNTS_INTERNAL_TOKEN="$TOS_APPS_TOKEN"
+export ACCOUNTS_INTERFACES_INTERNAL_TOKEN
+ACCOUNTS_INTERFACES_INTERNAL_TOKEN="$(openssl rand -hex 24)"
+# Other services: webhook_receiver.py answers for them.
+export SILICON_TING_BACKEND_URL="http://$run-hook:8080/ting"
+export SILICON_ORGANIZATIONS_BACKEND_URL="http://$run-hook:8080/organizations"
 export ACCOUNTS_DELIVERY=local
 export ACCOUNTS_EXPOSE_DEV_OUTBOX=true
 export ACCOUNTS_WEBHOOK_ALLOW_PRIVATE=true
@@ -75,7 +81,8 @@ settings=()
 for name in ACCOUNTS_ENVIRONMENT ACCOUNTS_PUBLIC_URL SILICON_ACCOUNTS_BACKEND_URL \
   ACCOUNTS_DATABASE_URL ACCOUNTS_TOKEN_PEPPER ACCOUNTS_ENCRYPTION_KEYRING \
   ACCOUNTS_ENCRYPTION_CURRENT_VERSION ACCOUNTS_JWT_PRIVATE_KEY ACCOUNTS_JWT_KEY_ID \
-  ACCOUNTS_INTERNAL_TOKEN ACCOUNTS_DELIVERY ACCOUNTS_EXPOSE_DEV_OUTBOX \
+  ACCOUNTS_INTERNAL_TOKEN ACCOUNTS_INTERFACES_INTERNAL_TOKEN SILICON_TING_BACKEND_URL \
+  SILICON_ORGANIZATIONS_BACKEND_URL ACCOUNTS_DELIVERY ACCOUNTS_EXPOSE_DEV_OUTBOX \
   ACCOUNTS_WEBHOOK_ALLOW_PRIVATE TRUSTED_PROXY_NETWORKS ACCOUNTS_LOG_FILTER; do
   settings+=(-e "$name")
 done
@@ -121,6 +128,10 @@ start_copy 2
 
 if [ "${2:-}" = start ]; then
   python3 deploy/pods/two_copies.py --run "$run" start
+  exit 0
+fi
+if [ "${2:-}" = api ]; then
+  python3 deploy/pods/api_test.py --run "$run"
   exit 0
 fi
 python3 deploy/pods/two_copies.py --run "$run" part1

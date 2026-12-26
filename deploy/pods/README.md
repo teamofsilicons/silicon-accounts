@@ -138,8 +138,10 @@ Silicon Apps and Silicon Interfaces call Accounts, never the other way round. Ac
 - **It alone may name the visitor.** The load balancer adds the address it sees at the end of `X-Forwarded-For`.
   `TRUSTED_PROXY_NETWORKS` holds the load balancer's networks, for example `10.0.0.0/16,10.1.0.0/16`; the chart fills it
   in. Only a request that comes from inside them is believed, and its visitor is the last address in the header that is
-  outside them. Everything else in the header is ignored, so nobody can fake an address and get around the limits. A list
-  that can't be read stops the start. Without this setting `ACCOUNTS_TRUST_FORWARDED_FOR` counts, as on the server today.
+  outside them. Everything else in the header is ignored, so nobody can fake an address and get around the limits. The
+  load balancer's own address is never limited, because that would lock everybody out: a request without a visitor's
+  address has only the limits per account and per email or phone number. A list that can't be read stops the start.
+  Without this setting `ACCOUNTS_TRUST_FORWARDED_FOR` counts, as on the server today.
 - Visitors of the account site arrive through Vercel. The site names their address, and it counts only together with
   `ACCOUNTS_SITE_KEY`.
 - It ends HTTPS and sends plain HTTP to port 8080.

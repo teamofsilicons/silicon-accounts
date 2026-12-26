@@ -6,6 +6,7 @@ dist-server/
 .env
 *.log
 /deploy/pods/.certificates.*
+__pycache__/
 .DS_Store
 /e2e/.artifacts/
 /web/.screens/
