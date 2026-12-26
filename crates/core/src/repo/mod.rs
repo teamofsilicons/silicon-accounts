@@ -15,6 +15,7 @@ pub mod apps;
 pub mod audit;
 pub mod contacts;
 pub mod exchange_recovery;
+pub mod feed;
 pub mod idempotency;
 pub mod identities;
 pub mod memberships;

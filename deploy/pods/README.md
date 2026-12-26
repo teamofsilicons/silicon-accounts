@@ -23,7 +23,7 @@ The image has one program, `/server`, with two commands:
 ```sh
 docker build -t silicon-accounts .                    # on ARM: an ARM image
 docker network create accounts
-docker run -d --name accounts-db --network accounts -e POSTGRES_PASSWORD -e POSTGRES_DB=accounts postgres:16
+docker run -d --name accounts-db --network accounts -e POSTGRES_PASSWORD -e POSTGRES_DB=accounts postgres:18-alpine
 
 # the settings below go into accounts.env, a file you make yourself and never commit
 docker run --rm --network accounts --env-file accounts.env silicon-accounts migrate
@@ -39,7 +39,7 @@ end of this page, and removes it again.
 | setting | value | meaning |
 |---|---|---|
 | `ACCOUNTS_ENVIRONMENT` | `test` | no real mail, no production checks |
-| `ACCOUNTS_DATABASE_URL` | `postgres://postgres:…@accounts-db:5432/accounts` | an empty Postgres 16 |
+| `ACCOUNTS_DATABASE_URL` | `postgres://postgres:…@accounts-db:5432/accounts` | an empty Postgres 18 (the live one is 16 until the data moves) |
 | `SILICON_ACCOUNTS_BACKEND_URL` | `http://accounts:8080` | how the other services reach Accounts; it is in every address Accounts hands out |
 | `ACCOUNTS_PUBLIC_URL` | `http://localhost:8590` | the account site and the token issuer (`iss`). Nothing has to answer there, but every service must be told the same one |
 | `ACCOUNTS_TOKEN_PEPPER` | 32 random bytes, base64url without `=` | makes stored token hashes useless to a thief |
@@ -54,8 +54,17 @@ end of this page, and removes it again.
 | `SILICON_ORGANIZATIONS_BACKEND_URL`, `SILICON_TING_BACKEND_URL` | their containers | without them Accounts would ask the real ones on the internet |
 
 32 random bytes: `openssl rand -base64 32 | tr '+/' '-_' | tr -d '='`. Both copies and `migrate` need the same values.
-Every other setting has a default (`.env.example`). With `ACCOUNTS_ENVIRONMENT=production` the server refuses to start
+Behind a proxy, add `TRUSTED_PROXY_NETWORKS` (see the load balancer below). Every other setting has a default
+(`.env.example`). With `ACCOUNTS_ENVIRONMENT=production` the server refuses to start
 with `local` delivery, the outbox, private webhooks, plain http addresses or one of the public development secrets.
+
+**A test in production mode** (`ACCOUNTS_ENVIRONMENT=production`) takes the settings of `deploy/pod.yaml`, and:
+
+- Codes arrive at the stand-in for Postmark: `ACCOUNTS_POSTMARK_API_URL`, and `ACCOUNTS_TWILIO_API_URL` and
+  `ACCOUNTS_TWILIO_VERIFY_API_URL` for SMS. Leave all three out in real production.
+- Set `ACCOUNTS_REPORT_RECIPIENTS`: without it, bug reports go to real people.
+- Its own certificate authority: mount the certificate and set `SSL_CERT_FILE` to its path. That replaces the public
+  authorities for everything Accounts calls.
 
 ### Sign a Carbon in without mail
 
@@ -126,14 +135,69 @@ Silicon Apps and Silicon Interfaces call Accounts, never the other way round. Ac
 
 ## What it needs from the load balancer
 
-- **One proxy, and only it.** The server takes the visitor's address from the last entry of `X-Forwarded-For`. The load
-  balancer must add the address it sees at the end of that header, there may be no second proxy behind it, and nothing
-  else may reach the pods. Otherwise anybody could write an address there and get around the limits. Visitors of the
-  account site arrive through Vercel; their address counts only together with `ACCOUNTS_SITE_KEY`.
+- **It alone may name the visitor.** The load balancer adds the address it sees at the end of `X-Forwarded-For`.
+  `TRUSTED_PROXY_NETWORKS` holds the load balancer's networks, for example `10.0.0.0/16,10.1.0.0/16`; the chart fills it
+  in. Only a request that comes from inside them is believed, and its visitor is the last address in the header that is
+  outside them. Everything else in the header is ignored, so nobody can fake an address and get around the limits. A list
+  that can't be read stops the start. Without this setting `ACCOUNTS_TRUST_FORWARDED_FOR` counts, as on the server today.
+- Visitors of the account site arrive through Vercel. The site names their address, and it counts only together with
+  `ACCOUNTS_SITE_KEY`.
 - It ends HTTPS and sends plain HTTP to port 8080.
 - It asks `/readyz` at least every 5 seconds and stops sending requests to a copy that says 503.
 - It lets an event stream stay open for an hour and doesn't hold its data back. The server sends something every 15 seconds.
 - It lets requests of up to 50 MB through (user imports).
+
+Nothing else that Caddy does today is needed: the server itself redirects addresses with too many slashes, compresses
+long texts and sets the security headers.
+
+## The connection to the database
+
+At most 5 per copy. In production the address ends with `?sslmode=verify-full&sslrootcert=/certificates/rds.pem`: the
+connection is encrypted, and the database must show a certificate of that authority with the right name. Mount the file
+read-only. With a wrong certificate `migrate` and `serve` stop and say so; the password is never in the message.
+
+## Moving the data
+
+The live database is a Postgres on the server of Accounts, not RDS, so it moves too. Photos are in it. The size of the
+tables was not measured. Nothing else of Accounts is on that server: the mail service for Silicon Apps there is this
+same program, and the pods answer its address `/v1/internal/apps/mail` themselves.
+
+1. Stop the old server, so nobody writes any more. Sign-in is down until step 4.
+2. `pg_dump -Fc` the database, and `pg_restore --no-owner --exit-on-error` it into the empty Postgres 18.
+3. Run `migrate` there, before any server does.
+4. Start the copies with the **same** pepper, keyring and signing key. Nobody has to sign in again.
+
+`two-copies.sh` does exactly this with a real dump, from Postgres 16 to 18.
+
+**What depends on the Postgres itself, and not on the data:**
+
+| what | after a dump and restore |
+|---|---|
+| Event feeds use Postgres' transaction numbers as their order, and a new Postgres counts from the start | `migrate` and `serve` notice it and begin a new **era** (migration 0047). Apps that come back get what they missed, in the right order. No setting, and nothing to do |
+| Counters for account numbers and row numbers (sequences) | come along with the dump. Not with logical replication: set them by hand there |
+| Locks (advisory locks) | exist only while something runs, so nothing to move |
+| Transaction numbers in `silicon_keys.rs` | compared only inside one transaction |
+| `now()` | the clock of the new server. Limits and expiry times go on if it is right |
+| `LISTEN`/`NOTIFY`, extensions, unlogged tables, database users | not used |
+
+With logical replication instead of a dump, run `migrate` (or restart the copies) after the last change arrived and
+before the first new event.
+
+## Work on a timer
+
+It runs inside the server, in every copy. Two copies never do the same piece twice: a row is claimed with
+`FOR UPDATE SKIP LOCKED` or a lock, and a second look after waiting finds it done.
+
+| work | how often a copy looks |
+|---|---|
+| webhooks, email and SMS | every second |
+| messages to Silicons (Ting), imports | every 2 seconds |
+| deleting accounts that were archived 10 days ago, custodian requests that ran out | every minute |
+| clearing away what has expired (codes, sign-ins, tokens, limits, proofs, photos nobody uses) | every 10 minutes to an hour |
+| an open event stream | every second, and its app's secret every 30 seconds |
+
+So a copy with nothing to do sends about 5 small queries a second. A webhook or message may arrive twice if a copy
+dies while it sends it; receivers know it by its `event_id`.
 
 ## Things that surprise people
 
@@ -158,6 +222,11 @@ Silicon Apps and Silicon Interfaces call Accounts, never the other way round. Ac
 4. 120 new Carbons at the same time with 5 connections per copy. Then copy 1 gets `SIGTERM` during requests and an upload:
    none fails, the stream is told to reconnect and goes on at copy 2.
 5. Both copies start again from nothing, and everybody is still signed in.
+6. The data moves from Postgres 16 to 18 with a dump. The app gets every event it missed, in order, and new ones at once.
+   The connections to the new one are encrypted and checked, and a database with a stranger's certificate is refused.
+
+`deploy/pods/test.sh IMAGE` runs everything against a finished image and ends with 0 only if all of it passed.
+`deploy/pods/two-copies.sh IMAGE start` checks only that the image migrates, starts and answers.
 
 Not in it: Google, Apple, Postmark and Twilio (the Rust tests have stand-ins for them), and the calls between Accounts and
 Organizations or Ting.

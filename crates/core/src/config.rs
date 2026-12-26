@@ -10,8 +10,9 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
-use std::net::{SocketAddr, ToSocketAddrs};
+use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
 
+use ipnet::IpNet;
 use secrecy::{ExposeSecret, SecretString};
 use url::Url;
 
@@ -126,6 +127,7 @@ pub const VARIABLES: &[&str] = &[
     "SILICON_ORGANIZATIONS_BACKEND_URL",
     "SILICON_ORGANIZATIONS_URL",
     "SILICON_TING_BACKEND_URL",
+    "TRUSTED_PROXY_NETWORKS",
 ];
 
 /// Variables the service no longer reads: the old telemetry settings (Silicon Accounts records no
@@ -355,8 +357,11 @@ pub struct Settings {
     pub iris_base_url: String,
     /// ACCOUNTS_IP_TIMEZONE_HEADERS (lowercase header names).
     pub ip_timezone_headers: Vec<String>,
-    /// ACCOUNTS_TRUST_FORWARDED_FOR.
+    /// ACCOUNTS_TRUST_FORWARDED_FOR; ignored when `trusted_proxy_networks` is set.
     pub trust_forwarded_for: bool,
+    /// TRUSTED_PROXY_NETWORKS: only a request that comes from one of these networks may name its
+    /// visitor in `X-Forwarded-For`. `None` when it isn't set.
+    pub trusted_proxy_networks: Option<Vec<IpNet>>,
     /// SILICON_APPS_URL.
     pub silicon_apps_url: String,
     pub organizations_url: String,
@@ -505,6 +510,30 @@ impl Reader<'_> {
             .collect()
     }
 
+    /// Networks separated by commas; a single address is a network of one.
+    fn networks(&mut self, var: &str) -> Option<Vec<IpNet>> {
+        let raw = self.raw(var)?;
+        let mut networks = Vec::new();
+        for part in raw.split(',').map(str::trim) {
+            let network = part
+                .parse::<IpNet>()
+                .or_else(|_| part.parse::<IpAddr>().map(IpNet::from));
+            match network {
+                // Visitors' IPv4 addresses are compared as IPv4, so this would never match.
+                Ok(IpNet::V6(n)) if n.addr().to_ipv4_mapped().is_some() => self.problem(
+                    var,
+                    format!("'{part}' is IPv4 written as IPv6; write it as IPv4, like 10.0.0.0/16"),
+                ),
+                Ok(n) => networks.push(n),
+                Err(_) => self.problem(
+                    var,
+                    format!("'{part}' is not a network; write networks like 10.0.0.0/16 or 2001:db8::/32, separated by commas"),
+                ),
+            }
+        }
+        Some(networks)
+    }
+
     fn http_url(&mut self, var: &str, default: &str) -> String {
         let v = self.string(var, default);
         match Url::parse(&v) {
@@ -639,6 +668,7 @@ impl Settings {
                 "x-vercel-ip-timezone".into(),
             ],
             trust_forwarded_for: false,
+            trusted_proxy_networks: None,
             silicon_apps_url: endpoints::APPS_SITE.into(),
             organizations_url: endpoints::ORGANIZATIONS_SITE.into(),
             organizations_backend_url: endpoints::ORGANIZATIONS_BACKEND.into(),
@@ -983,6 +1013,7 @@ impl Settings {
             .map(|h| h.to_ascii_lowercase())
             .collect();
         s.trust_forwarded_for = r.bool("ACCOUNTS_TRUST_FORWARDED_FOR", false);
+        s.trusted_proxy_networks = r.networks("TRUSTED_PROXY_NETWORKS");
         s.organizations_url =
             r.http_url("SILICON_ORGANIZATIONS_URL", endpoints::ORGANIZATIONS_SITE);
         s.organizations_backend_url = r.http_url(
@@ -1677,6 +1708,29 @@ mod tests {
                 .contains("exactly 32")
         );
         assert!(decode_key32(DEV_TOKEN_PEPPER).is_ok());
+    }
+
+    #[test]
+    fn a_broken_network_list_stops_the_start() {
+        let read = |v: &str| Settings::from_lookup(lookup(&[("TRUSTED_PROXY_NETWORKS", v)]));
+        assert_eq!(read(" ").expect("not set").trusted_proxy_networks, None);
+        let networks = read("10.0.0.0/16, 2001:db8::/32,192.0.2.7")
+            .expect("valid")
+            .trusted_proxy_networks
+            .expect("set");
+        assert_eq!(networks.len(), 3);
+        assert!(networks[2].contains(&IpAddr::from([192, 0, 2, 7])));
+        for broken in [
+            "10.0.0.0/33",
+            "10.0.0.0/16,",
+            ",",
+            "vpc",
+            "10.0.0.0/16 10.1.0.0/16",
+            "::ffff:10.0.0.0/104",
+        ] {
+            let e = read(broken).expect_err(broken).to_string();
+            assert!(e.contains("TRUSTED_PROXY_NETWORKS"), "{broken}: {e}");
+        }
     }
 
     #[test]

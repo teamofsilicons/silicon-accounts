@@ -5,6 +5,7 @@ dist/
 dist-server/
 .env
 *.log
+/deploy/pods/.certificates.*
 .DS_Store
 /e2e/.artifacts/
 /web/.screens/

@@ -3,8 +3,9 @@
 //! Reads the ACCOUNTS_* settings (and `.env` outside production; every problem is reported at
 //! once), connects to Postgres, refuses a database with pending migrations, loads the phone-number
 //! metadata and the identity-token key, starts the background tasks when ACCOUNTS_WORKER_ENABLED,
-//! and serves on ACCOUNTS_BIND_ADDR until Ctrl-C / SIGTERM. It changes no data at its start:
-//! [`crate::migrate`] does that once, before new copies start.
+//! and serves on ACCOUNTS_BIND_ADDR until Ctrl-C / SIGTERM. [`crate::migrate`]
+//! prepares the database once, before new copies start; the start itself changes nothing, unless the
+//! data was moved to another Postgres in between ([`accounts_core::repo::feed`]).
 //!
 //! **Stopping.** Several copies run behind a load balancer. At once, `/readyz` answers 503, event
 //! streams end with `server_restarting` (clients reconnect elsewhere with Last-Event-ID), and the
@@ -104,6 +105,22 @@ async fn run(settings: Settings) -> Result<(), (u8, String)> {
                 list.join(", ")
             ),
         ));
+    }
+    // `migrate` does this too. Here for a database that was moved without a new version.
+    match accounts_core::repo::feed::notice_move(&pool).await {
+        Ok(None) => {}
+        Ok(Some(era)) => {
+            tracing::warn!(
+                era,
+                "the data came from another Postgres; event feeds go on in a new era"
+            )
+        }
+        Err(e) => {
+            return Err((
+                1,
+                format!("error: could not check the event feeds of {db_url}: {e}"),
+            ));
+        }
     }
     // The phone-number metadata loads on the first number parsed (about 1 s unoptimized, far longer
     // on a busy machine): load it before listening, so readiness means no request waits for it.

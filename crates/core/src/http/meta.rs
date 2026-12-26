@@ -6,6 +6,7 @@ use std::net::{IpAddr, SocketAddr};
 use axum::extract::{ConnectInfo, FromRef, FromRequestParts};
 use axum::http::HeaderMap;
 use axum::http::request::Parts;
+use ipnet::IpNet;
 use secrecy::ExposeSecret;
 
 use crate::config::Settings;
@@ -33,11 +34,46 @@ fn from_site(headers: &HeaderMap, settings: &Settings) -> Option<IpAddr> {
         .ok()
 }
 
+/// An `X-Forwarded-For` entry: an address, maybe with a port, IPv4 also when it is written as IPv6.
+fn forwarded_address(entry: &str) -> Option<IpAddr> {
+    let entry = entry.trim();
+    entry
+        .parse::<IpAddr>()
+        .ok()
+        .or_else(|| entry.parse::<SocketAddr>().ok().map(|a| a.ip()))
+        .or_else(|| entry.strip_prefix('[')?.strip_suffix(']')?.parse().ok())
+        .map(|ip| ip.to_canonical())
+}
+
+/// The visitor's address behind a load balancer in `trusted`: the last address in
+/// `X-Forwarded-For` that isn't one of ours. Everything before it may be made up by the visitor.
+/// The connection's own address counts when it isn't the load balancer's, or when the header has
+/// no other address.
+fn behind_proxy(headers: &HeaderMap, socket: IpAddr, trusted: &[IpNet]) -> IpAddr {
+    let socket = socket.to_canonical();
+    let ours = |ip: IpAddr| trusted.iter().any(|network| network.contains(&ip));
+    if !ours(socket) {
+        return socket;
+    }
+    let lines: Vec<_> = headers.get_all("x-forwarded-for").iter().collect();
+    for line in lines.into_iter().rev() {
+        for entry in line.to_str().unwrap_or("").rsplit(',') {
+            match forwarded_address(entry) {
+                Some(ip) if ours(ip) => {}
+                Some(ip) => return ip,
+                None => return socket,
+            }
+        }
+    }
+    socket
+}
+
 /// Who is calling. `ip` is the visitor the account site names ([`VISITOR_ADDRESS_HEADER`], only with
-/// the right [`SITE_KEY_HEADER`]). Otherwise it comes from the socket (serve with
-/// `into_make_service_with_connect_info::<SocketAddr>()`), or from the right-most
-/// `X-Forwarded-For` entry when ACCOUNTS_TRUST_FORWARDED_FOR is true (the address the load
-/// balancer appended; earlier entries can be forged by the client).
+/// the right [`SITE_KEY_HEADER`]). Otherwise, with TRUSTED_PROXY_NETWORKS, it is what the load
+/// balancer in those networks says ([`behind_proxy`]). Without it, it comes from the socket (serve
+/// with `into_make_service_with_connect_info::<SocketAddr>()`), or from the right-most
+/// `X-Forwarded-For` entry when ACCOUNTS_TRUST_FORWARDED_FOR is true (the address the proxy
+/// appended; earlier entries can be forged by the client).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ClientMeta {
     pub ip: Option<String>,
@@ -51,7 +87,13 @@ impl ClientMeta {
     /// Extracts metadata from request parts.
     pub fn from_parts(parts: &Parts, settings: &Settings) -> ClientMeta {
         let headers = &parts.headers;
-        let forwarded = if settings.trust_forwarded_for {
+        let socket = parts
+            .extensions
+            .get::<ConnectInfo<SocketAddr>>()
+            .map(|c| c.0.ip());
+        let forwarded = if let Some(trusted) = &settings.trusted_proxy_networks {
+            socket.map(|ip| behind_proxy(headers, ip, trusted).to_string())
+        } else if settings.trust_forwarded_for {
             headers
                 .get_all("x-forwarded-for")
                 .iter()
@@ -64,10 +106,6 @@ impl ClientMeta {
         } else {
             None
         };
-        let socket = parts
-            .extensions
-            .get::<ConnectInfo<SocketAddr>>()
-            .map(|c| c.0.ip().to_string());
         let ip_timezone = settings.ip_timezone_headers.iter().find_map(|h| {
             headers
                 .get(h.as_str())
@@ -78,7 +116,7 @@ impl ClientMeta {
             ip: from_site(headers, settings)
                 .map(|ip| ip.to_string())
                 .or(forwarded)
-                .or(socket),
+                .or(socket.map(|ip| ip.to_string())),
             user_agent: headers
                 .get(axum::http::header::USER_AGENT)
                 .and_then(|v| v.to_str().ok())
@@ -194,6 +232,90 @@ mod tests {
             ),
             "198.51.100.4"
         );
+    }
+
+    /// The address of a request from `socket` with these `X-Forwarded-For` lines, behind a load
+    /// balancer in 10.0.0.0/16 or fd00::/8.
+    fn behind(socket: &str, lines: &[&str]) -> String {
+        let mut s = Settings::for_tests();
+        s.trusted_proxy_networks = Some(vec![
+            "10.0.0.0/16".parse().expect("network"),
+            "fd00::/8".parse().expect("network"),
+        ]);
+        // Ignored now: the networks decide.
+        s.trust_forwarded_for = true;
+        let headers: Vec<_> = lines.iter().map(|l| ("x-forwarded-for", *l)).collect();
+        let mut p = parts(&headers);
+        p.extensions.insert(ConnectInfo(SocketAddr::new(
+            socket.parse().expect("address"),
+            4000,
+        )));
+        ClientMeta::from_parts(&p, &s).ip.expect("an address")
+    }
+
+    #[test]
+    fn only_the_load_balancer_names_the_visitor() {
+        let lb = "10.0.0.9";
+        assert_eq!(behind(lb, &["203.0.113.7"]), "203.0.113.7");
+        // The visitor wrote the first entries, the load balancer the last one.
+        assert_eq!(behind(lb, &["6.6.6.6, 203.0.113.7"]), "203.0.113.7");
+        assert_eq!(behind(lb, &["6.6.6.6", "203.0.113.7"]), "203.0.113.7");
+        assert_eq!(
+            behind(lb, &["10.0.0.1, 6.6.6.6", "203.0.113.7, 10.0.4.4"]),
+            "203.0.113.7",
+            "an address of ours at the end is another proxy of ours"
+        );
+        // Not from the load balancer: what the header says doesn't count.
+        assert_eq!(behind("198.51.100.4", &["203.0.113.7"]), "198.51.100.4");
+        assert_eq!(behind("10.1.0.9", &["203.0.113.7"]), "10.1.0.9");
+        // Nothing but our own addresses, or nothing at all.
+        assert_eq!(behind(lb, &["10.0.0.1, 10.0.0.2"]), lb);
+        assert_eq!(behind(lb, &[]), lb);
+        // Not an address: whatever stands before it can't be believed.
+        for broken in [
+            "203.0.113.7, unknown",
+            "203.0.113.7,",
+            "",
+            "203.0.113.7, 1.2.3",
+        ] {
+            assert_eq!(behind(lb, &[broken]), lb, "{broken}");
+        }
+    }
+
+    #[test]
+    fn addresses_behind_the_load_balancer_come_in_every_notation() {
+        for (entry, ip) in [
+            ("203.0.113.7:51234", "203.0.113.7"),
+            ("::ffff:203.0.113.7", "203.0.113.7"),
+            ("[::ffff:203.0.113.7]:443", "203.0.113.7"),
+            ("2001:db8::7", "2001:db8::7"),
+            ("[2001:db8::7]", "2001:db8::7"),
+            ("[2001:db8::7]:443", "2001:db8::7"),
+            ("203.0.113.7, ::ffff:10.0.0.3", "203.0.113.7"),
+            ("203.0.113.7, 10.0.0.3:80, fd00::3", "203.0.113.7"),
+        ] {
+            assert_eq!(behind("::ffff:10.0.0.9", &[entry]), ip, "{entry}");
+            assert_eq!(behind("fd00::9", &[entry]), ip, "{entry}");
+        }
+        assert_eq!(behind("::ffff:198.51.100.4", &["6.6.6.6"]), "198.51.100.4");
+    }
+
+    #[test]
+    fn the_site_key_goes_first_behind_the_load_balancer_too() {
+        let key = "test-site-key-0123456789abcdefghijkl";
+        let mut s = Settings::for_tests();
+        s.site_key = Some(key.to_string().into());
+        s.trusted_proxy_networks = Some(vec!["10.0.0.0/16".parse().expect("network")]);
+        let ip = |sent: &str| {
+            let p = parts(&[
+                ("x-forwarded-for", "198.51.100.4"),
+                (VISITOR_ADDRESS_HEADER, "203.0.113.7"),
+                (SITE_KEY_HEADER, sent),
+            ]);
+            ClientMeta::from_parts(&p, &s).ip.expect("an address")
+        };
+        assert_eq!(ip(key), "203.0.113.7");
+        assert_eq!(ip("wrong"), "198.51.100.4");
     }
 
     #[test]

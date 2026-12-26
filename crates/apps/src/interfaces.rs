@@ -8,7 +8,7 @@ use accounts_core::models::{AccountStatus, ActorKind, MessageChannel};
 use accounts_core::repo::audit;
 use accounts_core::repo::{accounts, apps, idempotency};
 use accounts_core::secrecy::ExposeSecret;
-use accounts_core::{ApiError, ApiResult, AppState, Settings, crypto, endpoints};
+use accounts_core::{ApiError, ApiResult, AppState, crypto};
 use axum::{
     Router,
     extract::{Path, Query, State},

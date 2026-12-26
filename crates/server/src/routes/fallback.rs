@@ -1,10 +1,11 @@
-//! Requests no route matched: a JSON 404. This service is the API only; the pages are on the account
+//! Requests no route matched: a redirect to the one address of a path with too many slashes, and a
+//! JSON 404 for everything else. This service is the API only; the pages are on the account
 //! site (`ACCOUNTS_PUBLIC_URL`).
 
 use accounts_core::{ApiError, AppState};
 use axum::extract::{Request, State};
 use axum::http::Method;
-use axum::response::{IntoResponse, Response};
+use axum::response::{IntoResponse, Redirect, Response};
 
 use crate::paths;
 
@@ -21,6 +22,12 @@ pub fn route_not_found(method: &Method, path: &str, docs_url: &str) -> ApiError 
 pub async fn fallback(State(state): State<AppState>, req: Request) -> Response {
     let method = req.method().clone();
     let path = req.uri().path().to_owned();
+    if let Some(mut location) = paths::one_address(&path) {
+        if let Some(query) = req.uri().query() {
+            location = format!("{location}?{query}");
+        }
+        return Redirect::permanent(&location).into_response();
+    }
     if paths::is_api_path(&path) {
         return route_not_found(&method, &path, &state.settings.docs_url).into_response();
     }

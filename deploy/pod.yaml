@@ -23,7 +23,6 @@ env:
   SILICON_DEVELOPERS_URL: The developer site; its sign-in returns to this address
   ACCOUNTS_DOCS_URL: The published docs
   ACCOUNTS_IRIS_BASE_URL: Draws default profile photos; the server only writes links to it
-  ACCOUNTS_TRUST_FORWARDED_FOR: true. The visitor's address is the last entry of X-Forwarded-For, which the load balancer adds
   ACCOUNTS_IP_TIMEZONE_HEADERS: Request headers that carry the visitor's time zone
   ACCOUNTS_COOKIE_SECURE: true
   ACCOUNTS_DELIVERY: providers. Sends email with Postmark and SMS with Twilio
@@ -46,6 +45,8 @@ env:
   ACCOUNTS_POSTMARK_API_URL: Where email is handed over. Only for tests with a stand-in; leave it out in production
   ACCOUNTS_TWILIO_API_URL: Where SMS is handed over. Only for tests with a stand-in; leave it out in production
   ACCOUNTS_TWILIO_VERIFY_API_URL: Where SMS codes are sent and checked. Only for tests with a stand-in; leave it out in production
+# Not here: the chart itself fills in TRUSTED_PROXY_NETWORKS, the load balancer's networks. It replaces
+# ACCOUNTS_TRUST_FORWARDED_FOR.
 # Not set for pods, because the default is right: ACCOUNTS_BIND_ADDR (the image sets 0.0.0.0:8080),
 # ACCOUNTS_WORKER_ENABLED (true), the addresses of Google and Apple (ACCOUNTS_GOOGLE_AUTH_URL, _TOKEN_URL,
 # _JWKS_URL, _ISSUERS and ACCOUNTS_APPLE_AUTH_URL, _TOKEN_URL, _JWKS_URL, _ISSUER; a test with stand-ins sets
