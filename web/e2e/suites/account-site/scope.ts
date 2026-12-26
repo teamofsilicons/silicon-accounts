@@ -6,7 +6,7 @@
  * old /developer[/*] address of the account site answers 307 there.
  */
 import type { Journey } from "../../context";
-import { DEVELOPER_SIGNED_OUT, api, hostedTitle, newContext, shot, sleep } from "../../lib";
+import { DEVELOPER_SIGNED_OUT, api, hostedTitle, newContext, shot, sleep, siteAddress } from "../../lib";
 import { newCarbon, signIntoApp, until } from "./_helpers";
 
 /** The account site's own sections, as its dock names them (every one a page of this site). */
@@ -15,7 +15,7 @@ const OWN = ["Home", "Silicons", "Connected Apps", "Security", "Activity", "Pers
 
 /** GET <site><path> without following redirects: the status and where it points. */
 async function redirectOf(site: string, path: string): Promise<{ status: number; location: string }> {
-  const answer = await fetch(`${site}${path}`, { redirect: "manual" });
+  const answer = await fetch(siteAddress(site, path), { redirect: "manual" });
   return { status: answer.status, location: answer.headers.get("location") ?? "" };
 }
 

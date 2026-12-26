@@ -68,11 +68,11 @@ export const journey: Journey = {
     results.metric("silicon login wrong STK median", median(wrongMs));
     results.metric("silicon login unknown/wrong time ratio", ratio, "ratio");
     results.check("no timing oracle: an unknown si:id takes about as long as a wrong STK (median ratio between 0.5 and 2)", ratio >= 0.5 && ratio <= 2, `unknown ${unknownMs.map(Math.round).join("/")} ms (median ${Math.round(median(unknownMs))}), wrong STK ${wrongMs.map(Math.round).join("/")} ms (median ${Math.round(median(wrongMs))}), ratio ${ratio.toFixed(2)}`);
-    await call(`${env.site}/v1/silicons/login`, { json: { id: silicon.id, stk: silicon.stk }, ip: ctx.ip });
+    await call(`${env.site}/api/v1/silicons/login`, { json: { id: silicon.id, stk: silicon.stk }, ip: ctx.ip });
 
     // 3. A Silicon still waiting for its custodian: a wrong STK gets the same answer; only the right STK learns why.
     const pendingId = `si:pending-${tag()}${tag()}`.slice(0, 33);
-    const selfCreated = await call<{ stk?: string | null; request_token?: string }>(`${env.site}/v1/silicons`, { json: { id: pendingId, display_name: "Pending", custodian: custodian.id }, ip: ctx.ip, headers: { "idempotency-key": `sec-${tag()}` } });
+    const selfCreated = await call<{ stk?: string | null; request_token?: string }>(`${env.site}/api/v1/silicons`, { json: { id: pendingId, display_name: "Pending", custodian: custodian.id }, ip: ctx.ip, headers: { "idempotency-key": `sec-${tag()}` } });
     remember(ctx, "stk", selfCreated.body.stk);
     remember(ctx, "request token", selfCreated.body.request_token);
     const pendingWrong = await siliconLogin(t, pendingId, wrong, randomIp());
@@ -97,9 +97,9 @@ export const journey: Journey = {
     results.metric("hosted email step (unknown address)", unknownFlow.sent.ms);
 
     // 5. Looking accounts up needs an app or a session.
-    const byId = await call(`${env.site}/v1/accounts/by-id/${encodeURIComponent(custodian.id)}`, { ip: ctx.ip });
-    const byUuid = await call(`${env.site}/v1/accounts/${encodeURIComponent(custodian.uuid)}`, { ip: ctx.ip });
-    const siliconLookup = await call(`${env.site}/v1/accounts/by-id/${encodeURIComponent(silicon.id)}`, { ip: ctx.ip });
+    const byId = await call(`${env.site}/api/v1/accounts/by-id/${encodeURIComponent(custodian.id)}`, { ip: ctx.ip });
+    const byUuid = await call(`${env.site}/api/v1/accounts/${encodeURIComponent(custodian.uuid)}`, { ip: ctx.ip });
+    const siliconLookup = await call(`${env.site}/api/v1/accounts/by-id/${encodeURIComponent(silicon.id)}`, { ip: ctx.ip });
     results.check("anonymous account lookups (by c:id, by uuid, a Silicon by si:id) are refused 401: profiles can't be harvested without credentials", [byId, byUuid, siliconLookup].every(reply => reply.status === 401 && !reply.text.includes(custodian.email)), [byId, byUuid, siliconLookup].map(brief).join(" | "));
 
     // 6. Notes on two deliberate behaviours (recorded, not judged).
@@ -116,10 +116,10 @@ export const journey: Journey = {
     }
     const whileLocked = await siliconLogin(t, lockSilicon.id, lockSilicon.stk, randomIp());
     results.check("(note) 10 wrong STKs lock a real Silicon (423 login_locked, even for the right STK) while an unknown si:id keeps answering 401, so a prober who sends 10 guesses can tell them apart; si:ids are public anyway (GET /v1/ids/available says taken)", true, `real: ${knownAnswers.join(",")}, right STK during the lock ${whileLocked.status} ${errorOf(whileLocked).code}; unknown: ${ghostAnswers.join(",")}`);
-    const available = await call<{ available?: boolean; reason?: string }>(`${env.site}/v1/ids/available?id=${encodeURIComponent(lockSilicon.id)}`, { ip: ctx.ip });
+    const available = await call<{ available?: boolean; reason?: string }>(`${env.site}/api/v1/ids/available?id=${encodeURIComponent(lockSilicon.id)}`, { ip: ctx.ip });
     results.check("(note) the availability endpoint itself says a si:id is taken (by design)", available.status === 200, `${lockSilicon.id}: available=${available.body.available} reason=${available.body.reason}`);
-    const cliKnown = await call(`${env.site}/v1/cli/login/start`, { json: { email: custodian.email }, ip: ctx.ip });
-    const cliUnknown = await call(`${env.site}/v1/cli/login/start`, { json: { email: `sec.enum.cli.${tag()}@example.test` }, ip: ctx.ip });
+    const cliKnown = await call(`${env.site}/api/v1/cli/login/start`, { json: { email: custodian.email }, ip: ctx.ip });
+    const cliUnknown = await call(`${env.site}/api/v1/cli/login/start`, { json: { email: `sec.enum.cli.${tag()}@example.test` }, ip: ctx.ip });
     results.check("(note) the CLI's headless code sign-in tells a known address (a code is sent) from an unknown one (404 account_not_found), as 02-api.md specifies", true, `known ${cliKnown.status}, unknown ${brief(cliUnknown)}`);
     await forgetRateLimits(env, ctx.ip);
 
@@ -127,10 +127,10 @@ export const journey: Journey = {
     //    for them, so only this limit stops a prober from testing a list of addresses).
     const prober = randomIp();
     const probes: Reply[] = [];
-    for (let start = 0; start < 60; start += 15) probes.push(...(await Promise.all(Array.from({ length: 15 }, (_, k) => call(`${env.site}/v1/cli/login/start`, { json: { email: `sec.enum.probe.${start + k}.${tag()}@example.test` }, ip: prober })))));
-    const probe61 = await call(`${env.site}/v1/cli/login/start`, { json: { email: `sec.enum.probe.61.${tag()}@example.test` }, ip: prober });
-    const probeKnown = await call(`${env.site}/v1/cli/login/start`, { json: { email: custodian.email }, ip: prober });
-    const elsewhere = await call(`${env.site}/v1/cli/login/start`, { json: { email: `sec.enum.probe.other.${tag()}@example.test` }, ip: randomIp() });
+    for (let start = 0; start < 60; start += 15) probes.push(...(await Promise.all(Array.from({ length: 15 }, (_, k) => call(`${env.site}/api/v1/cli/login/start`, { json: { email: `sec.enum.probe.${start + k}.${tag()}@example.test` }, ip: prober })))));
+    const probe61 = await call(`${env.site}/api/v1/cli/login/start`, { json: { email: `sec.enum.probe.61.${tag()}@example.test` }, ip: prober });
+    const probeKnown = await call(`${env.site}/api/v1/cli/login/start`, { json: { email: custodian.email }, ip: prober });
+    const elsewhere = await call(`${env.site}/api/v1/cli/login/start`, { json: { email: `sec.enum.probe.other.${tag()}@example.test` }, ip: randomIp() });
     const retry = Number(probe61.headers.get("retry-after"));
     const answered = probes.filter(reply => reply.status === 404 && errorOf(reply).code === "account_not_found").length;
     results.check("the CLI's address lookup is throttled per network: 60 lookups of unknown addresses are answered (404), the 61st and a known address after it get 429 rate_limited with Retry-After (≤ 600 s), and another network is unaffected", answered === 60 && probe61.status === 429 && errorOf(probe61).code === "rate_limited" && retry >= 1 && retry <= 600 && Number(errorOf(probe61).details?.retry_after_seconds) === retry && probeKnown.status === 429 && elsewhere.status === 404, `${answered}/60 answered 404; 61st ${brief(probe61)} (Retry-After ${probe61.headers.get("retry-after")}); known address after it ${probeKnown.status}; another network ${elsewhere.status}`);
@@ -153,13 +153,13 @@ export const journey: Journey = {
     const phoneRow = onPage?.details?.fields.find(field => field.field === "phone");
     const detailsIp = randomIp();
     const detailsAnswers: Reply[] = [];
-    for (let i = 0; i < 35; i++) detailsAnswers.push(await call(`${env.site}/v1/flows/${onPage?.id}/details/add`, { json: { phone: known.phone }, jar: probeJar, origin: env.site, ip: detailsIp }));
+    for (let i = 0; i < 35; i++) detailsAnswers.push(await call(`${env.site}/api/v1/flows/${onPage?.id}/details/add`, { json: { phone: known.phone }, jar: probeJar, origin: env.site, ip: detailsIp }));
     const inUse = detailsAnswers.filter(reply => reply.status === 409 && errorOf(reply).code === "phone_in_use").length;
     const limited = detailsAnswers.filter(reply => reply.status === 429).length;
     // Control: the account site's own add-a-phone, same Carbon, same number.
     const controlIp = randomIp();
     const controlAnswers: Reply[] = [];
-    for (let i = 0; i < 22; i++) controlAnswers.push(await call(`${env.site}/v1/me/phones`, { json: { phone: known.phone }, jar: phoneProber.jar, origin: env.site, ip: controlIp, headers: { "idempotency-key": `sec-${tag()}${tag()}` } }));
+    for (let i = 0; i < 22; i++) controlAnswers.push(await call(`${env.site}/api/v1/me/phones`, { json: { phone: known.phone }, jar: phoneProber.jar, origin: env.site, ip: controlIp, headers: { "idempotency-key": `sec-${tag()}${tag()}` } }));
     const controlInUse = controlAnswers.filter(reply => reply.status === 409).length;
     const controlLimited = controlAnswers.filter(reply => reply.status === 429).length;
     results.check("control: on the account site a signed-in Carbon asking to add a phone another account has gets 409 phone_in_use at most 20 times, then 429 (every attempt is counted before the answer)", controlInUse <= 20 && controlLimited > 0, `${controlInUse} × 409, ${controlLimited} × 429 of ${controlAnswers.length}${controlAnswers[controlAnswers.length - 1] ? `; last ${brief(controlAnswers[controlAnswers.length - 1]!)}` : ""}`);

@@ -19,7 +19,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { Browser, BrowserContext, Cookie, Page } from "@playwright/test";
 import type { Ctx } from "../../context";
-import { E2E_DIR, json, lastSeq, newContext, randomIp, sleep, sql, type Env, type JsonAnswer } from "../../lib";
+import { E2E_DIR, json, lastSeq, newContext, randomIp, sleep, sql, siteAddress, type Env, type JsonAnswer } from "../../lib";
 
 export const ROOT = resolve(E2E_DIR, "../..");
 
@@ -117,7 +117,7 @@ async function siteCall(env: Env, jar: Jar, ip: string, method: string, path: st
   if (body !== undefined) headers["content-type"] = "application/json";
   const cookie = jar.header();
   if (cookie) headers.cookie = cookie;
-  const response = await fetch(`${env.site}${path}`, { method, headers, redirect: "manual", ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+  const response = await fetch(siteAddress(env.site, path), { method, headers, redirect: "manual", ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
   jar.take(response);
   const text = await response.text();
   let parsed: unknown = text;
@@ -265,7 +265,7 @@ export interface Run {
 export interface RunOptions {
   /** --home <dir> (default: none, so pass one); null leaves the flag out. */
   home?: string | null;
-  /** --url <url> (default: the stack's site); null leaves the flag out. */
+  /** --accounts-backend-url <url> (default: the stack's accounts-api); null leaves the flag out. */
   url?: string | null;
   stdin?: string;
   /** Extra environment; undefined values remove a variable. ACCOUNTS_* and SILICON_HOME are never inherited. */
@@ -315,8 +315,8 @@ function cliEnv(extra: Record<string, string | undefined> = {}): NodeJS.ProcessE
   return base;
 }
 
-/** The CLI's arguments with the stack's --url and the run's --home in front. */
-const cliArgs = (env: Env, args: string[], options: RunOptions) => [...(options.url === null ? [] : ["--url", options.url ?? env.site]), ...(options.home ? ["--home", options.home] : []), ...args];
+/** The CLI's arguments with the stack's --accounts-backend-url and the run's --home in front. */
+const cliArgs = (env: Env, args: string[], options: RunOptions) => [...(options.url === null ? [] : ["--accounts-backend-url", options.url ?? env.api]), ...(options.home ? ["--home", options.home] : []), ...args];
 
 /** Runs the real `silicon-accounts` CLI. */
 export function accounts(env: Env, args: string[], options: RunOptions = {}): Promise<Run> {
@@ -459,7 +459,7 @@ export interface SelfCreated {
 
 /** POST /v1/silicons (a Silicon creates its own account) from an address of its own. */
 export async function selfCreate(ctx: Ctx, body: Json, ip: string = randomIp()): Promise<SelfCreated> {
-  const answer = await json<Json>(`${ctx.env.site}/v1/silicons`, {
+  const answer = await json<Json>(`${ctx.env.site}/api/v1/silicons`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-forwarded-for": ip, "idempotency-key": `scli-${Math.random().toString(36).slice(2)}` },
     body: JSON.stringify(body),
@@ -479,12 +479,12 @@ export async function selfCreate(ctx: Ctx, body: Json, ip: string = randomIp()):
 
 /** GET /v1/silicons/requests/{id} with the request token (what `--wait` polls). */
 export function requestStatus(ctx: Ctx, requestId: string, token: string): Promise<JsonAnswer<Json>> {
-  return json<Json>(`${ctx.env.site}/v1/silicons/requests/${requestId}`, { headers: { authorization: `Bearer ${token}`, "x-forwarded-for": ctx.ip } });
+  return json<Json>(`${ctx.env.site}/api/v1/silicons/requests/${requestId}`, { headers: { authorization: `Bearer ${token}`, "x-forwarded-for": ctx.ip } });
 }
 
 /** POST /v1/silicons/login (si:id + STK) from an address of its own. */
 export function siliconLogin(ctx: Ctx, id: string, stk: string, ip: string = randomIp()): Promise<JsonAnswer<Json>> {
-  return json<Json>(`${ctx.env.site}/v1/silicons/login`, {
+  return json<Json>(`${ctx.env.site}/api/v1/silicons/login`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-forwarded-for": ip },
     body: JSON.stringify({ id, stk, client_label: "silicons-cli e2e" }),
@@ -493,7 +493,7 @@ export function siliconLogin(ctx: Ctx, id: string, stk: string, ip: string = ran
 
 /** A call with a first-party bearer token (a Silicon's or a CLI Carbon's). */
 export function withToken<T = Json>(ctx: Ctx, token: string, method: string, path: string, body?: unknown): Promise<JsonAnswer<T>> {
-  return json<T>(`${ctx.env.site}${path}`, {
+  return json<T>(siteAddress(ctx.env.site, path), {
     method,
     headers: { authorization: `Bearer ${token}`, "x-forwarded-for": ctx.ip, ...(body !== undefined ? { "content-type": "application/json" } : {}) },
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
@@ -502,7 +502,7 @@ export function withToken<T = Json>(ctx: Ctx, token: string, method: string, pat
 
 /** id availability as an anonymous caller. */
 export async function idAvailable(ctx: Ctx, id: string): Promise<Json> {
-  const answer = await json<Json>(`${ctx.env.site}/v1/ids/available?id=${encodeURIComponent(id)}`, { headers: { "x-forwarded-for": ctx.ip } });
+  const answer = await json<Json>(`${ctx.env.site}/api/v1/ids/available?id=${encodeURIComponent(id)}`, { headers: { "x-forwarded-for": ctx.ip } });
   return obj(answer.body);
 }
 
@@ -665,7 +665,7 @@ const basic = (appId: string) => `Basic ${Buffer.from(`${appId}:${appSecret(appI
 
 /** A form POST to the token/introspect/revoke endpoints as the app. */
 export function asAppForm(ctx: Ctx, appId: string, path: string, form: Record<string, string>): Promise<JsonAnswer<Json>> {
-  return json<Json>(`${ctx.env.site}${path}`, {
+  return json<Json>(siteAddress(ctx.env.site, path), {
     method: "POST",
     headers: { authorization: basic(appId), "content-type": "application/x-www-form-urlencoded", "x-forwarded-for": ctx.ip },
     body: new URLSearchParams(form).toString(),
@@ -674,7 +674,7 @@ export function asAppForm(ctx: Ctx, appId: string, path: string, form: Record<st
 
 /** A JSON call with the app's credentials. */
 export function asApp<T = Json>(ctx: Ctx, appId: string, method: string, path: string, body?: unknown): Promise<JsonAnswer<T>> {
-  return json<T>(`${ctx.env.site}${path}`, {
+  return json<T>(siteAddress(ctx.env.site, path), {
     method,
     headers: { authorization: basic(appId), "x-forwarded-for": ctx.ip, ...(body !== undefined ? { "content-type": "application/json" } : {}) },
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),

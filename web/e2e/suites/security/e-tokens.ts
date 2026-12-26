@@ -12,7 +12,7 @@
  */
 import { createHmac, generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import type { Journey } from "../../context";
-import { sql, tag } from "../../lib";
+import { sql, tag, siteAddress } from "../../lib";
 import {
   appCredentials, appOwner, appTokens, base64url, brief, call, continueInto, createSilicon, deviceTokens, developerCallback, developerTokens, errorOf, flowOf, forgetCodesTo, jwtClaims, pkcePair,
   publicToken, remember, siliconLogin, signInWithEmail, startFlow, token, viaSite, advance, type Reply,
@@ -57,19 +57,19 @@ export const journey: Journey = {
     ];
     const opened: string[] = [];
     for (const [method, path, json] of accountEndpoints) {
-      const reply = await call(`${env.site}${path}`, { method, ...(json !== undefined ? { json } : {}), bearer: bc.access_token, ip: ctx.ip });
+      const reply = await call(siteAddress(env.site, path), { method, ...(json !== undefined ? { json } : {}), bearer: bc.access_token, ip: ctx.ip });
       if (reply.status !== 401 || !/token_wrong_audience|invalid_token/.test(errorOf(reply).code ?? "")) opened.push(`${method} ${path}: ${brief(reply)}`);
       if (reply.text.includes(bc.access_token.slice(-40))) opened.push(`${method} ${path} echoes the token`);
     }
-    const wrongAud = await call(`${env.site}/v1/me`, { bearer: bc.access_token, ip: ctx.ip });
+    const wrongAud = await call(`${env.site}/api/v1/me`, { bearer: bc.access_token, ip: ctx.ip });
     results.check(`briefcase's access token is refused on ${accountEndpoints.length} account endpoints and owner routes (401 token_wrong_audience), and the answer never echoes the token`, opened.length === 0, opened.join(" | ") || `${errorOf(wrongAud).code}: ${errorOf(wrongAud).message}`);
-    const me = await call<{ display_name?: string; status?: string }>(`${env.site}/v1/me`, { jar: carbon.jar, ip: ctx.ip });
+    const me = await call<{ display_name?: string; status?: string }>(`${env.site}/api/v1/me`, { jar: carbon.jar, ip: ctx.ip });
     results.check("…and the Carbon's account is untouched (not renamed, not deleted)", me.status === 200 && me.body.display_name !== "Taken over" && me.body.status === "active", `${me.status} ${me.body.display_name} ${me.body.status}`);
 
     // 2. Every other kind of credential as a Bearer token.
-    const slt = await call<{ slt?: string }>(`${env.site}/v1/me/short-lived-tokens`, { json: { app_id: "remind" }, jar: carbon.jar, origin: env.site, ip: ctx.ip });
+    const slt = await call<{ slt?: string }>(`${env.site}/api/v1/me/short-lived-tokens`, { json: { app_id: "remind" }, jar: carbon.jar, origin: env.site, ip: ctx.ip });
     remember(ctx, "slt", slt.body.slt);
-    const app_verification = await call<{ proof_token?: string; proof_refresh_token?: string; proof_id?: string }>(`${env.site}/v1/proofs/app-verification`, { json: { receiving_app: "remind" }, basic: appCredentials("commit"), ip: ctx.ip, headers: { "idempotency-key": `sec-${tag()}` } });
+    const app_verification = await call<{ proof_token?: string; proof_refresh_token?: string; proof_id?: string }>(`${env.site}/api/v1/proofs/app-verification`, { json: { receiving_app: "remind" }, basic: appCredentials("commit"), ip: ctx.ip, headers: { "idempotency-key": `sec-${tag()}` } });
     remember(ctx, "proof token", app_verification.body.proof_token, app_verification.body.proof_refresh_token);
     const others: Array<[string, string]> = [
       ["briefcase's refresh token", bc.refresh_token],
@@ -87,13 +87,13 @@ export const journey: Journey = {
         passed.push(`${label}: could not be obtained`);
         continue;
       }
-      const reply = await call(`${env.site}/v1/me`, { bearer: value, ip: ctx.ip });
+      const reply = await call(`${env.site}/api/v1/me`, { bearer: value, ip: ctx.ip });
       if (reply.status !== 401) passed.push(`${label}: ${brief(reply)}`);
       if (value.length > 20 && reply.text.includes(value)) passed.push(`${label}: echoed`);
     }
     results.check(`no other credential works as a Bearer access token on /v1/me (${others.length}: refresh, id_token, SLT, proof, proof refresh, session cookie, app secret, empty) and none is echoed`, passed.length === 0, passed.join(" | ") || "all 401");
-    const userinfoId = await call(`${env.site}/v1/userinfo`, { bearer: bc.id_token ?? "x", ip: ctx.ip });
-    const userinfoOk = await call<{ email?: string; phone_number?: string; birthdate?: string }>(`${env.site}/v1/userinfo`, { bearer: bc.access_token, ip: ctx.ip });
+    const userinfoId = await call(`${env.site}/api/v1/userinfo`, { bearer: bc.id_token ?? "x", ip: ctx.ip });
+    const userinfoOk = await call<{ email?: string; phone_number?: string; birthdate?: string }>(`${env.site}/api/v1/userinfo`, { bearer: bc.access_token, ip: ctx.ip });
     results.check("an id_token is not an access token at /v1/userinfo either (401); briefcase's access token gets only what it was granted", userinfoId.status === 401 && userinfoOk.status === 200 && userinfoOk.body.email === carbon.email && userinfoOk.body.birthdate === undefined && userinfoOk.body.phone_number === undefined, `${brief(userinfoId)} / userinfo ${userinfoOk.status} keys ${Object.keys(userinfoOk.body as object).join(",")}`);
 
     // An app can't widen what it gets with `scope`: details it asks for there and doesn't request are optional
@@ -102,7 +102,7 @@ export const journey: Journey = {
     remember(ctx, "access token", wide.tokens.access_token);
     remember(ctx, "refresh token", wide.tokens.refresh_token);
     remember(ctx, "code", wide.carbon.code, wide.carbon.authCode);
-    const wideInfo = await call<Record<string, unknown>>(`${env.site}/v1/userinfo`, { bearer: wide.tokens.access_token, ip: ctx.ip });
+    const wideInfo = await call<Record<string, unknown>>(`${env.site}/api/v1/userinfo`, { bearer: wide.tokens.access_token, ip: ctx.ip });
     const wideScopes = wide.tokens.scope.split(" ");
     const ticked = await appTokens(t, "briefcase", { scope: "openid email dob", label: "tickedscope", share: ["dob"] });
     remember(ctx, "access token", ticked.tokens.access_token);
@@ -153,17 +153,17 @@ export const journey: Journey = {
     ];
     const forgedOk: string[] = [];
     for (const [label, jwt] of forged) {
-      const reply = await call(`${env.site}/v1/me`, { bearer: jwt, ip: ctx.ip });
+      const reply = await call(`${env.site}/api/v1/me`, { bearer: jwt, ip: ctx.ip });
       if (reply.status !== 401) forgedOk.push(`${label}: ${brief(reply)}`);
-      const owned = await call(`${env.site}/v1/me/owned-apps`, { bearer: jwt, ip: ctx.ip });
+      const owned = await call(`${env.site}/api/v1/me/owned-apps`, { bearer: jwt, ip: ctx.ip });
       if (owned.status !== 401) forgedOk.push(`${label} on /v1/me/owned-apps: ${brief(owned)}`);
-      const introspected = await call(`${env.site}/v1/oauth/introspect`, { form: { token: jwt }, basic: appCredentials("briefcase"), ip: ctx.ip });
+      const introspected = await call(`${env.site}/api/v1/oauth/introspect`, { form: { token: jwt }, basic: appCredentials("briefcase"), ip: ctx.ip });
       if (!exactly(introspected, { active: false })) forgedOk.push(`${label}: introspection ${introspected.status} ${introspected.text.slice(0, 80)}`);
     }
     results.check(`forged JWTs are refused on /v1/me and /v1/me/owned-apps and introspect as exactly {active:false} (${forged.length}: alg none (also as aud developer), HS256 key confusion ×2, a foreign Ed25519 key, edited aud (accounts, developer), edited sub, the attacker's key in jwk / jku / x5u, a path as kid)`, forgedOk.length === 0, forgedOk.join(" | ") || "all 401 and inactive");
 
     // 4. Introspection: only the calling app's own tokens are ever active.
-    const introspect = (app: string, value: string, credentials: [string, string] = appCredentials(app)) => call(`${env.site}/v1/oauth/introspect`, { form: { token: value }, basic: credentials, ip: ctx.ip });
+    const introspect = (app: string, value: string, credentials: [string, string] = appCredentials(app)) => call(`${env.site}/api/v1/oauth/introspect`, { form: { token: value }, basic: credentials, ip: ctx.ip });
     const ownAccess = await introspect("briefcase", bc.access_token);
     const ownBody = ownAccess.body as { active?: boolean; aud?: string; sub?: string };
     results.check("control: briefcase introspects its own access token → active, aud briefcase, sub the Carbon", ownAccess.status === 200 && ownBody.active === true && ownBody.aud === "briefcase" && ownBody.sub === carbon.uuid, JSON.stringify(ownAccess.body).slice(0, 160));
@@ -195,14 +195,14 @@ export const journey: Journey = {
       if (!exactly(reply, { active: false })) leaks.push(`${app} on ${label}: ${reply.status} ${reply.text.slice(0, 120)}`);
     }
     results.check(`another app's tokens introspect as exactly {"active":false} (${crossIntrospection.length} cases: access, refresh, id_token, first-party and developer-platform access/refresh, proof, unknown)`, leaks.length === 0, leaks.join(" | ") || "all exactly {active:false}");
-    const publicClient = await call<{ error?: string }>(`${env.site}/v1/oauth/introspect`, { form: { token: bc.access_token, client_id: "silicon-accounts" }, ip: ctx.ip });
-    const developerClient = await call<{ error?: string }>(`${env.site}/v1/oauth/introspect`, { form: { token: dev.access_token, client_id: "developer" }, ip: ctx.ip });
+    const publicClient = await call<{ error?: string }>(`${env.site}/api/v1/oauth/introspect`, { form: { token: bc.access_token, client_id: "silicon-accounts" }, ip: ctx.ip });
+    const developerClient = await call<{ error?: string }>(`${env.site}/api/v1/oauth/introspect`, { form: { token: dev.access_token, client_id: "developer" }, ip: ctx.ip });
     const wrongSecret = `sa_app_briefcase_${"W".repeat(40)}`;
     const badSecret = await introspect("briefcase", bc.access_token, ["briefcase", wrongSecret]);
     results.check("introspection needs real app credentials: the public client ids accounts and developer alone, and a wrong secret, get 401 invalid_client (and the wrong secret is not echoed)", publicClient.status === 401 && publicClient.body.error === "invalid_client" && developerClient.status === 401 && developerClient.body.error === "invalid_client" && badSecret.status === 401 && !badSecret.text.includes(wrongSecret), `${publicClient.status} ${publicClient.body.error} / developer ${developerClient.status} ${developerClient.body.error} / ${badSecret.status} ${badSecret.text.slice(0, 100)}`);
 
     // User verification: an app turns only access tokens it received itself into proofs (aud = the issuing app).
-    const user_verification = (app: string, subject: string) => call<{ proof_token?: string; proof_refresh_token?: string }>(`${env.site}/v1/proofs/user-verification`, { json: { subject_token: subject, receiving_app: "remind" }, basic: appCredentials(app), ip: ctx.ip, headers: { "idempotency-key": `sec-${tag()}${tag()}` } });
+    const user_verification = (app: string, subject: string) => call<{ proof_token?: string; proof_refresh_token?: string }>(`${env.site}/api/v1/proofs/user-verification`, { json: { subject_token: subject, receiving_app: "remind" }, basic: appCredentials(app), ip: ctx.ip, headers: { "idempotency-key": `sec-${tag()}${tag()}` } });
     const oboCases: Array<[string, string, string]> = [
       ["dm presenting briefcase's access token", "dm", bc.access_token],
       ["briefcase presenting the developer platform's token", "briefcase", dev.access_token],
@@ -221,7 +221,7 @@ export const journey: Journey = {
     results.check(`a user verification proof needs the issuing app's own access token for the Carbon: ${oboCases.length} others are refused (another app's, the developer platform's, a first-party token, an id_token, a refresh token), briefcase's own works`, oboIssued.length === 0 && ownUserVerification.status === 201, `${oboIssued.join(" | ") || "all refused"}; own ${brief(ownUserVerification)}`);
 
     // 5. The developer platform's audience: reads of the account and the owner routes, nothing else.
-    const asDeveloper = (method: string, path: string, json?: unknown, accessToken = dev.access_token) => call(`${env.site}${path}`, { method, ...(json !== undefined ? { json } : method === "GET" || method === "HEAD" ? {} : { body: "" }), bearer: accessToken, ip: ctx.ip, headers: { "idempotency-key": `sec-${tag()}${tag()}` } });
+    const asDeveloper = (method: string, path: string, json?: unknown, accessToken = dev.access_token) => call(siteAddress(env.site, path), { method, ...(json !== undefined ? { json } : method === "GET" || method === "HEAD" ? {} : { body: "" }), bearer: accessToken, ip: ctx.ip, headers: { "idempotency-key": `sec-${tag()}${tag()}` } });
     const allowed: Array<[string, string, number]> = [
       ["GET", "/v1/me", 200],
       ["GET", "/v1/session", 200],
@@ -234,7 +234,7 @@ export const journey: Journey = {
     }
     const devMe = await asDeveloper("GET", "/v1/me");
     results.check("a developer-platform token reads its own Carbon: GET /v1/me, GET /v1/session and GET /v1/me/owned-apps answer 200 (as that Carbon)", allowedFailures.length === 0 && (devMe.body as { uuid?: string }).uuid === carbon.uuid, allowedFailures.join(" | ") || `me = ${(devMe.body as { id?: string }).id}`);
-    const device = await call<{ user_code?: string; device_code?: string }>(`${env.site}/v1/device/authorize`, { json: { client_label: "escalation probe" }, ip: ctx.ip });
+    const device = await call<{ user_code?: string; device_code?: string }>(`${env.site}/api/v1/device/authorize`, { json: { client_label: "escalation probe" }, ip: ctx.ip });
     remember(ctx, "device code", device.body.device_code);
     const refusedRoutes: Array<[string, string, unknown]> = [
       ["PATCH", "/v1/me", { display_name: "Developer was here" }],
@@ -270,7 +270,7 @@ export const journey: Journey = {
     const sample = await asDeveloper("GET", "/v1/me/silicons");
     results.check(`a developer-platform token is refused with 401 token_wrong_audience on ${refusedRoutes.length} other routes (the account's details, id, deletion, Silicons and their STKs, apps signed into, sessions, emails, phones, identities, proofs, history, custodian requests, short-lived tokens, device approval, sign-out, its webhook, account lookups)`, escaped.length === 0, escaped.join(" | ") || `${errorOf(sample).message} | hint: ${errorOf(sample).hint ?? ""}`.slice(0, 400));
     const poll = await publicToken(t, "silicon-accounts", { grant_type: "urn:ietf:params:oauth:grant-type:device_code", device_code: device.body.device_code ?? "" });
-    const meAfter = await call<{ display_name?: string; status?: string }>(`${env.site}/v1/me`, { jar: carbon.jar, ip: ctx.ip });
+    const meAfter = await call<{ display_name?: string; status?: string }>(`${env.site}/api/v1/me`, { jar: carbon.jar, ip: ctx.ip });
     results.check("…so a stolen developer-platform token can't be turned into an accounts token (the device code it tried to approve still polls authorization_pending) and changed nothing on the account", poll.status === 400 && poll.body.error === "authorization_pending" && meAfter.body.display_name !== "Developer was here" && meAfter.body.status === "active", `poll ${poll.status} ${poll.body.error}; account ${meAfter.body.status}, name ${meAfter.body.display_name}`);
     const notOwned: Array<[string, string, unknown]> = [
       ["GET", "/v1/apps/briefcase", undefined],
@@ -303,13 +303,13 @@ export const journey: Journey = {
     const ownedIds = ((ownedList.body as { items?: Array<{ app_id: string }> }).items ?? []).map(item => item.app_id);
     const details = await asDeveloper("GET", "/v1/apps/briefcase", undefined, saketDev.access_token);
     const users = await asDeveloper("GET", "/v1/apps/briefcase/users?limit=5", undefined, saketDev.access_token);
-    const ownerAppVerification = await call<{ proof_id?: string; proof_token?: string; receiving_app?: string }>(`${env.site}/v1/apps/briefcase/proofs/app-verification`, { json: { receiving_app: "remind" }, bearer: saketDev.access_token, ip: ctx.ip, headers: { "idempotency-key": `sec-${tag()}${tag()}` } });
+    const ownerAppVerification = await call<{ proof_id?: string; proof_token?: string; receiving_app?: string }>(`${env.site}/api/v1/apps/briefcase/proofs/app-verification`, { json: { receiving_app: "remind" }, bearer: saketDev.access_token, ip: ctx.ip, headers: { "idempotency-key": `sec-${tag()}${tag()}` } });
     remember(ctx, "proof token", ownerAppVerification.body.proof_token);
     // Someone else's developer-platform token can't revoke the owner's proof; the owner's own can.
-    const strangerRevoke = await call(`${env.site}/v1/apps/briefcase/proofs/${ownerAppVerification.body.proof_id ?? "x"}`, { method: "DELETE", bearer: dev.access_token, ip: ctx.ip });
-    const stillValid = await call<{ valid?: boolean }>(`${env.site}/v1/proofs/verify`, { json: { proof_token: ownerAppVerification.body.proof_token ?? "" }, basic: appCredentials("remind"), ip: ctx.ip });
-    const ownerRevoke = ownerAppVerification.body.proof_id ? await call(`${env.site}/v1/apps/briefcase/proofs/${ownerAppVerification.body.proof_id}`, { method: "DELETE", bearer: saketDev.access_token, ip: ctx.ip }) : null;
-    const afterRevoke = await call<{ valid?: boolean }>(`${env.site}/v1/proofs/verify`, { json: { proof_token: ownerAppVerification.body.proof_token ?? "" }, basic: appCredentials("remind"), ip: ctx.ip });
+    const strangerRevoke = await call(`${env.site}/api/v1/apps/briefcase/proofs/${ownerAppVerification.body.proof_id ?? "x"}`, { method: "DELETE", bearer: dev.access_token, ip: ctx.ip });
+    const stillValid = await call<{ valid?: boolean }>(`${env.site}/api/v1/proofs/verify`, { json: { proof_token: ownerAppVerification.body.proof_token ?? "" }, basic: appCredentials("remind"), ip: ctx.ip });
+    const ownerRevoke = ownerAppVerification.body.proof_id ? await call(`${env.site}/api/v1/apps/briefcase/proofs/${ownerAppVerification.body.proof_id}`, { method: "DELETE", bearer: saketDev.access_token, ip: ctx.ip }) : null;
+    const afterRevoke = await call<{ valid?: boolean }>(`${env.site}/api/v1/proofs/verify`, { json: { proof_token: ownerAppVerification.body.proof_token ?? "" }, basic: appCredentials("remind"), ip: ctx.ip });
     results.check("an app verification proof made by briefcase's owner can't be revoked with another Carbon's developer-platform token (403 not_app_owner, it still verifies), and the owner's revokes it (remind is then told valid:false)", strangerRevoke.status === 403 && errorOf(strangerRevoke).code === "not_app_owner" && stillValid.body.valid === true && !!ownerRevoke && ownerRevoke.status < 300 && afterRevoke.body.valid === false, `stranger ${brief(strangerRevoke)}; still valid ${stillValid.body.valid}; owner ${ownerRevoke ? brief(ownerRevoke) : "-"}; after ${afterRevoke.body.valid}`);
     const dmDetails = await asDeveloper("GET", "/v1/apps/dm", undefined, saketDev.access_token);
     const dmAppVerification = await asDeveloper("POST", "/v1/apps/dm/proofs/app-verification", { receiving_app: "remind" }, saketDev.access_token);
@@ -319,11 +319,11 @@ export const journey: Journey = {
     const saketCli = await deviceTokens(t, saket.jar, "security suite (owner)");
     remember(ctx, "access token", saketCli.access_token);
     remember(ctx, "refresh token", saketCli.refresh_token);
-    const cliDetails = await call(`${env.site}/v1/apps/briefcase`, { bearer: saketCli.access_token, ip: ctx.ip });
-    const cliSilicons = await call(`${env.site}/v1/me/silicons`, { bearer: saketCli.access_token, ip: ctx.ip });
-    const cliDm = await call(`${env.site}/v1/apps/dm`, { bearer: saketCli.access_token, ip: ctx.ip });
+    const cliDetails = await call(`${env.site}/api/v1/apps/briefcase`, { bearer: saketCli.access_token, ip: ctx.ip });
+    const cliSilicons = await call(`${env.site}/api/v1/me/silicons`, { bearer: saketCli.access_token, ip: ctx.ip });
+    const cliDm = await call(`${env.site}/api/v1/apps/dm`, { bearer: saketCli.access_token, ip: ctx.ip });
     results.check("an accounts token (aud=silicon-accounts, from the device flow) works on the owner's routes (briefcase's details) and on account routes (/v1/me/silicons), and is still refused on another Carbon's app (403)", jwtClaims(saketCli.access_token).aud === "silicon-accounts" && cliDetails.status === 200 && cliSilicons.status === 200 && cliDm.status === 403, `aud ${jwtClaims(saketCli.access_token).aud}; briefcase ${cliDetails.status}; silicons ${cliSilicons.status}; dm ${brief(cliDm)}`);
-    const developerUserinfo = await call<Record<string, unknown>>(`${env.site}/v1/userinfo`, { bearer: dev.access_token, ip: ctx.ip });
+    const developerUserinfo = await call<Record<string, unknown>>(`${env.site}/api/v1/userinfo`, { bearer: dev.access_token, ip: ctx.ip });
     results.check("(note) /v1/userinfo with a developer-platform token", true, `${developerUserinfo.status} keys ${Object.keys(developerUserinfo.body ?? {}).join(",")}`);
 
     // 6. The public client `developer` at the token endpoint: only its own codes (PKCE S256) and its own refresh tokens.
@@ -333,7 +333,7 @@ export const journey: Journey = {
     const sltAsDeveloper = await publicToken(t, "developer", { grant_type: "urn:silicon:params:oauth:grant-type:slt", slt: slt.body.slt ?? "" });
     const deviceAsDeveloper = await publicToken(t, "developer", { grant_type: "urn:ietf:params:oauth:grant-type:device_code", device_code: device.body.device_code ?? "" });
     const refreshAsDeveloper = await publicToken(t, "developer", { grant_type: "refresh_token", refresh_token: bc.refresh_token });
-    const secretAsDeveloper = await call<{ error?: string }>(`${env.site}/v1/oauth/token`, { form: { grant_type: "refresh_token", refresh_token: dev.refresh_token, client_id: "developer", client_secret: "made-up-secret-for-a-public-client" }, ip: ctx.ip });
+    const secretAsDeveloper = await call<{ error?: string }>(`${env.site}/api/v1/oauth/token`, { form: { grant_type: "refresh_token", refresh_token: dev.refresh_token, client_id: "developer", client_secret: "made-up-secret-for-a-public-client" }, ip: ctx.ip });
     const publicRefusals = [
       ["briefcase's code (with its verifier and redirect URI)", briefcaseCodeAsDeveloper, "invalid_grant"],
       ["an SLT minted for remind", sltAsDeveloper, null],
@@ -347,7 +347,7 @@ export const journey: Journey = {
     remember(ctx, "refresh token", briefcaseRefresh.body.refresh_token);
     remember(ctx, "access token", briefcaseRefresh.body.access_token);
     results.check("…and briefcase itself still refreshes (the public client's attempt didn't burn or revoke briefcase's sign-in)", briefcaseRefresh.status === 200 && !!briefcaseRefresh.body.access_token, brief(briefcaseRefresh));
-    const devRevokesBriefcase = await call<{ revoked?: boolean }>(`${env.site}/v1/oauth/revoke`, { form: { token: briefcaseRefresh.body.refresh_token ?? "", client_id: "developer" }, ip: ctx.ip });
+    const devRevokesBriefcase = await call<{ revoked?: boolean }>(`${env.site}/api/v1/oauth/revoke`, { form: { token: briefcaseRefresh.body.refresh_token ?? "", client_id: "developer" }, ip: ctx.ip });
     const stillLive = await introspect("briefcase", briefcaseRefresh.body.access_token ?? "");
     results.check("client_id=developer revoking briefcase's refresh token revokes nothing (revoked:false) and briefcase's access token stays active", devRevokesBriefcase.status === 200 && devRevokesBriefcase.body.revoked === false && (stillLive.body as { active?: boolean }).active === true, `${devRevokesBriefcase.status} ${devRevokesBriefcase.text.slice(0, 80)}; active ${(stillLive.body as { active?: boolean }).active}`);
     // The developer app's codes: only for client_id=developer, only with PKCE S256 and the right verifier.
@@ -385,13 +385,13 @@ export const journey: Journey = {
     remember(ctx, "refresh token", rotated.body.refresh_token);
     remember(ctx, "access token", rotated.body.access_token);
     const reused = await publicToken(t, "developer", { grant_type: "refresh_token", refresh_token: dev.refresh_token });
-    const afterReuse = await call(`${env.site}/v1/me`, { bearer: rotated.body.access_token ?? "", ip: ctx.ip });
+    const afterReuse = await call(`${env.site}/api/v1/me`, { bearer: rotated.body.access_token ?? "", ip: ctx.ip });
     results.check("the developer platform's refresh token rotates (client_id=developer, no secret), and presenting the used one again ends that sign-in at once: the newest access token is refused (401)", rotated.status === 200 && jwtClaims(rotated.body.access_token).aud === "developer" && reused.status === 400 && reused.body.error === "invalid_grant" && afterReuse.status === 401, `rotate ${rotated.status}; reuse ${brief(reused)}; newest access token → ${brief(afterReuse)}`);
 
     // 7. Another app can't revoke, refresh or redeem briefcase's credentials.
     const current = briefcaseRefresh.body;
-    const revokeRefresh = await call<{ revoked?: boolean }>(`${env.site}/v1/oauth/revoke`, { form: { token: current.refresh_token }, basic: appCredentials("dm"), ip: ctx.ip });
-    const revokeAccess = await call<{ revoked?: boolean }>(`${env.site}/v1/oauth/revoke`, { form: { token: current.access_token }, basic: appCredentials("dm"), ip: ctx.ip });
+    const revokeRefresh = await call<{ revoked?: boolean }>(`${env.site}/api/v1/oauth/revoke`, { form: { token: current.refresh_token }, basic: appCredentials("dm"), ip: ctx.ip });
+    const revokeAccess = await call<{ revoked?: boolean }>(`${env.site}/api/v1/oauth/revoke`, { form: { token: current.access_token }, basic: appCredentials("dm"), ip: ctx.ip });
     const stillActive = await introspect("briefcase", current.access_token);
     results.check("dm revoking briefcase's refresh and access tokens revokes nothing (200 revoked:false) and briefcase's token stays active", revokeRefresh.status === 200 && revokeRefresh.body.revoked === false && revokeAccess.status === 200 && revokeAccess.body.revoked === false && (stillActive.body as { active?: boolean }).active === true, `${revokeRefresh.status} ${JSON.stringify(revokeRefresh.body).slice(0, 80)} / ${revokeAccess.status} / still active: ${(stillActive.body as { active?: boolean }).active}`);
     const dmRefresh = await token(t, { grant_type: "refresh_token", refresh_token: current.refresh_token }, appCredentials("dm"));
@@ -412,13 +412,13 @@ export const journey: Journey = {
     const stolenSlt = await token(t, { grant_type: "urn:silicon:params:oauth:grant-type:slt", slt: slt.body.slt ?? "" }, appCredentials("briefcase"));
     results.check("briefcase can't redeem a short-lived token minted for remind (400 invalid_grant, SLT not echoed)", stolenSlt.status === 400 && stolenSlt.body.error === "invalid_grant" && !stolenSlt.text.includes(slt.body.slt ?? "~"), `${stolenSlt.status} ${stolenSlt.body.error}: ${stolenSlt.body.error_description ?? ""}`.slice(0, 200));
 
-    const verify = (app: string) => call(`${env.site}/v1/proofs/verify`, { json: { proof_token: app_verification.body.proof_token }, basic: appCredentials(app), ip: ctx.ip });
+    const verify = (app: string) => call(`${env.site}/api/v1/proofs/verify`, { json: { proof_token: app_verification.body.proof_token }, basic: appCredentials(app), ip: ctx.ip });
     const byBriefcase2 = await verify("briefcase");
     const byWaveform = await verify("waveform");
     const byIssuer = await verify("commit");
     const byRemind = await verify("remind");
     results.check("an app verification proof from commit for remind verifies as exactly {valid:false, expires_at:null} for briefcase, for waveform and for its own issuer, and valid for remind alone", exactly(byBriefcase2, { valid: false, expires_at: null }) && exactly(byWaveform, { valid: false, expires_at: null }) && exactly(byIssuer, { valid: false, expires_at: null }) && (byRemind.body as { valid?: boolean }).valid === true, `briefcase ${byBriefcase2.text.slice(0, 60)} / waveform ${byWaveform.text.slice(0, 60)} / commit ${byIssuer.text.slice(0, 60)} / remind valid=${(byRemind.body as { valid?: boolean }).valid}`);
-    const twoApps = await call(`${env.site}/v1/proofs/app-verification`, { json: { audiences: ["remind", "waveform"] }, basic: appCredentials("commit"), ip: ctx.ip, headers: { "idempotency-key": `sec-${tag()}` } });
+    const twoApps = await call(`${env.site}/api/v1/proofs/app-verification`, { json: { audiences: ["remind", "waveform"] }, basic: appCredentials("commit"), ip: ctx.ip, headers: { "idempotency-key": `sec-${tag()}` } });
     results.check("an app verification proof for two apps at once is refused (422 app_verification_single_app): a proof can never be verified by a second app", twoApps.status === 422 && errorOf(twoApps).code === "app_verification_single_app", brief(twoApps));
 
     // 8. A sign-in past its 900 days (time travel on the family) ends everything issued under it at once.
@@ -427,16 +427,16 @@ export const journey: Journey = {
     await sql(env, `update token_families set expires_at = now() - interval '1 second' where account_uuid = '${carbon.uuid}' and app_id = 'briefcase'`);
     const expiredIntrospect = await introspect("briefcase", fresh.access_token);
     const expiredRefresh = await token(t, { grant_type: "refresh_token", refresh_token: fresh.refresh_token }, appCredentials("briefcase"));
-    const expiredUserinfo = await call(`${env.site}/v1/userinfo`, { bearer: fresh.access_token, ip: ctx.ip });
+    const expiredUserinfo = await call(`${env.site}/api/v1/userinfo`, { bearer: fresh.access_token, ip: ctx.ip });
     results.check("once the sign-in (token family) is past its 900 days (time travel), its unexpired access token introspects inactive, is refused at /v1/userinfo, and its refresh token is refused", (beforeExpiry.body as { active?: boolean }).active === true && exactly(expiredIntrospect, { active: false }) && expiredUserinfo.status === 401 && expiredRefresh.status === 400 && expiredRefresh.body.error === "invalid_grant", `before ${(beforeExpiry.body as { active?: boolean }).active}; introspect ${expiredIntrospect.text}; userinfo ${expiredUserinfo.status}; refresh ${expiredRefresh.status} ${expiredRefresh.body.error}`);
 
     // 9. Sign-out kills the first-party access token at once (its sign-in is checked on every request), and the same
     //    for the developer platform's sign-out (its access token dies with the revoked refresh token).
-    const out = await call(`${env.site}/v1/oauth/revoke`, { form: { token: firstParty.body.refresh_token, client_id: "silicon-accounts" }, ip: ctx.ip });
-    const after = await call(`${env.site}/v1/me`, { bearer: firstParty.body.access_token, ip: ctx.ip });
+    const out = await call(`${env.site}/api/v1/oauth/revoke`, { form: { token: firstParty.body.refresh_token, client_id: "silicon-accounts" }, ip: ctx.ip });
+    const after = await call(`${env.site}/api/v1/me`, { bearer: firstParty.body.access_token, ip: ctx.ip });
     results.check("after the Silicon signs out (revoking its first-party refresh token) its still-unexpired access token is refused at once (401 token_revoked)", out.status === 200 && after.status === 401 && errorOf(after).code === "token_revoked", `${out.status} ${out.text.slice(0, 60)} / ${brief(after)}`);
-    const devOut = await call<{ revoked?: boolean }>(`${env.site}/v1/oauth/revoke`, { form: { token: saketDev.refresh_token, client_id: "developer" }, ip: ctx.ip });
-    const devAfter = await call(`${env.site}/v1/apps/briefcase`, { bearer: saketDev.access_token, ip: ctx.ip });
+    const devOut = await call<{ revoked?: boolean }>(`${env.site}/api/v1/oauth/revoke`, { form: { token: saketDev.refresh_token, client_id: "developer" }, ip: ctx.ip });
+    const devAfter = await call(`${env.site}/api/v1/apps/briefcase`, { bearer: saketDev.access_token, ip: ctx.ip });
     results.check("after the developer platform signs out (client_id=developer revokes its own refresh token) its still-unexpired access token is refused at once on owner routes (401 token_revoked)", devOut.status === 200 && devOut.body.revoked === true && devAfter.status === 401 && errorOf(devAfter).code === "token_revoked", `${devOut.status} ${devOut.text.slice(0, 60)} / ${brief(devAfter)}`);
   },
 };

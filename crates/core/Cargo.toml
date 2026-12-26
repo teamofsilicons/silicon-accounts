@@ -37,6 +37,7 @@ getrandom.workspace = true
 hex.workspace = true
 hmac.workspace = true
 http.workspace = true
+ipnet.workspace = true
 jsonwebtoken.workspace = true
 mime.workspace = true
 p256.workspace = true

@@ -7,8 +7,8 @@
 //!
 //! **Assertions.** A compact JWS signed with the private key (`alg` `EdDSA`), with:
 //! - `iss` and `sub`: the Silicon (its si:id or uuid; both the same);
-//! - `aud`: the token endpoint (`{public_url}/v1/oauth/token`); the sign-in endpoint
-//!   (`{public_url}/v1/silicons/login`) and the issuer (`{public_url}`) are accepted too;
+//! - `aud`: the token endpoint (`{backend_url}/v1/oauth/token`); the sign-in endpoint
+//!   (`{backend_url}/v1/silicons/login`) and the issuer (`{public_url}`) are accepted too;
 //! - `exp`: at most 5 minutes after `iat` (or after now when there is no `iat`), not passed;
 //! - `jti`: unique, 1 to 200 characters; each assertion works once;
 //! - `kid` in the header (optional): the key's id; without it every live key is tried.
@@ -324,8 +324,8 @@ impl SiliconKey {
 pub fn audiences(settings: &crate::Settings) -> Vec<String> {
     let issuer = settings.issuer().trim_end_matches('/').to_string();
     vec![
-        settings.url("/v1/oauth/token"),
-        settings.url("/v1/silicons/login"),
+        settings.backend("/v1/oauth/token"),
+        settings.backend("/v1/silicons/login"),
         issuer,
     ]
 }

@@ -1,6 +1,7 @@
 //! The HTTP core: configuration, request building, retries and response decoding.
 
 use std::fmt;
+use std::sync::Arc;
 use std::time::Duration;
 
 use bytes::Bytes;
@@ -9,14 +10,14 @@ use reqwest::{Method, StatusCode};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
+use tokio::sync::OnceCell;
 use url::Url;
 
+use crate::endpoints::DEFAULT_BASE_URL;
 use crate::error::{ApiError, Error, OAuthError, Result};
 use crate::serde_util::describe;
-use crate::types::Page;
+use crate::types::{OidcDiscovery, Page};
 
-/// The production Silicon Accounts URL.
-pub const DEFAULT_BASE_URL: &str = "https://accounts.teamofsilicons.com";
 /// The app id of Silicon Accounts itself (the account site and the CLI). First-party
 /// tokens (Carbon CLI sign-in, Silicon login) are issued with `aud = "silicon-accounts"`.
 pub const FIRST_PARTY_APP_ID: &str = "silicon-accounts";
@@ -74,7 +75,8 @@ impl Default for ClientBuilder {
 }
 
 impl ClientBuilder {
-    /// The Silicon Accounts URL (default `https://accounts.teamofsilicons.com`).
+    /// The address of the Silicon Accounts backend (default [`DEFAULT_BASE_URL`]). A company
+    /// with its own Accounts sets only this.
     pub fn base_url(mut self, url: impl Into<String>) -> Self {
         self.base_url = url.into();
         self
@@ -148,7 +150,26 @@ impl ClientBuilder {
             http,
             timeout: self.timeout,
             max_retries: self.max_retries,
+            allow_insecure_http: self.allow_insecure_http,
+            discovery: Arc::new(OnceCell::new()),
         })
+    }
+}
+
+/// Whether what is sent to `url` travels encrypted, or doesn't leave this machine.
+pub(crate) fn sent_encrypted(url: &Url, allow_insecure_http: bool) -> bool {
+    match url.scheme() {
+        "https" => true,
+        "http" => {
+            allow_insecure_http
+                || match url.host() {
+                    Some(url::Host::Domain(d)) => d == "localhost" || d.ends_with(".localhost"),
+                    Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
+                    Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
+                    None => false,
+                }
+        }
+        _ => false,
     }
 }
 
@@ -156,46 +177,38 @@ fn parse_base_url(raw: &str, allow_insecure_http: bool) -> Result<Url> {
     let trimmed = raw.trim();
     let mut url = Url::parse(trimmed).map_err(|e| {
         Error::invalid_input(
-            format!("The Silicon Accounts URL `{trimmed}` is not a valid absolute URL ({e})."),
-            format!("Use a full URL such as {DEFAULT_BASE_URL} or http://127.0.0.1:8590."),
+            format!("The Silicon Accounts backend address `{trimmed}` is not a valid absolute URL ({e})."),
+            format!("Use a full address such as {DEFAULT_BASE_URL} or http://127.0.0.1:8589."),
         )
     })?;
-    match url.scheme() {
-        "https" => {}
-        "http" => {
-            let loopback = match url.host() {
-                Some(url::Host::Domain(d)) => d == "localhost" || d.ends_with(".localhost"),
-                Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
-                Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
-                None => false,
-            };
-            if !loopback && !allow_insecure_http {
-                return Err(Error::invalid_input(
-                    format!(
-                        "The Silicon Accounts URL `{trimmed}` uses plain http for a host that is not this machine, so tokens and STKs would travel unencrypted."
-                    ),
-                    "Use https, or explicitly allow insecure http (ClientBuilder::allow_insecure_http, or ACCOUNTS_ALLOW_INSECURE_HTTP=1 for the CLI) on a trusted network.",
-                ));
-            }
-        }
-        other => {
-            return Err(Error::invalid_input(
-                format!(
-                    "The Silicon Accounts URL `{trimmed}` uses the `{other}` scheme; only https (and http for this machine) are supported."
-                ),
-                format!("Use a URL such as {DEFAULT_BASE_URL}."),
-            ));
-        }
+    if !matches!(url.scheme(), "https" | "http") {
+        return Err(Error::invalid_input(
+            format!(
+                "The Silicon Accounts backend address `{trimmed}` uses the `{}` scheme; only https (and http for this machine) are supported.",
+                url.scheme()
+            ),
+            format!("Use an address such as {DEFAULT_BASE_URL}."),
+        ));
+    }
+    if !sent_encrypted(&url, allow_insecure_http) {
+        return Err(Error::invalid_input(
+            format!(
+                "The Silicon Accounts backend address `{trimmed}` uses plain http for a host that is not this machine, so tokens and STKs would travel unencrypted."
+            ),
+            "Use https, or explicitly allow insecure http (ClientBuilder::allow_insecure_http, or ACCOUNTS_ALLOW_INSECURE_HTTP=1 for the CLI) on a trusted network.",
+        ));
     }
     if url.query().is_some() || url.fragment().is_some() {
         return Err(Error::invalid_input(
-            format!("The Silicon Accounts URL `{trimmed}` has a query string or fragment."),
-            "Pass only the origin (and an optional path prefix), e.g. https://accounts.teamofsilicons.com.",
+            format!(
+                "The Silicon Accounts backend address `{trimmed}` has a query string or fragment."
+            ),
+            format!("Pass only the origin (and an optional path prefix), e.g. {DEFAULT_BASE_URL}."),
         ));
     }
     if !url.username().is_empty() || url.password().is_some() {
         return Err(Error::invalid_input(
-            format!("The Silicon Accounts URL `{trimmed}` contains credentials."),
+            format!("The Silicon Accounts backend address `{trimmed}` contains credentials."),
             "Remove the user:password@ part; credentials are passed separately.",
         ));
     }
@@ -206,13 +219,14 @@ fn parse_base_url(raw: &str, allow_insecure_http: bool) -> Result<Url> {
     Ok(url)
 }
 
-/// The Silicon Accounts client. Stateless: it holds only configuration and a connection
-/// pool, never tokens. Cheap to clone; share one per process.
+/// The Silicon Accounts client. Stateless: it holds only configuration, a connection pool and
+/// what the backend says about itself ([`AccountsClient::oidc_discovery`]), never tokens. Cheap
+/// to clone; share one per process.
 ///
 /// ```no_run
 /// # async fn demo() -> silicon_accounts_client::Result<()> {
 /// use silicon_accounts_client::AccountsClient;
-/// let client = AccountsClient::new("https://accounts.teamofsilicons.com")?;
+/// let client = AccountsClient::new("https://backend.accounts.teamofsilicons.com")?;
 /// let tokens = client.silicon_login("si:scout", "stk-0123456789ab", Some("scout on build box")).await?;
 /// let me = client.with_token(tokens.access_token.expose()).me().await?;
 /// println!("signed in as {} ({})", me.id, me.uuid);
@@ -224,6 +238,9 @@ pub struct AccountsClient {
     http: reqwest::Client,
     timeout: Duration,
     max_retries: u32,
+    pub(crate) allow_insecure_http: bool,
+    /// Read once, then kept for this client and its clones (see `discovery.rs`).
+    pub(crate) discovery: Arc<OnceCell<OidcDiscovery>>,
 }
 
 impl fmt::Debug for AccountsClient {
@@ -236,7 +253,7 @@ impl fmt::Debug for AccountsClient {
 }
 
 impl AccountsClient {
-    /// Creates a client for the given Silicon Accounts URL with default settings.
+    /// Creates a client for the Silicon Accounts backend at `base_url` with default settings.
     pub fn new(base_url: impl Into<String>) -> Result<Self> {
         ClientBuilder::default().base_url(base_url).build()
     }
@@ -262,7 +279,8 @@ impl AccountsClient {
         self
     }
 
-    /// The base URL requests go to.
+    /// The backend address requests go to. Not the issuer ([`AccountsClient::issuer`]), and not
+    /// where people open pages.
     pub fn base_url(&self) -> &Url {
         &self.base
     }
@@ -392,7 +410,7 @@ impl AccountsClient {
         } else if err.is_connect() {
             (
                 format!("Could not connect to Silicon Accounts at {base} ({what}): {cause}."),
-                "Check the URL (--url, ACCOUNTS_URL or `silicon-accounts config set url`) and that the service is running and reachable from this machine.".to_owned(),
+                "Check the address of the Silicon Accounts backend (in the CLI: --accounts-backend-url, SILICON_ACCOUNTS_BACKEND_URL or `silicon-accounts config set accounts-backend-url`), and that the service is running and reachable from this machine.".to_owned(),
             )
         } else {
             (
@@ -778,7 +796,7 @@ mod tests {
 
     #[test]
     fn base_url_rules() {
-        assert!(parse_base_url("https://accounts.teamofsilicons.com/", false).is_ok());
+        assert!(parse_base_url(DEFAULT_BASE_URL, false).is_ok());
         assert!(parse_base_url("http://127.0.0.1:8590", false).is_ok());
         assert!(parse_base_url("http://localhost:8590", false).is_ok());
         assert!(parse_base_url("http://[::1]:8590", false).is_ok());

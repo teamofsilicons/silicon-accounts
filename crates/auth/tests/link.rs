@@ -446,8 +446,10 @@ async fn the_request_is_checked() {
     .await;
     assert_eq!(r.status, 422, "{}", r.json);
     assert!(r.json["error"]["details"]["fields"]["return_to"].is_string());
-    let r = start(&ctx, &mut b, "google", json!({"nope": 1})).await;
-    assert_eq!(r.status, 400, "{}", r.json);
+    for wrong in [json!({"nope": 1}), json!([])] {
+        let r = start(&ctx, &mut b, "google", wrong).await;
+        assert_eq!(r.status, 400, "{}", r.json);
+    }
     // An empty body is fine.
     let r = b.call(&ctx, Req::post("/v1/me/identities/google")).await;
     assert_eq!(r.status, 201, "{}", r.json);

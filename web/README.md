@@ -16,9 +16,10 @@ Everything for people who build apps is on the developer site
    the developer site, and shows the landing page at `/` to visitors who are not signed in.
 2. The page comes from `app/`: account pages in `app/(app)/(shell)/`, sign-in pages in `app/(app)/(auth)/`, the landing
    page in `app/landing/`. Their parts are in `components/`.
-3. Pages get data only through the hooks in `lib/query/`, which call the API on this same address.
-4. `next.config.ts` passes `/v1/*`, `/openapi.json` and `/.well-known/*` (but `security.txt`) to the Rust server. In
-   production Caddy on the server's host already answers those paths, so Vercel gets only the pages.
+3. Pages get data only through the hooks in `lib/query/`, which call this same address under `/api/v1/*`.
+4. `proxy.ts` passes `/api/v1/*`, the Google and Apple return addresses and `/.well-known/*` (but `security.txt`) on to
+   the Rust server at `SILICON_ACCOUNTS_BACKEND_URL` (`lib/server/backend.ts`), and names the visitor's address with
+   `ACCOUNTS_SITE_KEY`. Any other `/v1/*` here is a 404 that names the backend.
 5. A hosted sign-in is a flow the server drives: the page reads the next step from the API and draws it
    (`components/auth/flow-page.tsx` and `components/auth/flow/`).
 
@@ -44,14 +45,15 @@ whole local stack: run those yourself.
 
 | Name | What it does |
 | --- | --- |
-| `ACCOUNTS_API_URL` | Where the Rust server is. The build fixes it for the passed-on paths; the pages also read it while running |
-| `ACCOUNTS_PUBLIC_URL` | This site's public address |
-| `ACCOUNTS_DEVELOPER_URL`, `ACCOUNTS_ORGANIZATIONS_URL` | Those sites' addresses when the API does not say |
-| `ACCOUNTS_IRIS_BASE_URL`, `INTERFACES_API_URL` | Local image servers the page may load from |
+| `SILICON_ACCOUNTS_BACKEND_URL` | Where the Rust server is. Read per request, so one build works with any backend |
+| `SILICON_ACCOUNTS_URL` | This site's public address |
+| `ACCOUNTS_SITE_KEY` | Secret, the same as the server's: proves that the visitor address this site names is true |
+| `SILICON_DEVELOPERS_URL`, `SILICON_ORGANIZATIONS_URL` | Those sites' addresses when the API does not say |
+| `ACCOUNTS_IRIS_BASE_URL`, `SILICON_INTERFACES_BACKEND_URL` | Local image servers the page may load from |
 | `ACCOUNTS_KITCHEN` | `1` opens the design labs in a production build |
 | `ACCOUNTS_ISOLATED_PREVIEW`, `NEXT_DIST_DIR`, `PORT` | A separate preview build, the build folder, the port |
 
-`lib/site.ts` holds the public addresses and `lib/navigation.ts` the site's own paths. Production's settings are in its
+`lib/endpoints.ts` holds every teamofsilicons.com address and `lib/navigation.ts` the site's own paths. Production's settings are in its
 Vercel project.
 
 ## Where data is kept
@@ -62,7 +64,8 @@ code cannot read, and a few display choices in local storage.
 ## Things that surprise people
 
 - **Merging to `main` publishes this site.** The Rust server is released by hand, so release a new API route first.
-- Changing `ACCOUNTS_API_URL` after a build does not move the passed-on paths. Build again.
+- Without `ACCOUNTS_SITE_KEY` on both sides, the server sees all visitors under this site's own address, and they share
+  one limit for codes and wrong tries.
 - `scripts/dev-live.sh` runs this site against the production API. Every edit there changes real accounts.
 - The site itself is light only, but an app's own sign-in page can be dark. It records no telemetry.
 - The old docs pages in `app/(app)/(docs)/` are still in the code, but `/docs` always goes to the developer site.
@@ -113,36 +116,58 @@ The sidebar's account switcher is Silicon UI's AccountMenu in the Switcher layou
 
 The account site uses `silicon-accounts` as its first-party app ID. Existing browser cookies and saved return paths remain valid through the rename.
 
-Next serves the whole public origin and proxies the API, so the browser only ever talks to one origin (cookies, the
-API's Origin check):
+Two addresses: this site is the page address (`https://accounts.teamofsilicons.com`), for people; the API is the backend
+address (`https://backend.accounts.teamofsilicons.com`), for software. The browser on this site only ever talks to this
+site (its cookies, and the API's Origin check, need one origin), and the site's own server forwards what is for the API:
 
 | Path | Served by |
 | --- | --- |
-| `/v1/*`, `/.well-known/*` (but `security.txt`), `/openapi.json` | rewritten to `ACCOUNTS_API_URL` (default `http://127.0.0.1:8589`), unchanged: method, body, cookies, `Set-Cookie`, `Location`. That includes the API's discovery (`/openapi.json`, `/v1/openapi.json`, `/v1/capabilities`, `/.well-known/agent.json`, `/.well-known/openid-configuration`) and its event stream (`/v1/events/stream`; production's Caddy sends it and `/openapi.json` straight to the API) |
+| `/api/v1/*` | the API's `/v1/*` (`{backend}/v1/*`): every call a page makes. Pages write the API's own path (`/v1/me`); `apiPath` in `lib/api/http.ts` puts `/api` in front |
+| `/v1/oauth/callback/google`, `/v1/oauth/callback/apple` | the same path on the API: the addresses registered with Google and Apple. This step sets the sign-in cookie, so it stays on this host |
+| `/.well-known/*` (but `security.txt`) | the same path on the API: discovery is looked for on the page address (the token issuer) |
+| any other `/v1/*`, `/openapi.json` | 404, naming the backend's address |
 | `/`, signed out | the public landing page, server-rendered with no client providers (see "The public landing page") |
 | `/llms.txt`, `/llms-full.txt`, `/robots.txt`, `/sitemap.xml`, `/.well-known/security.txt`, `/manifest.webmanifest` | the site's own agent files (see "Agent entry points") |
 | `/sdk/v1.js` | `public/sdk/v1.js`, built from `sdk/v1.ts` by `pnpm build:sdk` (runs before `dev` and `build`); `Access-Control-Allow-Origin: *`, `Cache-Control: public, max-age=300` |
 | `/docs`, `/docs/*`, `/docs.md` | permanent redirects to the configured developer site (mapping below) |
 | everything else | the pages below |
 
-The rewrite proxy accepts bodies up to 52 MB and waits up to 5 minutes (`experimental.proxyClientMaxBodySize`,
-`proxyTimeout` in `next.config.ts`): user imports send up to 50 MB, and Next's default 10 MB limit fails them with a
-500 after 30 s.
+`proxy.ts` does the forwarding (`lib/server/backend.ts`), as a rewrite: method, body, cookies, `Origin`, query,
+`Set-Cookie` and `Location` pass through as they are. Pages open no event stream: programs read `/v1/events/stream` on the
+backend itself (Next's own compression would hold its events back here). On our own Next server, bodies pass up to 52 MB and
+answers may take 5 minutes (`experimental.proxyClientMaxBodySize`, `proxyTimeout` in `next.config.ts`).
 
-**`ACCOUNTS_API_URL` is read at build time.** Next bakes rewrites into the build: `next dev` reads it at start,
-`next build` fixes it for `next start` and the standalone server. Build with the address production will use;
-`instrumentation.ts` warns at start when the runtime value differs.
+The API sees this server's address, not the visitor's, so with `ACCOUNTS_SITE_KEY` set the site adds the visitor's
+(`X-Accounts-Visitor-Address`) and the key that proves it may (`X-Accounts-Site-Key`), also on the calls it makes itself
+for a visitor (`nameVisitor`). Whatever a visitor sends under those names is dropped. The key never reaches a browser.
+
+The SDK runs on apps' own pages, so it calls the backend address itself, without cookies. It loads from this site and
+reads `/.well-known/openid-configuration` here once per page: the API is at the origin of its `token_endpoint`. An app
+page with a Content-Security-Policy allows both addresses in `connect-src`.
+
+### Settings
+
+Read when a request comes in, never while building: one build runs against any backend. Every teamofsilicons.com
+address the site calls or links to is in `lib/endpoints.ts`.
+
+| Setting | What |
+| --- | --- |
+| `SILICON_ACCOUNTS_BACKEND_URL` | the API's address. Default: production's, and `http://127.0.0.1:8589` in development |
+| `SILICON_ACCOUNTS_URL` | this site's own address, used in its redirects and llms files. Default: the request's |
+| `ACCOUNTS_SITE_KEY` | secret, the same value as the server's (32 characters or more). Unset: the site names no visitor. Set it only where whatever is in front of the site writes `X-Forwarded-For` itself, as Vercel does: the first address in it is the one the site vouches for |
+| `SILICON_DEVELOPERS_URL`, `SILICON_ORGANIZATIONS_URL` | the other sites, for when `GET /v1/meta` cannot name them. Default: production's |
+| `ACCOUNTS_IRIS_BASE_URL`, `SILICON_INTERFACES_BACKEND_URL` | local stacks only: loopback hosts whose images the pages may show |
 
 `proxy.ts` (Next 16's middleware) gives every page a per-request nonce and these headers: a nonce CSP
 (`script-src 'self' 'nonce-…' 'strict-dynamic'`, `frame-ancestors 'none'`, …), `X-Frame-Options: DENY`,
 `X-Content-Type-Options: nosniff`, a strict referrer policy. The root layout puts the nonce on the inline theme boot
-script; Next adds it to its own scripts. It skips `/v1`, `/.well-known`, `/_next` and static files.
+script; Next adds it to its own scripts. The API's answers keep their own headers, and `/_next` and static files are skipped.
 
-For a local Interfaces stack, `proxy.ts` also permits images from the loopback origin and port in `INTERFACES_API_URL`, including the equivalent localhost names. Production Interface images use HTTPS and need no exception.
+For a local stack, `proxy.ts` also permits images from the loopback origins of the backend (uploaded photos) and of `SILICON_INTERFACES_BACKEND_URL` (Interface logos), including the equivalent localhost names. Production's images use HTTPS and need no exception.
 
 `proxy.ts` also sends every old developer address to the developer site with a `307`: `/developer` to its home and
 `/developer/{app_id}[/{tab}]` to `/apps/{app_id}[/{tab}]` there, query kept. The site's address is `developer_url` from
-`GET /v1/meta` (cached for a minute; `ACCOUNTS_DEVELOPER_URL`, then https://developers.teamofsilicons.com, when the API
+`GET /v1/meta` (cached for a minute; `SILICON_DEVELOPERS_URL`, then https://developers.teamofsilicons.com, when the API
 cannot say).
 
 Documentation redirects use that same runtime developer-site configuration and HTTP **308**, including prefetch,
@@ -153,7 +178,7 @@ original fragment because `Location` does not replace it. Unknown deep paths rea
 The account sidebar's foot (beside the page or in the phone sheet), the command palette ("Other sites") and the signed-out landing
 link directly to the developer site and its `/docs` (`ELSEWHERE` in `lib/navigation.ts`), using `developer_url` rather
 than an obsolete account-site docs address. They are never sections: the sidebar's sections are only this site's pages
-(number keys 1 to 7). Account pages, API rewrites, hosted sign-in and
+(number keys 1 to 7). Account pages, `/api/v1`, hosted sign-in and
 the embed remain on the Accounts origin.
 
 The embed page `/embed/v1/buttons` is the one page other sites may frame: `proxy.ts` reads the app's
@@ -168,10 +193,10 @@ From the repository root, `scripts/dev.sh` runs everything: Postgres on 127.0.0.
 `scripts/dev.sh --web=external` leaves the site to you:
 
 ```
-PORT=8590 ACCOUNTS_API_URL=http://127.0.0.1:8589 pnpm -C web dev
+PORT=8590 SILICON_ACCOUNTS_BACKEND_URL=http://127.0.0.1:8589 pnpm -C web dev
 ```
 
-`scripts/dev.sh --prod` builds the site (`pnpm -C web build`, with `ACCOUNTS_API_URL` baked into the rewrites) and runs
+`scripts/dev.sh --prod` builds the site (`pnpm -C web build`) and runs
 the production build as a standalone server, `node .next/standalone/server.js`, with `.next/static` and `public/`
 copied beside it; production itself runs the same build on Vercel (`next start` only remains as a fallback for a build without `output: "standalone"`).
 
@@ -179,17 +204,17 @@ Rust binaries share one target directory: `CARGO_TARGET_DIR=target/integration s
 binaries that are already built there. A second stack on other ports (`ACCOUNTS_PORT=8690 ACCOUNTS_API_PORT=8689
 MOCK_OIDC_PORT=8691 MOCK_MESSAGING_PORT=8692 FAKE_APPS_PORT=8693 MOCK_IRIS_PORT=8694 ACCOUNTS_DB_NAME=… scripts/dev.sh`)
 builds this site into `.next-8690` (`NEXT_DIST_DIR`), so it never touches the default stack's `.next`; by hand:
-`NEXT_DIST_DIR=.next-8690 PORT=8690 ACCOUNTS_API_URL=http://127.0.0.1:8689 pnpm build` (or `pnpm dev`). Next allows
+`NEXT_DIST_DIR=.next-8690 pnpm build`, then `PORT=8690 SILICON_ACCOUNTS_BACKEND_URL=http://127.0.0.1:8689` when it runs. Next allows
 one `next dev` per build directory at a time. `scripts/e2e.sh` stacks work the same way (`e2e/README.md`).
 
 ### Local frontend with live data
 
 Run `scripts/dev-live.sh` from the repository root, then open `http://localhost:9100`.
 This starts only the frontend, with an isolated `.next-live-9100` build directory and
-`ACCOUNTS_API_URL=https://accounts.teamofsilicons.com`. Every account edit uses production data.
+`SILICON_ACCOUNTS_BACKEND_URL=https://backend.accounts.teamofsilicons.com`. Every account edit uses production data.
 The API must include exactly `http://localhost:9100` in `ACCOUNTS_EXTRA_ALLOWED_ORIGINS`.
 Use `localhost`, not `127.0.0.1` or another port. Requests go through the frontend's existing
-same-origin API rewrites; this does not enable credentialed CORS.
+same-origin `/api/v1`; this does not enable credentialed CORS.
 
 Google and Apple keep their registered production callback URLs. For a first-party flow
 returning to the explicitly allowed localhost origin, the API parks the provider answer and
@@ -489,7 +514,7 @@ under 1024 px. The choices live in the address
 `/__request` (2026-11-12) shows a custodian request rethought as a decision in four designs (Choice, Pass, Sheet in `components/account/silicons/request-designs.tsx`, and the ordered list in `request-view.tsx`) with sample requests; the live page keeps its card until Anil picks.
 Silicon avatars across browsers (2026-11-13): reduced motion through `lib/media-query.ts` (old Safari's addListener), motion only on screen, photos fall back to the pixel avatar, and a grey wash where `color-mix()` is missing.
 `/__silicon-motion` (2026-11-13) compares the avatars' motion styles on their cards (alive, colour wave, sparkle, watcher, glow, on hover; `SiliconMotion` in `components/account/parts/silicon-avatar.tsx`).
-`/__silicon-cards` (2026-11-12) shows Silicon cards with their pixel avatars (`lib/silicon-avatar.ts`, `components/account/parts/silicon-card.tsx`) in four blends and the generator's range; its saved-file row reproduces old opaque PNGs and a new transparent GIF. `SiliconMark` and `SiliconCard` draw a Silicon's picture everywhere (`lib/silicon-picture.ts`: the look made for it, its default pixel avatar, or its own photo). The Silicon page's Photo dialog makes its avatar (`silicons/silicon-avatar-editor.tsx`) and uploads a transparent animated GIF as the Silicon's public photo. The GIF contains its editable settings; the editor can recover them on another browser. A card reads an older opaque PNG through the site's own `/v1/photos` proxy, recognises the mosaic cells, removes only the gradient background, and samples the saved creature's colours for its blended wash (`lib/silicon-photo-asset.ts`); a new GIF supplies colours from its first frame, while ordinary photos remain full bleed. At large sizes `SiliconAvatar` (`components/account/parts/silicon-avatar.tsx`) animates it from the generator's frames: shimmer, glances, blinks and a twinkling halo (no up-and-down motion); reduced motion shows a still frame.
+`/__silicon-cards` (2026-11-12) shows Silicon cards with their pixel avatars (`lib/silicon-avatar.ts`, `components/account/parts/silicon-card.tsx`) in four blends and the generator's range; its saved-file row reproduces old opaque PNGs and a new transparent GIF. `SiliconMark` and `SiliconCard` draw a Silicon's picture everywhere (`lib/silicon-picture.ts`: the look made for it, its default pixel avatar, or its own photo). The Silicon page's Photo dialog makes its avatar (`silicons/silicon-avatar-editor.tsx`) and uploads a transparent animated GIF as the Silicon's public photo. The GIF contains its editable settings; the editor can recover them on another browser. A card reads an older opaque PNG through the site's own `/api/v1/photos`, recognises the mosaic cells, removes only the gradient background, and samples the saved creature's colours for its blended wash (`lib/silicon-photo-asset.ts`); a new GIF supplies colours from its first frame, while ordinary photos remain full bleed. At large sizes `SiliconAvatar` (`components/account/parts/silicon-avatar.tsx`) animates it from the generator's frames: shimmer, glances, blinks and a twinkling halo (no up-and-down motion); reduced motion shows a still frame.
 `/__account` (2026-11-12) compares designs for Home's Your account cards (picture, band, cover, gradient; `components/account/parts/account-cards.tsx`, the lab in `components/kitchen/account/`).
 `/__cards` (2026-11-11) compares card systems for Your Silicons and Your apps (tile, tile + footer, picture, stacked), both sections in one anatomy, and Home's app card in six paddings (`components/kitchen/cards/`).
 `/__links` (2026-11-10) compares the phone field's switches as Silicon UI Button's `link` variant (local patch), underlined at rest or on hover only, beside today's ghost xs button (`components/kitchen/links/`).
@@ -566,8 +591,8 @@ on console errors, uncaught page errors, CSP refusals and failed requests (`e2e/
 Two shared files serve the walk: `next.config.ts` builds into `NEXT_DIST_DIR` (default `.next`; a local stack on
 another port builds into `.next-<port>` with a per-directory tsconfig that extends `tsconfig.json`, no type-check
 pass and no Turbopack build cache, so concurrent builds share nothing; see the comment there), and `proxy.ts` adds a
-loopback `http://` `ACCOUNTS_IRIS_BASE_URL` origin to the CSP's `img-src` (the testkit's mock Iris; production's
-https Iris is covered by `https:` already). `sdk/build.mjs` writes `public/sdk/v1.js` through a rename.
+local stack's loopback image hosts to the CSP's `img-src` (the testkit's mock Iris, the backend's photos; production's
+are covered by `https:` already). `sdk/build.mjs` writes `public/sdk/v1.js` through a rename.
 
 ### Notes
 
@@ -776,7 +801,8 @@ arrow after the last word. The footer change is this site's only difference from
   `<a>` elements, so leaving it is a full page load (eslint allows that for `components/site` and
   `components/landing`). With a live session `/` is the identity home as before; a session that ends while the tab is
   open shows a short "You're signed out" card (`components/account/home.tsx`).
-- The developer site's address comes from `GET /v1/meta` on the server (`lib/server/meta.ts`, shared with proxy.ts).
+- The developer site's address comes from `GET /v1/meta` on the server (`lib/server/meta.ts`, shared with proxy.ts). The
+  footer's API link and the landing's machine links lead to the API reference there.
 - SEO (`lib/seo.tsx`, `lib/site.ts`): title, description, canonical, Open Graph and Twitter on `/`; Organization and
   WebSite JSON-LD on the public surface, WebApplication/SoftwareApplication, WebPage and FAQPage on the landing. Every
   other page is `noindex` by default (the root metadata): account pages, `/sign-in`, `/authorize`, `/device`, the
@@ -792,7 +818,7 @@ arrow after the last word. The footer change is this site's only difference from
 | --- | --- |
 | `/llms.txt`, `/llms-full.txt` | the Carbon's `web/llms/llms.md`, exactly as written (`/llms-full.txt` uses `llms-full.md` when it exists; today there is none, so both serve llms.md); bundled at build time by `lib/agent/build-llms.ts` into the git-ignored `lib/agent/generated/llms.ts` (`pnpm build:llms`, run by dev, build, typecheck and test). Never edit the .md files from code |
 | `/robots.txt` | `lib/agent/robots.ts`: everything public allowed, AI crawlers named and welcome; account pages, `/sign-in`, `/authorize`, `/device`, `/embed/`, `/v1/`, `/api/` disallowed |
-| `/sitemap.xml` | `lib/agent/sitemap.ts` lists the landing pages, pricing, guides (`lib/audiences.ts`), llms files and OpenAPI description with lastmod |
+| `/sitemap.xml` | `lib/agent/sitemap.ts` lists the landing pages, pricing, guides (`lib/audiences.ts`) and llms files with lastmod (the OpenAPI description is on the backend's address) |
 | `/.well-known/security.txt` | the same as the developer site's (the one `/.well-known` path not forwarded to the API) |
 | `/manifest.webmanifest` | name, colours and icons |
 
@@ -800,7 +826,7 @@ The site runs no MCP server (removed 2026-10-10): `/mcp` is an ordinary unknown 
 here (landing page, FAQ, footer, robots.txt, llms files, JSON-LD) points to one. The pages register no tools in the
 browser either. The A2A agent card is the API's (`/.well-known/agent.json`); this site does not serve one of its own.
 `pnpm test` runs `tests/*.test.ts` (redirects, proxy surfaces, agent files, no MCP server), the branding tests and the
-hosted pages' unit tests; `pnpm test:production-routing` (after a build) also checks that `/mcp` answers 404.
+hosted pages' unit tests; `pnpm test:production-routing` (after a build) also checks that `/mcp` answers 404 and that the API is reached as Topology says, against a stand-in backend.
 
 ### Production routing
 
@@ -938,7 +964,7 @@ in `redesign/api-gaps.md`).
   `create-silicon.tsx`; `revealCreated` keeps its STK for its page); no account page uses a side panel any more
   (`SidePanel` and `SiliconDrawer` remain, unused).
 - **Picture colours** (`lib/picture-colours.ts`, 2026-10-30): `usePictureColours(src)` reads a picture's main colours (by hue and shade) in a
-  32 px canvas (greys, whites and blacks left out) for Home's ring. Uploaded photos (`/v1/photos/…`, no CORS) are read through the site's own `/v1` proxy; another
+  32 px canvas (greys, whites and blacks left out) for Home's ring. Uploaded photos (`{backend}/v1/photos/…`, no CORS) are read through the site's own `/api/v1`; another
   origin's photo needs CORS to be read;
   without it, or with under one colour, it returns null and the ring keeps the Silicon colours. `usePicturePalette(src, count)`
   gives the picture's colours as they are (k-means, dark to light) for Home's You card.
@@ -1020,7 +1046,7 @@ The account chooser uses Silicon UI avatars to display each personal and work ac
 
 Your Accounts and the top-right profile menu share `components/foundation/avatar/profile-avatar.tsx`. Both display each work profile’s own picture, including its configured Carbon avatar. In Your Accounts, a 16px organization logo sits beside its name. The `account-work-linked` screen covers two profiles in one organization and a third in an organization without a logo.
 
-Work-invitation pages permit form handoff to the exact configured Organizations HTTP origin only when it is loopback; the value comes from trusted API metadata or `ACCOUNTS_ORGANIZATIONS_URL`. Other pages keep their existing form policy. Invitation pages send `Referrer-Policy: strict-origin`: only the Accounts origin reaches Organizations, preserving the Origin check without leaking the invitation ticket path.
+Work-invitation pages permit form handoff to the exact configured Organizations HTTP origin only when it is loopback; the value comes from trusted API metadata or `SILICON_ORGANIZATIONS_URL`. Other pages keep their existing form policy. Invitation pages send `Referrer-Policy: strict-origin`: only the Accounts origin reaches Organizations, preserving the Origin check without leaking the invitation ticket path.
 
 ### Silicon notification migration
 

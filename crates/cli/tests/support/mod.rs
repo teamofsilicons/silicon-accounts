@@ -22,6 +22,7 @@ pub const CARBON_EMAIL: &str = "saket@example.com";
 pub const CARBON_TOKEN: &str = "at-carbon";
 pub const APP_ID: &str = "briefcase";
 pub const APP_SECRET: &str = "sa_app_briefcase_test_secret";
+pub const ISSUER: &str = "https://accounts.test";
 
 #[derive(Default)]
 pub struct MockState {
@@ -315,7 +316,15 @@ async fn handle(State(state): State<Arc<Mutex<MockState>>>, request: Request) ->
     let (status, value): (u16, Value) = match (method.as_str(), path.as_str()) {
         ("GET", "/v1/meta") => (
             200,
-            json!({"name": "Silicon Accounts", "public_url": "http://accounts.test"}),
+            json!({"name": "Silicon Accounts", "public_url": "https://accounts.test"}),
+        ),
+        // The issuer and the pages are on another host than the backend (this mock).
+        ("GET", "/.well-known/openid-configuration") => (
+            200,
+            json!({ "issuer": ISSUER,
+                    "authorization_endpoint": format!("{ISSUER}/authorize"),
+                    "token_endpoint": "https://backend.accounts.test/v1/oauth/token",
+                    "jwks_uri": "https://backend.accounts.test/.well-known/jwks.json" }),
         ),
         ("POST", "/v1/silicons/login") if json_body.get("assertion").is_some() => {
             let parts: Vec<&str> = json_body["assertion"]
@@ -331,7 +340,7 @@ async fn handle(State(state): State<Arc<Mutex<MockState>>>, request: Request) ->
             if parts.len() == 3
                 && payload["iss"] == SILICON_ID
                 && payload["sub"] == SILICON_ID
-                && payload["aud"] == "http://accounts.test/v1/oauth/token"
+                && payload["aud"] == ISSUER
                 && payload["jti"].is_string()
             {
                 (200, silicon_tokens(&st))
@@ -405,7 +414,7 @@ async fn handle(State(state): State<Arc<Mutex<MockState>>>, request: Request) ->
             (
                 201,
                 json!({"id": "trust-1", "name": "trust", "issuer": issuer, "provider": provider,
-                    "audience": json_body["audience"].as_str().unwrap_or("http://accounts.test"),
+                    "audience": json_body["audience"].as_str().unwrap_or(ISSUER),
                     "conditions": json_body["conditions"], "created_by": "a8K",
                     "created_at": "2026-10-09T00:00:00.000Z", "last_used_at": null, "revoked_at": null}),
             )
@@ -425,7 +434,7 @@ async fn handle(State(state): State<Arc<Mutex<MockState>>>, request: Request) ->
             201,
             json!({ "identity_token": if json_body["subject_format"] == "spiffe" { "eyJ.svid.sig" } else { "eyJ.identity.sig" },
                     "token_type": "urn:ietf:params:oauth:token-type:id_token",
-                    "issuer": "http://accounts.test",
+                    "issuer": ISSUER,
                     "subject": if json_body["subject_format"] == "spiffe" { format!("spiffe://accounts.test/silicon/{SILICON_UUID}") } else { SILICON_UUID.to_string() },
                     "audience": json_body["audience"],
                     "jti": "j-1", "kid": "rsa-kid", "issued_at": "2026-10-09T00:00:00.000Z",
@@ -920,12 +929,22 @@ fn base64_encode(text: &str) -> String {
 /// An isolated environment for one test: its own HOME, no inherited ACCOUNTS_* settings.
 pub struct Env {
     pub home: tempfile::TempDir,
+    backend: Option<String>,
 }
 
 impl Env {
     pub fn new() -> Self {
         Self {
             home: tempfile::tempdir().unwrap(),
+            backend: None,
+        }
+    }
+
+    /// A home whose commands use `mock` (through SILICON_ACCOUNTS_BACKEND_URL).
+    pub fn at(mock: &Mock) -> Self {
+        Self {
+            backend: Some(mock.url.clone()),
+            ..Self::new()
         }
     }
 
@@ -937,6 +956,12 @@ impl Env {
         self.home.path().join(".accounts").join(name)
     }
 
+    /// A file saved for one backend: `{home}/.accounts/backends/<address>/<name>`.
+    pub fn saved_file(&self, mock: &Mock, name: &str) -> PathBuf {
+        let folder: String = url::form_urlencoded::byte_serialize(mock.url.as_bytes()).collect();
+        self.state_file("backends").join(folder).join(name)
+    }
+
     /// The same isolated command as [`Env::cmd`], as a `std::process::Command` (for a test that
     /// chooses where stdout goes).
     pub fn std_cmd(&self) -> std::process::Command {
@@ -945,6 +970,7 @@ impl Env {
             "SILICON_HOME",
             "ACCOUNTS_HOME",
             "ACCOUNTS_URL",
+            "SILICON_ACCOUNTS_BACKEND_URL",
             "ACCOUNTS_SILICON",
             "ACCOUNTS_STK",
             "ACCOUNTS_APP_ID",
@@ -961,6 +987,9 @@ impl Env {
             .env("ACCOUNTS_NO_BROWSER", "1")
             .env("NO_COLOR", "1")
             .env("HOSTNAME", "test-host");
+        if let Some(url) = &self.backend {
+            cmd.env("SILICON_ACCOUNTS_BACKEND_URL", url);
+        }
         cmd
     }
 
@@ -970,6 +999,7 @@ impl Env {
             "SILICON_HOME",
             "ACCOUNTS_HOME",
             "ACCOUNTS_URL",
+            "SILICON_ACCOUNTS_BACKEND_URL",
             "ACCOUNTS_SILICON",
             "ACCOUNTS_STK",
             "ACCOUNTS_APP_ID",
@@ -987,6 +1017,9 @@ impl Env {
             .env("NO_COLOR", "1")
             .env("HOSTNAME", "test-host")
             .timeout(std::time::Duration::from_secs(60));
+        if let Some(url) = &self.backend {
+            cmd.env("SILICON_ACCOUNTS_BACKEND_URL", url);
+        }
         cmd
     }
 }

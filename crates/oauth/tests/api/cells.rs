@@ -230,11 +230,11 @@ async fn cells_delegation_requires_authors_and_keeps_sessions_bound_to_one_cell(
     .expect("Cells delegation fixture or response")
     .0;
     let exchange_body = json!({"grant_type":"slt","slt":slt});
-    // Two pooled connections suffice: the exchange never waits for a third while holding two.
+    // One pooled connection suffices: the exchange never waits for a second while holding one.
     let mut tight = ctx.state.clone();
-    tight.db = accounts_core::db::connect_url(&ctx.db.url, 2)
+    tight.db = accounts_core::db::connect_url(&ctx.db.url, 1)
         .await
-        .expect("two-connection pool");
+        .expect("one-connection pool");
     let issued = call(
         router().with_state(tight),
         Req::post(&format!("{path}/token"))

@@ -107,6 +107,7 @@ describe('Accounts topology env', () => {
     assert.deepEqual(accountsTopologyEnv(), {
       ACCOUNTS_BIND_ADDR: '127.0.0.1:8589',
       ACCOUNTS_PUBLIC_URL: 'http://localhost:8590',
+      SILICON_ACCOUNTS_BACKEND_URL: 'http://localhost:8589',
       ACCOUNTS_TRUST_FORWARDED_FOR: 'true',
     });
     assert.equal(accountsTopologyEnv({ apiPort: 9689, publicUrl: 'http://localhost:9690/' }).ACCOUNTS_PUBLIC_URL, 'http://localhost:9690');
@@ -120,6 +121,7 @@ describe('Accounts topology env', () => {
     const env = run('--api-port', '9589', '--public-url', 'http://localhost:9590');
     assert.equal(env.ACCOUNTS_BIND_ADDR, '127.0.0.1:9589');
     assert.equal(env.ACCOUNTS_PUBLIC_URL, 'http://localhost:9590');
+    assert.equal(env.SILICON_ACCOUNTS_BACKEND_URL, 'http://localhost:9589');
     assert.equal(env.ACCOUNTS_TRUST_FORWARDED_FOR, 'true');
     assert.equal(env.ACCOUNTS_DELIVERY, 'providers');
     const mocksOnly = run('--no-topology');

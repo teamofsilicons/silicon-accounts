@@ -1,7 +1,6 @@
 //! The composed service router, driven in-process (tower `oneshot`) against a throwaway
-//! database: server endpoints, middleware, static serving, embed CSP and the fallback.
+//! database: server endpoints, middleware and the fallback.
 
-use std::path::Path;
 use std::time::Duration;
 
 use accounts_core::Settings;
@@ -15,9 +14,6 @@ use axum::Router;
 use axum::routing::get;
 use serde_json::{Value, json};
 
-const SPA_MARKER: &str = "<!-- spa index -->";
-const EMBED_MARKER: &str = "<!-- embed buttons -->";
-
 fn header<'a>(r: &'a Resp, name: &str) -> Option<&'a str> {
     r.headers.get(name).and_then(|v| v.to_str().ok())
 }
@@ -26,45 +22,75 @@ async fn send(ctx: &TestContext, req: Req) -> Resp {
     call(accounts_server::build_router(ctx.state.clone()), req).await
 }
 
-/// A minimal built site: index, hashed asset, root files, embed page and SDK.
-fn write_dist(dir: &Path) {
-    let write = |rel: &str, body: &str| {
-        let p = dir.join(rel);
-        std::fs::create_dir_all(p.parent().expect("parent")).expect("mkdir");
-        std::fs::write(p, body).expect("write");
-    };
-    write(
-        "index.html",
-        &format!(
-            "<!doctype html><html><head><title>Silicon Accounts</title></head><body>{SPA_MARKER}<div id=\"root\"></div></body></html>"
+#[tokio::test]
+async fn too_many_slashes_are_redirected() {
+    let ctx = TestContext::new().await;
+    for (asked, location) in [
+        ("/v1/me/", "/v1/me"),
+        ("/v1//me?x=1&y=%2F", "/v1/me?x=1&y=%2F"),
+        ("//v1/apps//notes/public//", "/v1/apps/notes/public"),
+        (
+            "/.well-known/openid-configuration/",
+            "/.well-known/openid-configuration",
         ),
-    );
-    write(
-        "assets/app-abc123.js",
-        &format!("console.log({:?});", "x".repeat(400)),
-    );
-    write(
-        "favicon.svg",
-        "<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>",
-    );
-    write(
-        "theme-boot.js",
-        "document.documentElement.dataset.theme='light';",
-    );
-    write(
-        "embed/v1/buttons.html",
-        &format!("<!doctype html><html><body>{EMBED_MARKER}</body></html>"),
-    );
-    write("sdk/v1.js", "window.SiliconAccounts={version:1};");
-    write(".secret", "do not serve");
+        // Never a way to another site.
+        ("//evil.example/x/", "/evil.example/x/"),
+    ] {
+        for req in [Req::get(asked), Req::post(asked).json(json!({}))] {
+            let r = send(&ctx, req).await;
+            assert_eq!(r.status, 308, "{asked}");
+            assert_eq!(header(&r, "location"), Some(location), "{asked}");
+        }
+    }
+    // Pages are not here, so a slash at the end of anything else is an unknown address.
+    assert_eq!(send(&ctx, Req::get("/login/")).await.status, 404);
 }
 
-async fn site_ctx() -> (TestContext, tempfile::TempDir) {
-    let dir = tempfile::tempdir().expect("tempdir");
-    write_dist(dir.path());
+/// The load balancer's address stands for everybody: a limit on it would lock everybody out.
+#[tokio::test]
+async fn a_limit_never_hits_the_load_balancer() {
     let mut settings = Settings::for_tests();
-    settings.web_dist = Some(dir.path().to_path_buf());
-    (TestContext::with_settings(settings).await, dir)
+    settings.trusted_proxy_networks = Some(vec!["10.0.0.0/16".parse().unwrap()]);
+    let ctx = TestContext::with_settings(settings).await;
+    let from = |socket: [u8; 4], forwarded: Option<&'static str>| {
+        let socket = std::net::SocketAddr::from((socket, 4000));
+        let router = accounts_server::build_router(ctx.state.clone())
+            .layer(axum::Extension(axum::extract::ConnectInfo(socket)));
+        let mut req = Req::get("/v1/ids/available?id=c%3Asomeone");
+        if let Some(line) = forwarded {
+            req = req.header("x-forwarded-for", line);
+        }
+        call(router, req)
+    };
+    let balancer = [10, 0, 0, 9];
+    for i in 0..125 {
+        let line = [None, Some("10.0.0.1, 10.0.0.2"), Some("unknown")][i % 3];
+        assert_eq!(from(balancer, line).await.status, 200, "{i}");
+    }
+    // A visitor it names is limited, and so is a request that comes from elsewhere.
+    for (socket, line) in [(balancer, Some("203.0.113.7")), ([198, 51, 100, 4], None)] {
+        for _ in 0..120 {
+            assert_eq!(from(socket, line).await.status, 200);
+        }
+        assert_eq!(from(socket, line).await.status, 429);
+    }
+    assert_eq!(from(balancer, Some("203.0.113.8")).await.status, 200);
+}
+
+#[tokio::test]
+async fn long_text_is_compressed_when_asked() {
+    let ctx = TestContext::new().await;
+    let gzip = |path: &str| Req::get(path).header("accept-encoding", "gzip, br");
+    let r = send(&ctx, gzip("/openapi.json")).await;
+    assert_eq!(r.status, 200);
+    assert_eq!(header(&r, "content-encoding"), Some("gzip"));
+    assert_eq!(&r.body[..2], [0x1f, 0x8b], "gzip");
+    let plain = send(&ctx, Req::get("/openapi.json")).await;
+    assert_eq!(header(&plain, "content-encoding"), None);
+    assert!(plain.body.len() > 4 * r.body.len());
+    let short = send(&ctx, gzip("/readyz")).await;
+    assert_eq!(header(&short, "content-encoding"), None);
+    assert_eq!(short.json, json!({"database": "ok"}));
 }
 
 #[tokio::test]
@@ -95,6 +121,7 @@ async fn health_ready_and_meta() {
     assert_eq!(r.json["version"], accounts_core::VERSION);
     assert_eq!(r.json["environment"], "test");
     assert_eq!(r.json["public_url"], "http://localhost:8590");
+    assert_eq!(r.json["backend_url"], "http://localhost:8589");
     assert_eq!(
         r.json["docs_url"],
         "https://developers.teamofsilicons.com/docs/accounts"
@@ -105,7 +132,7 @@ async fn health_ready_and_meta() {
     );
     assert_eq!(
         r.json["developer_url"], "http://localhost:8600",
-        "the developer platform (ACCOUNTS_DEVELOPER_URL; local default outside production)"
+        "the developer platform (SILICON_DEVELOPERS_URL; local default outside production)"
     );
     assert_eq!(
         r.json["providers"],
@@ -270,22 +297,6 @@ async fn unknown_api_routes_are_json_404s() {
         (r.status.as_u16(), r.error_code()),
         (404, Some("route_not_found"))
     );
-
-    // Without ACCOUNTS_WEB_DIST the site isn't served, and the 404 says why.
-    let r = send(&ctx, Req::get("/silicons")).await;
-    assert_eq!(r.status, 404);
-    assert!(
-        r.json["error"]["message"]
-            .as_str()
-            .is_some_and(|m| m.contains("ACCOUNTS_WEB_DIST"))
-    );
-    let r = send(&ctx, Req::get("/sdk/v1.js")).await;
-    assert_eq!(r.status, 404);
-    assert!(
-        r.json["error"]["hint"]
-            .as_str()
-            .is_some_and(|m| m.contains("ACCOUNTS_WEB_DIST"))
-    );
 }
 
 #[tokio::test]
@@ -301,175 +312,38 @@ async fn method_not_allowed_is_json() {
     assert!(r.json["error"]["hint"].is_string());
 }
 
+/// The pages are on the account site: this service answers page addresses with a JSON 404 that says
+/// where they are, whatever is set in the environment.
 #[tokio::test]
-async fn spa_fallback_static_files_and_api_404() {
-    let (ctx, _dir) = site_ctx().await;
-
+async fn pages_are_not_served_here() {
+    let ctx = TestContext::new().await;
     for path in [
         "/",
         "/authorize?app_id=briefcase&state=x",
         "/silicons/a8K",
         "/device",
+        "/assets/app-abc123.js",
+        "/embed/v1/buttons?app_id=briefcase",
+        "/sdk/v1.js",
     ] {
-        let r = send(&ctx, Req::get(path)).await;
-        assert_eq!(r.status, 200, "{path}");
-        assert!(
-            String::from_utf8_lossy(&r.body).contains(SPA_MARKER),
-            "{path} serves index.html"
-        );
-        assert_eq!(header(&r, "cache-control"), Some("no-store"), "{path}");
-        assert_eq!(header(&r, "content-type"), Some("text/html; charset=utf-8"));
+        let r = send(&ctx, Req::get(path).header("origin", "https://x.example")).await;
         assert_eq!(
-            header(&r, "content-security-policy"),
-            Some(accounts_server::middleware::policy::SPA_CSP)
+            (r.status.as_u16(), r.error_code()),
+            (404, Some("route_not_found")),
+            "{path}"
         );
-        assert_eq!(header(&r, "x-frame-options"), Some("DENY"));
+        assert!(
+            r.json["error"]["hint"]
+                .as_str()
+                .is_some_and(|h| h.contains(&ctx.state.settings.public_url)),
+            "{path}: {:?}",
+            r.json
+        );
+        assert!(
+            header(&r, "access-control-allow-origin").is_none(),
+            "{path}"
+        );
     }
-
-    let r = send(&ctx, Req::get("/assets/app-abc123.js")).await;
-    assert_eq!(r.status, 200);
-    assert_eq!(
-        header(&r, "cache-control"),
-        Some("public, max-age=31536000, immutable")
-    );
-    assert!(header(&r, "content-type").is_some_and(|c| c.contains("javascript")));
-
-    let r = send(
-        &ctx,
-        Req::get("/assets/app-abc123.js").header("accept-encoding", "gzip"),
-    )
-    .await;
-    assert_eq!(header(&r, "content-encoding"), Some("gzip"));
-
-    let r = send(&ctx, Req::get("/assets/missing-999.js")).await;
-    assert_eq!(r.status, 404, "a missing asset is never the HTML page");
-    assert_eq!(header(&r, "cache-control"), Some("no-store"));
-    assert_eq!(r.error_code(), Some("not_found"));
-
-    let r = send(&ctx, Req::get("/favicon.svg")).await;
-    assert_eq!(r.status, 200);
-    assert_eq!(header(&r, "cache-control"), Some("no-cache"));
-
-    let r = send(&ctx, Req::get("/.secret")).await;
-    assert!(
-        !String::from_utf8_lossy(&r.body).contains("do not serve"),
-        "dotfiles are never served"
-    );
-    let r = send(&ctx, Req::get("/%2esecret")).await;
-    assert!(!String::from_utf8_lossy(&r.body).contains("do not serve"));
-
-    let r = send(&ctx, Req::get("/v1/nope")).await;
-    assert_eq!(
-        (r.status.as_u16(), r.error_code()),
-        (404, Some("route_not_found"))
-    );
-    let r = send(&ctx, Req::get("/embed/v2/other")).await;
-    assert_eq!(
-        (r.status.as_u16(), r.error_code()),
-        (404, Some("route_not_found"))
-    );
-    let r = send(&ctx, Req::post("/silicons")).await;
-    assert_eq!(
-        (r.status.as_u16(), r.error_code()),
-        (404, Some("route_not_found"))
-    );
-
-    let r = send(&ctx, Req::new(axum::http::Method::HEAD, "/")).await;
-    assert_eq!(r.status, 200);
-    assert!(r.body.is_empty());
-}
-
-async fn set_allowed_origins(ctx: &TestContext, app_id: &str, origins: Value) {
-    sqlx::query(
-        "update app_signin_configs set config = jsonb_set(config, '{allowed_origins}', $2) where app_id = $1",
-    )
-    .bind(app_id)
-    .bind(origins)
-    .execute(&mut *ctx.conn().await)
-    .await
-    .expect("set allowed_origins");
-}
-
-#[tokio::test]
-async fn embed_csp_follows_each_apps_allowed_origins() {
-    let (ctx, _dir) = site_ctx().await;
-    let (with_origins, _) = ctx.app("embed").await;
-    set_allowed_origins(
-        &ctx,
-        &with_origins.app_id,
-        json!(["https://app.example.com", "http://127.0.0.1:8593"]),
-    )
-    .await;
-    let (without, _) = ctx.app("plain").await;
-    let (disabled, _) = ctx.app("off").await;
-    set_allowed_origins(&ctx, &disabled.app_id, json!(["https://off.example.com"])).await;
-    sqlx::query("update apps set status = 'disabled' where app_id = $1")
-        .bind(&disabled.app_id)
-        .execute(&mut *ctx.conn().await)
-        .await
-        .expect("disable");
-
-    let r = send(
-        &ctx,
-        Req::get(&format!(
-            "/embed/v1/buttons?app_id={}&redirect_uri=https%3A%2F%2Fapp.example.com%2Fcb&state=s1",
-            with_origins.app_id
-        )),
-    )
-    .await;
-    assert_eq!(r.status, 200);
-    assert!(String::from_utf8_lossy(&r.body).contains(EMBED_MARKER));
-    let csp = header(&r, "content-security-policy").expect("csp");
-    assert!(
-        csp.contains("frame-ancestors 'self' https://app.example.com http://127.0.0.1:8593;"),
-        "{csp}"
-    );
-    assert!(csp.starts_with("default-src 'self';"), "{csp}");
-    assert!(
-        header(&r, "x-frame-options").is_none(),
-        "framing is allowed for those origins"
-    );
-    assert_eq!(header(&r, "cache-control"), Some("no-store"));
-
-    for query in [
-        format!("app_id={}", without.app_id),
-        format!("app_id={}", disabled.app_id),
-        "app_id=no-such-app".to_string(),
-        "app_id=Bad%3BId".to_string(),
-        String::new(),
-    ] {
-        let r = send(&ctx, Req::get(&format!("/embed/v1/buttons?{query}"))).await;
-        assert_eq!(r.status, 200, "{query}");
-        let csp = header(&r, "content-security-policy").expect("csp");
-        assert!(csp.contains("frame-ancestors 'none'"), "{query}: {csp}");
-        assert_eq!(header(&r, "x-frame-options"), Some("DENY"), "{query}");
-    }
-}
-
-#[tokio::test]
-async fn sdk_is_public_and_cached_for_five_minutes() {
-    let (ctx, _dir) = site_ctx().await;
-    let r = send(
-        &ctx,
-        Req::get("/sdk/v1.js").header("origin", "https://app.example.com"),
-    )
-    .await;
-    assert_eq!(r.status, 200);
-    assert_eq!(
-        String::from_utf8_lossy(&r.body),
-        "window.SiliconAccounts={version:1};"
-    );
-    assert_eq!(header(&r, "access-control-allow-origin"), Some("*"));
-    assert_eq!(header(&r, "cache-control"), Some("public, max-age=300"));
-    assert_eq!(
-        header(&r, "content-type"),
-        Some("text/javascript; charset=utf-8")
-    );
-    assert_eq!(
-        header(&r, "cross-origin-resource-policy"),
-        Some("cross-origin")
-    );
-    assert_eq!(header(&r, "x-content-type-options"), Some("nosniff"));
 }
 
 async fn report_messages(ctx: &TestContext) -> Vec<(String, String, String, String)> {
@@ -1106,8 +980,10 @@ async fn oauth_endpoints_answer_middleware_errors_in_rfc6749_form() {
     let r = send(&ctx, Req::delete("/v1/userinfo")).await;
     assert_eq!(r.status, 405);
     assert_eq!(r.json["error"]["code"], "method_not_allowed");
+    // A slash too many leads to the one address of the endpoint, with the same method.
     let r = send(&ctx, Req::get("/v1/oauth/token/")).await;
-    assert_eq!(r.json["error"]["code"], "route_not_found");
+    assert_eq!(r.status, 308);
+    assert_eq!(header(&r, "location"), Some("/v1/oauth/token"));
 }
 
 async fn post_plain_text_error() -> axum::response::Response {

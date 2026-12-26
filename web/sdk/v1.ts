@@ -31,6 +31,9 @@
  *
  * Embedded button frames on the page (also ones pasted as HTML) follow the height they report.
  *
+ * Two addresses: the pages and this script are where the script came from; the API is on the backend address that
+ * site's /.well-known/openid-configuration names. A page with a Content-Security-Policy allows both in connect-src.
+ *
  * When the SDK creates the state or the PKCE verifier, it stores {state, code_verifier, nonce, redirect_uri, app_id}
  * as JSON in sessionStorage under "silicon-accounts:auth:<state>" before leaving the page, so the app's callback can
  * check the state and finish the code exchange. The SDK fires "silicon-accounts:ready" on document when it loads.
@@ -136,7 +139,7 @@ const FONTS: Record<string, string> = {
 };
 
 const script = document.currentScript instanceof HTMLScriptElement ? document.currentScript : null;
-/** Silicon Accounts lives where this script came from. */
+/** Silicon Accounts' pages live where this script came from. */
 const base = (() => {
   try {
     return new URL(script?.src || location.href, location.href).origin;
@@ -144,6 +147,33 @@ const base = (() => {
     return location.origin;
   }
 })();
+
+/**
+ * The API's address: the origin of the token endpoint in the site's OpenID configuration (CORS *), read when a call
+ * first needs it and kept for the page. Calls to it never carry cookies. A failed read is asked again next time.
+ */
+let backendRead: Promise<string> | null = null;
+function backend(): Promise<string> {
+  if (!backendRead) {
+    backendRead = (async () => {
+      const read = await readJson<{ token_endpoint?: unknown }>(`${base}/.well-known/openid-configuration`);
+      if (read.cut && read.status === null) throw unreachable(base);
+      const endpoint = read.cut || !read.ok ? null : read.body?.token_endpoint;
+      try {
+        const url = new URL(String(endpoint));
+        // Plain http only from a site that is itself on plain http (a local stack).
+        if (url.protocol === "https:" || (url.protocol === "http:" && base.startsWith("http:"))) return url.origin;
+      } catch {
+        // Not an address: the error below.
+      }
+      throw new Error(`${TAG} ${base} did not say where its API is (HTTP ${read.status}). Reload the page.`);
+    })();
+    backendRead.catch(() => { backendRead = null; });
+  }
+  return backendRead;
+}
+
+const unreachable = (address: string) => new Error(`${TAG} could not reach ${address}. Check the connection and that the page may load from it.`);
 
 const attribute = (name: string): string | undefined => script?.getAttribute(`data-${name}`)?.trim() || undefined;
 const defaults: RenderOptions = {
@@ -371,11 +401,10 @@ const configs = new Map<string, Promise<PublicApp>>();
  */
 const NETWORK_RETRY_MS = [500, 1500];
 
-type ConfigBody = (PublicApp & { error?: { code?: string; message?: string; hint?: string } }) | null;
-/** One GET of the app's public config: its status and JSON body, or `cut` (with the status, if one came). */
-type ConfigRead = { cut: false; ok: boolean; status: number; body: ConfigBody } | { cut: true; status: number | null };
+/** One GET: its status and JSON body, or `cut` (with the status, if one came). */
+type JsonRead<T> = { cut: false; ok: boolean; status: number; body: T | null } | { cut: true; status: number | null };
 
-async function readConfig(url: string): Promise<ConfigRead> {
+async function readOnce<T>(url: string): Promise<JsonRead<T>> {
   let response: Response;
   try {
     response = await fetch(url, { credentials: "omit" });
@@ -383,10 +412,21 @@ async function readConfig(url: string): Promise<ConfigRead> {
     return { cut: true, status: null };
   }
   try {
-    return { cut: false, ok: response.ok, status: response.status, body: (await response.json()) as ConfigBody };
+    return { cut: false, ok: response.ok, status: response.status, body: (await response.json()) as T | null };
   } catch {
     return { cut: true, status: response.status };
   }
+}
+
+/** A GET of public JSON, without cookies, tried again when it is cut off. */
+async function readJson<T>(url: string): Promise<JsonRead<T>> {
+  let read = await readOnce<T>(url);
+  for (const wait of NETWORK_RETRY_MS) {
+    if (!read.cut) break;
+    await new Promise(done => setTimeout(done, wait));
+    read = await readOnce<T>(url);
+  }
+  return read;
 }
 
 /** GET /v1/apps/{app_id}/public (CORS *), once per app and page. */
@@ -394,17 +434,12 @@ function loadApp(appId: string): Promise<PublicApp> {
   let pending = configs.get(appId);
   if (!pending) {
     pending = (async () => {
-      const url = `${base}/v1/apps/${encodeURIComponent(appId)}/public`;
-      let read = await readConfig(url);
-      for (const wait of NETWORK_RETRY_MS) {
-        if (!read.cut) break;
-        await new Promise(done => setTimeout(done, wait));
-        read = await readConfig(url);
-      }
+      const address = await backend();
+      const read = await readJson<PublicApp & { error?: { code?: string; message?: string; hint?: string } }>(`${address}/v1/apps/${encodeURIComponent(appId)}/public`);
       if (read.cut) {
-        throw new Error(read.status === null
-          ? `${TAG} could not reach ${base}. Check the connection and that the page may load from it.`
-          : `${TAG} the sign-in config of "${appId}" could not be read (HTTP ${read.status}, the answer was cut off or was not JSON). Reload the page.`);
+        throw read.status === null
+          ? unreachable(address)
+          : new Error(`${TAG} the sign-in config of "${appId}" could not be read (HTTP ${read.status}, the answer was cut off or was not JSON). Reload the page.`);
       }
       const { ok, status, body } = read;
       if (!ok || !body || !Array.isArray(body.methods)) {
@@ -802,7 +837,7 @@ function interfaceClearCallback(state: string): void { sessionStorage.removeItem
 async function interfacePost<T>(path: string, body: object, operationKey?: string): Promise<T> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (operationKey) headers["Idempotency-Key"] = operationKey;
-  const response = await fetch(`${base}/v1/interface-auth/${path}`, { method: "POST", headers, body: JSON.stringify(body), credentials: "omit", cache: "no-store" });
+  const response = await fetch(`${await backend()}/v1/interface-auth/${path}`, { method: "POST", headers, body: JSON.stringify(body), credentials: "omit", cache: "no-store" });
   const value = await response.json().catch(() => null) as { error?: { code?: string; message?: string } } | null;
   if (!response.ok) throw sdkError(value?.error?.code ?? `http_${response.status}`, value?.error?.message ?? "the Interface request failed.");
   return value as T;

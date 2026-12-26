@@ -262,7 +262,6 @@ async fn details_require_the_app_or_its_owner_and_mask_secrets() {
         a.app_id
     ))
     .await;
-    ctx.state.app_cache.invalidate(&a.app_id);
     let r = call(&ctx, Req::get(&path).basic(&a.app_id, &a.secret)).await;
     assert_eq!(r.status, 403);
     assert_eq!(r.error_code(), Some("app_disabled"));

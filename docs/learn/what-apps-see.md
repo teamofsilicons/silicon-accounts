@@ -123,7 +123,7 @@ A Carbon using the CLI to get a short-lived token can't add a detail there, so a
 Every Carbon and Silicon that signed in to your app (or that you imported) is in your user base, with the details it shares with you. The columns are fixed; apps can't add their own.
 
 ```sh
-silicon-accounts app users                 # or: curl -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" "$ACCOUNTS_URL/v1/apps/$ACCOUNTS_APP_ID/users"
+silicon-accounts app users                 # or: curl -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$ACCOUNTS_APP_ID/users"
 ```
 
 ```text
@@ -177,7 +177,7 @@ Use `q` to search the uuid, public id, display name, `external_id` and imported 
 Tokens show the account as it was at sign-in; webhooks tell you when it changes. Register one endpoint for your app. The answer carries the signing secret, shown once:
 
 ```sh
-curl -s -X PUT -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" "$ACCOUNTS_URL/v1/apps/$ACCOUNTS_APP_ID/webhook" \
+curl -s -X PUT -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$ACCOUNTS_APP_ID/webhook" \
   -H 'Content-Type: application/json' -H 'Idempotency-Key: set-webhook-1' \
   -d '{"url": "https://briefcase.example/hooks/accounts"}'
 # {"events":null,"secret":"whsec_example-only-not-a-real-secret","url":"https://briefcase.example/hooks/accounts"}
@@ -195,7 +195,7 @@ Your app hears about every account that is a member (active or imported):
 | `account.id_changed` | The `c:`/`si:` id changed. | Update the id you display. |
 | `account.updated` | A detail your app may see changed: `data.changed` lists them, `data.account` is the new view. | Update your copy. |
 | `account.deleted` | The account was deleted. | Delete or anonymise its data. |
-| `membership.signed_out` | One of your sign-ins ended. `data.reason`: `app_revoked` (your app revoked it), `refresh_token_reuse`, `authorization_code_reuse` (a token or code was used twice), `stk_rotated` (a Silicon's custodian rotated its STK) or `session_revoked` (a Silicon's CI trust was removed, ending the sign-ins made from it). | End your own session for it. |
+| `membership.signed_out` | One of your sign-ins ended. `data.reason`: `app_revoked` (your app revoked it), `refresh_token_reuse`, `authorization_code_reuse` (a token or code was used twice), `stk_rotated` (a Silicon's custodian rotated its STK), `user_signed_out` (the Carbon signed out everywhere) or `session_revoked` (a Silicon's CI trust was removed, ending the sign-ins made from it). | End your own session for it. |
 | `membership.access_removed` | The account removed your app's access. | End its sessions; you no longer receive its details. |
 | `silicon.custodian_changed` | A member Silicon moved to another custodian. `data.from` and `data.to` are the old and new custodian as `{uuid, id}`. | Update who is responsible for it. |
 | `ping` | You sent a test. | Answer 2xx. |

@@ -22,6 +22,7 @@ import { ButtonLink } from "@/components/foundation/button-link";
 import { HostedFrame, StepActions } from "./flow/hosted-frame";
 import { FlowAlert, StepHeading } from "./flow/parts";
 import { SILICON_ACCOUNTS } from "./flow/model";
+import { ADDRESSES } from "@/lib/endpoints";
 import { useWorkInvitation, useWorkInvitationAction } from "@/lib/query/work-invitations";
 import { useMeta } from "@/lib/query/session";
 import { ApiError } from "@/lib/api/errors";
@@ -66,7 +67,7 @@ export function WorkInvitationPage({ ticket }: { ticket: string }) {
     return () => window.removeEventListener("securitypolicyviolation", blocked);
   }, []);
   const data = invite.data;
-  const orgsUrl = meta.data?.organizations_url ?? "https://organizations.teamofsilicons.com";
+  const orgsUrl = meta.data?.organizations_url ?? ADDRESSES.organizations;
   const reviewUrl = new URL("/auth/start", orgsUrl);
   reviewUrl.searchParams.set("switch", "1");
   reviewUrl.searchParams.set("return_to", `/invites/${encodeURIComponent(data?.invitation_id ?? "")}`);

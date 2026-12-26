@@ -214,11 +214,6 @@ async fn every_documented_operation_reaches_a_handler() {
                 "delete" => axum::http::Method::DELETE,
                 _ => continue,
             };
-            // The legacy static files only exist with ACCOUNTS_WEB_DIST; the stream would
-            // never end (it needs credentials, so it answers 401 here anyway).
-            if path == "/embed/v1/buttons" || path == "/sdk/v1.js" {
-                continue;
-            }
             let uri = concrete(path);
             let r = send(&ctx, Req::new(m.clone(), &uri).json(json!({}))).await;
             assert_ne!(
@@ -257,12 +252,13 @@ async fn the_agent_card_describes_the_service() {
     assert_eq!(header(&r, "access-control-allow-origin"), Some("*"));
     let card = &r.json;
     let public = &ctx.state.settings.public_url;
+    let backend = &ctx.state.settings.backend_url;
     assert_eq!(card["name"], "Silicon Accounts");
-    assert_eq!(card["url"], public.as_str());
+    assert_eq!(card["url"], backend.as_str());
     assert_eq!(card["provider"]["organization"], "Team of Silicons");
     assert_eq!(card["capabilities"]["streaming"], true);
     assert_eq!(card["capabilities"]["pushNotifications"], true);
-    assert_eq!(card["links"]["openapi"], format!("{public}/openapi.json"));
+    assert_eq!(card["links"]["openapi"], format!("{backend}/openapi.json"));
     assert_eq!(card["links"]["llms_txt"], format!("{public}/llms.txt"));
     // There is no MCP server: the card neither links to one nor mentions one (checked on the
     // whole body below), and /mcp is a 404.

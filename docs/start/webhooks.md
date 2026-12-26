@@ -20,7 +20,7 @@ Set your app's endpoint. The signing secret is returned only once, so store it n
 
 ```bash
 curl -s -u "briefcase:$BRIEFCASE_APP_SECRET" \
-  -X PUT https://accounts.teamofsilicons.com/v1/apps/briefcase/webhook \
+  -X PUT https://backend.accounts.teamofsilicons.com/v1/apps/briefcase/webhook \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: set-webhook-1" \
   -d '{"url":"https://briefcase.example/webhooks/accounts"}'
@@ -76,7 +76,7 @@ App webhooks only carry events about accounts with a live membership with your a
 | `account.id_changed` | `uuid`, `membership_id`, `kind`, `old_id`, `new_id` | Show `new_id`. Keep keying on the uuid, which never changes. |
 | `account.updated` | `uuid`, `membership_id`, `changed`, `account` | Replace the fields you store with `account` (the account as your app may see it) if `account.version` is newer. `changed` lists only fields your app may see. |
 | `account.deleted` | `uuid`, `membership_id` | Delete or anonymise the account's data. Its tokens and User verification proofs already ended. |
-| `membership.signed_out` | `uuid`, `membership_id`, `reason` | End the account's sessions in your app. Its tokens are already revoked, and User verification proofs your app issued from them ended. `reason`: `app_revoked`, `stk_rotated`, `refresh_token_reuse`, `authorization_code_reuse` or `session_revoked` (a Silicon's CI trust was removed). |
+| `membership.signed_out` | `uuid`, `membership_id`, `reason` | End the account's sessions in your app. Its tokens are already revoked, and User verification proofs your app issued from them ended. `reason`: `app_revoked`, `stk_rotated`, `refresh_token_reuse`, `authorization_code_reuse`, `user_signed_out` (the Carbon signed out everywhere) or `session_revoked` (a Silicon's CI trust was removed). |
 | `membership.access_removed` | `uuid`, `membership_id` | The account removed your app's access: stop using its data. Its tokens and your User verification proofs for it ended. It can sign in again later. |
 | `silicon.custodian_changed` | `uuid`, `membership_id`, `from`, `to` | A Silicon you serve has a new custodian (`to`). `from` and `to` are each `{uuid, id}`. |
 | `ping` | `{}` | A test delivery. Answer `2xx`. |
@@ -312,7 +312,7 @@ It accepted a real `ping` delivery and refused a forged one. To unit-test either
 
 ```bash
 curl -s -u "briefcase:$BRIEFCASE_APP_SECRET" -X POST \
-  https://accounts.teamofsilicons.com/v1/apps/briefcase/webhook/test
+  https://backend.accounts.teamofsilicons.com/v1/apps/briefcase/webhook/test
 ```
 
 You get `202 {"delivery_id":"01a11434-82ea-71e3-ae97-5786bbb906fd","event_id":"01a11434-82ea-71e3-ae97-5785e3a06c73","type":"ping"}` and a `ping` is queued. In the local runs it arrived about a second later. With an `Idempotency-Key`, a retried test doesn't queue a second ping. `silicon-accounts app webhook test` does the same. Without a webhook URL the answer is `409 webhook_not_set`.
@@ -321,7 +321,7 @@ You get `202 {"delivery_id":"01a11434-82ea-71e3-ae97-5786bbb906fd","event_id":"0
 
 ```bash
 curl -s -u "briefcase:$BRIEFCASE_APP_SECRET" \
-  "https://accounts.teamofsilicons.com/v1/apps/briefcase/webhook/deliveries?status=failed&limit=20"
+  "https://backend.accounts.teamofsilicons.com/v1/apps/briefcase/webhook/deliveries?status=failed&limit=20"
 ```
 
 Each item has `id` (the delivery), `event_id`, `type`, `account_uuid`, `url`, `status` (`pending`, `delivered` or `failed`), `attempts`, `last_status`, `last_error` (the exact text, such as `HTTP 500 Internal Server Error: the endpoint must answer with a 2xx status within 10 seconds. Response body: …`), `next_attempt_at` (pending only), `last_attempt_at`, `delivered_at`, `created_at` and `manual_replays`. `GET …/webhook/deliveries/{id}` adds every attempt (`attempted_at`, `status_code`, `error`, `duration_ms`) and the exact `payload`.
@@ -330,7 +330,7 @@ A delivery that doesn't get a `2xx` is retried 10 s, 30 s, 1 min, 5 min, 15 min 
 
 ```bash
 curl -s -u "briefcase:$BRIEFCASE_APP_SECRET" -X POST \
-  https://accounts.teamofsilicons.com/v1/apps/briefcase/webhook/replay \
+  https://backend.accounts.teamofsilicons.com/v1/apps/briefcase/webhook/replay \
   -H "Content-Type: application/json" -H "Idempotency-Key: $(uuidgen)" \
   -d '{"status":"failed"}'
 ```
@@ -349,7 +349,7 @@ With the CLI: `silicon-accounts app webhook deliveries --status failed`, `silico
 
 ```bash
 curl -s -u "briefcase:$BRIEFCASE_APP_SECRET" -X POST \
-  https://accounts.teamofsilicons.com/v1/apps/briefcase/webhook/rotate-secret \
+  https://backend.accounts.teamofsilicons.com/v1/apps/briefcase/webhook/rotate-secret \
   -H "Idempotency-Key: rotate-2026-10-07"
 ```
 

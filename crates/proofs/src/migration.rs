@@ -4,7 +4,7 @@
 use accounts_core::{ApiResult, AppState, repo::idempotency};
 use serde_json::Value;
 
-/// Run before the API listens. Preserve the original token, request hash, key and expiry,
+/// Run by the migrate command, before a new version serves; running it again changes nothing. Preserve the original token, request hash, key and expiry,
 /// including a refresh response whose refresh token has already been consumed.
 pub async fn migrate_retry_responses(state: &AppState) -> ApiResult<()> {
     let mut tx = state.db.begin().await?;

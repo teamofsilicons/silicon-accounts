@@ -9,12 +9,14 @@
 //!   ([`middleware`]: request ids, logging, security headers, CORS, JSON errors, body limits,
 //!   time budgets, panic recovery). Silicon Accounts records no telemetry.
 //! - [`spawn_background`]: every crate's background tasks, with a graceful stop for the worker.
-//! - [`first_party::sync_developer_app`]: at start-up, the stored redirect URI of the developer
-//!   platform's first-party app follows `ACCOUNTS_DEVELOPER_URL`.
+//! - [`serve`] and [`migrate`]: the two commands of the service.
+//! - [`first_party::sync_developer_app`]: when migrating, the stored redirect URI of the developer
+//!   platform's first-party app follows `SILICON_DEVELOPERS_URL`.
 //! - [`shutdown_signal`]: Ctrl-C / SIGTERM.
 //!
-//! The binaries live in `src/bin/`: `accounts-api` (the service), `accounts-migrate` (applies
-//! database migrations) and `accounts-seed` (loads the fake apps).
+//! The binaries live in `src/bin/`: `server` (`serve` and `migrate` in one, for the container
+//! image), `accounts-api` and `accounts-migrate` (the same two on a server without containers) and
+//! `accounts-seed` (loads the fake apps).
 
 use accounts_core::AppState;
 use axum::Router;
@@ -22,9 +24,10 @@ use axum::Router;
 pub mod background;
 pub mod first_party;
 pub mod middleware;
+pub mod migrate;
 pub mod paths;
 pub mod routes;
-pub mod web;
+pub mod serve;
 
 pub use background::{BackgroundTasks, spawn_background};
 pub use middleware::Policy;
@@ -52,14 +55,22 @@ pub fn build_router_with_streams(state: AppState, policy: Policy, hub: StreamHub
         .merge(accounts_proofs::router())
         .merge(accounts_worker::router())
         .merge(routes::router())
-        .merge(web::router())
         .fallback(routes::fallback::fallback)
         .layer(axum::Extension(hub));
     middleware::apply(app, &state, policy).with_state(state)
 }
 
+/// What asked the service to stop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StopSignal {
+    /// Ctrl-C: a person at a terminal.
+    Interrupt,
+    /// SIGTERM: whatever runs the service. A load balancer may still be sending requests here.
+    Terminate,
+}
+
 /// Resolves on Ctrl-C or SIGTERM.
-pub async fn shutdown_signal() {
+pub async fn shutdown_signal() -> StopSignal {
     let ctrl_c = async {
         if let Err(e) = tokio::signal::ctrl_c().await {
             tracing::error!(error = %e, "could not listen for Ctrl-C");
@@ -80,11 +91,12 @@ pub async fn shutdown_signal() {
     };
     #[cfg(not(unix))]
     let terminate = std::future::pending::<()>();
-    tokio::select! {
-        _ = ctrl_c => {},
-        _ = terminate => {},
-    }
+    let signal = tokio::select! {
+        _ = ctrl_c => StopSignal::Interrupt,
+        _ = terminate => StopSignal::Terminate,
+    };
     tracing::info!("shutdown requested: finishing in-flight requests");
+    signal
 }
 
 /// `postgres://role:***@host/db` — a database URL safe to print (the password is masked).

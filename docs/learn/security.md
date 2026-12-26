@@ -23,7 +23,7 @@ This page explains those rules and the protections behind them, so you can decid
 You can see two of these protections from a terminal. A cookie-authenticated change without the account site's `Origin` is refused, even with a valid session:
 
 ```sh
-curl -s -X POST "$ACCOUNTS_URL/v1/me/custodian-requests/$REQUEST_ID/accept" -b "sa_session=$COOKIE"
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/me/custodian-requests/$REQUEST_ID/accept" -b "sa_session=$COOKIE"
 ```
 
 ```json
@@ -39,7 +39,7 @@ curl -s -X POST "$ACCOUNTS_URL/v1/me/custodian-requests/$REQUEST_ID/accept" -b "
 And every API response carries headers that keep it out of caches, frames and content sniffing:
 
 ```sh
-curl -s -D - -o /dev/null "$ACCOUNTS_URL/v1/me" -H "Authorization: Bearer $TOKEN"
+curl -s -D - -o /dev/null "$SILICON_ACCOUNTS_BACKEND_URL/v1/me" -H "Authorization: Bearer $TOKEN"
 ```
 
 ```text
@@ -83,7 +83,7 @@ Why we do it this way:
 - **The STK is hashed slowly.** A generated STK has 48 bits of randomness. That's plenty against online guessing (10 wrong tries lock sign-in for a minute, and one address gets 60 sign-in attempts a minute across `POST /v1/silicons/login` and the `jwt-bearer` grant, counted before anything is checked), but not against a fast offline hash. Argon2id (19 MiB, 2 passes) makes every guess expensive. A sign-in for an si:id that doesn't exist spends the same Argon2 work, so response time doesn't reveal which ids exist.
 - **Encryption only where a secret must be read back.** Webhook secrets sign every delivery, and your Google/Apple credentials are sent to the providers, so we encrypt them (AES-256-GCM, with a versioned keyring that allows key rotation) instead of hashing them. Nothing returns them after the response that created them.
 - **Shown once.** STKs, webhook secrets, request tokens and proof tokens appear in exactly one response. If a request carrying an `Idempotency-Key` is retried, we keep the stored response encrypted for 10 minutes and replay it; it never sits in the database in clear.
-- **App credentials** are checked against their HMAC, and the result is cached for 60 seconds, keyed by the HMAC of the presented secret, so a wrong secret can't ride on a cached success.
+- **App credentials** are checked against their HMAC on every request. Nothing is kept in memory, so a replaced secret or a disabled app stops working with the next request.
 
 ## Cookies
 
@@ -242,6 +242,8 @@ trust domain is revoked.
 `accounts-api` checks its production configuration before it starts. It refuses to start with missing or development-only credential keys, local email delivery that doesn't really send, no Postmark token, the development outbox turned on, webhook SSRF protection turned off, or loopback issuers allowed for federation. It also requires an HTTPS public URL, secure cookies and the set lifetimes: 600 seconds for codes, 60 seconds for the lock and 1800 seconds for access tokens.
 
 Behind a load balancer, the API trusts `X-Forwarded-For` only when `ACCOUNTS_TRUST_FORWARDED_FOR=true`. It uses the **right-most** entry, the one the balancer appended, for rate limits and history, because the caller may have supplied the earlier ones.
+
+With `TRUSTED_PROXY_NETWORKS` (the balancer's networks, separated by commas), the header counts only when the connection itself comes from one of these networks. The visitor is then the last address in it that isn't in them. A request for which the balancer names nobody isn't limited by address, because that address would be the balancer's own and stand for everybody; the limits per account and per email or phone number still apply. This setting replaces `ACCOUNTS_TRUST_FORWARDED_FOR`, and a list that can't be read stops the start.
 
 ## Telemetry
 

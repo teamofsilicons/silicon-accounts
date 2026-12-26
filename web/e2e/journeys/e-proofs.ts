@@ -111,7 +111,7 @@ export const journey: Journey = {
     await page.getByRole("button", { name: /^Stop DM acting in Briefcase/ }).first().click();
     await page.getByRole("dialog").getByRole("button", { name: "Stop", exact: true }).click({ timeout: 10_000 });
     await sleep(1500);
-    const proofs = (await (await page.request.get(`${env.site}/v1/me/proofs?limit=200`)).json()) as { items: Array<{ proof_id: string; status: string }> };
+    const proofs = (await (await page.request.get(`${env.site}/api/v1/me/proofs?limit=200`)).json()) as { items: Array<{ proof_id: string; status: string }> };
     const mine = proofs.items.find(item => item.proof_id === proofId);
     results.check("the revoke on /proofs reached the proof", mine?.status === "revoked", String(mine?.status));
     const after = await postJson<{ verification?: unknown }>(`${env.apps}/briefcase/api/verify-proof`, { proof_token: token });

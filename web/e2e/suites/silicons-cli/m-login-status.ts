@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Journey } from "../../context";
-import { forgetRateLimits, sql, tag } from "../../lib";
+import { backendAddress, forgetRateLimits, sql, tag } from "../../lib";
 import { accounts, asCarbon, cliError, freshDir, loginCarbon, loginSilicon, obj, said, short, signUpCarbon, str, until, type Json } from "./_helpers";
 
 export const journey: Journey = {
@@ -21,7 +21,7 @@ export const journey: Journey = {
     const offline = await accounts(env, ["login", "status", "--offline", "--json"], { home });
     results.check("…the same with --offline (no network)", offline.code === 0 && JSON.stringify(offline.json) === '{"authenticated":false}', said(offline));
     const text = await accounts(env, ["login", "status"], { home });
-    results.check("in text mode: exit 1, 'Not signed in to <url>.' and how to sign in (stderr)", text.code === 1 && text.stdout.trim() === `Not signed in to ${env.site}.` && text.stderr.includes("silicon-accounts login --silicon si:<id> --stk-stdin"), said(text));
+    results.check("in text mode: exit 1, 'Not signed in to <url>.' and how to sign in (stderr)", text.code === 1 && text.stdout.trim() === `Not signed in to ${env.api}.` && text.stderr.includes("silicon-accounts login --silicon si:<id> --stk-stdin"), said(text));
     const quiet = await accounts(env, ["login", "status", "-q"], { home });
     results.check("-q drops the suggestions, keeps the answer and the exit code", quiet.code === 1 && quiet.stderr.trim() === "" && quiet.stdout.includes("Not signed in"), said(quiet));
     const emptyDir = await accounts(env, ["login", "status", "--json"], { home: freshDir() });
@@ -37,14 +37,14 @@ export const journey: Journey = {
     const json = inStatus.json ?? {};
     const accessIn = (Date.parse(str(json.expires_at)) - Date.now()) / 60_000;
     const refreshIn = (Date.parse(str(json.refresh_expires_at)) - Date.now()) / 86_400_000;
-    results.check("signed in: exit 0, authenticated, kind silicon, its si:id and uuid, checked with the service", inStatus.code === 0 && json.authenticated === true && json.kind === "silicon" && json.id === `si:status-${t}` && json.uuid === uuid && json.verified === true && json.url === env.site, said(inStatus));
+    results.check("signed in: exit 0, authenticated, kind silicon, its si:id and uuid, checked with the service", inStatus.code === 0 && json.authenticated === true && json.kind === "silicon" && json.id === `si:status-${t}` && json.uuid === uuid && json.verified === true && json.url === env.api, said(inStatus));
     results.check("…its access token lasts 30 minutes, the session 900 days", accessIn > 28 && accessIn <= 30.1 && refreshIn > 899 && refreshIn <= 900.01, `${accessIn.toFixed(2)} min, ${refreshIn.toFixed(3)} days`);
     const offlineIn = await accounts(env, ["login", "status", "--offline", "--json"], { home });
     results.check("--offline reports the stored session without checking it (verified: false)", offlineIn.code === 0 && offlineIn.json?.authenticated === true && offlineIn.json?.verified === false, said(offlineIn));
     const siliconHistory = await accounts(env, ["history", "--kind", "signin", "--json"], { home });
     const siliconSignin = ((siliconHistory.json?.items ?? []) as Json[]).find(item => obj(item.meta).method === "silicon_stk" && obj(item.meta).outcome === "success");
-    const elsewhere = await accounts(env, ["login", "status", "--json"], { home, url: env.api });
-    results.check("asked about another URL: exit 1, signed_in_elsewhere, naming where the session is", elsewhere.code === 0 && elsewhere.json?.authenticated === false && elsewhere.json?.reason === "signed_in_elsewhere" && elsewhere.json?.session_url === env.site, said(elsewhere));
+    const elsewhere = await accounts(env, ["login", "status", "--json"], { home, url: backendAddress(env) });
+    results.check("asked about another URL: exit 1, signed_in_elsewhere, naming where the session is", elsewhere.code === 0 && elsewhere.json?.authenticated === false && elsewhere.json?.reason === "signed_in_elsewhere" && elsewhere.json?.session_url === env.api, said(elsewhere));
 
     // 3. An access token about to expire is refreshed (and the refresh token rotated) by a status check.
     const sessionFile = join(home, ".accounts", "session.json");

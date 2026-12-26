@@ -7,7 +7,7 @@ use silicon_accounts_client::{
 use time::OffsetDateTime;
 
 use crate::cli::{LoginArgs, LoginCommand, LoginStatusArgs};
-use crate::ctx::{Ctx, StoredChallenge, StoredSession};
+use crate::ctx::{AddressSource, Ctx, StoredChallenge, StoredSession};
 use crate::error::{CliError, CliResult, EXIT_INTERRUPTED};
 use crate::home;
 use crate::output::{Outcome, json_time, kv, when};
@@ -54,7 +54,14 @@ fn signed_in_text(session: &StoredSession) -> String {
     text
 }
 
-fn next_after_login(outcome: Outcome, kind: AccountKind) -> Outcome {
+fn next_after_login(ctx: &Ctx, outcome: Outcome, kind: AccountKind) -> Outcome {
+    let outcome = match ctx.backend_url() {
+        Ok((url, AddressSource::Flag)) => outcome.next(
+            format!("silicon-accounts config set accounts-backend-url {url}"),
+            "always use this Silicon Accounts, without the flag",
+        ),
+        _ => outcome,
+    };
     match kind {
         AccountKind::Silicon => outcome
             .next(
@@ -135,7 +142,7 @@ pub async fn login(ctx: &Ctx, args: LoginArgs) -> CliResult<Outcome> {
     // sign-in with the credentials given (or the browser or code flow).
     let explicit = silicon.is_some() || code_mode;
     if !args.force
-        && let Some(current) = ctx.current_session()?
+        && let Some(current) = ctx.load_session()?
     {
         let same = match &silicon {
             Some(id) => util::with_prefix(id, AccountKind::Silicon) == current.account.id,
@@ -197,7 +204,7 @@ pub async fn login(ctx: &Ctx, args: LoginArgs) -> CliResult<Outcome> {
         session.federation = federation;
         ctx.save_session(&session)?;
     }
-    let _ = home::remove_file(&ctx.home()?.file("login-challenge.json"));
+    let _ = home::remove_file(&ctx.saved("login-challenge.json")?);
 
     if let Some(previous) = previous
         && previous.refresh_token != session.refresh_token
@@ -209,7 +216,7 @@ pub async fn login(ctx: &Ctx, args: LoginArgs) -> CliResult<Outcome> {
         return short_lived_token(ctx, &session, app_id).await;
     }
     let outcome = Outcome::new(status_json(&session, true), signed_in_text(&session));
-    Ok(next_after_login(outcome, session.kind))
+    Ok(next_after_login(ctx, outcome, session.kind))
 }
 
 /// The stored session, checked with the service: with `app`, the short-lived token minted with it
@@ -253,7 +260,11 @@ async fn reuse_session(ctx: &Ctx, app: Option<&str>) -> CliResult<Outcome> {
     );
     let mut json = status_json(&session, true);
     json["reused"] = json!(true);
-    Ok(next_after_login(Outcome::new(json, text), session.kind))
+    Ok(next_after_login(
+        ctx,
+        Outcome::new(json, text),
+        session.kind,
+    ))
 }
 
 /// Best-effort revocation of the session being replaced.
@@ -261,14 +272,6 @@ pub(crate) async fn retire_previous(ctx: &Ctx, previous: &StoredSession, current
     let Some(refresh) = previous.refresh_token.as_deref() else {
         return;
     };
-    if previous.url != current.url {
-        ctx.out.notice(&format!(
-            "Replaced your session at {} ({}); it stays valid there until it is revoked from `silicon-accounts sessions list`.",
-            previous.url,
-            previous.who()
-        ));
-        return;
-    }
     if let Ok(client) = ctx.client() {
         if client.revoke_first_party(refresh).await.is_err() {
             ctx.out.warn(&format!(
@@ -277,7 +280,7 @@ pub(crate) async fn retire_previous(ctx: &Ctx, previous: &StoredSession, current
             ));
         } else if previous.account.uuid != current.account.uuid {
             ctx.out.notice(&format!(
-                "Signed out of {} first: this home holds one session at a time (use separate homes, e.g. SILICON_HOME, to stay signed in as several accounts).",
+                "Signed out of {} first: this home holds one session per Silicon Accounts at a time (use separate homes, e.g. SILICON_HOME, to stay signed in as several accounts).",
                 previous.who()
             ));
         }
@@ -354,13 +357,8 @@ async fn federated_login(
     let source = if args.github_actions {
         let audience = match &args.audience {
             Some(a) if !a.trim().is_empty() => a.trim().to_owned(),
-            // A trust's default audience is the service's public URL.
-            _ => client
-                .meta()
-                .await?
-                .public_url
-                .trim_end_matches('/')
-                .to_owned(),
+            // A trust's default audience is the issuer.
+            _ => client.issuer().await?.trim_end_matches('/').to_owned(),
         };
         TokenSource::GithubActions { audience }
     } else {
@@ -404,8 +402,7 @@ enum CodeLogin {
 
 async fn code_login(ctx: &Ctx, args: &LoginArgs, label: &str) -> CliResult<CodeLogin> {
     let client = ctx.client()?;
-    let (url, _) = ctx.url()?;
-    let challenge_path = ctx.home()?.file("login-challenge.json");
+    let challenge_path = ctx.saved("login-challenge.json")?;
     let method = if args.phone.is_some() {
         "phone"
     } else {
@@ -453,7 +450,7 @@ async fn code_login(ctx: &Ctx, args: &LoginArgs, label: &str) -> CliResult<CodeL
 
     if let Some(code) = &args.code {
         let saved: Option<StoredChallenge> = home::read_json(&challenge_path)?;
-        let Some(saved) = saved.filter(|s| s.contact == key && s.url == url) else {
+        let Some(saved) = saved.filter(|s| s.contact == key) else {
             return Err(CliError::invalid(
                 format!(
                     "No sign-in code is waiting for {}: --code finishes a sign-in that `silicon-accounts login {flag} {}` started.",
@@ -478,7 +475,6 @@ async fn code_login(ctx: &Ctx, args: &LoginArgs, label: &str) -> CliResult<CodeL
         contact: key,
         destination: challenge.destination.clone(),
         expires_at: challenge.expires_at,
-        url,
     };
     home::write_json(&challenge_path, &stored)?;
 
@@ -509,10 +505,10 @@ async fn code_login(ctx: &Ctx, args: &LoginArgs, label: &str) -> CliResult<CodeL
         }
     }
 
-    let finish = format!(
+    let finish = ctx.suggest(&format!(
         "silicon-accounts login {flag} {} --code <code>",
         contact.value()
-    );
+    ));
     let text = format!(
         "A 6-digit code was sent to {} (valid {}).\nFinish signing in with:\n  {finish}",
         challenge.destination,
@@ -621,7 +617,7 @@ pub async fn short_lived_token(
 }
 
 async fn status(ctx: &Ctx, args: &LoginStatusArgs) -> CliResult<Outcome> {
-    let (url, _) = ctx.url()?;
+    let (url, _) = ctx.backend_url()?;
     let not_signed_in = |json: Value, text: String| {
         Outcome::new(json, text)
             .next(
@@ -635,21 +631,17 @@ async fn status(ctx: &Ctx, args: &LoginStatusArgs) -> CliResult<Outcome> {
             .exit(if ctx.out.json { 0 } else { 1 })
     };
     let Some(stored) = ctx.load_session()? else {
-        return Ok(not_signed_in(
-            json!({ "authenticated": false }),
-            format!("Not signed in to {url}."),
-        ));
-    };
-    if stored.url.trim_end_matches('/') != url {
-        return Ok(not_signed_in(
-            json!({ "authenticated": false, "reason": "signed_in_elsewhere", "session_url": stored.url }),
-            format!(
-                "Not signed in to {url} (you are signed in to {} as {}).",
-                stored.url,
-                stored.who()
+        return Ok(match ctx.earlier_sign_in() {
+            Some((session_url, why)) => not_signed_in(
+                json!({ "authenticated": false, "reason": "signed_in_elsewhere", "session_url": session_url }),
+                format!("Not signed in to {url}.{why}"),
             ),
-        ));
-    }
+            None => not_signed_in(
+                json!({ "authenticated": false }),
+                format!("Not signed in to {url}."),
+            ),
+        });
+    };
     if args.offline {
         let ended = stored
             .refresh_expires_at
@@ -707,15 +699,7 @@ pub async fn logout(ctx: &Ctx) -> CliResult<Outcome> {
     };
     let mut revoked = false;
     if let Some(refresh) = stored.refresh_token.as_deref() {
-        let client = AccountsClient::builder()
-            .base_url(&stored.url)
-            .user_agent(format!(
-                "silicon-accounts-cli/{}",
-                env!("CARGO_PKG_VERSION")
-            ))
-            .allow_insecure_http(true)
-            .build();
-        match client {
+        match ctx.client() {
             Ok(client) => match client.revoke_first_party(refresh).await {
                 Ok(()) => revoked = true,
                 Err(err) => ctx.out.warn(&format!(
@@ -724,7 +708,7 @@ pub async fn logout(ctx: &Ctx) -> CliResult<Outcome> {
                     err.message()
                 )),
             },
-            Err(err) => ctx.out.warn(&err.message()),
+            Err(err) => ctx.out.warn(&err.message),
         }
     }
     ctx.clear_session()?;

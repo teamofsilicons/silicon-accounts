@@ -22,7 +22,7 @@ For a walkthrough, start with [Add sign-in to your app](../../start/add-sign-in.
 Here your server exchanges the code that came back to your redirect URI:
 
 ```sh
-curl -s -X POST "$ACCOUNTS_URL/v1/oauth/token" -u "$APP_ID:$APP_SECRET" \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/oauth/token" -u "$APP_ID:$APP_SECRET" \
   -d grant_type=authorization_code \
   -d code="$CODE" \
   --data-urlencode redirect_uri="http://127.0.0.1:8593/briefcase/callback" \
@@ -119,19 +119,19 @@ The discovery document your OIDC library reads. Public, with `Access-Control-All
 `Cache-Control: public, max-age=300`.
 
 ```sh
-curl -s "$ACCOUNTS_URL/.well-known/openid-configuration"
+curl -s "$SILICON_ACCOUNTS_URL/.well-known/openid-configuration"
 ```
 
 ```json
 {
   "issuer": "https://accounts.teamofsilicons.com",
   "authorization_endpoint": "https://accounts.teamofsilicons.com/authorize",
-  "token_endpoint": "https://accounts.teamofsilicons.com/v1/oauth/token",
-  "userinfo_endpoint": "https://accounts.teamofsilicons.com/v1/userinfo",
-  "jwks_uri": "https://accounts.teamofsilicons.com/.well-known/jwks.json",
-  "revocation_endpoint": "https://accounts.teamofsilicons.com/v1/oauth/revoke",
-  "introspection_endpoint": "https://accounts.teamofsilicons.com/v1/oauth/introspect",
-  "device_authorization_endpoint": "https://accounts.teamofsilicons.com/v1/device/authorize",
+  "token_endpoint": "https://backend.accounts.teamofsilicons.com/v1/oauth/token",
+  "userinfo_endpoint": "https://backend.accounts.teamofsilicons.com/v1/userinfo",
+  "jwks_uri": "https://backend.accounts.teamofsilicons.com/.well-known/jwks.json",
+  "revocation_endpoint": "https://backend.accounts.teamofsilicons.com/v1/oauth/revoke",
+  "introspection_endpoint": "https://backend.accounts.teamofsilicons.com/v1/oauth/introspect",
+  "device_authorization_endpoint": "https://backend.accounts.teamofsilicons.com/v1/device/authorize",
   "service_documentation": "https://developers.teamofsilicons.com/docs/accounts",
   "response_types_supported": ["code"],
   "response_modes_supported": ["query"],
@@ -265,7 +265,7 @@ from sign-in at most, and a sign-in that started from a CI job's outside token e
 job's sign-in); sign in again.`
 
 ```sh
-curl -s -X POST "$ACCOUNTS_URL/v1/oauth/token" -u "$APP_ID:$APP_SECRET" \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/oauth/token" -u "$APP_ID:$APP_SECRET" \
   -H "Idempotency-Key: $SAVED_REFRESH_OPERATION_KEY" \
   -d grant_type=refresh_token -d refresh_token="$REFRESH_TOKEN"
 ```
@@ -334,7 +334,7 @@ token from its own command-line or desktop tool with `client_id` alone and no se
 ([public clients](#public-clients)). Every other app needs the secret (`unauthorized_client`).
 
 ```sh
-curl -s -X POST "$ACCOUNTS_URL/v1/oauth/token" -u "$APP_ID:$APP_SECRET" \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/oauth/token" -u "$APP_ID:$APP_SECRET" \
   -d grant_type=urn:silicon:params:oauth:grant-type:slt -d slt="$SLT"
 ```
 
@@ -400,7 +400,7 @@ app. A code whose Carbon removed your app's access after approving is `invalid_g
 that hasn't turned on `device_flow` gets `unauthorized_client`.
 
 ```sh
-curl -s -X POST "$ACCOUNTS_URL/v1/oauth/token" \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/oauth/token" \
   -d grant_type=urn:ietf:params:oauth:grant-type:device_code \
   -d device_code="$DEVICE_CODE" -d client_id=silicon-accounts
 ```
@@ -423,7 +423,7 @@ both. Every attempt counts, before the client or the assertion is checked, so mo
 two endpoints buys no extra attempts. Over the limit:
 
 ```sh
-curl -s -X POST "$ACCOUNTS_URL/v1/oauth/token" \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/oauth/token" \
   -d grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer \
   -d assertion="$ASSERTION" -d client_id=silicon-accounts
 ```
@@ -450,7 +450,7 @@ RFC 8693 token exchange, the way cloud providers take a CI job's token too.
 | `client_id` | `silicon-accounts`, or leave it out |
 
 ```sh
-curl -s -X POST "$ACCOUNTS_URL/v1/oauth/token" \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/oauth/token" \
   -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
   -d subject_token="$CI_TOKEN" \
   -d subject_token_type=urn:ietf:params:oauth:token-type:jwt \
@@ -599,7 +599,7 @@ revoke first-party tokens only. An access token is accepted even after it expire
 `token_type_hint` is accepted and ignored, because the token's own form says what it is.
 
 ```sh
-curl -s -X POST "$ACCOUNTS_URL/v1/oauth/revoke" -u "$APP_ID:$APP_SECRET" -d token="$REFRESH_TOKEN"
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/oauth/revoke" -u "$APP_ID:$APP_SECRET" -d token="$REFRESH_TOKEN"
 ```
 
 ```json
@@ -625,7 +625,7 @@ public client gets 401 `invalid_client`. We only ever report the calling app's o
 active.
 
 ```sh
-curl -s -X POST "$ACCOUNTS_URL/v1/oauth/introspect" -u "$APP_ID:$APP_SECRET" -d token="$ACCESS_TOKEN"
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/oauth/introspect" -u "$APP_ID:$APP_SECRET" -d token="$ACCESS_TOKEN"
 ```
 
 ```json
@@ -658,7 +658,7 @@ Send `Authorization: Bearer <access token>`. With POST you can send a form field
 instead, never both. Any audience works, first-party tokens included.
 
 ```sh
-curl -s "$ACCOUNTS_URL/v1/userinfo" -H "Authorization: Bearer $ACCESS_TOKEN"
+curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/userinfo" -H "Authorization: Bearer $ACCESS_TOKEN"
 ```
 
 ```json
@@ -713,7 +713,7 @@ Public. The body (JSON or form) is optional:
 At most 60 per IP per 10 minutes. Errors use the API error shape.
 
 ```sh
-curl -s -X POST "$ACCOUNTS_URL/v1/device/authorize" \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/device/authorize" \
   -H 'Content-Type: application/json' -d '{"client_label":"silicon-accounts CLI on build box"}'
 ```
 

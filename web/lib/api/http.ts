@@ -1,7 +1,9 @@
 /**
- * The fetch wrapper every endpoint goes through: same-origin (Next proxies /v1 to the API), cookies included, JSON in
- * and out, errors mapped to ApiError (message + hint), Idempotency-Key support, headers set once for every request
- * (the telemetry opt-out) and a 401 hook so the shell can send people to sign in.
+ * The fetch wrapper every endpoint goes through: same-origin (this site forwards /api/v1 to the API), cookies included,
+ * JSON in and out, errors mapped to ApiError (message + hint), Idempotency-Key support, headers set once for every
+ * request (the telemetry opt-out) and a 401 hook so the shell can send people to sign in.
+ *
+ * Callers name the API's own paths (/v1/me); `apiPath` is the one place that turns them into this site's (/api/v1/me).
  *
  * Framework-free: the TanStack Query hooks (lib/query) and any plain code call these functions.
  */
@@ -30,17 +32,15 @@ export interface RequestOptions {
 }
 
 export interface ApiConfig {
-  /** Origin of Silicon Accounts. Empty means same origin (the account site). */
-  baseUrl: string;
   /** Called once per request that fails with 401, unless the call passed `quiet401`. */
   onUnauthenticated?: (error: ApiError) => void;
 }
 
-const config: ApiConfig = { baseUrl: "" };
+const config: ApiConfig = {};
 /** Headers sent with every request, merged by name (setApiHeader), never replaced wholesale. */
 const globalHeaders = new Map<string, string>();
 
-/** Changes where and how the client talks to Silicon Accounts. */
+/** Changes how the client talks to Silicon Accounts. */
 export function configureApi(next: Partial<ApiConfig>): void {
   Object.assign(config, next);
 }
@@ -51,9 +51,8 @@ export function setApiHeader(name: string, value: string | null): void {
   else globalHeaders.set(name, value);
 }
 
-export function apiBaseUrl(): string {
-  return config.baseUrl;
-}
+/** This site's address for an API path: /v1/me → /api/v1/me (lib/server/backend.ts forwards it). */
+export const apiPath = (path: string): string => `/api${path}`;
 
 /** A fresh Idempotency-Key (1..200 chars). Keep it for the retries of one logical action. */
 export function newIdempotencyKey(): string {
@@ -120,7 +119,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   }
   if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey === true ? newIdempotencyKey() : options.idempotencyKey;
   if (options.auth) headers.Authorization = "basic" in options.auth ? basic(options.auth.basic.appId, options.auth.basic.secret) : `Bearer ${options.auth.bearer}`;
-  const url = `${config.baseUrl}${path}${queryString(options.query)}`;
+  const url = `${apiPath(path)}${queryString(options.query)}`;
 
   // Development only: the dev states (lib/dev-states.ts) may answer this read themselves, delay it, fail it, or change
   // the API's answer. Production builds never ask.

@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use crate::cli::Cli;
 use crate::docs;
+use crate::endpoints::{ACCOUNTS_BACKEND, ACCOUNTS_SITE, DEVELOPERS_SITE, DOCS_SITE};
 
 const SHORT_AFTER: &str = "Run `silicon-accounts --help` for the whole command tree, `silicon-accounts <command> --help` for details and examples, and `silicon-accounts docs` for the guides.";
 
@@ -23,7 +24,8 @@ pub fn command() -> Command {
     }
     let tail = [
         "Environment:",
-        "  ACCOUNTS_URL                    Silicon Accounts URL (default accounts.teamofsilicons.com)",
+        "  SILICON_ACCOUNTS_BACKEND_URL    the address of the Silicon Accounts to use",
+        &format!("                                  (default {ACCOUNTS_BACKEND})"),
         "  ACCOUNTS_HOME                   directory holding .accounts/ (beats the configured home)",
         "  SILICON_HOME                    the home when nothing else is set (else ~)",
         "  ACCOUNTS_SILICON, ACCOUNTS_STK  a Silicon's si:id and STK for `silicon-accounts login`",
@@ -40,9 +42,9 @@ pub fn command() -> Command {
         "  130 interrupted",
         "",
         "Links:",
-        "  Docs       https://developers.teamofsilicons.com/docs/accounts",
-        "  Account    https://accounts.teamofsilicons.com (your own account)",
-        "  Developer  https://developers.teamofsilicons.com (your apps' sign-in setup)",
+        &format!("  Docs       {DOCS_SITE}"),
+        &format!("  Account    {ACCOUNTS_SITE} (your own account)"),
+        &format!("  Developer  {DEVELOPERS_SITE} (your apps' sign-in setup)"),
         "  GitHub     https://github.com/teamofsilicons/silicon-accounts",
         "  Package    silicon-accounts-client on crates.io (this CLI is built on it)",
         "",
@@ -208,9 +210,8 @@ mod tests {
         }
     }
 
-    /// clap merges an argument into a global one with the same id, so a positional named
-    /// `url` silently became the service URL (`silicon-accounts webhook set <URL>` then talked to the
-    /// webhook endpoint instead of Silicon Accounts).
+    /// clap merges an argument into a global one with the same id: a positional named like the
+    /// address of Silicon Accounts would silently change which one the command talks to.
     #[test]
     fn no_command_reuses_a_global_argument_id() {
         let mut cmd = command();
@@ -220,7 +221,10 @@ mod tests {
             .filter(|a| a.is_global_set())
             .map(|a| a.get_id().to_string())
             .collect();
-        assert!(globals.contains(&"url".to_owned()), "{globals:?}");
+        assert!(
+            globals.contains(&"accounts_backend_url".to_owned()),
+            "{globals:?}"
+        );
         let mut all = Vec::new();
         for sub in cmd.get_subcommands() {
             arg_ids(sub, sub.get_name(), &mut all);
@@ -284,7 +288,7 @@ mod tests {
     fn webhook_endpoints_are_not_the_service_url() {
         let hook = "https://hooks.example/silicon";
         let cli = parse(&["webhook", "set", hook]);
-        assert_eq!(cli.global.url, None);
+        assert_eq!(cli.global.accounts_backend_url, None);
         match cli.command {
             Some(Commands::Webhook(args)) => match args.command {
                 OwnWebhookCommand::Set { endpoint } => assert_eq!(endpoint, hook),
@@ -294,15 +298,18 @@ mod tests {
         }
 
         let cli = parse(&[
-            "--url",
-            "http://localhost:8590",
+            "--accounts-backend-url",
+            "http://localhost:8589",
             "silicon",
             "webhook",
             "set",
             "si:scout",
             hook,
         ]);
-        assert_eq!(cli.global.url.as_deref(), Some("http://localhost:8590"));
+        assert_eq!(
+            cli.global.accounts_backend_url.as_deref(),
+            Some("http://localhost:8589")
+        );
         match cli.command {
             Some(Commands::Silicon(args)) => match args.command {
                 SiliconCommand::Webhook(w) => match w.command {
@@ -318,7 +325,7 @@ mod tests {
         }
 
         let cli = parse(&["app", "webhook", "set", hook]);
-        assert_eq!(cli.global.url, None);
+        assert_eq!(cli.global.accounts_backend_url, None);
         match cli.command {
             Some(Commands::App(args)) => match args.command {
                 AppCommand::Webhook(w) => match w.command {

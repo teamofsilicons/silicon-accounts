@@ -2,11 +2,13 @@
 
 use accounts_core::http::Json;
 use accounts_core::{AppState, PRODUCT_NAME, VERSION};
-use axum::extract::State;
+use axum::extract::{Extension, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 use serde_json::json;
+
+use super::events::StreamHub;
 
 /// `GET /healthz`: the process is up (no dependencies checked).
 pub async fn healthz() -> Response {
@@ -16,8 +18,28 @@ pub async fn healthz() -> Response {
     r
 }
 
-/// `GET /readyz`: `200 {"database":"ok"}` when Postgres answers, else `503` with the reason.
-pub async fn readyz(State(state): State<AppState>) -> Response {
+/// `GET /readyz`: `200 {"database":"ok"}` when Postgres answers, else `503` with the reason. A
+/// server that was asked to stop answers `503` too, so the load balancer sends requests elsewhere.
+pub async fn readyz(
+    State(state): State<AppState>,
+    Extension(hub): Extension<StreamHub>,
+) -> Response {
+    if hub.is_closing() {
+        let mut r = (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({
+                "error": {
+                    "code": "server_stopping",
+                    "message": "This Silicon Accounts server is stopping and finishes the requests it has.",
+                    "hint": "Send the request again; another server answers it."
+                }
+            })),
+        )
+            .into_response();
+        r.headers_mut()
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        return r;
+    }
     let mut r = match accounts_core::db::ping(&state.db).await {
         Ok(()) => (StatusCode::OK, Json(json!({ "database": "ok" }))).into_response(),
         Err(e) => {
@@ -47,11 +69,14 @@ pub struct Meta {
     pub name: &'static str,
     pub version: &'static str,
     pub environment: &'static str,
+    /// The account site, where people open pages; also the token issuer.
     pub public_url: String,
+    /// This service: every API call goes here.
+    pub backend_url: String,
     pub silicon_apps_url: String,
     /// Where the published docs live (ACCOUNTS_DOCS_URL).
     pub docs_url: String,
-    /// The developer platform, where apps' sign-in is set up (ACCOUNTS_DEVELOPER_URL).
+    /// The developer platform, where apps' sign-in is set up (SILICON_DEVELOPERS_URL).
     pub developer_url: String,
     pub organizations_url: String,
     pub providers: Providers,
@@ -73,11 +98,11 @@ pub async fn meta(State(state): State<AppState>) -> Json<Meta> {
         version: VERSION,
         environment: s.environment.as_str(),
         public_url: s.public_url.clone(),
+        backend_url: s.backend_url.clone(),
         silicon_apps_url: s.silicon_apps_url.clone(),
         docs_url: s.docs_url.clone(),
         developer_url: s.developer_url.clone(),
-        organizations_url: std::env::var("ACCOUNTS_ORGANIZATIONS_URL")
-            .unwrap_or_else(|_| "https://organizations.teamofsilicons.com".into()),
+        organizations_url: s.organizations_url.clone(),
         providers: Providers {
             google: s.google.managed_configured(),
             apple: s.apple.managed_configured(),

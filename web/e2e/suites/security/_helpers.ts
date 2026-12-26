@@ -346,7 +346,7 @@ export interface FlowView {
   app: { app_id: string; name?: string };
 }
 
-/** Where a client talks to Silicon Accounts: `url` receives the requests, `origin` is the public origin (Origin header). */
+/** Where a client talks to Silicon Accounts: `url` + `/v1/…` receives the requests, `origin` is the public origin (Origin header). */
 export interface Target {
   env: Env;
   url: string;
@@ -354,8 +354,8 @@ export interface Target {
   ip: string;
 }
 
-/** The stack's site (the public origin, which proxies /v1 to accounts-api) as the journey's own client address. */
-export const viaSite = (ctx: Pick<Ctx, "env" | "ip">): Target => ({ env: ctx.env, url: ctx.env.site, origin: ctx.env.site, ip: ctx.ip });
+/** The stack's site (the page address, which forwards /api/v1 to accounts-api) as the journey's own client address. */
+export const viaSite = (ctx: Pick<Ctx, "env" | "ip">): Target => ({ env: ctx.env, url: `${ctx.env.site}/api`, origin: ctx.env.site, ip: ctx.ip });
 
 export interface FlowStart {
   app_id: string;

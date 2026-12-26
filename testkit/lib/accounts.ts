@@ -64,6 +64,12 @@ export interface AccountsClientOptions {
    * 127.0.0.1. `'random'` picks a private address for this client. Default: $TESTKIT_FORWARDED_FOR.
    */
   forwardedFor?: string | null;
+  /**
+   * Where the account site answers, when a stack has one in front (default $ACCOUNTS_SITE_URL). The
+   * browser stand-in then calls the API the way pages do, through `{siteUrl}/api/v1/*`. Without it,
+   * every call goes straight to the backend.
+   */
+  siteUrl?: string | null;
 }
 
 /** A random address in 10.0.0.0/8 (for X-Forwarded-For in tests). */
@@ -73,7 +79,10 @@ export function randomPrivateIp(): string {
 }
 
 export class AccountsClient {
+  /** The backend (accounts-api): where programs call. */
   readonly url: string;
+  /** The account site, or null when the stack has none. */
+  readonly siteUrl: string | null;
   readonly http: HttpClient;
   /** Headers every request carries (see AccountsClientOptions). */
   readonly headers: Record<string, string>;
@@ -81,6 +90,7 @@ export class AccountsClient {
 
   constructor(url: string = process.env.ACCOUNTS_URL ?? DEFAULT_ACCOUNTS_URL, options: AccountsClientOptions = {}) {
     this.url = url.replace(/\/+$/, '');
+    this.siteUrl = (options.siteUrl === undefined ? process.env.ACCOUNTS_SITE_URL : options.siteUrl)?.replace(/\/+$/, '') || null;
     const forwardedFor = options.forwardedFor === undefined ? (process.env.TESTKIT_FORWARDED_FOR ?? null) : options.forwardedFor;
     this.headers = {
       ...(forwardedFor ? { 'X-Forwarded-For': forwardedFor === 'random' ? randomPrivateIp() : forwardedFor } : {}),
@@ -117,10 +127,16 @@ export class AccountsClient {
     return (await this.meta()).public_url.replace(/\/+$/, '');
   }
 
-  /** Rewrites a URL on the public origin onto the server URL this client talks to. */
+  /** Rewrites a URL Accounts handed out (a page's, or the backend's) onto the address this client reaches it at. */
   async toServerUrl(url: string): Promise<string> {
-    const publicUrl = await this.publicUrl();
-    return url.startsWith(publicUrl) ? `${this.url}${url.slice(publicUrl.length)}` : url;
+    const { public_url, backend_url } = await this.meta();
+    for (const [address, reached] of [
+      [backend_url, this.url],
+      [public_url, this.siteUrl ?? this.url],
+    ] as const) {
+      if (address && new URL(url).origin === new URL(address).origin) return `${reached}${url.slice(new URL(url).origin.length)}`;
+    }
+    return url;
   }
 
   async discovery(): Promise<Record<string, unknown>> {
@@ -506,7 +522,7 @@ export class BrowserSession {
   constructor(accounts: AccountsClient, publicUrl: string, jar: CookieJar = new CookieJar()) {
     this.accounts = accounts;
     this.publicUrl = publicUrl;
-    this.http = new HttpClient({ baseUrl: accounts.url, jar, origin: publicUrl, headers: accounts.headers });
+    this.http = new HttpClient({ baseUrl: accounts.siteUrl ? `${accounts.siteUrl}/api` : accounts.url, jar, origin: publicUrl, headers: accounts.headers });
   }
 
   get jar(): CookieJar {

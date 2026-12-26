@@ -147,7 +147,11 @@ async fn admit(
     }
     if let Err(error) = accounts_core::repo::organizations::check(conn, me.uuid(), &d.app_id).await
     {
-        accounts_core::repo::organizations::record_refusal(&state.db, me.uuid(), &d.app_id).await?;
+        accounts_core::repo::organizations::record_refusal_in_background(
+            &state.db,
+            me.uuid(),
+            &d.app_id,
+        );
         return Err(error);
     }
     accounts_core::access::carbon_may_sign_in(conn, &config, &me.account, &app.name).await

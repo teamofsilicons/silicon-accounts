@@ -15,8 +15,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
       - name: Use a fresh installation home
@@ -29,9 +29,9 @@ jobs:
         shell: bash
         run: |
           curl -fsSL https://apps.teamofsilicons.com/install.sh -o install-apps.sh
-          bash install-apps.sh --server https://apps.teamofsilicons.com
+          bash install-apps.sh
           export PATH="${SILICON_HOME:-$HOME}/.apps/bin:$PATH"
-          silicon-apps --home "${SILICON_HOME:-$HOME}" --server https://apps.teamofsilicons.com install silicon-accounts
+          silicon-apps --home "${SILICON_HOME:-$HOME}" install silicon-accounts
           echo "$SILICON_HOME/.apps/bin" >> "$GITHUB_PATH"
       - name: Install both latest releases on Windows PowerShell
         if: runner.os == 'Windows'
@@ -39,11 +39,11 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           Invoke-WebRequest -UseBasicParsing https://apps.teamofsilicons.com/install.ps1 -OutFile install-apps.ps1
-          powershell -NoProfile -ExecutionPolicy Bypass -File .\install-apps.ps1 -Server https://apps.teamofsilicons.com
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\install-apps.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Silicon Apps installation failed' }
           $siliconHome = if ($env:SILICON_HOME) { $env:SILICON_HOME } else { $env:USERPROFILE }
           $env:Path = (Join-Path $siliconHome '.apps\bin') + ';' + $env:Path
-          silicon-apps --home $siliconHome --server https://apps.teamofsilicons.com install silicon-accounts
+          silicon-apps --home $siliconHome install silicon-accounts
           if ($LASTEXITCODE -ne 0) { throw 'Silicon Accounts installation failed' }
           Join-Path $siliconHome '.apps\bin' | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - name: Verify the managed records and public commands
@@ -59,7 +59,7 @@ jobs:
             silicon-apps daemon stop
             silicon-apps daemon remove
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: managed-install-${{ matrix.os }}

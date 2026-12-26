@@ -10,8 +10,8 @@ use crate::error::{Error, Result};
 use crate::session::AccountSession;
 use crate::types::{
     AppPublic, CliLoginChallenge, Contact, CustodianRequestStatus, DeviceAuthorization, DevicePoll,
-    IdAvailability, Jwks, Meta, OidcDiscovery, ReportReceipt, SiliconSelfCreate,
-    SiliconSelfCreated, TokenResponse,
+    IdAvailability, Jwks, Meta, ReportReceipt, SiliconSelfCreate, SiliconSelfCreated,
+    TokenResponse,
 };
 
 /// The OAuth grant type for exchanging a short-lived token.
@@ -72,20 +72,16 @@ impl AccountsClient {
             .await
     }
 
-    /// `GET /.well-known/jwks.json`: the keys that sign access and id tokens. Cache it and
-    /// fetch again when a token names an unknown `kid`.
+    /// `GET /.well-known/jwks.json`: the keys that sign access and id tokens, together with the
+    /// issuer they belong to ([`Jwks::issuer`]), which [`crate::verify_access_token`] checks.
+    /// Cache it and fetch again when a token names an unknown `kid`.
     pub async fn jwks(&self) -> Result<Jwks> {
-        self.get(self.endpoint(&[".well-known", "jwks.json"]), Auth::None)
-            .await
-    }
-
-    /// `GET /.well-known/openid-configuration`.
-    pub async fn oidc_discovery(&self) -> Result<OidcDiscovery> {
-        self.get(
-            self.endpoint(&[".well-known", "openid-configuration"]),
-            Auth::None,
-        )
-        .await
+        let issuer = self.issuer().await?.to_owned();
+        let mut jwks: Jwks = self
+            .get(self.endpoint(&[".well-known", "jwks.json"]), Auth::None)
+            .await?;
+        jwks.issuer = Some(issuer);
+        Ok(jwks)
     }
 
     /// `GET /v1/federation/providers`: the identity providers whose tokens can sign a
@@ -137,7 +133,8 @@ impl AccountsClient {
     /// `POST /v1/silicons/login` with an assertion signed by one of the Silicon's registered
     /// keys instead of its STK: first-party tokens, like [`AccountsClient::silicon_login`].
     /// `silicon` is its si:id (or uuid); `kid` is the key's id when known (else every key of
-    /// the Silicon is tried). Reads `/v1/meta` first for the assertion's audience.
+    /// the Silicon is tried). The assertion's audience is this Accounts' issuer, so no other
+    /// Accounts accepts it.
     ///
     /// Errors: `invalid_assertion` (401: no live key of the Silicon signed it, or it was used
     /// before), `account_not_active` (403).
@@ -155,9 +152,8 @@ impl AccountsClient {
                 "Pass the si:id (e.g. si:scout).",
             ));
         }
-        let public_url = self.meta().await?.public_url;
-        let audience = format!("{}/v1/oauth/token", public_url.trim_end_matches('/'));
-        let mut body = json!({ "assertion": key.assertion(silicon, &audience, kid, 120) });
+        let audience = self.issuer().await?;
+        let mut body = json!({ "assertion": key.assertion(silicon, audience, kid, 120) });
         if let Some(label) = client_label {
             body["client_label"] = json!(label);
         }

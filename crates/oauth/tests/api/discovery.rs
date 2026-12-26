@@ -14,11 +14,15 @@ async fn the_discovery_document_describes_every_endpoint() {
     assert_eq!(r.status, 200);
     assert_eq!(header(&r, "cache-control"), "public, max-age=300");
     let d = &r.json;
-    let base = ctx.state.settings.public_url.clone();
-    assert_eq!(d["issuer"], base.as_str());
+    // The issuer is the account site's address and stays so wherever the service runs; only the
+    // sign-in page is there, everything a program calls is on this service.
+    let site = ctx.state.settings.public_url.clone();
+    let base = ctx.state.settings.backend_url.clone();
+    assert_ne!(site, base);
+    assert_eq!(d["issuer"], site.as_str());
+    assert_eq!(d["authorization_endpoint"], format!("{site}/authorize"));
     assert_eq!(d["service_documentation"], ctx.state.settings.docs_url);
     for (field, path) in [
-        ("authorization_endpoint", "/authorize"),
         ("token_endpoint", "/v1/oauth/token"),
         ("userinfo_endpoint", "/v1/userinfo"),
         ("jwks_uri", "/.well-known/jwks.json"),

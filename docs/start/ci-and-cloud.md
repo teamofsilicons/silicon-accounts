@@ -81,7 +81,7 @@ because every job on the platform can get a token from the same issuer. A trust 
 Over HTTP it is one call, with the custodian's (or the Silicon's) access token:
 
 ```sh
-curl -s -X POST "$ACCOUNTS_URL/v1/silicons/si:scout/federations" -H "Authorization: Bearer $TOKEN" \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/silicons/si:scout/federations" -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"issuer":"https://token.actions.githubusercontent.com","conditions":{"repository":"acme/scout","ref":"refs/heads/main"},"name":"deploys"}'
 ```
@@ -119,9 +119,9 @@ jobs:
       - name: Install silicon-accounts
         run: |
           curl -fsSL https://apps.teamofsilicons.com/install.sh -o install-apps.sh
-          bash install-apps.sh --server https://apps.teamofsilicons.com --no-startup --no-path
+          bash install-apps.sh --no-startup --no-path
           echo "$HOME/.apps/bin" >> "$GITHUB_PATH"
-          "$HOME/.apps/bin/silicon-apps" --home "$HOME" --server https://apps.teamofsilicons.com install silicon-accounts
+          "$HOME/.apps/bin/silicon-apps" --home "$HOME" install silicon-accounts
 
       - name: Sign in as si:scout
         run: silicon-accounts login --silicon si:scout --federated --github-actions
@@ -168,7 +168,7 @@ The same exchange over HTTP, if you'd rather not install the CLI in the job:
 CI_TOKEN=$(curl -s -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
   "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://accounts.teamofsilicons.com" | jq -r .value)
 
-curl -s -X POST https://accounts.teamofsilicons.com/v1/oauth/token \
+curl -s -X POST https://backend.accounts.teamofsilicons.com/v1/oauth/token \
   -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
   -d subject_token="$CI_TOKEN" \
   -d subject_token_type=urn:ietf:params:oauth:token-type:jwt \
@@ -236,9 +236,9 @@ deploy:
   script:
     - apt-get update -qq && apt-get install -y -qq curl ca-certificates
     - curl -fsSL https://apps.teamofsilicons.com/install.sh -o install-apps.sh
-    - bash install-apps.sh --server https://apps.teamofsilicons.com --no-startup --no-path
+    - bash install-apps.sh --no-startup --no-path
     - export PATH="$HOME/.apps/bin:$PATH"
-    - silicon-apps --home "$HOME" --server https://apps.teamofsilicons.com install silicon-accounts
+    - silicon-apps --home "$HOME" install silicon-accounts
     - silicon-accounts login --silicon si:scout --federated env:SILICON_ID_TOKEN
     - silicon-accounts whoami
 ```
@@ -314,7 +314,7 @@ you pass `--ttl` (60 to 3600). Its claims:
 can. `custodian` is your custodian's uuid. Over HTTP:
 
 ```sh
-curl -s -X POST "$ACCOUNTS_URL/v1/me/identity-tokens" -H "Authorization: Bearer $TOKEN" \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/me/identity-tokens" -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' -d '{"audience":"sts.amazonaws.com","ttl_seconds":900}'
 ```
 
@@ -324,7 +324,8 @@ as `SILICON_UUID`.
 ### AWS
 
 Create an IAM OIDC provider for our issuer once per AWS account, with `sts.amazonaws.com` as its
-audience. AWS reads our discovery document and keys from there:
+audience. AWS reads our discovery document there, and our keys from
+the address it names (`https://backend.accounts.teamofsilicons.com/.well-known/jwks.json`):
 
 ```sh
 aws iam create-open-id-connect-provider \

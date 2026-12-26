@@ -52,7 +52,7 @@ export const journey: Journey = {
         // The page's own Review, then its own re-read of the flow (polling the flow meanwhile would itself move the
         // flow on to its next page, racing the click: the continue names no page, so it would continue that one).
         const continued = page.waitForResponse(response => response.request().method() === "POST" && /\/v1\/flows\/[^/]+\/details\/continue$/.test(new URL(response.url()).pathname), { timeout: 30_000 });
-        const reread = page.waitForResponse(response => response.request().method() === "GET" && /^\/v1\/flows\/[^/]+$/.test(new URL(response.url()).pathname), { timeout: 30_000 });
+        const reread = page.waitForResponse(response => response.request().method() === "GET" && /^\/api\/v1\/flows\/[^/]+$/.test(new URL(response.url()).pathname), { timeout: 30_000 });
         await button(page, "Review").click();
         const pressed = await continued;
         results.check("pressing Review on the page that is gone: the page's continue is answered 409 flow_changed", pressed.status() === 409, `${pressed.status()} ${(await pressed.text()).slice(0, 160)}`);

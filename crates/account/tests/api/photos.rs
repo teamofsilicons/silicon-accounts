@@ -32,7 +32,7 @@ async fn upload_serve_replace_and_remove() {
     assert_status(&r, 201);
     let url = r.json["pfp_url"].as_str().expect("pfp_url").to_string();
     assert!(
-        url.starts_with(&format!("{}/v1/photos/", ctx.state.settings.public_url)),
+        url.starts_with(&format!("{}/v1/photos/", ctx.state.settings.backend_url)),
         "{url}"
     );
     assert_eq!(r.json["me"]["pfp_url"], url);
@@ -463,4 +463,107 @@ async fn revalidation_answers_without_the_bytes() {
     );
     let r = call(&ctx, Req::get(&path).header("if-none-match", &etag)).await;
     assert_error(&r, 404, "photo_not_found");
+}
+
+/// The API got its own address, and saved links stay as they are: the database keeps the account
+/// site's address, everybody sees the API's, and a photo somebody shows is never cleaned up,
+/// whichever version of the service saved the link or does the cleaning.
+#[tokio::test]
+async fn saved_links_stay_and_no_photo_is_lost() {
+    let ctx = TestContext::new().await;
+    let settings = &ctx.state.settings;
+    let carbon = ctx.carbon().await;
+    let app = member_app(&ctx, "photos", &carbon, &[Scope::Profile]).await;
+    let tok = token(&ctx, &carbon).await;
+    let upload = || {
+        call(
+            &ctx,
+            raw(
+                Req::post("/v1/me/photo").bearer(&tok),
+                Some("image/png"),
+                images::png(256, 256),
+            ),
+        )
+    };
+    let saved = async || -> String {
+        sqlx::query_scalar("select pfp_url from accounts where uuid = $1")
+            .bind(&carbon.uuid)
+            .fetch_one(&mut *ctx.conn().await)
+            .await
+            .expect("saved link")
+    };
+    let save = async |url: &str| {
+        sqlx::query("update accounts set pfp_url = $2 where uuid = $1")
+            .bind(&carbon.uuid)
+            .bind(url)
+            .execute(&mut *ctx.conn().await)
+            .await
+            .expect("save");
+    };
+    // The clean-up of the version before the API had its own address: it knows one prefix.
+    let old_version_prunes = async || {
+        sqlx::query(
+            "delete from photos p where p.account_uuid = $1 and not exists ( \
+               select 1 from accounts a where a.pfp_url = $2 || p.id::text and a.status <> 'deleted')",
+        )
+        .bind(&carbon.uuid)
+        .bind(format!("{}/v1/photos/", settings.public_url))
+        .execute(&mut *ctx.conn().await)
+        .await
+        .expect("old prune")
+        .rows_affected()
+    };
+    let prunes = async || {
+        accounts_core::repo::photos::prune(&mut *ctx.conn().await, settings, &carbon.uuid)
+            .await
+            .expect("prune")
+    };
+
+    let r = upload().await;
+    assert_status(&r, 201);
+    let url = r.json["pfp_url"].as_str().expect("pfp_url").to_string();
+    assert!(url.starts_with(&format!("{}/v1/photos/", settings.backend_url)));
+    let site_url = url.replace(&settings.backend_url, &settings.public_url);
+    assert_ne!(site_url, url);
+    assert_eq!(
+        saved().await,
+        site_url,
+        "saved the way an older version reads it"
+    );
+    assert_eq!(r.json["me"]["pfp_url"], url.as_str());
+    let evs = events(&ctx, &app, types::ACCOUNT_UPDATED).await;
+    assert!(
+        evs.iter()
+            .any(|e| e["data"]["account"]["pfp_url"] == url.as_str()),
+        "apps get the address that answers"
+    );
+    assert_eq!(old_version_prunes().await, 0);
+    assert_eq!(prunes().await, 0);
+
+    // Saved by an older version, and by one that saved the API's address: the same photo.
+    for link in [&site_url, &url] {
+        save(link).await;
+        assert_eq!(prunes().await, 0, "{link}");
+        let me = call(&ctx, Req::get("/v1/me").bearer(&tok)).await;
+        assert_eq!(me.json["pfp_url"], url.as_str(), "{link}");
+        // Sending either address back changes nothing.
+        for sent in [&site_url, &url] {
+            let r = call(
+                &ctx,
+                Req::patch("/v1/me")
+                    .bearer(&tok)
+                    .json(json!({"pfp_url": sent})),
+            )
+            .await;
+            assert_status(&r, 200);
+            assert_eq!(r.json["pfp_url"], url.as_str());
+        }
+        assert_status(&call(&ctx, Req::get(&photo_path(&url))).await, 200);
+    }
+
+    // A photo nobody shows any more still goes.
+    save(&site_url).await;
+    let next = upload().await;
+    assert_status(&next, 201);
+    assert_status(&call(&ctx, Req::get(&photo_path(&url))).await, 404);
 }

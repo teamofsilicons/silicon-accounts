@@ -21,6 +21,8 @@ Last updated: 2026-12-26
    menu and docs search can then drop direct Radix).
 2. Clear the remaining tolerated exceptions (eslint-suppressions.json, CSS baseline) as each screen is rebuilt.
 3. Identity screens: `pnpm screens --only account-identity` fails while a real API runs on 8589; run with it stopped.
+4. Run the whole e2e walk against the new addresses (2026-12-26: the suites call /api/v1 and the CLI gets the backend's address,
+   but no stack was started), then have Anil read the two changed links: "API reference" on the landing and API in the footer.
 
 Done 2026-11-28: the shell on Silicon UI 0.7's AppShell, the account row on AccountMenu (Switcher), tokens.css without what 0.7.0 ships.
 

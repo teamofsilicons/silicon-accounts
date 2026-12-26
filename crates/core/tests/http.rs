@@ -287,21 +287,13 @@ async fn app_credentials_and_owners() {
         (404, Some("unknown_app"))
     );
 
-    // Disabled apps can't use their credentials. Verified credentials are cached for 60 s, so
-    // whoever changes an app's status or secret must invalidate the cache.
+    // Disabled apps can't use their credentials, from the very next request on and on every copy of
+    // the service: nothing is remembered in memory.
     ctx.exec(&format!(
         "update apps set status = 'disabled' where app_id = '{}'",
         other.app_id
     ))
     .await;
-    let r = ctx
-        .call(
-            router(),
-            Req::get("/app").basic(&other.app_id, &other_secret),
-        )
-        .await;
-    assert_eq!(r.status, 200, "still cached");
-    ctx.state.app_cache.invalidate(&other.app_id);
     let r = ctx
         .call(
             router(),

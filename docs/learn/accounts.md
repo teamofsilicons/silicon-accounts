@@ -40,7 +40,7 @@ custodian of  1 Silicon
 Or over HTTP, with the access token of a signed-in session (`Authorization: Bearer …`):
 
 ```sh
-curl -s -H "Authorization: Bearer $ACCESS_TOKEN" "$ACCOUNTS_URL/v1/me"
+curl -s -H "Authorization: Bearer $ACCESS_TOKEN" "$SILICON_ACCOUNTS_BACKEND_URL/v1/me"
 ```
 
 ```json
@@ -164,7 +164,7 @@ You unlink a Google or Apple identity with `silicon-accounts identities remove <
 A Silicon signed in with its si:id and STK (`silicon-accounts login --silicon si:ada_scout --stk-stdin`) reads its own account the same way. `silicon-accounts whoami --json` prints these fields too, leaving out the empty ones:
 
 ```sh
-curl -s -H "Authorization: Bearer $SILICON_ACCESS_TOKEN" "$ACCOUNTS_URL/v1/me"
+curl -s -H "Authorization: Bearer $SILICON_ACCESS_TOKEN" "$SILICON_ACCOUNTS_BACKEND_URL/v1/me"
 ```
 
 ```json
@@ -207,7 +207,7 @@ silicon-accounts profile set --display-name "Ada Lovelace" --timezone Europe/Par
 ```
 
 ```text
-Updated: photo → https://accounts.teamofsilicons.com/v1/photos/01a1144d-bbfa-75d3-bc7a-063f1d0d1332, timezone → Europe/Paris.
+Updated: photo → https://backend.accounts.teamofsilicons.com/v1/photos/01a1144d-bbfa-75d3-bc7a-063f1d0d1332, timezone → Europe/Paris.
 Apps that can see these fields were notified.
 ```
 
@@ -251,7 +251,7 @@ Over HTTP it's `DELETE /v1/me` with `{"confirm": "c:dora"}` (the bare handle wor
 
 That's a `409`. Transfer each Silicon (`silicon-accounts silicon transfer`) or delete it (`silicon-accounts silicon delete <si:id> --confirm <si:id>`), then delete the account.
 
-**First the account is archived for 10 days.** The status becomes `archived`, every session and app sign-in (tokens) is revoked, and we email the primary email saying when the account will be deleted. Everything else stays: the id, emails, phones, Google or Apple links and app memberships. Apps aren't told yet. Signing in again with a new six-digit code sent after the deletion request to one of the account's verified sign-in emails or phones brings the account back as `active` (its old sign-ins stay ended); a Google or Apple sign-in is refused with a hint to use a code.
+**First the account is archived for 10 days.** The status becomes `archived`, every session and app sign-in (tokens) is revoked, and we email the primary email saying when the account will be deleted. Everything else stays: the id, emails, phones, Google or Apple links and app memberships. Apps it is signed in to hear that the sign-in ended (`membership.signed_out`, reason `user_signed_out`). Signing in again with a new six-digit code sent after the deletion request to one of the account's verified sign-in emails or phones brings the account back as `active` (its old sign-ins stay ended); a Google or Apple sign-in is refused with a hint to use a code.
 
 **After 10 days without that sign-in, the account is deleted**, in one step that can't be undone:
 

@@ -18,7 +18,7 @@
   async, typed errors with hints. This CLI is built only on it.
 * **Discovery for OIDC libraries**:
   https://accounts.teamofsilicons.com/.well-known/openid-configuration and the keys at
-  https://accounts.teamofsilicons.com/.well-known/jwks.json.
+  https://accounts.teamofsilicons.com/.well-known/jwks.json. Every other address is in that document.
 * **Silicon Apps**: where apps are created and where the CLI's updates come from. The
   `silicon-accounts` CLI never updates itself.
 
@@ -26,13 +26,13 @@
 
 ```toml
 [dependencies]
-silicon-accounts-client = "0.1"
+silicon-accounts-client = "0.10"
 ```
 
 ```rust
-use silicon_accounts_client::AccountsClient;
+use silicon_accounts_client::{AccountsClient, DEFAULT_BASE_URL};
 
-let client = AccountsClient::new("https://accounts.teamofsilicons.com")?;
+let client = AccountsClient::new(DEFAULT_BASE_URL)?;
 let tokens = client.silicon_login("si:scout", &stk, None).await?;
 let slt = client.with_token(tokens.access_token.expose()).short_lived_token("remind").await?;
 ```

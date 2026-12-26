@@ -7,7 +7,7 @@
 import { randomUUID } from "node:crypto";
 import type { BrowserContext, Page } from "@playwright/test";
 import type { Ctx } from "../../context";
-import { api, appAccount, completeDetails, json, newContext, signInWithCode, sleep, startAtApp, type ContextOptions, type DetailsAnswers, type Env, type HostedWalk, type JsonAnswer } from "../../lib";
+import { api, appAccount, completeDetails, json, newContext, signInWithCode, sleep, startAtApp, siteAddress, type ContextOptions, type DetailsAnswers, type Env, type HostedWalk, type JsonAnswer } from "../../lib";
 import { appBasic, freshEmail } from "./_helpers";
 
 /** Polls `probe` until it gives a value (not null, undefined or false), or gives null after `timeoutMs`. */
@@ -23,7 +23,7 @@ export async function until<T>(probe: () => Promise<T | null | undefined | false
 
 /** A call on the account site's /v1 as the Carbon signed in there in this page's browser context (its session, its Origin). */
 export async function siteCall<T = unknown>(page: Page, env: Env, method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<JsonAnswer<T>> {
-  const response = await page.request.fetch(`${env.site}${path}`, {
+  const response = await page.request.fetch(siteAddress(env.site, path), {
     method,
     headers: { origin: env.site, ...(body === undefined ? {} : { "content-type": "application/json" }), ...headers },
     ...(body === undefined ? {} : { data: JSON.stringify(body) }),

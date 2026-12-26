@@ -8,8 +8,9 @@
 //! send stays claimed, so another node, or this one after a restart, retries it once its 60 s
 //! claim ends: delivery is at-least-once, and webhook receivers dedupe by `event_id`.
 //!
-//! The other crates' tasks (sweeps such as custodian-request expiry, import jobs) are aborted at
-//! once; their work is transactional and resumes on the next start.
+//! The import worker stops the same way: after the chunk of rows it is on, it puts its job back in
+//! the queue for another node. The other crates' tasks (sweeps such as custodian-request expiry) are
+//! aborted at once; their work is transactional and resumes on the next start.
 
 use std::time::Duration;
 
@@ -39,14 +40,16 @@ impl std::fmt::Debug for BackgroundTasks {
 /// Starts the background tasks of every crate.
 pub fn spawn_background(state: &AppState) -> BackgroundTasks {
     let (stop, rx) = watch::channel(false);
-    let graceful =
-        accounts_worker::spawn_background_until(state.clone(), accounts_worker::Shutdown::new(rx));
+    let mut graceful = accounts_worker::spawn_background_until(
+        state.clone(),
+        accounts_worker::Shutdown::new(rx.clone()),
+    );
+    graceful.extend(accounts_apps::spawn_background(state.clone(), rx));
     let mut others = Vec::new();
     others.extend(accounts_auth::spawn_background(state.clone()));
     others.extend(accounts_oauth::spawn_background(state.clone()));
     others.extend(accounts_account::spawn_background(state.clone()));
     others.extend(accounts_silicons::spawn_background(state.clone()));
-    others.extend(accounts_apps::spawn_background(state.clone()));
     others.extend(accounts_proofs::spawn_background(state.clone()));
     BackgroundTasks {
         graceful,

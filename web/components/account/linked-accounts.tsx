@@ -26,6 +26,7 @@ import { ProfileAvatar } from "@/components/foundation/avatar/profile-avatar";
 import { Page } from "@/components/foundation/layout/layout";
 import { ApiError } from "@/lib/api/errors";
 import type { LinkedAccount } from "@/lib/api/types";
+import { ADDRESSES } from "@/lib/endpoints";
 import { paths } from "@/lib/navigation";
 import { firstPartySignInUrl, useMe, useMeta } from "@/lib/query/session";
 import {
@@ -89,7 +90,7 @@ export function LinkedAccountsPage({ completedLink }: { completedLink?: string }
   const [message, setMessage] = useState<string | null>(null);
   const accounts = profiles.data?.accounts ?? linked.data?.accounts ?? [];
   const hasPersonal = linked.data?.accounts.some(account => !account.org);
-  const orgsUrl = meta.data?.organizations_url ?? "https://organizations.teamofsilicons.com";
+  const orgsUrl = meta.data?.organizations_url ?? ADDRESSES.organizations;
 
   const beginLink = async () => {
     // Open synchronously so browsers don't block the authentication window after the network round trip.

@@ -5,9 +5,10 @@
  *                    `- [Title](…/docs/<path>.md): description`, grouped Overview / Start / Learn / Reference
  *   /llms-full.txt   every page's Markdown in reading order, each under its title with its address, links made absolute
  *
- * Addresses use the origin the request came to (or ACCOUNTS_PUBLIC_URL), so a local stack's files point at itself.
+ * Addresses use the origin the request came to (or SILICON_ACCOUNTS_URL), so a local stack's files point at itself.
  */
 import "server-only";
+import { accountsUrl } from "../endpoints";
 import { docs, type DocPage } from "./content";
 import { resolveLink, rewriteRelativeLinks } from "./links";
 import { CANONICAL_ORIGIN, DOCS_BASE, GITHUB_PUBLISHED, SECTIONS } from "./site";
@@ -15,18 +16,12 @@ import { CANONICAL_ORIGIN, DOCS_BASE, GITHUB_PUBLISHED, SECTIONS } from "./site"
 const HOST = /^[A-Za-z0-9.-]+(?::\d{1,5})?$/;
 
 /**
- * The public origin for absolute links: ACCOUNTS_PUBLIC_URL when the server has it, else the host the request came to
+ * The public origin for absolute links: SILICON_ACCOUNTS_URL when the server has it, else the host the request came to
  * (X-Forwarded-Host / X-Forwarded-Proto from a load balancer, then Host), else https://accounts.teamofsilicons.com.
  */
 export function publicOrigin(headers: Headers, requestUrl: string): string {
-  const configured = process.env.ACCOUNTS_PUBLIC_URL?.trim();
-  if (configured) {
-    try {
-      return new URL(configured).origin;
-    } catch {
-      // Not a URL: ignore it.
-    }
-  }
+  const configured = accountsUrl();
+  if (configured) return new URL(configured).origin;
   const host = (headers.get("x-forwarded-host") ?? headers.get("host") ?? "").split(",")[0]!.trim();
   if (host && HOST.test(host)) {
     let protocol = (headers.get("x-forwarded-proto") ?? "").split(",")[0]!.trim();

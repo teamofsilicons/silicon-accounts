@@ -6,10 +6,10 @@
 #   scripts/journeys.sh                 build, start a stack with a new database, run every journey,
 #                                       stop the stack, drop the database. API only: browsers, apps
 #                                       and the CLI talk to accounts-api directly (no site in front)
-#   scripts/journeys.sh --proxy         the same through scripts/dev-proxy.mjs, which forwards
-#                                       /v1/* and /.well-known/* exactly like the Next.js site's
-#                                       rewrites: every call (cookies, Set-Cookie, Location, Origin,
-#                                       X-Forwarded-For, Apple's form_post) crosses the proxy
+#   scripts/journeys.sh --proxy         browsers' calls go through scripts/dev-proxy.mjs, which passes on
+#                                       what the Next.js site passes on, so cookies, Set-Cookie,
+#                                       Location, Origin and Apple's form_post cross a proxy. Apps and
+#                                       the CLI still call accounts-api
 #   scripts/journeys.sh --next          the same through the real Next.js site (web/ must have it;
 #                                       add --prod for a production build)
 #   scripts/journeys.sh c e-import      only the journeys whose file name starts with these
@@ -59,7 +59,7 @@ export NEXT_DIST_DIR=".next-$BASE"
 export DEVELOPER_NEXT_DIST_DIR=".next-$BASE"
 export ACCOUNTS_DB_NAME="${JOURNEYS_DB_NAME:-accounts_journeys_$BASE}"
 export ACCOUNTS_TRUST_FORWARDED_FOR=true
-unset ACCOUNTS_PUBLIC_URL ACCOUNTS_EXTRA_ALLOWED_ORIGINS ACCOUNTS_WEB_DIST ACCOUNTS_IRIS_BASE_URL ACCOUNTS_DEVELOPER_URL
+unset ACCOUNTS_PUBLIC_URL SILICON_ACCOUNTS_BACKEND_URL ACCOUNTS_EXTRA_ALLOWED_ORIGINS ACCOUNTS_IRIS_BASE_URL SILICON_DEVELOPERS_URL
 export ACCOUNTS_DEVELOPER_DIR="${ACCOUNTS_DEVELOPER_DIR:-$(dirname "$ROOT")/silicon-developers}"
 case "$ACCOUNTS_DEVELOPER_DIR" in /*) ;; *) ACCOUNTS_DEVELOPER_DIR="$ROOT/$ACCOUNTS_DEVELOPER_DIR" ;; esac
 PG_BIN="${PG_BIN:-/opt/homebrew/opt/postgresql@16/bin}"
@@ -68,14 +68,14 @@ TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/target}"
 case "$TARGET_DIR" in /*) ;; *) TARGET_DIR="$ROOT/$TARGET_DIR" ;; esac
 
 # Where the journeys (browser stand-ins, apps, the CLI) reach Silicon Accounts, and its public URL.
+CALLS_URL="http://127.0.0.1:$ACCOUNTS_API_PORT"
 if [ "$MODE" = none ]; then
-  CALLS_URL="http://127.0.0.1:$ACCOUNTS_API_PORT"
+  SITE_URL=""
   PUBLIC_URL="http://localhost:$ACCOUNTS_API_PORT"
 else
-  CALLS_URL="http://127.0.0.1:$BASE"
+  # The browser stand-ins go through the site; apps and the CLI call the backend, as in production.
+  SITE_URL="http://127.0.0.1:$BASE"
   PUBLIC_URL="http://localhost:$BASE"
-  # The fake apps' server-to-server calls cross the front too.
-  export TESTKIT_ACCOUNTS_URL="$CALLS_URL"
 fi
 
 teardown() {
@@ -96,12 +96,13 @@ trap teardown EXIT
 echo
 case "$MODE" in
   none) echo "journeys: API only — every call goes straight to accounts-api at $CALLS_URL" ;;
-  proxy) echo "journeys: through scripts/dev-proxy.mjs at $CALLS_URL (forwarding to accounts-api on :$ACCOUNTS_API_PORT)" ;;
-  next) echo "journeys: through the Next.js site at $CALLS_URL (proxying to accounts-api on :$ACCOUNTS_API_PORT)" ;;
+  proxy) echo "journeys: browsers through scripts/dev-proxy.mjs at $SITE_URL, everything else to accounts-api at $CALLS_URL" ;;
+  next) echo "journeys: browsers through the Next.js site at $SITE_URL, everything else to accounts-api at $CALLS_URL" ;;
 esac
 ACCOUNTS_URL="$CALLS_URL" \
+ACCOUNTS_SITE_URL="$SITE_URL" \
 ACCOUNTS_PUBLIC_URL="$PUBLIC_URL" \
-ACCOUNTS_DEVELOPER_URL="http://localhost:$DEVELOPER_PORT" \
+SILICON_DEVELOPERS_URL="http://localhost:$DEVELOPER_PORT" \
 ACCOUNTS_API_DIRECT_URL="http://127.0.0.1:$ACCOUNTS_API_PORT" \
 JOURNEYS_FRONT="$MODE" \
 MOCK_OIDC_URL="http://127.0.0.1:$MOCK_OIDC_PORT" \

@@ -187,8 +187,8 @@ account crate) reads revocations from `proof_families`, so it shows every one of
 
 ### Verification cost
 
-The verifying app's credentials are checked through the core's 60 s in-memory credential
-cache; then one query: `proof_tokens` (PK) → `proof_families` (PK) → `apps` (PK), plus
+The verifying app is read by primary key and its secret compared as an HMAC, on every call, so a
+replaced secret stops at once on every copy; then one query: `proof_tokens` (PK) → `proof_families` (PK) → `apps` (PK), plus
 `silicon-accounts`, `memberships` and `token_families` by primary key for User verification (checked with `EXPLAIN
 ANALYZE` on 50k proofs: only primary-key index scans, 0.03 ms execution). Measured in-process
 (`tests/perf.rs`, debug build, local Postgres 16): 2,000 sequential verifies p50 ≈ 0.16 ms,

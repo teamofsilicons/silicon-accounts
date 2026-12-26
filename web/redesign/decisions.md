@@ -772,3 +772,10 @@ Show one compact, borderless Permissions list with selectable rows first and loc
 
 - Every front end moved to Vercel (the CTO's decision). Merging to main publishes the account site, so merge only what may go live.
   The server keeps the Rust services and the API's routing (deploy/README.md).
+
+## Addresses · 2026-12-26
+
+- Every Silicon app has a page address and a backend address, set as `SILICON_<APP>_URL` and `SILICON_<APP>_BACKEND_URL`.
+  This site calls its API through its own `/api/v1` and never sends cookies to the backend's address. Why: the pages are
+  on Vercel and the services on our server, and cookies stay on one host.
+- One file holds the addresses (`lib/endpoints.ts`), read at run time. No second names for old addresses or settings.

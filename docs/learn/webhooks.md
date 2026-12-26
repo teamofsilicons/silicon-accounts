@@ -344,6 +344,7 @@ Sent to one app when the account's sign-in there ends but the account doesn't le
 | `stk_rotated` | the Silicon's custodian rotated its STK, which ends every sign-in of the Silicon: every app it was signed into gets this |
 | `refresh_token_reuse` | the app presented a refresh token that was already used, so that sign-in was revoked as a precaution |
 | `authorization_code_reuse` | an authorization code was exchanged twice, so the tokens issued from it were revoked |
+| `user_signed_out` | the Carbon ended all their sign-ins at once; asking to [delete the account](accounts.md#deleting-an-account) does that |
 | `session_revoked` | the sign-in came from a short-lived token that a Silicon's CI sign-in minted, and that CI trust was removed, which ends every sign-in it started ([CI and cloud](../start/ci-and-cloud.md#what-an-app-sign-in-from-ci-lasts)) |
 
 ```json

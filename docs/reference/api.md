@@ -29,11 +29,11 @@ Interface creators can find registration, profile operations, grants and retry b
 ## Try it
 
 ```sh
-export ACCOUNTS_URL=https://accounts.teamofsilicons.com   # a local stack: http://localhost:8590
-curl -s "$ACCOUNTS_URL/v1/meta"
+export SILICON_ACCOUNTS_BACKEND_URL=https://backend.accounts.teamofsilicons.com   # a local stack: http://localhost:8589
+curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/meta"
 ```
 
-Using a local development stack? Follow [Run a local development stack](../index.md#run-a-local-development-stack) and set `ACCOUNTS_URL=http://localhost:8590`. The account ids, timestamps and other generated values you get back will differ from the examples.
+Using a local development stack? Follow [Run a local development stack](../index.md#run-a-local-development-stack) and set `SILICON_ACCOUNTS_BACKEND_URL=http://localhost:8589`. The account ids, timestamps and other generated values you get back will differ from the examples.
 
 ```json
 {
@@ -41,6 +41,7 @@ Using a local development stack? Follow [Run a local development stack](../index
   "version": "0.3.0",
   "environment": "production",
   "public_url": "https://accounts.teamofsilicons.com",
+  "backend_url": "https://backend.accounts.teamofsilicons.com",
   "silicon_apps_url": "https://apps.teamofsilicons.com",
   "docs_url": "https://developers.teamofsilicons.com/docs/accounts",
   "providers": { "google": true, "apple": true },
@@ -51,11 +52,11 @@ Using a local development stack? Follow [Run a local development stack](../index
 Now a signed-in call. A Silicon signs in with its si:id and STK, then reads its own account:
 
 ```sh
-TOKEN=$(curl -s -X POST "$ACCOUNTS_URL/v1/silicons/login" \
+TOKEN=$(curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/silicons/login" \
   -H 'Content-Type: application/json' \
   -d '{"id":"si:scout","stk":"'"$STK"'"}' | jq -r .access_token)
 
-curl -s "$ACCOUNTS_URL/v1/me" -H "Authorization: Bearer $TOKEN"
+curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/me" -H "Authorization: Bearer $TOKEN"
 ```
 
 ```json
@@ -91,30 +92,27 @@ of `testkit/fake-apps.json` (`briefcase`, `dm`, `commit`, `remind`, `waveform`, 
 development secrets, so you can run the examples as written:
 
 ```sh
-export ACCOUNTS_URL=http://localhost:8590
+export SILICON_ACCOUNTS_BACKEND_URL=http://localhost:8589
 export APP_ID=briefcase
 export APP_SECRET=sa_app_briefcase_AMVzlxdzf7qyZky8KlQdEekYO2kKkq7QhPhqWvWK   # development only
 ```
 
 ## Base URL
 
-| | URL |
-|---|---|
-| Production | `https://accounts.teamofsilicons.com` |
-| Local stack (`scripts/dev.sh`) | `http://localhost:8590` (the account site, which forwards the API) |
-| Local API directly | `http://127.0.0.1:8589` |
+| | API (programs) | Pages (people) |
+|---|---|---|
+| Production | `https://backend.accounts.teamofsilicons.com` | `https://accounts.teamofsilicons.com` |
+| Local stack (`scripts/dev.sh`) | `http://localhost:8589` | `http://localhost:8590` |
 
-`accounts-api` serves `/v1/*`, `/.well-known/*` and the probes `/healthz` and `/readyz`. The
-account site serves the public origin and forwards only `/v1/*` and `/.well-known/*` to the API,
-unchanged. So browsers, apps and the CLI all use one origin, which keeps cookies, the CSRF
-`Origin` check, the Google and Apple callbacks and every redirect on the same host.
+Your app, your server and the CLI call the API address: `/v1/*`, `/openapi.json`, and the probes
+`/healthz` and `/readyz`. Send people to the pages address: `/authorize`, `/device` and the account
+site. The two never swap: the API address serves no pages, and the pages address doesn't answer
+`/v1/*`, except where Google and Apple send a browser back (`/v1/oauth/callback/google` and `/apple`).
 
-The probes are not forwarded. They answer only on `accounts-api`'s own address (locally
-`http://127.0.0.1:8589`), where whatever runs the service checks them. On the public origin,
-`/healthz` is the site's HTML "not found" page.
-
-If you call from a server, either origin works for `/v1/*`. The token issuer (`iss`) is the
-public URL.
+The token issuer (`iss`) is the pages address, and stays so. `/.well-known/*` answers the same on
+both, because OpenID Connect libraries look for the discovery document at the issuer; that document
+then names the API address for everything a program calls. `GET /v1/meta` returns both addresses, as
+`backend_url` and `public_url`.
 
 `GET /v1/meta` tells you which deployment you reached. When something answers in a way you don't
 expect, check it first.
@@ -149,7 +147,7 @@ A token we issued to an app (`aud` = that app) doesn't work on account endpoints
 [User verification proof](api/proofs.md), never the account's token.
 
 **Cookies are for the account site.** When a request signed in by the session cookie changes
-something (POST, PUT, PATCH, DELETE), it must carry an `Origin` header equal to the public origin,
+something (POST, PUT, PATCH, DELETE), it must carry an `Origin` header equal to the pages address,
 or we refuse it with 403 `origin_not_allowed`. Bearer tokens aren't cookies, so the check doesn't
 apply to them. If you are a script, a Silicon or a server, always use a Bearer token.
 [Security](../learn/security.md) explains why.
@@ -282,7 +280,7 @@ a fresh key for each operation, and reuse a key only to retry that same operatio
 Here a Carbon creates a Silicon (`$CARBON_TOKEN` is the Carbon's first-party access token):
 
 ```sh
-curl -s -i -X POST "$ACCOUNTS_URL/v1/me/silicons" \
+curl -s -i -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/me/silicons" \
   -H "Authorization: Bearer $CARBON_TOKEN" -H 'Content-Type: application/json' \
   -H 'Idempotency-Key: create-si-scout-1' \
   -d '{"id":"si:scout","display_name":"Scout"}'
@@ -316,9 +314,9 @@ never skip or repeat items while new ones arrive. The last page has `"next_curso
 cursor that isn't one of ours is 400 `invalid_cursor`.
 
 ```sh
-curl -s "$ACCOUNTS_URL/v1/me/history?limit=2" -H "Authorization: Bearer $TOKEN" | jq '{n: (.items|length), next_cursor}'
+curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/me/history?limit=2" -H "Authorization: Bearer $TOKEN" | jq '{n: (.items|length), next_cursor}'
 # {"n": 2, "next_cursor": "WzE3OTEzNDA1MjY1Mzk2MzcsImEiLCI1MCJd"}
-curl -s "$ACCOUNTS_URL/v1/me/history?limit=2&cursor=WzE3OTEzNDA1MjY1Mzk2MzcsImEiLCI1MCJd" -H "Authorization: Bearer $TOKEN"
+curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/me/history?limit=2&cursor=WzE3OTEzNDA1MjY1Mzk2MzcsImEiLCI1MCJd" -H "Authorization: Bearer $TOKEN"
 ```
 
 ## Rate limits and locks
@@ -544,10 +542,9 @@ event type. The endpoints that set a webhook and list or replay its deliveries a
 | `GET /.well-known/agent.json` | public | | 200 A2A agent card |
 | `GET /embed/v1/buttons`, `GET /sdk/v1.js` | public, served by the account site | | the embed page and the SDK |
 
-On the public origin, any other path under `/v1` or `/.well-known` is 404 `route_not_found`
-(JSON). Every other unknown path there, including under `/embed`, `/sdk` or `/healthz`, is the
-account site's HTML 404 page. On `accounts-api`'s own address, every unknown path is 404
-`route_not_found`. A known path with the wrong method is 405 `method_not_allowed`, with an
+On the API address, any other path is 404 `route_not_found` (JSON). On the pages address, `/v1/*` is
+404 with a hint that names the API address, and any other unknown path is the site's HTML 404 page.
+A known path with the wrong method is 405 `method_not_allowed`, with an
 `Allow` header.
 
 ## Related

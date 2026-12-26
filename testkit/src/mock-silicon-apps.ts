@@ -1,5 +1,5 @@
 // mock-silicon-apps: a local stand-in for the Silicon Apps API, the developer site's publishing upstream
-// (APPS_API_URL). scripts/dev.sh points every stack's developer site here unless it runs the real Apps API
+// (SILICON_APPS_BACKEND_URL). scripts/dev.sh points every stack's developer site here unless it runs the real Apps API
 // (--apps=on), so the apps workspace loads on any stack and nothing leaves the machine.
 //
 // It knows no apps: the signed-in account's list (GET /v1/apps?mine=true) and its invitations are empty, the public
@@ -37,7 +37,7 @@ export interface MockSiliconAppsOptions {
 }
 
 export interface MockSiliconApps {
-  /** The value for the developer site's APPS_API_URL, e.g. http://127.0.0.1:8596. */
+  /** The value for the developer site's SILICON_APPS_BACKEND_URL, e.g. http://127.0.0.1:8596. */
   url: string;
   port: number;
   requests(): SiliconAppsRequest[];

@@ -21,7 +21,7 @@ Here DM is the **issuing app** and Briefcase is the **receiving app**. Getting t
 
 ```bash
 curl -s -u "dm:$DM_APP_SECRET" \
-  -X POST https://accounts.teamofsilicons.com/v1/proofs/user-verification \
+  -X POST https://backend.accounts.teamofsilicons.com/v1/proofs/user-verification \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: user_verification-save-file-42" \
   -d '{
@@ -104,7 +104,7 @@ How the proof travels is up to you and the receiving app. The apps in these docs
 ```bash
 REFRESH_TOKEN=sapr_i4mi1RhAyCA0lC2A2y09yuftwYQheM5rusxeBeo0IZg
 curl -s -u "dm:$DM_APP_SECRET" \
-  -X POST https://accounts.teamofsilicons.com/v1/proofs/refresh \
+  -X POST https://backend.accounts.teamofsilicons.com/v1/proofs/refresh \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: refresh-$(printf '%s' "$REFRESH_TOKEN" | shasum -a 256 | cut -c1-32)" \
   -d '{"proof_refresh_token":"'"$REFRESH_TOKEN"'","access_ttl_seconds":300}'
@@ -139,7 +139,7 @@ You get `200 OK` with the same shape and the same `proof_id`, a new `proof_token
 
 ```bash
 curl -s -o /dev/null -w "%{http_code}\n" -u "dm:$DM_APP_SECRET" \
-  -X POST https://accounts.teamofsilicons.com/v1/proofs/revoke \
+  -X POST https://backend.accounts.teamofsilicons.com/v1/proofs/revoke \
   -H "Content-Type: application/json" \
   -d '{"proof_id":"01a11436-36b5-741b-8aa3-9c30527a2e54"}'
 ```
@@ -166,7 +166,7 @@ Your app's proofs, newest first. Filter with `kind` (`user_verification` or `app
 
 ```bash
 curl -s -u "dm:$DM_APP_SECRET" \
-  "https://accounts.teamofsilicons.com/v1/apps/dm/proofs?kind=user_verification&limit=1"
+  "https://backend.accounts.teamofsilicons.com/v1/apps/dm/proofs?kind=user_verification&limit=1"
 ```
 
 ```json
@@ -221,11 +221,11 @@ This uses `fetch`, `btoa` and `node:crypto`, and runs in Node.js 18+, Deno and B
 ```ts
 import { createHash } from "node:crypto";
 
-const ACCOUNTS_URL = process.env.ACCOUNTS_URL ?? "https://accounts.teamofsilicons.com";
+const ACCOUNTS_BACKEND_URL = process.env.SILICON_ACCOUNTS_BACKEND_URL ?? "https://backend.accounts.teamofsilicons.com";
 const DM_AUTH = "Basic " + btoa(`dm:${process.env.DM_APP_SECRET}`);
 
 async function accounts(path: string, body: unknown, idempotencyKey?: string) {
-  const res = await fetch(`${ACCOUNTS_URL}${path}`, {
+  const res = await fetch(`${ACCOUNTS_BACKEND_URL}${path}`, {
     method: "POST",
     headers: {
       authorization: DM_AUTH,
@@ -280,7 +280,8 @@ use silicon_accounts_client::{AccountsClient, IssueUserVerification, ProofRef};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let url = std::env::var("ACCOUNTS_URL").unwrap_or_else(|_| "https://accounts.teamofsilicons.com".into());
+    let url = std::env::var("SILICON_ACCOUNTS_BACKEND_URL")
+        .unwrap_or_else(|_| "https://backend.accounts.teamofsilicons.com".into());
     let client = AccountsClient::new(url)?;
     let dm = client.as_app("dm", std::env::var("DM_APP_SECRET")?);
 

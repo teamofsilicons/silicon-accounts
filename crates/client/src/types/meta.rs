@@ -22,9 +22,16 @@ pub struct Meta {
     /// `development`, `test` or `production`.
     #[serde(default, deserialize_with = "lenient_string")]
     pub environment: String,
-    /// The public URL (token issuer).
+    /// The account site, where people open pages.
     #[serde(default, deserialize_with = "lenient_string")]
     pub public_url: String,
+    /// The backend, where API calls go (absent on servers that don't report it).
+    #[serde(
+        default,
+        deserialize_with = "lenient_opt_string",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub backend_url: Option<String>,
     /// Where apps are created.
     #[serde(default, deserialize_with = "lenient_string")]
     pub silicon_apps_url: String,
@@ -106,12 +113,23 @@ pub struct Jwks {
     /// The signing keys.
     #[serde(default, deserialize_with = "lenient_vec")]
     pub keys: Vec<Jwk>,
+    /// The issuer whose tokens these keys sign. [`AccountsClient::jwks`](crate::AccountsClient::jwks)
+    /// fills it in; the published key set doesn't say it, so a set you parsed yourself has none.
+    #[serde(
+        default,
+        deserialize_with = "lenient_opt_string",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub issuer: Option<String>,
 }
 
 impl Jwks {
-    /// Creates a key set.
-    pub fn new(keys: Vec<Jwk>) -> Self {
-        Self { keys }
+    /// The key set of `issuer`.
+    pub fn new(issuer: impl Into<String>, keys: Vec<Jwk>) -> Self {
+        Self {
+            keys,
+            issuer: Some(issuer.into()),
+        }
     }
 
     /// The key with this `kid`.

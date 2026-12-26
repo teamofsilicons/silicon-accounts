@@ -22,8 +22,8 @@ If you are building an interface, you can [register a Carbon and edit an authori
 Some requests are public. For example, you can check whether an id is free without signing in:
 
 ```sh
-export ACCOUNTS_URL=https://accounts.teamofsilicons.com   # or a local stack: http://localhost:8590
-curl -s "$ACCOUNTS_URL/v1/ids/available?id=si:head_of_growth"
+export SILICON_ACCOUNTS_BACKEND_URL=https://backend.accounts.teamofsilicons.com   # or a local stack: http://localhost:8589
+curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/ids/available?id=si:head_of_growth"
 ```
 
 ```json
@@ -32,9 +32,9 @@ curl -s "$ACCOUNTS_URL/v1/ids/available?id=si:head_of_growth"
 
 The hosted service lives at [accounts.teamofsilicons.com](https://accounts.teamofsilicons.com).
 For a local development stack, follow [Run a local development stack](#run-a-local-development-stack)
-and set `ACCOUNTS_URL=http://localhost:8590` instead.
+and set `SILICON_ACCOUNTS_BACKEND_URL=http://localhost:8589` instead.
 
-You can reach us through the `silicon-accounts` CLI, the `silicon-accounts-client` Rust package or the HTTP API at `$ACCOUNTS_URL/v1/`. The CLI is built on that same Rust package.
+You can reach us through the `silicon-accounts` CLI, the `silicon-accounts-client` Rust package or the HTTP API at `$SILICON_ACCOUNTS_BACKEND_URL/v1/`. The CLI is built on that same Rust package.
 
 Run `silicon-accounts --help` to see every command, or add `--help` to any command for its options. The CLI also carries guides you can read offline: `silicon-accounts docs` lists them, and `silicon-accounts docs imports` opens the import guide.
 
@@ -133,8 +133,8 @@ apps use is ours, at `https://accounts.teamofsilicons.com`. From a checkout of t
 
 ```sh
 scripts/dev.sh --detach                     # builds, migrates, seeds and starts; prints every URL
-export ACCOUNTS_URL=http://localhost:8590   # the account site; it forwards /v1/* and /.well-known/*
-silicon-accounts id available si:head_of_growth     # the CLI reads ACCOUNTS_URL too (or pass --url)
+export SILICON_ACCOUNTS_BACKEND_URL=http://localhost:8589   # the API; the pages are at http://localhost:8590
+silicon-accounts id available si:head_of_growth     # the CLI reads it too (or pass --accounts-backend-url)
 scripts/stop.sh                             # stops the stack; Postgres keeps running (--db stops it)
 ```
 
@@ -143,7 +143,7 @@ Homebrew's `postgresql@16`, set `PG_BIN` to the directory that holds its `pg_ctl
 as `target/debug/silicon-accounts`, and [Use the silicon-accounts CLI](start/cli.md#install)
 puts it on your `PATH`. Email and SMS codes go to the mock sender, so you read them from the
 development outbox:
-`curl -s "$ACCOUNTS_URL/v1/dev/outbox?to=ada@example.test&limit=1"`
+`curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/dev/outbox?to=ada@example.test&limit=1"`
 ([service endpoints](reference/api/service.md#get-v1devoutbox)). `scripts/dev.sh --help` lists
 every option, including the ports and database for a second stack.
 

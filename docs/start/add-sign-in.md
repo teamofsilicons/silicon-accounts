@@ -21,25 +21,25 @@ Adding sign-in to your app takes three steps. You register the address your user
 We handle every page in between: email codes, phone codes, Google, Apple and first-time account setup. We also keep the list of everyone who has signed in to your app.
 
 ```sh
-export ACCOUNTS_URL=https://accounts.teamofsilicons.com   # or a local stack: http://localhost:8590
+export SILICON_ACCOUNTS_BACKEND_URL=https://backend.accounts.teamofsilicons.com   # or a local stack: http://localhost:8589
 export ACCOUNTS_APP_ID=briefcase                 # your app_id
 export ACCOUNTS_APP_SECRET=sa_app_briefcase_…    # your app secret: server side only
 
 # 1. Register where sign-ins may come back to. Arrays replace: send the whole list.
 curl -s -X PATCH -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" \
-  "$ACCOUNTS_URL/v1/apps/$ACCOUNTS_APP_ID/signin-config" \
+  "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$ACCOUNTS_APP_ID/signin-config" \
   -H 'Content-Type: application/json' \
   -d '{"redirect_uris": ["http://localhost:3000/callback"]}'
 
 # 2. Send a browser here (state and PKCE are explained on the next page):
-#    $ACCOUNTS_URL/authorize?app_id=briefcase&redirect_uri=http%3A%2F%2Flocalhost%3A3000%2Fcallback
+#    $SILICON_ACCOUNTS_URL/authorize?app_id=briefcase&redirect_uri=http%3A%2F%2Flocalhost%3A3000%2Fcallback
 #      &response_type=code&scope=email&state=<random>&code_challenge=<S256 of verifier>&code_challenge_method=S256
 #    It comes back to http://localhost:3000/callback?code=sac_…&state=<the same random>
 
 # 3. Exchange the code from your server (single use, 2 minutes).
 CODE=sac_KjpuMF137oQt0PoSfQ_fhS7IdoE64Cs600N9PcasFhc    # from ?code= on your redirect URI
 CODE_VERIFIER=E15DM7MQnflo3tekdOzGQsyGGg_PvzC7c4SEUNCivQI # the PKCE verifier kept for this sign-in
-curl -s -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" "$ACCOUNTS_URL/v1/oauth/token" \
+curl -s -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" "$SILICON_ACCOUNTS_BACKEND_URL/v1/oauth/token" \
   -d grant_type=authorization_code -d "code=$CODE" \
   -d redirect_uri=http://localhost:3000/callback -d "code_verifier=$CODE_VERIFIER"
 ```
@@ -152,7 +152,7 @@ silicon-accounts login --app briefcase      # run by the Silicon: prints slt_…
 Your server exchanges it like a code, with your app's credentials:
 
 ```sh
-curl -s -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" "$ACCOUNTS_URL/v1/oauth/token" \
+curl -s -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" "$SILICON_ACCOUNTS_BACKEND_URL/v1/oauth/token" \
   -d grant_type=urn:silicon:params:oauth:grant-type:slt \
   -d slt=slt_EU9dimsSJbNOiICVwz_631KjzBStkrX80nwoV-9pHWQ
 ```
@@ -204,14 +204,14 @@ secret, because a secret shipped inside a CLI isn't secret.
 Turn it on once, as the app or one of its authors:
 
 ```sh
-curl -s -X PATCH "$ACCOUNTS_URL/v1/apps/$APP_ID/signin-config" -u "$APP_ID:$APP_SECRET" \
+curl -s -X PATCH "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$APP_ID/signin-config" -u "$APP_ID:$APP_SECRET" \
   -H 'Content-Type: application/json' -d '{"device_flow": true}'
 ```
 
 Then your tool starts a sign-in with your `app_id` and nothing else, and shows the code:
 
 ```sh
-curl -s -X POST "$ACCOUNTS_URL/v1/device/authorize" \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/device/authorize" \
   -d client_id="$APP_ID" -d scope=email -d client_label="notes CLI on build-box"
 ```
 
@@ -230,7 +230,7 @@ Print something like "Open https://accounts.teamofsilicons.com/device and enter 
 then poll every `interval` seconds until the Carbon decides:
 
 ```sh
-curl -s -X POST "$ACCOUNTS_URL/v1/oauth/token" \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/oauth/token" \
   -d grant_type=urn:ietf:params:oauth:grant-type:device_code \
   -d device_code="$DEVICE_CODE" -d client_id="$APP_ID"
 ```
@@ -283,7 +283,7 @@ Without a backend, the CLI exchanges the token itself:
 
 ```sh
 SLT=$(silicon-accounts login --app notes -q)
-curl -s "$ACCOUNTS_URL/v1/oauth/token" \
+curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/oauth/token" \
   -d grant_type=urn:silicon:params:oauth:grant-type:slt -d client_id=notes -d "slt=$SLT"
 ```
 
@@ -326,7 +326,7 @@ curl -s -X POST https://notes.example/api/silicon-login \
 Your backend exchanges it with the app secret, which never leaves the backend:
 
 ```sh
-curl -s -u "notes:$NOTES_APP_SECRET" "$ACCOUNTS_URL/v1/oauth/token" \
+curl -s -u "notes:$NOTES_APP_SECRET" "$SILICON_ACCOUNTS_BACKEND_URL/v1/oauth/token" \
   -d grant_type=urn:silicon:params:oauth:grant-type:slt -d "slt=$SLT"
 ```
 
@@ -345,7 +345,7 @@ use silicon_accounts_client::{AccountsClient, TokenSource};
 
 #[tokio::main]
 async fn main() -> silicon_accounts_client::Result<()> {
-    let client = AccountsClient::new("https://accounts.teamofsilicons.com")?;
+    let client = AccountsClient::new("https://backend.accounts.teamofsilicons.com")?;
     // The job's OIDC token (the workflow needs `permissions: id-token: write`).
     let source = TokenSource::GithubActions { audience: "https://accounts.teamofsilicons.com".into() };
     let ci_token = source.read().await?;

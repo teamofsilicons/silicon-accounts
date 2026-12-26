@@ -20,6 +20,7 @@ use crate::cli::{
     ImportArgs, ImportCommand, ImportFormat, ProofCommand, TokenCommand,
 };
 use crate::ctx::{AppSelection, Ctx, StoredApp};
+use crate::endpoints::{APPS_SITE, DEVELOPERS_SITE};
 use crate::error::{CliError, CliResult, EXIT_FAILURE, EXIT_INVALID};
 use crate::home;
 use crate::output::{Outcome, kv, stamp, table, to_json, when};
@@ -437,14 +438,14 @@ async fn use_app(
     };
     let client = ctx.app_client(&selection).await?;
     let details = client.app().await?;
-    let (url, _) = ctx.url()?;
+    let (url, _) = ctx.backend_url()?;
     if secret.is_some() {
         home::write_json(
             &path,
             &StoredApp {
                 app_id: app_id.clone(),
                 app_secret: secret.clone(),
-                url: Some(url),
+                url,
                 saved_at: OffsetDateTime::now_utc(),
             },
         )?;
@@ -505,7 +506,7 @@ async fn list_owned(ctx: &Ctx) -> CliResult<Outcome> {
 async fn new_app(ctx: &Ctx, no_browser: bool) -> CliResult<Outcome> {
     let meta = ctx.client()?.meta().await?;
     let url = if meta.silicon_apps_url.is_empty() {
-        "https://apps.teamofsilicons.com".to_owned()
+        APPS_SITE.to_owned()
     } else {
         meta.silicon_apps_url.clone()
     };
@@ -513,7 +514,7 @@ async fn new_app(ctx: &Ctx, no_browser: bool) -> CliResult<Outcome> {
         .developer_url
         .clone()
         .filter(|u| !u.is_empty())
-        .unwrap_or_else(|| "https://developers.teamofsilicons.com".to_owned());
+        .unwrap_or_else(|| DEVELOPERS_SITE.to_owned());
     let opened = !no_browser && util::open_browser(&url);
     let text = format!(
         "Apps are created in Silicon Apps: {url}{}\nAs soon as it exists there, it can sign people in. Set up its sign-in on the developer platform ({developer_url}), or here with `silicon-accounts app use <app_id> --secret-stdin` and `silicon-accounts app config set`.",

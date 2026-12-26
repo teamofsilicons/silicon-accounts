@@ -456,7 +456,6 @@ async fn app_credentials_are_required_and_checked() {
             w.dm.app_id
         ))
         .await;
-    w.ctx.state.app_cache.invalidate(&w.dm.app_id);
     let r = w.user_verification(w.user_verification_body()).await;
     assert_eq!(r.status, 403);
     assert_eq!(r.error_code(), Some("app_disabled"));

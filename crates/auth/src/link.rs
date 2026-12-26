@@ -29,7 +29,7 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::flow::FlowApp;
 use crate::flow::model::{self, LinkIntent, NewFlow, Prompt};
@@ -55,7 +55,9 @@ fn parse_body(raw: &[u8]) -> ApiResult<LinkBody> {
     if raw.iter().all(u8::is_ascii_whitespace) {
         return Ok(LinkBody::default());
     }
-    serde_json::from_slice(raw).map_err(|e| {
+    // By way of a map, because serde would also fill the struct from a list.
+    let body = serde_json::from_slice(raw).map(Value::Object);
+    body.and_then(serde_json::from_value).map_err(|e| {
         ApiError::bad_request(
             "invalid_json",
             format!(
@@ -71,9 +73,9 @@ fn parse_body(raw: &[u8]) -> ApiResult<LinkBody> {
 fn return_url(settings: &Settings, raw: Option<&str>) -> ApiResult<String> {
     let raw = raw.map(str::trim).filter(|r| !r.is_empty());
     let candidate = match raw {
-        None => settings.url(DEFAULT_RETURN_PATH),
+        None => settings.page(DEFAULT_RETURN_PATH),
         Some(r) if r.starts_with('/') && !r.starts_with("//") && !r.contains('\\') => {
-            settings.url(r)
+            settings.page(r)
         }
         Some(r) => r.to_string(),
     };

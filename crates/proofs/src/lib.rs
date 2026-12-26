@@ -30,7 +30,7 @@
 //! | `DELETE /v1/me/proofs/{proof_id}` | session | revoke one |
 //!
 //! Verification is one indexed query (token → family → issuing app, plus the User verification grant rows by
-//! primary key) after the verifying app's credentials pass the 60 s in-memory credential cache.
+//! primary key) after one read of the verifying app by primary key.
 
 pub mod handlers;
 pub mod input;

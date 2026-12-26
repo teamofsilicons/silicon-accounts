@@ -23,7 +23,7 @@ export const journeys: Journey[] = [
       const expected = [/status of 404 .*\/no-such-page/, /status of 422 .*\/v1\/flows\/[^/ ]+\/verify/, /status of 400 .*\/v1\/flows\b/];
       results.watch(page, "landing", expected);
       collectConsole(page, expected);
-      const meta = await json<{ developer_url?: string }>(`${env.site}/v1/meta`);
+      const meta = await json<{ developer_url?: string }>(`${env.site}/api/v1/meta`);
       results.check("meta: GET /v1/meta names this stack's developer site (developer_url)", meta.body.developer_url?.replace(/\/+$/, "") === env.developer, String(meta.body.developer_url));
 
       // The landing page (signed out).

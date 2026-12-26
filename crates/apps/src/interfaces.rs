@@ -445,10 +445,18 @@ async fn sync(
                 }
                 None => next.generation > 1,
             };
-        let unchanged: bool = sqlx::query_scalar("select name=$2 and logo_url is not distinct from $3 and kind=$4 and app_ids=$5 and array_remove(redirect_uris,$6)=$7 and allowed_origins=$8 and branding=$9 and signin_config=$10 and app_descriptions=$11 and active=$12 from interface_auth_clients where interface_id=$1")
-            .bind(&input.interface_id).bind(&input.name).bind(&input.logo_url).bind(&input.kind).bind(&input.app_ids)
-            .bind(&next.callback_url).bind(&input.redirect_uris).bind(&input.allowed_origins).bind(&input.branding).bind(&input.signin_config)
+        let (unchanged, logo_url, branding): (bool, Option<String>, Value) = sqlx::query_as("select name=$2 and kind=$3 and app_ids=$4 and array_remove(redirect_uris,$5)=$6 and allowed_origins=$7 and signin_config=$8 and app_descriptions=$9 and active=$10,logo_url,branding from interface_auth_clients where interface_id=$1")
+            .bind(&input.interface_id).bind(&input.name).bind(&input.kind).bind(&input.app_ids)
+            .bind(&next.callback_url).bind(&input.redirect_uris).bind(&input.allowed_origins).bind(&input.signin_config)
             .bind(&input.app_descriptions).bind(input.active).fetch_one(&mut *tx).await?;
+        // A file of Silicon Interfaces is the same file at its old and its new address.
+        let shown = |logo: &Option<String>, branding: &Value| {
+            state
+                .settings
+                .interface_files(logo.clone(), branding.clone())
+        };
+        let unchanged = unchanged
+            && shown(&logo_url, &branding) == shown(&input.logo_url, &json!(input.branding));
         if !valid_transition || !unchanged || input.rotate_secret {
             return Err(ApiError::forbidden(
                 "invalid_cell_broker_cleanup",

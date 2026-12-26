@@ -34,7 +34,7 @@ export const journey: Journey = {
     await drawer.getByText(`${sid} is available.`).first().waitFor({ timeout: 30_000 });
     await drawer.getByRole("button", { name: "Continue", exact: true }).click();
     await drawer.getByRole("button", { name: "Continue", exact: true }).click({ timeout: 10_000 });
-    const created = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === "/v1/me/silicons", { timeout: 30_000 }).catch(() => null);
+    const created = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/v1/me/silicons", { timeout: 30_000 }).catch(() => null);
     // Create Silicon ignores a press right after its step opens (ARRIVAL_PAUSE: a double-click never creates one).
     await sleep(900);
     await drawer.getByRole("button", { name: "Create Silicon", exact: true }).click({ timeout: 10_000 });
@@ -90,7 +90,7 @@ export const journey: Journey = {
     // 4. A chosen STK: 7 and 33 hex digits are refused before anything is sent; 32 is accepted and never echoed.
     const posts: string[] = [];
     page.on("request", request => {
-      if (request.method() === "POST" && new URL(request.url()).pathname === "/v1/me/silicons") posts.push(request.url());
+      if (request.method() === "POST" && new URL(request.url()).pathname === "/api/v1/me/silicons") posts.push(request.url());
     });
     const own = `own-${t}`;
     await page.goto(`${env.site}/silicons/new`);
@@ -115,7 +115,7 @@ export const journey: Journey = {
     results.check("…without sending anything", posts.length === 0, `${posts.length} create requests`);
     const chosen = `stk-${"0123456789abcdef".repeat(2)}`;
     await stkField.fill(chosen.toUpperCase().replace("STK-", "stk-"));
-    const second = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === "/v1/me/silicons", { timeout: 30_000 }).catch(() => null);
+    const second = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/v1/me/silicons", { timeout: 30_000 }).catch(() => null);
     // Create Silicon ignores a press right after its step opens (ARRIVAL_PAUSE: a double-click never creates one).
     await sleep(900);
     await drawer.getByRole("button", { name: "Create Silicon", exact: true }).click();

@@ -3,7 +3,7 @@
  *
  *   pnpm tsx scripts/landing-shots.ts [--base http://localhost:9100] [--only home,switcher]
  *
- * Run it against a dev server started without ACCOUNTS_API_URL (as `pnpm screens` starts one): with a real API, the
+ * Run it against a dev server started without SILICON_ACCOUNTS_BACKEND_URL (as `pnpm screens` starts one): with a real API, the
  * proxy asks it about the mock session and "/" answers with the landing instead of Home.
  *
  * Writes public/landing-lab/<name>.png. The site is light only (lib/theme.ts), so one picture each. The two sign-in

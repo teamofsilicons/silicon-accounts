@@ -47,7 +47,7 @@ export const journey: Journey = {
     const home = freshDir();
     const login = await loginSilicon(env, home, sid, created.stk);
     const whoami = await accounts(env, ["whoami", "--json"], { home });
-    const me = (await (await page.request.get(`${env.site}/v1/me`)).json()) as Json;
+    const me = (await (await page.request.get(`${env.site}/api/v1/me`)).json()) as Json;
     results.check(
       "the Silicon's STK signs it in; its custodian is the Carbon who signed up with Google (the account briefcase got)",
       login.code === 0 && !!uuid && obj(whoami.json?.custodian).uuid === uuid && obj(whoami.json?.custodian).id === me.id && me.uuid === uuid,

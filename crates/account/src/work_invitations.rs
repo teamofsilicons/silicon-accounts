@@ -58,6 +58,8 @@ async fn register(
         let scope=format!("org:{org}:invitation");
         let mut tx=state.db.begin().await?;
         if let Some(saved)=durable_replay(&mut tx,&state,&scope,key.as_deref(),&body).await?{tx.commit().await?;return Ok((StatusCode::CREATED,saved))}
+        let exists:bool=sqlx::query_scalar("select exists(select 1 from organization_projections where org_id=$1)").bind(&org).fetch_one(&mut *tx).await?;
+        if !exists{return Err(ApiError::not_found("organization_not_found","Register the organization projection before inviting people to it."))}
         let id=string(&body,"invite_id")?;let handle=accounts_core::ids::validate_handle(string(&body,"handle")?).map_err(|e|accounts::invalid_id_error(&e))?;
         let email=body.get("email").and_then(Value::as_str).map(accounts_core::normalize::normalize_email).transpose()?;
         let account_uuid=if let Some(v)=body.get("account_uuid").and_then(Value::as_str){
@@ -66,7 +68,7 @@ async fn register(
         }else{None};
         if email.is_none()&&account_uuid.is_none(){return Err(ApiError::unprocessable("invite_target_required","Provide an email or Carbon account_uuid."))}
         let return_to=string(&body,"return_to")?;
-        let base=std::env::var("ACCOUNTS_ORGANIZATIONS_URL").unwrap_or_else(|_|"https://organizations.teamofsilicons.com".into());
+        let base=state.settings.organizations_url.clone();
         if !return_to.starts_with(&format!("{}/",base.trim_end_matches('/'))){return Err(ApiError::unprocessable("invalid_return_to","Invitation return_to must be on the configured Silicon Organizations site."))}
         let expires=body.get("expires_at").and_then(Value::as_str).map(accounts_core::timefmt::parse_rfc3339).transpose().map_err(|_|ApiError::unprocessable("invalid_expiry","expires_at must be an RFC 3339 timestamp."))?;
         let token=accounts_core::crypto::random_token("sawi_");

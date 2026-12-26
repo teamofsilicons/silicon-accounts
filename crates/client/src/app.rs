@@ -572,8 +572,8 @@ impl<'a> AppClient<'a> {
             .await
     }
 
-    /// Verifies an access token locally (EdDSA signature, expiry, `aud == app_id`) with a
-    /// JWKS you fetched with [`AccountsClient::jwks`]. No network call. Revocation is not
+    /// Verifies an access token locally (EdDSA signature, expiry, `aud == app_id`, issuer) with
+    /// a JWKS you fetched with [`AccountsClient::jwks`]. No network call. Revocation is not
     /// visible locally: use [`AppClient::introspect`] when that matters.
     pub fn verify_access_token_locally(&self, jwks: &Jwks, access_token: &str) -> Result<Claims> {
         verify_access_token(jwks, access_token, &VerifyOptions::for_app(&self.app_id))

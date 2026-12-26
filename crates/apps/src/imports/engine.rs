@@ -233,8 +233,10 @@ pub struct JobCtx {
     pub options: ImportOptions,
     pub today: Date,
     pub iris_base_url: String,
-    /// `{PUBLIC_URL}/v1/photos/`: photos accounts uploaded here, which an import can't use.
+    /// `{BACKEND_URL}/v1/photos/`: photos accounts uploaded here, which an import can't use.
     pub photo_url_prefix: String,
+    /// The same with the address photos are saved with (see `accounts_core::pfp`).
+    pub saved_photo_url_prefix: String,
 }
 
 /// The per-row rules ([`prepare`]) plus what needs this service's settings: a `pfp_url` pointing
@@ -242,10 +244,10 @@ pub struct JobCtx {
 /// uploads here, and such a reference would keep someone else's removed photo alive).
 fn prepare_row(input: &Value, ctx: &JobCtx) -> Prepared {
     let mut p = prepare(input, &ctx.options, ctx.today);
-    if p.pfp_url
-        .as_deref()
-        .is_some_and(|u| u.trim().starts_with(&ctx.photo_url_prefix))
-    {
+    if p.pfp_url.as_deref().is_some_and(|u| {
+        let u = u.trim();
+        u.starts_with(&ctx.photo_url_prefix) || u.starts_with(&ctx.saved_photo_url_prefix)
+    }) {
         p.pfp_url = None;
         p.messages.push(RowMessage::warning(
             codes::INVALID_PFP_URL,

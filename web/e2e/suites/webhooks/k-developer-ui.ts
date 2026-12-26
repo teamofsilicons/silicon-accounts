@@ -11,7 +11,7 @@
  */
 import type { Locator, Page } from "@playwright/test";
 import type { Journey } from "../../context";
-import { DEVELOPER_SIGNED_OUT, newContext, shot, signInOnDeveloper, sleep } from "../../lib";
+import { backendAddress, DEVELOPER_SIGNED_OUT, newContext, shot, signInOnDeveloper, sleep } from "../../lib";
 import { ageDelivery, drainApp, fakeApp, inboxEvents, inboxUrl, setFaults, setInboxSecret, short, sqlRows, waitAttempts, waitDelivery, waitEvent } from "./_helpers";
 
 const APP = "ledgerly";
@@ -62,7 +62,7 @@ export const journey: Journey = {
       if (!recording) return;
       const url = new URL(request.url());
       if (url.origin === env.developer && url.pathname.startsWith("/api/accounts/")) viaBff += 1;
-      else if (url.pathname.startsWith("/v1/") || request.url().startsWith(env.api)) direct.push(`${request.method()} ${request.url()}`);
+      else if (/^\/(api\/)?v1\//.test(url.pathname) || [env.api, backendAddress(env)].some(address => request.url().startsWith(address))) direct.push(`${request.method()} ${request.url()}`);
     });
     try {
       const signInStarted = Date.now();

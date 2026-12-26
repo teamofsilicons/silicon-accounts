@@ -32,7 +32,7 @@ silicon-accounts-silicons = { path = "crates/silicons" }
 silicon-accounts-apps = { path = "crates/apps" }
 silicon-accounts-proofs = { path = "crates/proofs" }
 silicon-accounts-worker = { path = "crates/worker" }
-silicon-accounts-client = { path = "crates/client", version = "0.9.1" }
+silicon-accounts-client = { path = "crates/client", version = "0.10.0" }
 # external (keep alphabetical)
 aes-gcm = "0.10.3"
 anyhow = "1.0.100"
@@ -64,6 +64,7 @@ phonenumber = "0.3.7"
 predicates = "3.1.4"
 rand = "0.9.2"
 regex = "1.11.1"
+ipnet = "2.12"
 reqwest = { version = "0.13.4", default-features = false, features = ["http2", "form", "json", "rustls", "stream"] }
 rpassword = "7.5.4"
 rsa = "0.10.0"

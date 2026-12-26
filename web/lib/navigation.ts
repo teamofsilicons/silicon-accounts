@@ -12,29 +12,19 @@
  * section. /developer[/*] here redirects there (proxy.ts).
  */
 import type { LucideIcon } from "lucide-react";
+import { ADDRESSES, cleanUrl } from "./endpoints";
 import { BookOpen, Braces, Database, History, House, IdCard, LayoutGrid, Shield, ShieldCheck, Sparkles } from "lucide-react";
-
-/** The developer site when GET /v1/meta does not name one (servers before it existed). */
-export const DEFAULT_DEVELOPER_URL = "https://developers.teamofsilicons.com";
 
 /**
  * The developer site's address from GET /v1/meta `developer_url`, when it is a usable http(s) address; else the
  * production one. Trailing slashes are dropped, so paths can be appended.
  */
 export function developerSiteUrl(value: unknown): string {
-  if (typeof value === "string" && value.trim()) {
-    try {
-      const url = new URL(value.trim());
-      if (url.protocol === "https:" || url.protocol === "http:") return url.href.replace(/\/+$/, "");
-    } catch {
-      // Not an address: the default below.
-    }
-  }
-  return DEFAULT_DEVELOPER_URL;
+  return cleanUrl(value) ?? ADDRESSES.developers;
 }
 
 /** Shared public documentation, on the same configured origin as app management. */
-export function developerDocsUrl(developerUrl: string = DEFAULT_DEVELOPER_URL): string {
+export function developerDocsUrl(developerUrl: string = ADDRESSES.developers): string {
   return `${developerUrl.replace(/\/+$/, "")}/docs`;
 }
 

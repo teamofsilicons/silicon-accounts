@@ -7,6 +7,7 @@ use sha2::{Digest, Sha256};
 use url::Url;
 
 use crate::client::AccountsClient;
+use crate::error::Result;
 
 /// A PKCE verifier and its S256 challenge (RFC 7636). Send `challenge` to `/authorize`,
 /// keep `verifier` server-side (or in the session) and send it with the code exchange.
@@ -65,7 +66,7 @@ pub fn random_nonce() -> String {
     random_token(24)
 }
 
-/// Parameters of the hosted sign-in page (`{base}/authorize`).
+/// Parameters of the hosted sign-in page.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AuthorizeParams {
     /// Your app id.
@@ -158,52 +159,65 @@ impl AccountsClient {
     /// returns to `redirect_uri?code=…&state=…`; exchange the code with
     /// [`crate::AppClient::exchange_code`].
     ///
-    /// ```
+    /// The page is not on the backend: its address is the `authorization_endpoint` the backend
+    /// names, read on the first call ([`AccountsClient::oidc_discovery`]).
+    ///
+    /// ```no_run
+    /// # async fn demo() -> silicon_accounts_client::Result<()> {
     /// use silicon_accounts_client::{AccountsClient, AuthorizeParams, pkce_pair, random_state};
-    /// let client = AccountsClient::new("https://accounts.teamofsilicons.com").unwrap();
+    /// let client = AccountsClient::new("https://backend.accounts.teamofsilicons.com")?;
     /// let pkce = pkce_pair();
-    /// let url = client.authorize_url(
-    ///     &AuthorizeParams::new("briefcase", "https://briefcase.example/callback")
-    ///         .state(random_state())
-    ///         .pkce(&pkce)
-    ///         .scopes(["email"]),
-    /// );
-    /// assert!(url.as_str().starts_with("https://accounts.teamofsilicons.com/authorize?"));
+    /// let url = client
+    ///     .authorize_url(
+    ///         &AuthorizeParams::new("briefcase", "https://briefcase.example/callback")
+    ///             .state(random_state())
+    ///             .pkce(&pkce)
+    ///             .scopes(["email"]),
+    ///     )
+    ///     .await?;
+    /// // https://accounts.teamofsilicons.com/authorize?response_type=code&app_id=briefcase&…
+    /// # Ok(()) }
     /// ```
-    pub fn authorize_url(&self, params: &AuthorizeParams) -> Url {
-        let mut url = self.endpoint(&["authorize"]);
+    pub async fn authorize_url(&self, params: &AuthorizeParams) -> Result<Url> {
+        let mut url = self.sign_in_page().await?;
+        params.add_to(&mut url);
+        Ok(url)
+    }
+}
+
+impl AuthorizeParams {
+    fn add_to(&self, url: &mut Url) {
         {
             let mut query = url.query_pairs_mut();
             query.append_pair("response_type", "code");
-            query.append_pair("app_id", &params.app_id);
-            query.append_pair("redirect_uri", &params.redirect_uri);
-            if let Some(state) = &params.state {
+            query.append_pair("app_id", &self.app_id);
+            query.append_pair("redirect_uri", &self.redirect_uri);
+            if let Some(state) = &self.state {
                 query.append_pair("state", state);
             }
-            if let Some(challenge) = &params.code_challenge {
+            if let Some(challenge) = &self.code_challenge {
                 query.append_pair("code_challenge", challenge);
                 query.append_pair(
                     "code_challenge_method",
-                    params.code_challenge_method.as_deref().unwrap_or("S256"),
+                    self.code_challenge_method.as_deref().unwrap_or("S256"),
                 );
             }
-            if !params.scope.is_empty() {
-                query.append_pair("scope", &params.scope.join(" "));
+            if !self.scope.is_empty() {
+                query.append_pair("scope", &self.scope.join(" "));
             }
-            if let Some(nonce) = &params.nonce {
+            if let Some(nonce) = &self.nonce {
                 query.append_pair("nonce", nonce);
             }
-            if let Some(prompt) = &params.prompt {
+            if let Some(prompt) = &self.prompt {
                 query.append_pair("prompt", prompt);
             }
-            if let Some(method) = &params.method {
+            if let Some(method) = &self.method {
                 query.append_pair("method", method);
             }
-            if let Some(intent) = &params.intent {
+            if let Some(intent) = &self.intent {
                 query.append_pair("intent", intent);
             }
         }
-        url
     }
 }
 
@@ -238,21 +252,20 @@ mod tests {
 
     #[test]
     fn authorize_url_carries_every_parameter() {
-        let client = AccountsClient::new("http://127.0.0.1:8590").unwrap();
+        let mut url = Url::parse("https://accounts.company.example/authorize").unwrap();
         let pair = PkcePair {
             verifier: "v".into(),
             challenge: "c".into(),
         };
-        let url = client.authorize_url(
-            &AuthorizeParams::new("briefcase", "http://127.0.0.1:8593/briefcase/callback")
-                .state("s1")
-                .pkce(&pair)
-                .scopes(["openid", "email"])
-                .nonce("n1")
-                .prompt("login")
-                .method("google")
-                .intent("signup"),
-        );
+        AuthorizeParams::new("briefcase", "http://127.0.0.1:8593/briefcase/callback")
+            .state("s1")
+            .pkce(&pair)
+            .scopes(["openid", "email"])
+            .nonce("n1")
+            .prompt("login")
+            .method("google")
+            .intent("signup")
+            .add_to(&mut url);
         assert_eq!(url.path(), "/authorize");
         let pairs: Vec<(String, String)> = url
             .query_pairs()

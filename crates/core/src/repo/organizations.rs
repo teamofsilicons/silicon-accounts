@@ -329,6 +329,19 @@ pub async fn detach_deleted(conn: &mut PgConnection, uuid: &str) -> ApiResult<()
     Ok(())
 }
 
+/// Records a refused sign-in for a caller whose own transaction is still open and about to be
+/// rolled back. It runs beside the request, so the request never waits for a second connection.
+pub fn record_refusal_in_background(pool: &sqlx::PgPool, uuid: &str, app: &str) {
+    let (pool, uuid, app) = (pool.clone(), uuid.to_string(), app.to_string());
+    tokio::spawn(async move {
+        if let Err(e) = record_refusal(&pool, &uuid, &app).await {
+            tracing::error!(app_id = %app, error = %e.message, "a refused sign-in could not be recorded");
+        }
+    });
+}
+
+/// Records a refused sign-in. Takes its own connection: call it while holding none, or use
+/// [`record_refusal_in_background`].
 pub async fn record_refusal(pool: &sqlx::PgPool, uuid: &str, app: &str) -> ApiResult<()> {
     let mut conn = pool.acquire().await?;
     record(

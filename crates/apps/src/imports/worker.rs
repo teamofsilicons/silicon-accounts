@@ -1,10 +1,16 @@
 //! The import job worker.
 //!
 //! A job is processed by exactly one worker at a time: the worker holds a session-level
-//! Postgres advisory lock (`import_job:<id>`) on a connection detached from the pool for the
-//! whole job. If that process dies, Postgres drops the connection and the lock, and the next
-//! worker pass (any instance) finds the job still `running`, takes the lock and resumes after
-//! the last committed chunk. Jobs of one app run one after another.
+//! Postgres advisory lock (`import_job:<id>`) on one pooled connection that it keeps for the
+//! whole job and closes after it, so a running import counts against the process's connection
+//! limit (and only one runs at a time per process). If that process dies, Postgres drops the
+//! connection and the lock, and the next worker pass (any instance) finds the job still
+//! `running`, takes the lock and resumes after the last committed chunk. Jobs of one app run one
+//! after another.
+//!
+//! A process that is asked to stop finishes the chunk it is on and puts the job back in the queue,
+//! where another instance continues it after the last chunk. That is ordinary and never counts as
+//! a stopped worker.
 //!
 //! Each resume is recorded (audit `app.import.resumed`). A job whose worker already stopped
 //! [`MAX_RESUMES`] + 1 times is marked `failed` instead of being resumed again: a job that
@@ -18,8 +24,9 @@ use accounts_core::models::ActorKind;
 use accounts_core::repo::audit;
 use accounts_core::{ApiError, ApiResult, AppState};
 use serde_json::Value;
-use sqlx::{Connection, PgConnection};
-use tokio::sync::Notify;
+use sqlx::pool::PoolConnection;
+use sqlx::{Connection, PgConnection, Postgres};
+use tokio::sync::{Notify, watch};
 use tokio::task::JoinHandle;
 use uuid::Uuid;
 
@@ -47,13 +54,20 @@ pub const MAX_RESUMES: i64 = 2;
 /// What a job says when its worker stopped too often.
 const STOPPED_TOO_OFTEN: &str = "The worker processing this import stopped (the server restarted or crashed) more than twice while it ran, so it was not resumed again. Rows reported with an outcome were imported; re-submit the file to import the rest (rows already imported match their accounts), and report it with `silicon-accounts report` if it happens again.";
 
-/// Starts the worker loop.
-pub fn spawn_worker(state: AppState) -> JoinHandle<()> {
+/// Whether this process was asked to stop (a dropped sender counts as asked).
+fn stopping(stop: &watch::Receiver<bool>) -> bool {
+    *stop.borrow() || stop.has_changed().is_err()
+}
+
+/// Starts the worker loop. It ends by itself once `stop` turns true: the running job stops after
+/// its current chunk and goes back to the queue.
+pub fn spawn_worker(state: AppState, mut stop: watch::Receiver<bool>) -> JoinHandle<()> {
     tokio::spawn(async move {
-        loop {
+        while !stopping(&stop) {
             // Each pass runs in its own task: even a panic can't stop the worker.
             let pass_state = state.clone();
-            match tokio::spawn(async move { run_pending_jobs(&pass_state).await }).await {
+            let pass_stop = stop.clone();
+            match tokio::spawn(async move { run_until(&pass_state, &pass_stop).await }).await {
                 Ok(Ok(0)) => {}
                 Ok(Ok(n)) => tracing::info!(jobs = n, "import worker finished jobs"),
                 Ok(Err(e)) => tracing::error!(error = %e, "import worker pass failed"),
@@ -62,6 +76,7 @@ pub fn spawn_worker(state: AppState) -> JoinHandle<()> {
             tokio::select! {
                 _ = notifier().notified() => {}
                 _ = tokio::time::sleep(POLL) => {}
+                _ = stop.wait_for(|stop| *stop) => {}
             }
         }
     })
@@ -73,6 +88,11 @@ const LOCK_KEY: &str = "hashtextextended('import_job:' || $1::text, 0)";
 /// another, and returns how many it finished. The background worker calls this in a loop; tests
 /// call it directly to run imports synchronously.
 pub async fn run_pending_jobs(state: &AppState) -> ApiResult<usize> {
+    let (_keep, never) = watch::channel(false);
+    run_until(state, &never).await
+}
+
+async fn run_until(state: &AppState, stop: &watch::Receiver<bool>) -> ApiResult<usize> {
     let mut done = 0;
     let running: Vec<Uuid> = sqlx::query_scalar(
         "select id from import_jobs where status = 'running' order by created_at, id",
@@ -80,32 +100,35 @@ pub async fn run_pending_jobs(state: &AppState) -> ApiResult<usize> {
     .fetch_all(&state.db)
     .await?;
     for id in running {
-        // Detach only once locked: a pass every POLL while another worker runs this job must
-        // not close a pooled connection, and an unlocked one holds nothing.
-        let mut pooled = state.db.acquire().await?;
+        if stopping(stop) {
+            return Ok(done);
+        }
+        // Dedicate the connection only once locked: a pass every POLL while another worker runs
+        // this job must not close a pooled connection, and an unlocked one holds nothing.
+        let mut conn = state.db.acquire().await?;
         let locked: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "select pg_try_advisory_lock({LOCK_KEY})"
         )))
         .bind(id)
-        .fetch_one(&mut *pooled)
+        .fetch_one(&mut *conn)
         .await?;
         if !locked {
             // Another worker is on it.
             continue;
         }
-        let mut conn = pooled.detach();
+        dedicate(&mut conn);
         let job = sqlx::query_as::<_, JobRecord>(sqlx::AssertSqlSafe(format!(
             "select {} from import_jobs where id = $1 and status = 'running'",
             super::JOB_COLUMNS
         )))
         .bind(id)
-        .fetch_optional(&mut conn)
+        .fetch_optional(&mut *conn)
         .await?;
         match job {
             Some(job) => {
                 if resume_or_fail(&mut conn, &job).await? {
                     tracing::warn!(job_id = %id, app_id = %job.app_id, "resuming an import job a stopped worker left running");
-                    run_guarded(state, conn, job).await;
+                    run_guarded(state, conn, job, stop).await;
                 } else {
                     tracing::error!(job_id = %id, app_id = %job.app_id, "an import job stopped its worker too often; marked failed");
                     release(conn, id).await;
@@ -115,8 +138,8 @@ pub async fn run_pending_jobs(state: &AppState) -> ApiResult<usize> {
             None => release(conn, id).await,
         }
     }
-    loop {
-        // A pass (every POLL) with nothing claimable must not detach, and so close, a pooled
+    while !stopping(stop) {
+        // A pass (every POLL) with nothing claimable must not dedicate, and so close, a pooled
         // connection. Same filter as claim_next.
         let queued: bool = sqlx::query_scalar(
             "select exists (select 1 from import_jobs j where j.status = 'queued' \
@@ -127,12 +150,13 @@ pub async fn run_pending_jobs(state: &AppState) -> ApiResult<usize> {
         if !queued {
             break;
         }
-        let mut conn = state.db.acquire().await?.detach();
+        let mut conn = state.db.acquire().await?;
+        dedicate(&mut conn);
         let Some(job) = claim_next(&mut conn).await? else {
             let _ = conn.close().await;
             break;
         };
-        run_guarded(state, conn, job).await;
+        run_guarded(state, conn, job, stop).await;
         done += 1;
     }
     Ok(done)
@@ -190,12 +214,18 @@ const CRASHED: &str = "Silicon Accounts hit an internal error while importing th
 
 /// Runs a job in its own task, so a panic can't take the worker (or other jobs) down: the job is
 /// marked failed instead of being resumed, and failing, forever.
-async fn run_guarded(state: &AppState, conn: PgConnection, job: JobRecord) {
+async fn run_guarded(
+    state: &AppState,
+    conn: PoolConnection<Postgres>,
+    job: JobRecord,
+    stop: &watch::Receiver<bool>,
+) {
     let id = job.id;
     let task_state = state.clone();
+    let task_stop = stop.clone();
     let task = tokio::spawn(async move {
         let mut conn = conn;
-        run_job(&task_state, &mut conn, job).await;
+        run_job(&task_state, &mut conn, job, &task_stop).await;
         release(conn, id).await;
     });
     if let Err(e) = task.await {
@@ -210,12 +240,18 @@ async fn run_guarded(state: &AppState, conn: PgConnection, job: JobRecord) {
     }
 }
 
-async fn release(mut conn: PgConnection, id: Uuid) {
+/// The connection holds session state from here on (the job's lock, planner settings): it is closed
+/// after the job, also when the job panics, and never goes back to the pool.
+fn dedicate(conn: &mut PoolConnection<Postgres>) {
+    conn.close_on_drop();
+}
+
+async fn release(mut conn: PoolConnection<Postgres>, id: Uuid) {
     let _ = sqlx::query(sqlx::AssertSqlSafe(format!(
         "select pg_advisory_unlock({LOCK_KEY})"
     )))
     .bind(id)
-    .execute(&mut conn)
+    .execute(&mut *conn)
     .await;
     let _ = conn.close().await;
 }
@@ -262,9 +298,14 @@ async fn claim_next(conn: &mut PgConnection) -> ApiResult<Option<JobRecord>> {
 }
 
 /// Runs a job to completion; any failure marks it `failed` with a precise reason.
-async fn run_job(state: &AppState, conn: &mut PgConnection, job: JobRecord) {
+async fn run_job(
+    state: &AppState,
+    conn: &mut PgConnection,
+    job: JobRecord,
+    stop: &watch::Receiver<bool>,
+) {
     let id = job.id;
-    if let Err(e) = process_job(state, conn, &job).await {
+    if let Err(e) = process_job(state, conn, &job, stop).await {
         tracing::error!(job_id = %id, app_id = %job.app_id, error = %e, "import job failed");
         let reason = e.message.clone();
         let _ = sqlx::query(
@@ -277,7 +318,12 @@ async fn run_job(state: &AppState, conn: &mut PgConnection, job: JobRecord) {
     }
 }
 
-async fn process_job(state: &AppState, conn: &mut PgConnection, job: &JobRecord) -> ApiResult<()> {
+async fn process_job(
+    state: &AppState,
+    conn: &mut PgConnection,
+    job: &JobRecord,
+    stop: &watch::Receiver<bool>,
+) -> ApiResult<()> {
     let options: ImportOptions = serde_json::from_value(job.options.clone()).unwrap_or_default();
     let ctx = JobCtx {
         job_id: job.id,
@@ -286,6 +332,7 @@ async fn process_job(state: &AppState, conn: &mut PgConnection, job: &JobRecord)
         today: accounts_core::timefmt::today_utc(),
         iris_base_url: state.settings.iris_base_url.clone(),
         photo_url_prefix: accounts_core::pfp::photo_url_prefix(&state.settings),
+        saved_photo_url_prefix: accounts_core::pfp::saved_photo_url_prefix(&state.settings),
     };
     // This connection runs the same few statements hundreds of times while the tables they read
     // grow by up to 100k rows. A generic plan cached while the tables were small (sequential
@@ -302,6 +349,20 @@ async fn process_job(state: &AppState, conn: &mut PgConnection, job: &JobRecord)
         "import job started"
     );
     loop {
+        if stopping(stop) {
+            // Every chunk so far is committed: another instance continues after the last one.
+            sqlx::query(
+                "update import_jobs set status = 'queued' where id = $1 and status = 'running'",
+            )
+            .bind(job.id)
+            .execute(&mut *conn)
+            .await?;
+            tracing::info!(
+                job_id = %job.id, app_id = %job.app_id, after_row = st.last_row,
+                "this server is stopping; the import job went back to the queue"
+            );
+            return Ok(());
+        }
         let chunk: Vec<(i32, Value)> = sqlx::query_as(
             "select row_number, input from import_job_rows where job_id = $1 and row_number > $2 \
              order by row_number limit $3",

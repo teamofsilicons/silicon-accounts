@@ -30,6 +30,7 @@
  */
 import { useEffect, useMemo, useRef, useSyncExternalStore, type CSSProperties } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { apiPath } from "@/lib/api/http";
 import type { AppPublic } from "@/lib/api/types";
 import { brandingAttributes, brandingVariables, resolveBrandTheme, type PaintTheme } from "@/lib/branding/apply";
 import { isSiliconLook, normalizeBranding } from "@/lib/branding/defaults";
@@ -88,9 +89,12 @@ async function readConfig(url: string): Promise<ConfigRead> {
   }
 }
 
-/** GET /v1/apps/{app_id}/public with a plain fetch; errors keep the server's own code, message and hint. */
+/**
+ * GET /v1/apps/{app_id}/public with a plain fetch, through this site like every call its pages make (the frame is this
+ * site's own page); errors keep the server's own code, message and hint.
+ */
 async function loadApp(id: string): Promise<AppPublic> {
-  const url = `/v1/apps/${encodeURIComponent(id)}/public`;
+  const url = apiPath(`/v1/apps/${encodeURIComponent(id)}/public`);
   let read = await readConfig(url);
   for (const wait of NETWORK_RETRY_MS) {
     if (!read.cut) break;

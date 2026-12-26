@@ -191,8 +191,8 @@ Errors:
 - 503 `stream_capacity_reached`: the server is full or restarting, with `Retry-After`.
 
 ```sh
-curl -N "$ACCOUNTS_URL/v1/events/stream" -u "$APP_ID:$APP_SECRET"
-curl -N "$ACCOUNTS_URL/v1/events/stream" -u "$APP_ID:$APP_SECRET" -H "Last-Event-ID: $LAST_EVENT_ID"
+curl -N "$SILICON_ACCOUNTS_BACKEND_URL/v1/events/stream" -u "$APP_ID:$APP_SECRET"
+curl -N "$SILICON_ACCOUNTS_BACKEND_URL/v1/events/stream" -u "$APP_ID:$APP_SECRET" -H "Last-Event-ID: $LAST_EVENT_ID"
 ```
 
 ## App events
@@ -217,12 +217,12 @@ The `membership.signed_out` reasons:
 - `refresh_token_reuse`: a used refresh token was presented, so the sign-in was revoked;
 - `authorization_code_reuse`: a code was redeemed twice, so the tokens issued from it were
   revoked;
+- `user_signed_out`: the Carbon signed out of everything at once;
 - `session_revoked`: the sign-in was made from a short-lived token that a Silicon's CI sign-in
   minted, and that CI trust was removed, which ends every sign-in it started
   ([CI and cloud](../../start/ci-and-cloud.md#what-an-app-sign-in-from-ci-lasts)).
 
-`user_signed_out` exists too, and `session_revoked` also ends first-party sign-ins (the CLI, the
-account site), but no app receives those.
+Both also end first-party sign-ins (the CLI, the account site), which no app hears about.
 
 Real payloads:
 
@@ -244,7 +244,7 @@ Real payloads:
     "account": {
       "uuid": "4143123f-b494-481c-adbf-c14b14cfccc0", "membership_id": "briefcase:4143123f-b494-481c-adbf-c14b14cfccc0", "kind": "carbon", "id": "c:ada",
       "display_name": "Ada King",
-      "pfp_url": "https://accounts.teamofsilicons.com/v1/photos/01a11437-b512-76e4-ae95-3378b29e547e",
+      "pfp_url": "https://backend.accounts.teamofsilicons.com/v1/photos/01a11437-b512-76e4-ae95-3378b29e547e",
       "email": "ada.work@example.test", "email_verified": true, "timezone": "Europe/London",
       "updated_at": "2026-10-07T02:35:57.585Z", "version": 7
     }

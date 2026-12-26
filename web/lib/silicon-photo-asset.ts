@@ -4,18 +4,22 @@
  * the crisp foreground from its smooth gradient rather than blurring or masking the creature.
  * New avatar-maker uploads are transparent GIFs marked by silicon-avatar-gif.ts.
  */
+import { apiPath } from "./api/http";
 import { isSiliconAvatarGif, siliconAvatarChoiceFromGif } from "./silicon-avatar-gif";
 import type { SiliconAvatarChoice } from "./silicon-avatar";
 import { matchSiliconAvatar } from "./silicon-avatar-match";
 
 export type SiliconPhotoAsset = { kind: "avatar"; src: string; poster: string; colours?: [string, string, string]; choice?: SiliconAvatarChoice } | { kind: "photo"; src: string };
 
-/** Only the account service's own immutable uploads are inspected; other photo links render as given. */
+/**
+ * Only the account service's own immutable uploads are inspected, read through this site (the backend's address allows no
+ * other site to read them); other photo links render as given.
+ */
 function readableUrl(src: string): string | null {
   if (src.startsWith("data:image/")) return src; // The development card lab's legacy upload.
   try {
     const url = new URL(src);
-    return /^\/v1\/photos\/[0-9a-f-]{36}$/.test(url.pathname) ? url.pathname : null;
+    return /^\/v1\/photos\/[0-9a-f-]{36}$/.test(url.pathname) ? apiPath(url.pathname) : null;
   } catch { return null; }
 }
 

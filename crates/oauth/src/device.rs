@@ -151,7 +151,7 @@ pub(crate) async fn authorize(
         timezone.as_deref(),
     )
     .await?;
-    let verification_uri = state.settings.url("/device");
+    let verification_uri = state.settings.page("/device");
     let verification_uri_complete = format!("{verification_uri}?code={}", start.user_code);
     Ok(no_store(
         StatusCode::OK,
@@ -200,9 +200,7 @@ async fn resolve_client(
         return Ok(DeviceClient::FirstParty);
     }
     let app = match &basic {
-        Some((id, secret)) => state
-            .app_cache
-            .verify(&state.db, &state.keys.pepper, id, secret)
+        Some((id, secret)) => apps::verify_credentials(&state.db, &state.keys.pepper, id, secret)
             .await
             .map_err(|e| e.to_api())?,
         None => {

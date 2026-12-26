@@ -46,6 +46,17 @@ pub mod limits {
 /// The bucket name of [`limits::SILICON_LOGIN_PER_IP`] (keyed by IP with [`bucket`]).
 pub const SILICON_LOGIN_BUCKET: &str = "silicon_login:ip";
 
+/// What [`bucket`] gets as the address when only the load balancer's own is known
+/// ([`crate::http::ClientMeta::ip_or_unknown`]). It stands for everybody, so such a bucket is
+/// never counted and never full. Limits per account and per destination still apply.
+pub const NOBODY: &str = "nobody";
+
+fn is_nobody(bucket: &str) -> bool {
+    bucket
+        .strip_suffix(NOBODY)
+        .is_some_and(|name| name.ends_with(":ip:"))
+}
+
 /// Outcome of a hit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Decision {
@@ -55,6 +66,11 @@ pub enum Decision {
 
 /// Counts a hit on `bucket` (e.g. `ids_available:ip:1.2.3.4`) and decides.
 pub async fn hit(conn: &mut PgConnection, bucket: &str, limit: Limit) -> ApiResult<Decision> {
+    if is_nobody(bucket) {
+        return Ok(Decision::Allowed {
+            remaining: limit.max,
+        });
+    }
     let (count, retry_after): (i32, f64) = sqlx::query_as(
         "insert into rate_limits (bucket, window_started_at, count) values ($1, now(), 1) \
          on conflict (bucket) do update set \

@@ -24,7 +24,7 @@ interface AppInfo {
 
 /** The app's public sign-in config: its name, methods and forced theme. */
 async function appInfo(ctx: Ctx, app: string): Promise<AppInfo> {
-  const answer = await json<{ name?: string; methods?: string[]; branding?: { theme?: string } }>(`${ctx.env.site}/v1/apps/${app}/public`);
+  const answer = await json<{ name?: string; methods?: string[]; branding?: { theme?: string } }>(`${ctx.env.site}/api/v1/apps/${app}/public`);
   return { name: answer.body.name ?? app, methods: answer.body.methods ?? [], theme: answer.body.branding?.theme ?? null };
 }
 

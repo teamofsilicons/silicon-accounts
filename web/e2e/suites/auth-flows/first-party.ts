@@ -92,15 +92,15 @@ const firstParty: Journey = {
     await page.getByRole("group", { name: /Enter 6-digit code/ }).waitFor({ timeout: 15_000 });
     await page.keyboard.type(code2, { delay: 25 });
     await page.waitForURL(`${env.site}/activity`, { timeout: 30_000 });
-    results.check("…and after the code it lands on return_to as the same Carbon", (await (await page.request.get(`${env.site}/v1/session`)).json() as { account?: { uuid?: string } }).account?.uuid === me?.uuid);
+    results.check("…and after the code it lands on return_to as the same Carbon", (await (await page.request.get(`${env.site}/api/v1/session`)).json() as { account?: { uuid?: string } }).account?.uuid === me?.uuid);
 
     // Signing out ends the session on the server: the old cookie value is dead everywhere.
     const value = cookie?.value ?? "";
-    const out = await page.evaluate(async () => (await fetch("/v1/session/signout", { method: "POST", credentials: "include" })).status);
+    const out = await page.evaluate(async () => (await fetch("/api/v1/session/signout", { method: "POST", credentials: "include" })).status);
     results.check("POST /v1/session/signout from the page → 204", out === 204, String(out));
-    const after = await page.request.get(`${env.site}/v1/session`);
+    const after = await page.request.get(`${env.site}/api/v1/session`);
     results.check("…the browser is signed out (GET /v1/session → 401)", after.status() === 401, String(after.status()));
-    const replay = await fetch(`${env.site}/v1/session`, { headers: { cookie: `sa_session=${value}` } });
+    const replay = await fetch(`${env.site}/api/v1/session`, { headers: { cookie: `sa_session=${value}` } });
     results.check("…and the old cookie value replayed elsewhere is refused (401): revoked on the server", replay.status === 401, String(replay.status));
     await context.close();
 

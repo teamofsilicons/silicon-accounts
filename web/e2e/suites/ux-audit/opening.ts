@@ -40,7 +40,7 @@ const CASES: OpeningCase[] = [
   { app: "quill-docs", provider: "google", via: "sdk", title: /^Opening Google to sign you in to Quill Docs…$/ },
 ];
 
-const START = /^\/v1\/flows\/[^/]+\/oauth\/(google|apple)$/;
+const START = /^\/api\/v1\/flows\/[^/]+\/oauth\/(google|apple)$/;
 const providerName = (provider: "google" | "apple") => (provider === "google" ? "Google" : "Apple");
 
 /** What the page reported: [ms since the Opening page's heading appeared, its opacity], and when (this clock) it first did. */
@@ -146,7 +146,7 @@ async function openingCase(ctx: Ctx, findings: Findings, entry: OpeningCase, var
   findings.pages[`${label} read`] = read;
   results.check(`${label}: says "${entry.title.source}"`, !!read && entry.title.test(read.title), read?.title ?? "(no Opening page)");
   // "Other ways to sign in" leads to the app's other methods; an app with this provider alone (orbit-games) has none.
-  const methods = (await json<{ methods?: string[] }>(`${env.site}/v1/apps/${entry.app}/public`)).body.methods ?? [];
+  const methods = (await json<{ methods?: string[] }>(`${env.site}/api/v1/apps/${entry.app}/public`)).body.methods ?? [];
   const others = methods.length > 1;
   results.check(`${label}: a visible "Continue to ${providerName(entry.provider)}" fallback${others ? ' and "Other ways to sign in"' : " (the app has no other method, so no \"Other ways\")"}`, !!read?.fallback && read.otherWays === others, JSON.stringify(read ? { fallback: read.fallback, otherWays: read.otherWays, methods } : null));
   const theme = entry.forced ?? variant.theme;
@@ -195,7 +195,7 @@ export const journeys: Journey[] = [
     timeoutMs: 1_500_000,
     async run(ctx) {
       const findings = findingsFor(ctx);
-      const app = await json<{ copy?: { opening_title?: string | null } }>(`${ctx.env.site}/v1/apps/acme-notes/public`);
+      const app = await json<{ copy?: { opening_title?: string | null } }>(`${ctx.env.site}/api/v1/apps/acme-notes/public`);
       findings.notes.push(`acme-notes copy.opening_title: ${JSON.stringify(app.body.copy?.opening_title ?? null)}`);
       for (const entry of CASES) {
         const variants = entry.forced ? forcedVariants(entry.forced) : [VARIANTS[0]!, VARIANTS[3]!];

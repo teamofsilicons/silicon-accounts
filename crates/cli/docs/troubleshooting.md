@@ -43,12 +43,14 @@ on stdout instead. Quote the request id when you report a bug.
 ## Signed in to the wrong place?
 
 ```sh
-silicon-accounts config get        # url, home, app and where each value comes from
+silicon-accounts config get        # accounts-backend-url, home, app and where each value comes from
 silicon-accounts login status --json
 ```
 
-A session belongs to the URL it was created at. Switching `--url` means signing in
-there too.
+A session belongs to the address it was created at (`accounts-backend-url`). Another address means
+signing in there too; both sessions are kept. `--url`, `ACCOUNTS_URL` and the setting `url` are no
+longer used: the new names are `--accounts-backend-url`, `SILICON_ACCOUNTS_BACKEND_URL` and
+`accounts-backend-url`.
 
 ## Several processes at once
 

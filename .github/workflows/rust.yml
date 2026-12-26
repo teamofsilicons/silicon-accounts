@@ -2,10 +2,10 @@ name: Test the Rust services and packages
 
 on:
   pull_request:
-    paths: ["crates/**", "migrations/**", "vendor/**", "testkit/**", "Cargo.*", "rust-toolchain.toml", "deny.toml", ".github/workflows/rust.yml"]
+    paths: ["crates/**", "migrations/**", "vendor/**", "testkit/**", "Cargo.*", "rust-toolchain.toml", "deny.toml", ".github/workflows/rust.yml", "!**/*.md"]
   push:
-    branches: [main]
-    paths: ["crates/**", "migrations/**", "vendor/**", "testkit/**", "Cargo.*", "rust-toolchain.toml", "deny.toml", ".github/workflows/rust.yml"]
+    branches: [main, next/pods]
+    paths: ["crates/**", "migrations/**", "vendor/**", "testkit/**", "Cargo.*", "rust-toolchain.toml", "deny.toml", ".github/workflows/rust.yml", "!**/*.md"]
   workflow_dispatch:
 
 permissions:
@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 60
     services:
       postgres:
-        image: postgres:16
+        image: postgres:18-alpine
         env:
           POSTGRES_HOST_AUTH_METHOD: trust
           POSTGRES_INITDB_ARGS: --encoding=UTF8
@@ -37,7 +37,7 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
-          toolchain: "1.98.0"
+          toolchain: "1.101.0"
           components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -51,6 +51,13 @@ jobs:
           docker restart "${{ job.services.postgres.id }}"
           until docker exec "${{ job.services.postgres.id }}" pg_isready -U postgres; do sleep 1; done
       - name: Test
+        run: cargo test --workspace --locked --no-fail-fast
+      # Finds requests that wait for a second connection while they hold one.
+      - name: Test with one database connection
+        if: ${{ !cancelled() && github.ref_name == 'next/pods' }}
+        continue-on-error: true
+        env:
+          ACCOUNTS_TEST_CONNECTIONS: 1
         run: cargo test --workspace --locked --no-fail-fast
       - name: Lint
         if: ${{ !cancelled() }}

@@ -12,7 +12,7 @@
 //!   ```no_run
 //!   # async fn demo() -> silicon_accounts_client::Result<()> {
 //!   use silicon_accounts_client::AccountsClient;
-//!   let client = AccountsClient::new("https://accounts.teamofsilicons.com")?;
+//!   let client = AccountsClient::new("https://backend.accounts.teamofsilicons.com")?;
 //!   let tokens = client.silicon_login("si:scout", "stk-0123456789ab", None).await?;
 //!   let session = client.with_token(tokens.access_token.expose());
 //!   let slt = session.short_lived_token("remind").await?;
@@ -24,7 +24,7 @@
 //!   ```no_run
 //!   # async fn demo(code: &str, verifier: &str) -> silicon_accounts_client::Result<()> {
 //!   use silicon_accounts_client::AccountsClient;
-//!   let client = AccountsClient::new("https://accounts.teamofsilicons.com")?;
+//!   let client = AccountsClient::new("https://backend.accounts.teamofsilicons.com")?;
 //!   let app = client.as_app("briefcase", "sa_app_…");
 //!   let tokens = app.exchange_code(code, "https://briefcase.example/callback", Some(verifier)).await?;
 //!   let account = tokens.account.expect("token responses carry the account");
@@ -34,6 +34,10 @@
 //! * **As a Carbon** — sign in with the device flow ([`AccountsClient::device_authorize`])
 //!   or a code ([`AccountsClient::cli_login_start`]) and manage your account and the
 //!   Silicons you are custodian of through [`AccountSession`].
+//!
+//! The client calls one address, the Silicon Accounts backend. A company with its own Accounts
+//! sets only that one; the issuer and the sign-in page are read from it
+//! ([`AccountsClient::oidc_discovery`]).
 //!
 //! Errors are typed ([`Error`]); every one carries a precise `message` and a `hint`.
 //!
@@ -46,6 +50,8 @@
 mod app;
 mod client;
 mod config;
+mod discovery;
+mod endpoints;
 mod error;
 pub mod federation;
 mod interface;
@@ -65,10 +71,11 @@ pub use app::{AppClient, MAX_IMPORT_BYTES};
 #[allow(deprecated)]
 pub use client::TELEMETRY_HEADER;
 pub use client::{
-    AccountsClient, ClientBuilder, DEFAULT_BASE_URL, DEVELOPER_APP_ID, FIRST_PARTY_APP_ID,
-    IDEMPOTENCY_HEADER, IDEMPOTENT_REPLAYED_HEADER, REQUEST_ID_HEADER, VERSION,
+    AccountsClient, ClientBuilder, DEVELOPER_APP_ID, FIRST_PARTY_APP_ID, IDEMPOTENCY_HEADER,
+    IDEMPOTENT_REPLAYED_HEADER, REQUEST_ID_HEADER, VERSION,
 };
 pub use config::{Config, parse_flag};
+pub use endpoints::DEFAULT_BASE_URL;
 pub use error::{ApiError, Error, OAuthError, Result, TokenError, WebhookError};
 pub use federation::{TOKEN_EXCHANGE_GRANT_TYPE, TokenSource, github_actions_id_token};
 pub use interface::{

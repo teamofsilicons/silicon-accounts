@@ -36,12 +36,20 @@ pub async fn token_context(
     audience: &str,
     uuid: &str,
 ) -> ApiResult<Context> {
-    silicon_publishing_policy::fetch(&state.settings.organizations_url, audience, token, uuid)
-        .await
-        .map_err(|e| ApiError::unavailable("organizations_unavailable", e))
+    silicon_publishing_policy::fetch(
+        &state.settings.organizations_backend_url,
+        audience,
+        token,
+        uuid,
+    )
+    .await
+    .map_err(|e| ApiError::unavailable("organizations_unavailable", e))
 }
 
 /// None means a personal app, retaining its original owner/accepted-author rules.
+///
+/// Takes a pooled connection for one query and then asks Silicon Organizations over HTTP, so call it
+/// while holding no connection and no transaction.
 pub async fn permitted(
     state: &AppState,
     auth: &AccountAuth,
@@ -68,6 +76,7 @@ pub async fn permitted(
     )))
 }
 
+/// Like [`permitted`], call it while holding no connection.
 pub async fn manageable_apps(
     state: &AppState,
     auth: &AccountAuth,

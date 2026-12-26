@@ -109,7 +109,7 @@ export const journey: Journey = {
     // The token endpoint refuses it the SLT grant, so a token minted for it could never be exchanged by anyone.
     const developer = await accounts(env, ["login", "--app", "developer", "--json"], { home });
     const developerExchange = developer.code === 0
-      ? await json<Json>(`${env.site}/v1/oauth/token`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", "x-forwarded-for": ctx.ip }, body: new URLSearchParams({ grant_type: "slt", slt: str(developer.json?.slt), client_id: "developer" }).toString() })
+      ? await json<Json>(`${env.site}/api/v1/oauth/token`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", "x-forwarded-for": ctx.ip }, body: new URLSearchParams({ grant_type: "slt", slt: str(developer.json?.slt), client_id: "developer" }).toString() })
       : null;
     results.check(
       "'developer' (the developer site, first-party like 'silicon-accounts'): refused the same way (exit 2, first_party_app), not handed a token nobody can exchange",

@@ -1,0 +1,15 @@
+# Only what the server is built from goes into the image build: no .git, .env, keys, website,
+# build output or local data.
+*
+!Cargo.toml
+!Cargo.lock
+!rust-toolchain.toml
+!crates
+!vendor
+!migrations
+**/target
+**/node_modules
+**/.env*
+**/*.pem
+**/*.p8
+crates/*/tests

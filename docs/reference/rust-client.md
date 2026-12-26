@@ -22,12 +22,11 @@ You decide where credentials live. The client never writes files or keeps tokens
 Here a Silicon signs in, then signs into an app:
 
 ```rust
-use silicon_accounts_client::AccountsClient;
+use silicon_accounts_client::Config;
 
 #[tokio::main]
 async fn main() -> silicon_accounts_client::Result<()> {
-    let url = std::env::var("ACCOUNTS_URL").unwrap_or_else(|_| "https://accounts.teamofsilicons.com".into());
-    let client = AccountsClient::new(url)?;
+    let client = Config::from_env()?.client()?; // SILICON_ACCOUNTS_BACKEND_URL, or the hosted service
     let stk = std::env::var("STK").expect("set STK");
 
     let tokens = client.silicon_login("si:scout", &stk, Some("scout on build box")).await?;
@@ -41,7 +40,7 @@ async fn main() -> silicon_accounts_client::Result<()> {
 }
 ```
 
-Run against a local stack (`ACCOUNTS_URL=http://localhost:8590 STK=stk-… cargo run`), it printed:
+Run against a local stack (`SILICON_ACCOUNTS_BACKEND_URL=http://localhost:8589 STK=stk-… cargo run`), it printed:
 
 ```text
 signed in as si:scout (8559a06f-4c3b-4480-ade8-fde4f7428bba)
@@ -52,7 +51,7 @@ hand slt_f_92poub5NdUOgmXcmMSPdMIhg3HvS18a1v147ycz3M to briefcase
 
 ```toml
 [dependencies]
-silicon-accounts-client = "0.4"
+silicon-accounts-client = "0.10"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
@@ -90,7 +89,7 @@ Exchanging a short-lived token needs app briefcase's own credentials (app_id + a
 
 | Method | Default | |
 |---|---|---|
-| `.base_url(url)` | `https://accounts.teamofsilicons.com` (`DEFAULT_BASE_URL`) | an origin with an optional path prefix; no query, fragment or credentials |
+| `.base_url(url)` | `https://backend.accounts.teamofsilicons.com` (`DEFAULT_BASE_URL`) | the backend's address: an origin with an optional path prefix; no query, fragment or credentials |
 | `.timeout(d)` | 30 s | whole request |
 | `.connect_timeout(d)` | 10 s | |
 | `.user_agent("my-app/1.2")` | No custom prefix | prepended to `silicon-accounts-client/<version>` |
@@ -99,18 +98,22 @@ Exchanging a short-lived token needs app briefcase's own credentials (app_id + a
 
 `client.with_timeout(d)` returns an adjusted copy.
 
+The backend's address is the only one you set. The client reads the token issuer and the sign-in page from that
+backend's `/.well-known/openid-configuration` the first time it needs them, and keeps them. It refuses a document with
+an address that isn't https (http is fine on this machine).
+
 Silicon Accounts records no telemetry. `.telemetry(on)`, `client.with_telemetry(on)`,
 `telemetry_enabled()`, `send_telemetry(..)`, `TelemetryEvent`, `TELEMETRY_HEADER` and
 `Config::telemetry` remain as deprecated no-ops, so code written for 0.5 still builds.
 
-`Config::from_env()` reads these, when you want it to: `ACCOUNTS_URL`, `ACCOUNTS_APP_ID`,
+`Config::from_env()` reads these, when you want it to: `SILICON_ACCOUNTS_BACKEND_URL`, `ACCOUNTS_APP_ID`,
 `ACCOUNTS_APP_SECRET`, `ACCOUNTS_TIMEOUT_SECONDS` (default 30) and `ACCOUNTS_ALLOW_INSECURE_HTTP` (`1` allows plain
-http). Then call `config.client()?`, and `config.app_client(&client)` for an `AppClient` when both
+http). It returns an error when only `ACCOUNTS_URL`, the name before 0.10, is set. Then call `config.client()?`, and `config.app_client(&client)` for an `AppClient` when both
 app variables are set.
 
 ```rust
 let client = AccountsClient::builder()
-    .base_url("http://localhost:8590")     // a local stack
+    .base_url("http://localhost:8589")     // a local stack's backend
     .user_agent("docs-demo/1.0")
     .timeout(std::time::Duration::from_secs(20))
     .build()?;
@@ -120,12 +123,13 @@ let client = AccountsClient::builder()
 
 | Method | Endpoint | Returns |
 |---|---|---|
-| `meta()` | `GET /v1/meta` | `Meta` (`name`, `version`, `environment`, `public_url`, `silicon_apps_url`, `docs_url`, `providers`, `delivery`) |
+| `meta()` | `GET /v1/meta` | `Meta` (`name`, `version`, `environment`, `public_url`, `backend_url`, `silicon_apps_url`, `docs_url`, `providers`, `delivery`) |
 | `id_available(id)` | `GET /v1/ids/available` | `IdAvailability` (`id`, `available`, `reason`, `message`, `reclaimable`, `suggestions`) |
 | `app_public(app_id)` | `GET /v1/apps/{app_id}/public` | `AppPublic` |
 | `jwks()` | `GET /.well-known/jwks.json` | `Jwks` (cache it; refetch on an unknown `kid`) |
-| `oidc_discovery()` | `GET /.well-known/openid-configuration` | `OidcDiscovery` |
-| `authorize_url(&AuthorizeParams)` | builds `/authorize?…` | `Url` (no request) |
+| `oidc_discovery()` | `GET /.well-known/openid-configuration`, once | `OidcDiscovery` |
+| `issuer()` | from `oidc_discovery()` | `&str`: the `iss` of every token of this Accounts |
+| `authorize_url(&AuthorizeParams)` | builds `/authorize?…` on the sign-in page's address, from `oidc_discovery()` | `Url` |
 | `silicon_login(id, stk, client_label)` | `POST /v1/silicons/login` | `TokenResponse` |
 | `exchange_federated_token(silicon, subject_token)` | `POST /v1/oauth/token` (token exchange, `client_id=silicon-accounts`) | `TokenResponse` with `issued_token_type`; the sign-in ends when the outside token expires |
 | `silicon_self_create(&SiliconSelfCreate, idempotency_key)` | `POST /v1/silicons` | `SiliconSelfCreated` (`silicon`, `stk`, `request`, `request_token`, `webhook_secret`) |
@@ -351,7 +355,7 @@ let url = client.authorize_url(
         .state(&state)
         .pkce(&pkce)
         .scopes(["openid", "email"]),
-);
+).await?;
 // redirect to `url`; on the callback, after checking state:
 let tokens = app.exchange_code(&code, "https://briefcase.example/auth/callback", Some(&pkce.verifier)).await?;
 ```
@@ -532,8 +536,8 @@ The wire format is in [Webhook deliveries and events](api/webhooks.md).
 
 | Item | |
 |---|---|
-| `verify_access_token(&jwks, token, &VerifyOptions)` | EdDSA (Ed25519) signature by a JWKS key (by `kid`), `exp`/`nbf`, `aud`, optionally `iss` → `Claims`; `Error::Token(TokenError)` otherwise |
-| `VerifyOptions::for_app(app_id)` | accept tokens issued to your app; `.with_issuer(url)`; `leeway_seconds` 30. An empty audience list is refused (any app's token would pass) |
+| `verify_access_token(&jwks, token, &VerifyOptions)` | EdDSA (Ed25519) signature by a JWKS key (by `kid`), `exp`/`nbf`, `aud`, `iss` → `Claims`; `Error::Token(TokenError)` otherwise |
+| `VerifyOptions::for_app(app_id)` | accept tokens issued to your app; the issuer comes with `jwks()`, or from `.with_issuer(url)`; `leeway_seconds` 30. An empty audience list is refused (any app's token would pass) |
 | `pkce_pair()` | `PkcePair { verifier (43 characters), challenge }`, S256 |
 | `pkce_challenge(verifier)`, `random_state()`, `random_nonce()`, `random_token(bytes)` | base64url values from the OS random generator |
 
@@ -542,7 +546,7 @@ most 30 minutes. Call `introspect` when you need to know at once.
 
 ## Constants
 
-`DEFAULT_BASE_URL` (`https://accounts.teamofsilicons.com`), `FIRST_PARTY_APP_ID` (`silicon-accounts`),
+`DEFAULT_BASE_URL` (`https://backend.accounts.teamofsilicons.com`), `FIRST_PARTY_APP_ID` (`silicon-accounts`),
 `DEVELOPER_APP_ID` (`developer`),
 `VERSION`, `SLT_GRANT_TYPE` (`urn:silicon:params:oauth:grant-type:slt`),
 `DEVICE_CODE_GRANT_TYPE` (`urn:ietf:params:oauth:grant-type:device_code`),

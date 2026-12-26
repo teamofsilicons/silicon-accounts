@@ -24,8 +24,7 @@ fn route_label(matched: Option<&MatchedPath>, path: &str) -> String {
     match matched {
         Some(m) => m.as_str().to_string(),
         None if paths::is_api_path(path) => "(no route)".into(),
-        None if paths::is_asset_path(path) => "(static asset)".into(),
-        None => "(account site)".into(),
+        None => "(not an API path)".into(),
     }
 }
 
@@ -62,7 +61,9 @@ mod tests {
     #[test]
     fn labels_never_carry_raw_paths() {
         assert_eq!(route_label(None, "/v1/nope/abc"), "(no route)");
-        assert_eq!(route_label(None, "/assets/app-1.js"), "(static asset)");
-        assert_eq!(route_label(None, "/authorize/flow/xyz"), "(account site)");
+        assert_eq!(
+            route_label(None, "/authorize/flow/xyz"),
+            "(not an API path)"
+        );
     }
 }

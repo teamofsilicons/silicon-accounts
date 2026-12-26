@@ -120,16 +120,10 @@ async fn app_info(
 ) -> ApiResult<Response> {
     service(&auth)?;
     let (actor, _, audience) = verify_author(&state, &input.access_token).await?;
+    let organization =
+        organization_permission(&state, &app, &actor, &input.access_token, &audience).await?;
     let mut tx = state.db.begin().await?;
-    let target = require_app_author(
-        &state,
-        &mut tx,
-        &app,
-        &actor,
-        &input.access_token,
-        &audience,
-    )
-    .await?;
+    let target = require_app_author(&mut tx, &app, &actor, organization).await?;
     let authors:Vec<accounts_core::models::Account>=sqlx::query_as("select a.* from accounts a join app_authors au on au.account_uuid=a.uuid where au.app_id=$1 and a.status='active' order by au.joined_at,a.uuid").bind(&app).fetch_all(&mut *tx).await?;
     let mut authors = authors
         .iter()
@@ -162,13 +156,43 @@ async fn app_info(
         &json!({"app_id":target.app_id,"name":target.name,"authors":authors,"organization_id":organization.as_ref().map(|o|&o.0),"organization_access":organization.as_ref().map(|o|&o.1)}),
     ))
 }
-async fn require_app_author(
+/// What the app's organization says about managing it (`None`: a personal app). It asks Silicon
+/// Organizations, which may call this service back, so call it while holding no connection.
+async fn organization_permission(
     state: &AppState,
-    conn: &mut sqlx::PgConnection,
     app: &str,
     actor: &str,
     token: &str,
     audience: &str,
+) -> ApiResult<Option<bool>> {
+    use accounts_core::repo::publishing::{self, Permission, ResourceKind, ResourcePolicy};
+    let Some((org, access)) = sqlx::query_as::<_, (String, Value)>(
+        "SELECT organization_id,access FROM app_organization_publishers WHERE app_id=$1",
+    )
+    .bind(app)
+    .fetch_optional(&state.db)
+    .await?
+    else {
+        return Ok(None);
+    };
+    let policy: ResourcePolicy = serde_json::from_value(access)
+        .map_err(|_| ApiError::internal("Invalid organization policy."))?;
+    let context = publishing::token_context(state, token, audience, actor).await?;
+    Ok(Some(context.allows(
+        &org,
+        ResourceKind::Apps,
+        &policy,
+        Permission::Manage,
+    )))
+}
+
+/// The app when `actor` may link cells to it. `organization` is the answer of
+/// [`organization_permission`]; an app that moved into or out of an organization since is refused.
+async fn require_app_author(
+    conn: &mut sqlx::PgConnection,
+    app: &str,
+    actor: &str,
+    organization: Option<bool>,
 ) -> ApiResult<accounts_core::models::App> {
     let target = apps::require_active(conn, app).await?;
     if target.is_first_party() {
@@ -177,18 +201,14 @@ async fn require_app_author(
             "Accounts and Developer cannot delegate their own identity privileges to a cell.",
         ));
     }
-    if let Some((org, access)) = sqlx::query_as::<_, (String, Value)>(
-        "SELECT organization_id,access FROM app_organization_publishers WHERE app_id=$1",
+    let organization_app: bool = sqlx::query_scalar(
+        "select exists(select 1 from app_organization_publishers where app_id=$1)",
     )
     .bind(app)
-    .fetch_optional(&mut *conn)
-    .await?
-    {
-        use accounts_core::repo::publishing::{self, Permission, ResourceKind, ResourcePolicy};
-        let policy: ResourcePolicy = serde_json::from_value(access)
-            .map_err(|_| ApiError::internal("Invalid organization policy."))?;
-        let context = publishing::token_context(state, token, audience, actor).await?;
-        if !context.allows(&org, ResourceKind::Apps, &policy, Permission::Manage) {
+    .fetch_one(&mut *conn)
+    .await?;
+    if organization_app || organization.is_some() {
+        if !organization_app || organization != Some(true) {
             return Err(ApiError::forbidden(
                 "organization_permission_required",
                 "Linking Cells requires app management permission.",
@@ -273,12 +293,14 @@ async fn link(
     service(&auth)?;
     callback(&input.callback_uri)?;
     let (actor, _, audience) = verify_author(&state, &input.actor_token).await?;
+    let organization =
+        organization_permission(&state, &app, &actor, &input.actor_token, &audience).await?;
     let mut tx = state.db.begin().await?;
     sqlx::query("select pg_advisory_xact_lock(hashtextextended($1,0))")
         .bind(format!("cells-link:{cell}:{app}"))
         .execute(&mut *tx)
         .await?;
-    require_app_author(&state, &mut tx, &app, &actor, &input.actor_token, &audience).await?;
+    require_app_author(&mut tx, &app, &actor, organization).await?;
     // The cell UUID is globally assigned by the Cells service. The app author
     // cannot silently replace a live cell's callback with an unrelated address.
     if let Some(existing) = sqlx::query_scalar::<_, String>(
@@ -479,9 +501,11 @@ async fn exchange(
     Json(input): Json<Exchange>,
 ) -> ApiResult<Response> {
     service(&auth)?;
-    let mut admission = state.db.begin().await?;
+    // One database connection at a time: the admission reads and gives its connection back, and the
+    // grant takes its own. An unlink that lands in between is caught by `admit_family` below.
+    let mut admission = state.db.acquire().await?;
     let callbacks: Option<(String, Option<String>)> = sqlx::query_as(
-        "select callback_uri,case when callback_suspended then null else custom_callback_uri end from cells_app_links where cell_uuid=$1 and app_id=$2 and revoked_at is null for share",
+        "select callback_uri,case when callback_suspended then null else custom_callback_uri end from cells_app_links where cell_uuid=$1 and app_id=$2 and revoked_at is null",
     ).bind(cell).bind(&app).fetch_optional(&mut *admission).await?;
     let (base_callback, custom_callback) = callbacks.ok_or_else(|| {
         ApiError::forbidden(
@@ -498,10 +522,10 @@ async fn exchange(
         ));
     }
     let target = apps::require_active(&mut admission, &app).await?;
+    drop(admission);
     let scope = format!("cells:{cell}:{app}:token");
     // Seal token responses and replay uncertain network responses without consuming
     // a single-use code/SLT twice or accidentally reusing a rotating refresh token.
-    // Reuses `admission` (the grant takes its own connection) so a burst can't drain the pool.
     let mut response = idempotency::run(&state,Some(key.as_str()),&scope,&input,true,async ||{
         let params=TokenParams{grant_type:Some(input.grant_type.clone()),code:input.code.clone(),redirect_uri:input.redirect_uri.clone(),code_verifier:input.code_verifier.clone(),slt:input.slt.clone(),refresh_token:input.refresh_token.clone(),..Default::default()};
         let tokens=match input.grant_type.as_str(){
@@ -513,17 +537,18 @@ async fn exchange(
             "slt"|super::token::SLT_GRANT_TYPE=>grants::slt::exchange(&state,&ClientAuth{app:target,public:false},&params,&meta,None).await.map_err(oauth)?,
             "refresh_token"=>{
                 let token=input.refresh_token.as_deref().ok_or_else(||ApiError::invalid_request("refresh_token is required."))?;
-                let family=super::credentials::refresh_token_info(&mut admission,&state.keys.pepper,token).await?.map(|v|v.family_id);
-                bound(&mut admission,cell,&app,family).await?;
+                let mut conn=state.db.acquire().await?;
+                let family=super::credentials::refresh_token_info(&mut conn,&state.keys.pepper,token).await?.map(|v|v.family_id);
+                bound(&mut conn,cell,&app,family).await?;
+                drop(conn);
                 grants::refresh::exchange(&state,&ClientAuth{app:target,public:false},&params,&meta,None).await.map_err(oauth)?
             },
             _=>return Err(ApiError::invalid_request("Cells delegation supports authorization_code with S256 PKCE, slt, and refresh_token.")),
         };
         let family=state.keys.jwt.verify_access(&tokens.access_token,Some(&app)).map_err(|_|ApiError::internal("Issued token could not be verified."))?.family_id().ok_or_else(||ApiError::internal("Issued token has no family."))?;
-        sqlx::query("insert into cells_token_families(family_id,cell_uuid,app_id) values($1,$2,$3) on conflict(family_id) do nothing").bind(family).bind(cell).bind(&app).execute(&state.db).await?;
+        admit_family(&state,cell,&app,family).await?;
         Ok((StatusCode::OK,serde_json::to_value(tokens).map_err(|_|ApiError::internal("Could not encode token response."))?))
     }).await?;
-    admission.commit().await?;
     response.headers_mut().insert(
         "cache-control",
         axum::http::HeaderValue::from_static("no-store"),
@@ -532,6 +557,43 @@ async fn exchange(
         .headers_mut()
         .insert("pragma", axum::http::HeaderValue::from_static("no-cache"));
     Ok(response)
+}
+/// Binds a session the grant just issued to its cell, holding the link still while it does. When the
+/// cell was unlinked after the exchange was admitted, the unlink could not see this session yet, so
+/// it is revoked here and its tokens are never handed out.
+async fn admit_family(state: &AppState, cell: Uuid, app: &str, family: Uuid) -> ApiResult<()> {
+    let mut tx = state.db.begin().await?;
+    let linked: Option<bool> = sqlx::query_scalar(
+        "select true from cells_app_links where cell_uuid=$1 and app_id=$2 and revoked_at is null for share",
+    )
+    .bind(cell)
+    .bind(app)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if linked.is_none() {
+        if let Some(family) = tokens::revoke_family(&mut tx, family, "cell_unlinked").await? {
+            accounts_core::events::membership_signed_out(
+                &mut tx,
+                app,
+                &family.account_uuid,
+                "cell_unlinked",
+            )
+            .await?;
+        }
+        tx.commit().await?;
+        return Err(ApiError::forbidden(
+            "cell_app_not_linked",
+            "This app has no active delegation to this cell.",
+        ));
+    }
+    sqlx::query("insert into cells_token_families(family_id,cell_uuid,app_id) values($1,$2,$3) on conflict(family_id) do nothing")
+        .bind(family)
+        .bind(cell)
+        .bind(app)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(())
 }
 async fn bound(
     conn: &mut sqlx::PgConnection,

@@ -140,7 +140,7 @@ async fn upsert(
         let name=string(&body,"name")?.trim();accounts_core::normalize::validate_display_name(name).map_err(|e|ApiError::unprocessable("invalid_display_name",e))?;
         let version=body.get("version").and_then(Value::as_i64).unwrap_or(1);
         let logo=body.get("logo_url").and_then(Value::as_str);
-        if let Some(logo)=logo{validate_logo_url(logo,state.settings.environment,std::env::var("ACCOUNTS_ORGANIZATIONS_URL").ok().as_deref()).map_err(|e|ApiError::unprocessable("invalid_logo_url",e))?;}
+        if let Some(logo)=logo{validate_logo_url(logo,state.settings.environment,Some(&state.settings.organizations_url)).map_err(|e|ApiError::unprocessable("invalid_logo_url",e))?;}
         if version<1{return Err(ApiError::unprocessable("invalid_version","Version must be positive."))}
         let mut tx=state.db.begin().await?;
         let row:Option<(String,Option<String>,i64)>=sqlx::query_as("select name,logo_url,version from organization_projections where org_id=$1 for update").bind(&org).fetch_optional(&mut *tx).await?;
@@ -307,6 +307,7 @@ async fn create(
         .or_else(|| body.get("operation_id").and_then(Value::as_str));
     idempotency::run(&state,None,&format!("org:{org}:create_account"),&fingerprint,true,||async{
         let scope=format!("org:{org}:create_account");
+        let (stk,hash)=new_stk(&state,body.get("kind").and_then(Value::as_str).and_then(AccountKind::parse)==Some(AccountKind::Silicon)).await?;
         let mut tx=state.db.begin().await?;
         if let Some(saved)=durable_replay(&mut tx,&state,&scope,effective_key,&fingerprint).await?{tx.commit().await?;return Ok((StatusCode::CREATED,saved))}
         let kind=AccountKind::parse(string(&body,"kind")?).ok_or_else(||ApiError::unprocessable("invalid_kind","kind must be carbon or silicon."))?;
@@ -333,8 +334,6 @@ async fn create(
         let display_name=profile.get("display_name").and_then(Value::as_str).unwrap_or(&handle).trim();accounts_core::normalize::validate_display_name(display_name).map_err(|e|ApiError::unprocessable("invalid_display_name",e))?;
         let timezone=accounts_core::normalize::normalize_timezone(profile.get("timezone").and_then(Value::as_str).unwrap_or("UTC")).map_err(|e|ApiError::unprocessable("invalid_timezone",e))?;
         let uuid=accounts_core::ids::new_account_uuid();let id=format!("{}{handle}.{org}",kind.prefix());
-        let stk=(kind==AccountKind::Silicon).then(accounts_core::crypto::stk::generate);
-        let hash=match &stk{Some(s)=>Some(state.keys.stk.hash_async(s.clone()).await?),None=>None};
         let dob=profile.get("dob").and_then(Value::as_str).map(accounts_core::timefmt::parse_date).transpose().map_err(|_|ApiError::unprocessable("invalid_dob","dob must be YYYY-MM-DD."))?;
         let pfp=accounts_core::pfp::default_pfp_url(&state.settings.iris_base_url,kind,&uuid);
         sqlx::query("insert into accounts(uuid,number,kind,handle,status,display_name,pfp_url,dob,timezone,stk_hash,stk_rotated_at,org_id) values($1,nextval('account_number_seq'),$2,$3,'active',$4,$5,coalesce($6,(now() at time zone 'utc')::date),$7,$8,case when $8::text is null then null else now() end,$9)")
@@ -353,6 +352,16 @@ async fn create(
         tx.commit().await?;
         Ok((StatusCode::CREATED,result))
     }).await
+}
+/// A new STK and its hash, if one is wanted. Made before the transaction begins, because hashing
+/// waits for its turn and must not hold a database connection meanwhile.
+async fn new_stk(state: &AppState, wanted: bool) -> ApiResult<(Option<String>, Option<String>)> {
+    if !wanted {
+        return Ok((None, None));
+    }
+    let stk = accounts_core::crypto::stk::generate();
+    let hash = state.keys.stk.hash_async(stk.clone()).await?;
+    Ok((Some(stk), Some(hash)))
 }
 async fn policy(
     State(state): State<AppState>,
@@ -397,6 +406,7 @@ async fn action(
     }
     idempotency::run(&state,None,&format!("org:{org}:{uuid}:{action}"),&fingerprint,action=="stk",||async{
         let scope=format!("org:{org}:{uuid}:{action}");
+        let (stk,hash)=new_stk(&state,action=="stk").await?;
         let mut tx=state.db.begin().await?;
         if let Some(saved)=durable_replay(&mut tx,&state,&scope,key.as_deref(),&fingerprint).await?{tx.commit().await?;return Ok((StatusCode::OK,saved))}
         let account=orgs::require_work(&mut tx,&org,&uuid).await?;
@@ -436,7 +446,8 @@ async fn action(
                 result=account_value(&mut tx,&change.account).await?;
             },
             "stk"=>{if !account.is_silicon(){return Err(ApiError::unprocessable("silicon_required","Only Silicons have an STK."))}
-                accounts::lock(&mut tx,&uuid).await?;let stk=accounts_core::crypto::stk::generate();let hash=state.keys.stk.hash_async(stk.clone()).await?;
+                accounts::lock(&mut tx,&uuid).await?;
+                let hash=hash.ok_or_else(||ApiError::internal("the new STK has no hash"))?;
                 accounts::set_stk(&mut tx,&uuid,&hash).await?;
                 let families=tokens::revoke_families(&mut tx,&tokens::RevokeFilter{account_uuid:&uuid,..Default::default()},"stk_rotated").await?;
                 sessions::revoke_all(&mut tx,&uuid,None).await?;accounts_core::events::signed_out_for_families(&mut tx,&families,"stk_rotated").await?;
@@ -446,7 +457,7 @@ async fn action(
             "profile"=>{let display=body.get("display_name").and_then(Value::as_str);let timezone=body.get("timezone").and_then(Value::as_str);
                 let display=display.map(accounts_core::normalize::validate_display_name).transpose().map_err(|e|ApiError::unprocessable("invalid_display_name",e))?;let timezone=timezone.map(accounts_core::normalize::normalize_timezone).transpose().map_err(|e|ApiError::unprocessable("invalid_timezone",e))?;
                 let photo=match body.get("pfp_url") {None=>None,Some(Value::Null)=>Some(accounts_core::pfp::default_pfp_url(&state.settings.iris_base_url,account.kind,&uuid)),Some(Value::String(url))=>{accounts_core::normalize::validate_https_url(url).map_err(|e|ApiError::unprocessable("invalid_pfp_url",e))?;Some(url.clone())},_=>return Err(ApiError::unprocessable("invalid_pfp_url","Use an HTTPS URL or null to reset the photo."))};
-                sqlx::query("update accounts set display_name=coalesce($2,display_name),timezone=coalesce($3,timezone),pfp_url=coalesce($4,pfp_url),updated_at=now(),version=version+1 where uuid=$1").bind(&uuid).bind(display).bind(timezone).bind(photo).execute(&mut *tx).await?;
+                sqlx::query("update accounts set display_name=coalesce($2,display_name),timezone=coalesce($3,timezone),pfp_url=coalesce($4,pfp_url),updated_at=now(),version=version+1 where uuid=$1").bind(&uuid).bind(display).bind(timezone).bind(photo.as_deref().map(accounts_core::pfp::saved_url)).execute(&mut *tx).await?;
                 let a=accounts::require(&mut tx,&uuid).await?;accounts_core::events::notify_profile_updated(&mut tx,&a,&[accounts_core::models::AccountField::DisplayName,accounts_core::models::AccountField::Timezone,accounts_core::models::AccountField::PfpUrl]).await?;
                 result=account_value(&mut tx,&a).await?;
             },

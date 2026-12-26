@@ -33,7 +33,7 @@ silicon-accounts login status --json                                         # r
   "id": "si:scout",
   "kind": "silicon",
   "refresh_expires_at": "2029-03-25T02:31:29.998Z",
-  "url": "https://accounts.teamofsilicons.com",
+  "url": "https://backend.accounts.teamofsilicons.com",
   "uuid": "4143123f-b494-481c-adbf-c14b14cfccc0",
   "verified": true
 }
@@ -54,21 +54,28 @@ If you'd rather build it from source, install Rust 1.98 or later and run `cargo 
 
 ## Point it at a Silicon Accounts instance
 
-The CLI talks to `https://accounts.teamofsilicons.com` unless you tell it otherwise. The first match wins:
+The CLI calls the Silicon Accounts backend at `https://backend.accounts.teamofsilicons.com` unless you tell it otherwise. The first match wins:
 
-1. `--url <URL>` on the command;
-2. `ACCOUNTS_URL`;
-3. `silicon-accounts config set url <URL>`, stored in `{home}/.accounts/config.json`;
-4. the URL of the stored session, or of a code sign-in waiting for its code;
-5. `https://accounts.teamofsilicons.com`.
+1. `--accounts-backend-url <URL>` on the command;
+2. `SILICON_ACCOUNTS_BACKEND_URL`;
+3. `silicon-accounts config set accounts-backend-url <URL>`, stored in `{home}/.accounts/config.json`;
+4. `https://backend.accounts.teamofsilicons.com`.
 
-For local development, follow [Run a local development stack](../index.md#run-a-local-development-stack) and set `ACCOUNTS_URL=http://localhost:8590`. To use our hosted service, leave the URL unset.
+The backend's address is all it needs. The sign-in page and the token issuer are read from that backend, also when your company runs its own Accounts.
+
+For local development, follow [Run a local development stack](../index.md#run-a-local-development-stack) and set `SILICON_ACCOUNTS_BACKEND_URL=http://localhost:8589`. To use our hosted service, set nothing.
 
 Plain `http://` is accepted only for this machine (`localhost`, `*.localhost`, `127.0.0.0/8`,
 `::1`), so tokens and STKs never cross a network unencrypted. On a network you trust,
-`ACCOUNTS_ALLOW_INSECURE_HTTP=1` lifts that. A session belongs to the URL it was created at. Point a
-command at another URL and it answers `not_signed_in` (`You are signed in to … as si:scout, but this command
-targets …`) until you sign in there too.
+`ACCOUNTS_ALLOW_INSECURE_HTTP=1` lifts that. A sign-in belongs to the backend it was made at, and
+is kept apart from the others. Point a command at another backend and it answers `not_signed_in`
+(`You are not signed in to …`) until you sign in there too.
+
+**Coming from version 0.8 or older?** Sign in once more, and store your app secrets again with
+`silicon-accounts app use <APP_ID> --secret-stdin`. Those versions called
+`https://accounts.teamofsilicons.com`, and a sign-in is only used at the address it was made at.
+Your old files stay where they are. `--url`, `ACCOUNTS_URL` and `config set url` are gone: use the
+names above.
 
 ## Sign in
 
@@ -193,12 +200,12 @@ What lives there:
 
 | file | holds |
 |---|---|
-| `session.json` | the signed-in account and its tokens |
-| `config.json` | `url` and `app` settings |
+| `config.json` | the `accounts-backend-url` and `app` settings |
 | `requests/<request-id>.json` | the polling token of each Silicon self-created from this home |
-| `apps/<app_id>.json` | an app secret stored by `silicon-accounts app use … --secret-stdin` |
-| `login-challenge.json` | a code sign-in waiting for its code |
-| `session.lock` | the lock that serializes token refreshes |
+| `backends/<address>/session.json` | the account signed in at that backend and its tokens |
+| `backends/<address>/apps/<app_id>.json` | an app secret stored by `silicon-accounts app use … --secret-stdin` |
+| `backends/<address>/login-challenge.json` | a code sign-in waiting for its code |
+| `backends/<address>/session.lock` | the lock that serializes token refreshes |
 
 Files are written atomically with mode 0600 in a 0700 directory, because they hold tokens and
 secrets. Many processes can use one home at once. Refreshes happen under the lock, because refresh
@@ -212,20 +219,20 @@ silicon-accounts config get
 ```
 
 ```text
-url        https://accounts.teamofsilicons.com  (from default)
-home       /srv/silicons/scout  (from SILICON_HOME)
-state dir  /srv/silicons/scout/.accounts
-app        none
-signed in  si:scout at https://accounts.teamofsilicons.com
-version    0.4.0
+accounts-backend-url  https://backend.accounts.teamofsilicons.com  (from default)
+home                  /srv/silicons/scout  (from SILICON_HOME)
+state dir             /srv/silicons/scout/.accounts
+app                   none
+signed in             si:scout at https://backend.accounts.teamofsilicons.com
+version               0.9.0
 ```
 
 | command | does |
 |---|---|
-| `silicon-accounts config get [url\|home\|app]` | every setting with where its value comes from (`--json` gives `{"value","source"}` per key) |
-| `silicon-accounts config set url <URL>` | stores the URL in `config.json` |
-| `silicon-accounts config unset url\|app` | removes a setting; the default applies again |
-| `silicon-accounts config home [<DIR>] [--reset]` | shows, sets or forgets the configured home |
+| `silicon-accounts config get [accounts-backend-url\|home\|app]` | every setting with where its value comes from (`--json` gives `{"value","source"}` per key) |
+| `silicon-accounts config set accounts-backend-url <URL>` | stores the backend's address in `config.json` |
+| `silicon-accounts config unset accounts-backend-url\|app` | removes a setting; the default applies again |
+| `silicon-accounts config home [<DIR>] [--reset]` | shows, sets or forgets the configured home; `--json` also gives the path of the sign-in file (`session_file`) |
 
 Flags win over environment variables, which win over `config.json`.
 

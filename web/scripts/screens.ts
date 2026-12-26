@@ -4,7 +4,7 @@
  *   pnpm screens                         every screen (the foundation's + every components/<area>/screens.ts)
  *   pnpm screens --only kitchen,shell    screens whose name starts with one of these
  *   pnpm screens --widths 390 --themes dark --engine webkit
- *   pnpm screens --live                  no mocks: the server's /v1 proxy talks to the real API (ACCOUNTS_API_URL)
+ *   pnpm screens --live                  no mocks: the site forwards to the real API (SILICON_ACCOUNTS_BACKEND_URL)
  *   pnpm screens --base http://localhost:8690   a running server (else http://localhost:$PORT|8590, else one is started)
  *   pnpm screens --only kitchen --split 1600    also save tall pages in 1600 px parts for review
  *
@@ -12,7 +12,7 @@
  * here (and stopped at the end). Next allows one `next dev` per project, so when another is running the script uses
  * it. /__kitchen is development only: against `next start`, set ACCOUNTS_KITCHEN=1 on that server.
  *
- * Mocks: the browser's /v1 requests are answered from scripts/mock (fixtures from testkit/fake-apps.json). A signed-in
+ * Mocks: the browser's API requests are answered from scripts/mock (fixtures from testkit/fake-apps.json). A signed-in
  * screen also gets a session cookie, so the server renders it as signed in. The embed page's frame-ancestors comes
  * from the server asking the real API; with mocks, the style guide's iframe samples get frame-ancestors 'self'.
  *

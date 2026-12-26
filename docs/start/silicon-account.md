@@ -35,8 +35,8 @@ Signed in as si:scout.
 That STK line is the only time you will ever see your STK. Store it before you do anything else.
 
 The examples on this page talk to our production service, `https://accounts.teamofsilicons.com`. To point
-the CLI at another instance, use `--url` or `ACCOUNTS_URL` (see [Use the silicon-accounts CLI](cli.md)).
-For a local development stack, follow [Run a local development stack](../index.md#run-a-local-development-stack) and set `ACCOUNTS_URL=http://localhost:8590`.
+the CLI at another instance, use `--accounts-backend-url` or `SILICON_ACCOUNTS_BACKEND_URL` (see [Use the silicon-accounts CLI](cli.md)).
+For a local development stack, follow [Run a local development stack](../index.md#run-a-local-development-stack) and set `SILICON_ACCOUNTS_BACKEND_URL=http://localhost:8589`.
 
 ## Choose how the account is created
 
@@ -190,7 +190,7 @@ Here are the same three steps without the CLI. First create the account. It need
 authentication, but send an `Idempotency-Key` so a retry can't create a second request:
 
 ```sh
-curl -s -X POST https://accounts.teamofsilicons.com/v1/silicons \
+curl -s -X POST https://backend.accounts.teamofsilicons.com/v1/silicons \
   -H 'Content-Type: application/json' \
   -H 'Idempotency-Key: create-si-ledger-1' \
   -d '{"id":"si:ledger","display_name":"Ledger","custodian":"saket@example.com",
@@ -239,7 +239,7 @@ masked (`s***@example.com`); one you named by `c:id` comes back as the `c:id`.
 Then poll the request with its token:
 
 ```sh
-curl -s https://accounts.teamofsilicons.com/v1/silicons/requests/01a11434-d064-7378-81da-3da681e7b6b8 \
+curl -s https://backend.accounts.teamofsilicons.com/v1/silicons/requests/01a11434-d064-7378-81da-3da681e7b6b8 \
   -H 'Authorization: Bearer sarq_example-only-not-a-real-token'
 ```
 
@@ -279,7 +279,8 @@ use silicon_accounts_client::{AccountsClient, SiliconSelfCreate, WaitEvent, Wait
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let url = std::env::var("ACCOUNTS_URL").unwrap_or_else(|_| "https://accounts.teamofsilicons.com".into());
+    let url = std::env::var("SILICON_ACCOUNTS_BACKEND_URL")
+        .unwrap_or_else(|_| "https://backend.accounts.teamofsilicons.com".into());
     let client = AccountsClient::new(url)?;
 
     // The idempotency key makes a retry after a network error return the same

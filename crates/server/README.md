@@ -11,13 +11,14 @@ the command line tool, the developer site and the other Silicon services call it
 
 ## How it works
 
-1. `src/bin/accounts_api.rs` reads the settings, connects to Postgres and refuses to start when a migration is missing.
+1. `src/serve.rs` reads the settings, connects to Postgres and refuses to start when a migration is missing.
    Then it opens the port and starts the background work (`src/background.rs`).
-2. A request passes the layers in `src/middleware/`: request id, log line, security headers and CORS, API version, size
-   and time limits, panic recovery. `src/paths.rs` says which path gets which limit.
+2. A request passes the layers in `src/middleware/`: request id, log line, compression, security headers and CORS, API
+   version, size and time limits, panic recovery. `src/paths.rs` says which path gets which limit.
 3. `src/lib.rs` (`build_router`) hands it to the crate that owns the route. This crate owns only health checks,
    discovery, bug reports, the event stream and the development outbox (`src/routes/`).
-4. On Ctrl-C or SIGTERM it stops taking requests and finishes the running ones, for at most 30 seconds.
+4. On Ctrl-C or SIGTERM `/readyz` answers 503, event streams close and the running requests finish. That takes at most
+   25 seconds. After SIGTERM new requests are still answered for 5 of them, until the load balancer has noticed.
 
 ## How to run and test it
 
@@ -27,17 +28,21 @@ scripts/dev-db.sh     # only Postgres, for the tests
 CARGO_TARGET_DIR=target/server cargo test -p silicon-accounts-server
 ```
 
-Four programs: `accounts-api` (the service), `accounts-migrate` (database migrations), `accounts-seed` (loads the local
-fake apps) and `accounts-migrate-uuids` (a one-time offline id change, see
+The programs: `server` (in the container image: `serve` and `migrate`, see [deploy/pods](../../deploy/pods/README.md)),
+`accounts-api` (the same as `server serve`), `accounts-migrate` (the same as `server migrate`), `accounts-seed` (loads the
+local fake apps) and `accounts-migrate-uuids` (a one-time offline id change, see
 [its runbook](../../docs/operations/account-uuid-migration.md)).
 
 ## Settings and addresses
 
-- Every setting is an environment variable starting with `ACCOUNTS_`. The list and the defaults are in
-  [`.env.example`](../../.env.example); `crates/core/src/config.rs` reads them. Locally none is needed.
-- Most used here: `ACCOUNTS_BIND_ADDR` (address and port to listen on), `ACCOUNTS_DATABASE_URL`, `ACCOUNTS_PUBLIC_URL`
-  (the address people use), `ACCOUNTS_DEVELOPER_URL` (the developer site), `ACCOUNTS_WORKER_ENABLED` (background work
-  on or off), `ACCOUNTS_TRUST_FORWARDED_FOR` (take the caller's address from the proxy in front).
+- Every setting is an environment variable: `ACCOUNTS_*`, and `SILICON_*` for the addresses of services. The list and
+  the defaults are in [`.env.example`](../../.env.example); `crates/core/src/config.rs` reads them. Locally none is
+  needed.
+- Most used here: `ACCOUNTS_BIND_ADDR` (address and port to listen on), `ACCOUNTS_DATABASE_URL`,
+  `SILICON_ACCOUNTS_BACKEND_URL` (this service's own address, for programs), `ACCOUNTS_PUBLIC_URL` (the account site and
+  token issuer), `SILICON_DEVELOPERS_URL` (the developer site), `ACCOUNTS_WORKER_ENABLED` (background work on or off),
+  `TRUSTED_PROXY_NETWORKS` or `ACCOUNTS_TRUST_FORWARDED_FOR` (take the caller's address from the proxy in front), `ACCOUNTS_SITE_KEY` (lets the
+  sites name their visitors' addresses).
 - Production's addresses and files are in [deploy/README.md](../../deploy/README.md).
 
 ## Where data is kept
@@ -50,40 +55,48 @@ of its own.
 - The API never applies migrations. Run `accounts-migrate` first, or it stops with exit code 1.
 - A merge to `main` does not release this server. It is released by hand; only the web sites publish on merge.
 - A new route must also be added to `openapi.json`: `tests/discovery.rs` compares the two.
-- `/embed/*` and `/sdk/v1.js` here are only for hosting an old static site (`ACCOUNTS_WEB_DIST`). The site in `web/`
-  serves its own.
+- It serves no pages, no sign-in buttons and no `/sdk/v1.js`. The site in `web/` does. A page address here is a 404 with
+  a hint.
 - It records no telemetry. The old telemetry settings are ignored, with a warning at start.
 
 ## Details
 
-**Topology.** The account site (Next.js, `web/`) serves the public origin
-(`ACCOUNTS_PUBLIC_URL`, `https://accounts.teamofsilicons.com`; `http://localhost:8590` locally):
-its pages, the embed page and `sdk/v1.js`, and it passes `/v1/*` and `/.well-known/*` on to
-`accounts-api` (its `rewrites`, target `ACCOUNTS_API_URL`; `127.0.0.1:8589` locally). On the production
-host Caddy sends those paths to `accounts-api` before they reach the site (`deploy/Caddyfile`). Browsers,
-apps and the CLI only ever use the public origin, so cookies, the CSRF `Origin` guard, provider
-callbacks (Apple's `form_post` too) and redirects all stay on one origin; `Set-Cookie` and
-absolute `Location` headers pass through the proxy unchanged. Behind it, run `accounts-api` with
-`ACCOUNTS_TRUST_FORWARDED_FOR=true`: the client address is the right-most `X-Forwarded-For`
-entry. Next.js forwards that header as it arrives and adds none, so whatever stands in front must
-set it: in production Caddy replaces it with the caller's own address. Without that every request
-counts as the site's own address.
+**Topology.** This service answers programs at `SILICON_ACCOUNTS_BACKEND_URL`
+(`https://backend.accounts.teamofsilicons.com`; `http://localhost:8589` locally) and serves no
+pages. People open pages on the account site (Next.js, `web/`) at `ACCOUNTS_PUBLIC_URL`
+(`https://accounts.teamofsilicons.com`; `http://localhost:8590` locally), which is also the token
+issuer. A browser only calls the site: the site's server passes `/api/v1/*` (to `/v1/*`), the
+Google and Apple callbacks and `/.well-known/*` on to this service, so cookies and the CSRF
+`Origin` guard belong to the site's address, and `Set-Cookie` and `Location` headers pass through
+unchanged. Apps, the CLI and servers call this service itself.
 
-The developer platform (Next.js, [silicon-developers](https://github.com/teamofsilicons/silicon-developers); `ACCOUNTS_DEVELOPER_URL`,
+The client address is the right-most `X-Forwarded-For` entry with
+`ACCOUNTS_TRUST_FORWARDED_FOR=true` (Caddy in front must set it), or with `TRUSTED_PROXY_NETWORKS`
+the last one outside the load balancer's networks. For the site's
+visitors that would be the site's address, so the site names the visitor in
+`X-Accounts-Visitor-Address`, which counts only with the shared `ACCOUNTS_SITE_KEY` in
+`X-Accounts-Site-Key`.
+
+Saved links are never rewritten. The database keeps a photo's link as `{ACCOUNTS_PUBLIC_URL}/v1/photos/{id}`,
+and everything read from it shows `{SILICON_ACCOUNTS_BACKEND_URL}/v1/photos/{id}` (`accounts_core::pfp`).
+Accounts also keeps a copy of each interface's logo links for the sign-in page. Links with the old address of
+Silicon Interfaces are shown with `SILICON_INTERFACES_BACKEND_URL`.
+
+The developer platform (Next.js, [silicon-developers](https://github.com/teamofsilicons/silicon-developers); `SILICON_DEVELOPERS_URL`,
 `https://developers.teamofsilicons.com`; `http://localhost:8600` locally) is a separate site in
 front of the same API: its Next server signs Carbons in through the account site's hosted
 pages as the first-party public client `developer` (PKCE S256, no secret; it may only return to
-`{ACCOUNTS_DEVELOPER_URL}/auth/callback`) and calls `accounts-api` server to server with their
+`{SILICON_DEVELOPERS_URL}/auth/callback`) and calls `accounts-api` server to server with their
 tokens. Those tokens (`aud = developer`) only read the signed-in account (`GET /v1/me`,
 `GET /v1/session`) and list and manage its apps (`GET /v1/me/owned-apps`, `GET /v1/me/app-verifications`,
-`/v1/apps/{app_id}/…`); every other route answers 401 `token_wrong_audience`. At start-up `accounts-api` writes this
+`/v1/apps/{app_id}/…`); every other route answers 401 `token_wrong_audience`. `accounts-migrate` writes this
 deployment's callback into the `developer` app's stored sign-in setup
 (`first_party::sync_developer_app`; the rule itself is applied in code).
 
 | binary | what it does |
 |---|---|
 | `accounts-api` | the HTTP API (listens on `ACCOUNTS_BIND_ADDR`, default `127.0.0.1:8589`) and, with `ACCOUNTS_WORKER_ENABLED=true`, the background work |
-| `accounts-migrate` | applies the embedded migrations, printing every pending and applied version; `--check` only lists them (exit 3 when some are pending) |
+| `accounts-migrate` | applies the embedded migrations, printing every pending and applied version, and does the data steps of a new version, which need the settings; `--schema-only` leaves those out; `--check` only lists the migrations (exit 3 when some are pending) |
 | `accounts-seed` | `--fake-apps testkit/fake-apps.json [--force]`: loads the fake apps through `accounts_apps::seed_fake_apps` (the same upsert as `POST /v1/internal/apps/sync`) |
 | `accounts-migrate-uuids` | `prepare` and `migrate`: the offline change of account UUIDs (`docs/operations/account-uuid-migration.md`) |
 
@@ -97,10 +110,10 @@ platform on `http://localhost:8600` when silicon-developers is checked out besid
 ```bash
 scripts/dev.sh               # foreground, Ctrl-C stops everything; --detach + scripts/stop.sh otherwise
 scripts/dev.sh --prod        # the site as a production build (pnpm -C web build, then its standalone server)
-scripts/dev.sh --web=proxy   # scripts/dev-proxy.mjs instead of the site: /v1/* + /.well-known/* only
+scripts/dev.sh --web=proxy   # scripts/dev-proxy.mjs instead of the site: what the site passes on, no pages
 scripts/dev.sh --api-only    # no site: accounts-api's own origin is the public URL
 scripts/journeys.sh          # the non-browser journeys against a fresh stack, API only
-scripts/journeys.sh --proxy  # the same through scripts/dev-proxy.mjs (the site's rewrites, mimicked)
+scripts/journeys.sh --proxy  # the same through scripts/dev-proxy.mjs (what the site passes on, mimicked)
 scripts/journeys.sh --next   # the same through the real Next.js site
 ```
 
@@ -118,12 +131,12 @@ cargo run -p silicon-accounts-server --bin accounts-migrate
 cargo run -p silicon-accounts-server --bin accounts-seed -- --fake-apps testkit/fake-apps.json
 ACCOUNTS_EXPOSE_DEV_OUTBOX=true ACCOUNTS_TRUST_FORWARDED_FOR=true \
   cargo run -p silicon-accounts-server --bin accounts-api   # 127.0.0.1:8589
-PORT=8590 ACCOUNTS_API_URL=http://127.0.0.1:8589 pnpm -C web dev   # the site: http://localhost:8590
+PORT=8590 SILICON_ACCOUNTS_BACKEND_URL=http://localhost:8589 pnpm -C web dev   # the site: http://localhost:8590
 ```
 
-Configuration is the `ACCOUNTS_*` environment (see `/.env.example`); development works with no
-variables at all. `accounts-api` refuses to start (exit 2) on invalid configuration or when
-`ACCOUNTS_WEB_DIST` has no `index.html`, and (exit 1) when the database is unreachable or has
+Configuration is the `ACCOUNTS_*` environment, plus `SILICON_<APP>_URL` and
+`SILICON_<APP>_BACKEND_URL` for where apps live (see `/.env.example`); development works with no
+variables at all. `accounts-api` refuses to start (exit 2) on invalid configuration, and (exit 1) when the database is unreachable or has
 pending migrations. On Ctrl-C / SIGTERM, at the same moment, it stops accepting connections and
 lets in-flight requests finish (30 s at most), and the worker stops claiming work and finishes the
 webhooks and emails it is sending (normally within one 10 s send timeout; anything still running
@@ -137,16 +150,14 @@ once with `stream.closed` (`server_restarting`), so clients reconnect elsewhere 
 |---|---|
 | `GET /healthz` | `200 ok` (liveness; no dependencies checked) |
 | `GET /readyz` | `200 {"database":"ok"}`, or `503` with an error object |
-| `GET /v1/meta` | name, version, environment, public URL, Silicon Apps URL, docs URL (`docs_url`, ACCOUNTS_DOCS_URL, default `https://developers.teamofsilicons.com/docs/accounts`), developer platform (`developer_url`, ACCOUNTS_DEVELOPER_URL, default `https://developers.teamofsilicons.com`, `http://localhost:8600` outside production), managed providers, delivery mode |
+| `GET /v1/meta` | name, version, environment, pages address (`public_url`), API address (`backend_url`), Silicon Apps URL, docs URL (`docs_url`, ACCOUNTS_DOCS_URL, default `https://developers.teamofsilicons.com/docs/accounts`), developer platform (`developer_url`, SILICON_DEVELOPERS_URL, default `https://developers.teamofsilicons.com`, `http://localhost:8600` outside production), managed providers, delivery mode |
 | `POST /v1/reports` | bug report (optional session; 5/hour per IP; message 1..10000 chars; `pr_url` https; `Idempotency-Key`) mailed to every `ACCOUNTS_REPORT_RECIPIENTS` address → `201 {"report_id","status":"queued","recipients":3}` |
 | `GET /openapi.json`, `GET /v1/openapi.json` | the OpenAPI 3.1 document (`openapi.json` in this crate, served without indentation; `tests/discovery.rs` keeps it equal to the routes) |
 | `GET /.well-known/agent.json` | the A2A agent card |
 | `GET /v1/capabilities[?require=a,b]` | what this deployment supports; 422 `capabilities_missing` when a required one isn't |
 | `GET /v1/events/stream` | account events as Server-Sent Events (`routes::events`: feeds, resume, limits, `StreamHub`) |
 | `GET /v1/dev/outbox?to=&purpose=&limit=` | recorded messages with the parsed OTP `code`; only with `ACCOUNTS_EXPOSE_DEV_OUTBOX=true` outside production (production answers like an unknown route) |
-| `GET /embed/v1/buttons?app_id=…` | legacy static hosting only (`ACCOUNTS_WEB_DIST`): the iframe page with `frame-ancestors 'self' <app allowed_origins>` (`'none'` for unknown/disabled apps or no origins). The Next.js site serves its own embed page and builds `frame-ancestors` from `GET /v1/apps/{app_id}/public` `allowed_origins` |
-| `GET /sdk/v1.js` | legacy static hosting only: the SDK, CORS `*`, `Cache-Control: public, max-age=300` (the Next.js site serves its own) |
-| anything else | unknown API paths (`/v1`, `/.well-known`, `/embed`, `/sdk`, `/healthz`, `/readyz`, `/openapi.json`) → `404 route_not_found` JSON; other GET/HEAD → a static single-page site (`index.html`, `no-store`) when `ACCOUNTS_WEB_DIST` is set, else 404 |
+| anything else | `404 route_not_found` JSON, with a hint that names the account site |
 
 ### Middleware (outermost first)
 
@@ -155,7 +166,7 @@ once with `stream.closed` (`server_restarting`), so clients reconnect elsewhere 
    reading to its end (the 413 for a declared `Content-Length` over the limit, a 401 or 429 on an
    upload, a streamed body past the limit), so a client or proxy that is still uploading reads the
    answer instead of a reset connection. Without it, a 2 MB + 1 byte photo or a 51 MB import sent
-   through the account site's `/v1` rewrite got a bare `500` from the site (its proxy hit EPIPE
+   through the account site got a bare `500` from the site (its proxy hit EPIPE
    mid-upload), and direct clients got `ECONNRESET`. Without `Expect: 100-continue` the rest of
    the body is read first and the answer follows (the connection stays usable when the whole
    body came). With `Expect: 100-continue` and a body nobody asked for, the answer goes out at
@@ -170,7 +181,7 @@ once with `stream.closed` (`server_restarting`), so clients reconnect elsewhere 
    level. Silicon Accounts records no telemetry: the `X-Accounts-Telemetry` header and the
    `sa_telemetry` cookie older clients send are accepted and ignored.
 4. **Policy**: `X-Content-Type-Options: nosniff`, `Referrer-Policy`, HSTS when cookies are secure;
-   HTML gets the site CSP (`frame-ancestors 'none'`) + `X-Frame-Options: DENY`; JSON gets
+   HTML gets `HTML_CSP` (`frame-ancestors 'none'`) + `X-Frame-Options: DENY`; JSON gets
    `default-src 'none'` and, under `/v1`, `Cache-Control: no-store` unless the handler set one.
    CORS `*` only for `/v1/apps/{app_id}/public`, `/sdk/*`, `/.well-known/*`, the discovery documents
    (`/openapi.json`, `/v1/openapi.json`, `/v1/capabilities`, `/v1/federation/providers`), the Interface
@@ -213,7 +224,7 @@ CARGO_TARGET_DIR=target/server cargo test -p silicon-accounts-server   # needs s
 ```
 
 Driven in-process through `build_router` (tower `oneshot`) against a throwaway database:
-endpoints, security headers, CORS, the SPA/static/embed/SDK serving, every body-limit class
+endpoints, security headers, CORS, that no page is served here, every body-limit class
 (64 KB, 2 MB photos — all three routes, 512 KB sign-in config, 5 MB sync, 50 MB imports —
 declared and streamed), every time budget, RFC 6749 errors on the OAuth endpoints, panics,
 background start/stop, the removed telemetry route and the ignored opt-out, and a custodian's Silicon

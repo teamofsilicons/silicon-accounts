@@ -83,7 +83,7 @@ authors come from Silicon Apps, so they aren't part of this setup.
 ## 1. Read the current setup
 
 ```sh
-curl -s -u "$APP_ID:$APP_SECRET" "$ACCOUNTS_URL/v1/apps/$APP_ID"
+curl -s -u "$APP_ID:$APP_SECRET" "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$APP_ID"
 ```
 
 ```json
@@ -141,7 +141,7 @@ curl -s -X PATCH -u "$APP_ID:$APP_SECRET" \
   -H 'Content-Type: application/json' \
   -H 'Idempotency-Key: remind-signin-2' \
   -d '{"expected_version": 2, "methods": {"apple": true}, "optional_fields": ["timezone", "dob"]}' \
-  "$ACCOUNTS_URL/v1/apps/$APP_ID/signin-config"
+  "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$APP_ID/signin-config"
 ```
 
 You get the whole app back, as in step 1, with the new `config_version`. Here is how a patch
@@ -547,7 +547,7 @@ To undo a change, patch the `before` values back. That makes a new version too.
 TypeScript (Node 18 or later):
 
 ```ts
-const base = process.env.ACCOUNTS_URL ?? "https://accounts.teamofsilicons.com";
+const base = process.env.SILICON_ACCOUNTS_BACKEND_URL ?? "https://backend.accounts.teamofsilicons.com";
 const appId = process.env.APP_ID!;
 const auth = "Basic " + Buffer.from(`${appId}:${process.env.APP_SECRET}`).toString("base64");
 
@@ -576,7 +576,7 @@ use silicon_accounts_client::AccountsClient;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let client = AccountsClient::new(std::env::var("ACCOUNTS_URL")?)?;
+    let client = AccountsClient::new(std::env::var("SILICON_ACCOUNTS_BACKEND_URL")?)?;
     let app = client.as_app(std::env::var("APP_ID")?, std::env::var("APP_SECRET")?);
 
     let current = app.app().await?;

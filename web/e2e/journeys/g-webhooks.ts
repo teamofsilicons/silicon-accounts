@@ -70,7 +70,7 @@ export const journey: Journey = {
     await page.locator("main").getByRole("button", { name: "Remove", exact: true }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Remove Access", exact: true }).click({ timeout: 10_000 });
     results.check("membership.access_removed reached dm, signature verified", !!(await waitFor(ctx, "dm", "membership.access_removed", seen("dm"))));
-    const mine = (await (await page.request.get(`${env.site}/v1/me/apps?limit=200`)).json()) as { items: Array<{ app: { app_id: string }; status: string }> };
+    const mine = (await (await page.request.get(`${env.site}/api/v1/me/apps?limit=200`)).json()) as { items: Array<{ app: { app_id: string }; status: string }> };
     const status = (app: string) => mine.items.find(item => item.app.app_id === app)?.status ?? "missing";
     results.check("only dm lost its access: briefcase still has it", status("dm") === "access_removed" && status("briefcase") === "active", `dm ${status("dm")}, briefcase ${status("briefcase")}`);
     await sleep(1200);

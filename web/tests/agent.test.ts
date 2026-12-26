@@ -25,9 +25,9 @@ test("robots.txt welcomes crawlers to public pages, names AI crawlers, keeps pri
   for (const agent of [...AI_CRAWLERS, "*"]) assert.match(robots, new RegExp(`^User-agent: ${agent.replace("*", "\\*")}$`, "m"));
   assert.match(robots, /^Allow: \/$/m);
   for (const path of DISALLOWED) assert.match(robots, new RegExp(`^Disallow: ${path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "m"));
-  for (const path of ["/apps", "/silicons", "/proofs", "/settings", "/sign-in", "/authorize", "/device", "/embed/", "/v1/"]) assert.ok(DISALLOWED.includes(path), path);
+  for (const path of ["/apps", "/silicons", "/proofs", "/settings", "/sign-in", "/authorize", "/device", "/embed/", "/v1/", "/api/"]) assert.ok(DISALLOWED.includes(path), path);
   // The public documents agents need stay open.
-  for (const open of ["/poweruser", "/enterprise", "/pricing", "/guides/", "/llms.txt", "/llms-full.txt", "/openapi.json", "/.well-known/", "/sitemap.xml"]) {
+  for (const open of ["/poweruser", "/enterprise", "/pricing", "/guides/", "/llms.txt", "/llms-full.txt", "/.well-known/", "/sitemap.xml"]) {
     assert.ok(!DISALLOWED.some(path => open.startsWith(path)), open);
   }
   assert.doesNotMatch(robots, /^Disallow: \/$/m);
@@ -38,7 +38,7 @@ test("robots.txt welcomes crawlers to public pages, names AI crawlers, keeps pri
 test("sitemap.xml lists the landing pages, pricing, the guides and the agent files on the canonical origin", () => {
   const xml = sitemapXml();
   assert.match(xml, /^<\?xml version="1\.0" encoding="UTF-8"\?>\n<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/);
-  assert.deepEqual(sitemapEntries().map(entry => entry.path), ["/", "/poweruser", "/enterprise", "/pricing", ...guides.map(slug => `/guides/${slug}`), "/llms.txt", "/llms-full.txt", "/openapi.json"]);
+  assert.deepEqual(sitemapEntries().map(entry => entry.path), ["/", "/poweruser", "/enterprise", "/pricing", ...guides.map(slug => `/guides/${slug}`), "/llms.txt", "/llms-full.txt"]);
   assert.equal(new Set(guides).size, 11);
   assert.equal((xml.match(/<url>/g) ?? []).length, (xml.match(/<\/url>/g) ?? []).length);
   for (const [, loc] of xml.matchAll(/<loc>([^<]+)<\/loc>/g)) assert.match(loc!, /^https:\/\/accounts\.teamofsilicons\.com\//);

@@ -62,7 +62,11 @@ pub fn router() -> Router<AppState> {
         .merge(interfaces::router())
 }
 
-/// Background tasks of this crate: the import job worker.
-pub fn spawn_background(state: AppState) -> Vec<JoinHandle<()>> {
-    vec![imports::spawn_worker(state)]
+/// Background tasks of this crate: the import job worker. It ends by itself once `stop` turns true,
+/// after the chunk it is on.
+pub fn spawn_background(
+    state: AppState,
+    stop: tokio::sync::watch::Receiver<bool>,
+) -> Vec<JoinHandle<()>> {
+    vec![imports::spawn_worker(state, stop)]
 }

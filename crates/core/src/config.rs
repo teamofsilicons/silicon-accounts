@@ -1,4 +1,5 @@
-//! Service configuration from `ACCOUNTS_*` environment variables.
+//! Service configuration from environment variables: `ACCOUNTS_*` for this service, `SILICON_<APP>_URL`
+//! and `SILICON_<APP>_BACKEND_URL` for where apps live (defaults in [`crate::endpoints`]).
 //!
 //! [`Settings::from_env`] loads `.env` (outside production), reads every variable, applies the
 //! development defaults and refuses unsafe production setups. Every problem is reported at once,
@@ -9,11 +10,13 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
-use std::net::{SocketAddr, ToSocketAddrs};
-use std::path::PathBuf;
+use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
 
+use ipnet::IpNet;
 use secrecy::{ExposeSecret, SecretString};
 use url::Url;
+
+use crate::endpoints;
 
 /// DEV ONLY token pepper (base64url 32 bytes). Production refuses to start with it.
 pub const DEV_TOKEN_PEPPER: &str = "MpCAPN8YjuX0SqKr_TERF-YQqhWAYWUuiCf01s2yZT0";
@@ -35,18 +38,30 @@ pub const CONTRACT_OTP_LOCK_SECONDS: i64 = 60;
 pub const CONTRACT_ACCESS_TOKEN_TTL_SECONDS: i64 = 1800;
 
 /// Where the published docs live unless ACCOUNTS_DOCS_URL says otherwise.
-pub const DEFAULT_DOCS_URL: &str = "https://developers.teamofsilicons.com/docs/accounts";
+pub const DEFAULT_DOCS_URL: &str = endpoints::DOCS_SITE;
 
-/// The developer platform in production unless ACCOUNTS_DEVELOPER_URL says otherwise.
-pub const DEFAULT_DEVELOPER_URL: &str = "https://developers.teamofsilicons.com";
+/// The developer platform in production unless SILICON_DEVELOPERS_URL says otherwise.
+pub const DEFAULT_DEVELOPER_URL: &str = endpoints::DEVELOPERS_SITE;
+
+/// The account site and this service outside production (`scripts/dev.sh` sets both for stacks on
+/// other ports).
+pub const DEV_SITE_URL: &str = "http://localhost:8590";
+pub const DEV_BACKEND_URL: &str = "http://localhost:8589";
 
 /// The developer platform's default outside production: silicon-developers on port 8600
-/// (scripts/dev.sh sets ACCOUNTS_DEVELOPER_URL for stacks on other ports).
+/// (scripts/dev.sh sets SILICON_DEVELOPERS_URL for stacks on other ports).
 pub const DEV_DEVELOPER_URL: &str = "http://localhost:8600";
 
 /// Where the developer platform receives its sign-in result: the only redirect URI of the
 /// first-party app `developer`, compared exactly (`{developer_url}{DEVELOPER_CALLBACK_PATH}`).
 pub const DEVELOPER_CALLBACK_PATH: &str = "/auth/callback";
+
+/// Database connections one process opens at most, unless ACCOUNTS_DATABASE_MAX_CONNECTIONS says
+/// otherwise. A request uses one at a time.
+pub const DEFAULT_DATABASE_CONNECTIONS: u32 = 5;
+
+/// Threads that serve requests, unless ACCOUNTS_SERVER_THREADS says otherwise.
+pub const DEFAULT_SERVER_THREADS: usize = 2;
 
 /// Every environment variable the service reads (all documented in `.env.example`).
 pub const VARIABLES: &[&str] = &[
@@ -64,7 +79,6 @@ pub const VARIABLES: &[&str] = &[
     "ACCOUNTS_DATABASE_MAX_CONNECTIONS",
     "ACCOUNTS_DATABASE_URL",
     "ACCOUNTS_DELIVERY",
-    "ACCOUNTS_DEVELOPER_URL",
     "ACCOUNTS_DOCS_URL",
     "ACCOUNTS_ENCRYPTION_CURRENT_VERSION",
     "ACCOUNTS_ENCRYPTION_KEYRING",
@@ -93,10 +107,9 @@ pub const VARIABLES: &[&str] = &[
     "ACCOUNTS_POSTMARK_SERVER_TOKEN",
     "ACCOUNTS_PUBLIC_URL",
     "ACCOUNTS_REPORT_RECIPIENTS",
-    "ACCOUNTS_SILICON_APPS_URL",
-    "ACCOUNTS_ORGANIZATIONS_URL",
+    "ACCOUNTS_SERVER_THREADS",
+    "ACCOUNTS_SITE_KEY",
     "ACCOUNTS_TOKEN_PEPPER",
-    "ACCOUNTS_TING_URL",
     "ACCOUNTS_TRUST_FORWARDED_FOR",
     "ACCOUNTS_TWILIO_ACCOUNT_SID",
     "ACCOUNTS_TWILIO_API_URL",
@@ -106,16 +119,29 @@ pub const VARIABLES: &[&str] = &[
     "ACCOUNTS_TWILIO_VERIFY_API_URL",
     "ACCOUNTS_TWILIO_VERIFY_SERVICE_SID",
     "ACCOUNTS_WEBHOOK_ALLOW_PRIVATE",
-    "ACCOUNTS_WEB_DIST",
     "ACCOUNTS_WORKER_ENABLED",
+    "SILICON_ACCOUNTS_BACKEND_URL",
+    "SILICON_APPS_URL",
+    "SILICON_DEVELOPERS_URL",
+    "SILICON_INTERFACES_BACKEND_URL",
+    "SILICON_ORGANIZATIONS_BACKEND_URL",
+    "SILICON_ORGANIZATIONS_URL",
+    "SILICON_TING_BACKEND_URL",
+    "TRUSTED_PROXY_NETWORKS",
 ];
 
-/// Variables the service no longer reads. Silicon Accounts records no telemetry, so the old
-/// telemetry settings do nothing; `accounts-api` warns at boot when one is still set, so the
-/// deployment can drop it.
+/// Variables the service no longer reads: the old telemetry settings (Silicon Accounts records no
+/// telemetry), the built site's folder (the backend serves no pages), and the names other apps'
+/// addresses had before `SILICON_<APP>_URL`. `accounts-api` warns at boot when one is still set, so
+/// the deployment can drop or rename it.
 pub const RETIRED_VARIABLES: &[&str] = &[
+    "ACCOUNTS_DEVELOPER_URL",
+    "ACCOUNTS_ORGANIZATIONS_URL",
+    "ACCOUNTS_SILICON_APPS_URL",
     "ACCOUNTS_TELEMETRY_ENABLED",
     "ACCOUNTS_TELEMETRY_TABLE_KEY",
+    "ACCOUNTS_TING_URL",
+    "ACCOUNTS_WEB_DIST",
     "SPACE_STATION_HOME",
     "SPACE_STATION_URL",
 ];
@@ -126,6 +152,38 @@ pub fn retired_variables_set(lookup: impl Fn(&str) -> Option<String>) -> Vec<&'s
         .iter()
         .copied()
         .filter(|var| lookup(var).is_some())
+        .collect()
+}
+
+/// Settings a production server starts without, and what doesn't work then.
+const WANTED_IN_PRODUCTION: [(&str, &str); 4] = [
+    (
+        "ACCOUNTS_SITE_KEY",
+        "the account site can't pass on its visitors' addresses, so limits per address count all of them together",
+    ),
+    (
+        "ACCOUNTS_INTERNAL_TOKEN",
+        "Silicon Apps can't register or change apps here, nor send its mail",
+    ),
+    (
+        "ACCOUNTS_INTERFACES_INTERNAL_TOKEN",
+        "Silicon Interfaces can't register or change interfaces here",
+    ),
+    (
+        "ACCOUNTS_JWT_KEY_ID",
+        "access tokens are signed under the name of the development key, and those signed under another name are refused",
+    ),
+];
+
+/// The [`WANTED_IN_PRODUCTION`] settings that `lookup` finds missing or empty, each with what
+/// doesn't work without it.
+pub fn missing_in_production(
+    lookup: impl Fn(&str) -> Option<String>,
+) -> Vec<(&'static str, &'static str)> {
+    WANTED_IN_PRODUCTION
+        .iter()
+        .copied()
+        .filter(|(var, _)| lookup(var).is_none_or(|v| v.trim().is_empty()))
         .collect()
 }
 
@@ -213,9 +271,7 @@ pub struct TwilioSettings {
 impl TwilioSettings {
     /// True when Twilio Verify (preferred for SMS OTP) is configured.
     pub fn verify_configured(&self) -> bool {
-        self.account_sid.is_some()
-            && self.auth_token.is_some()
-            && self.verify_service_sid.is_some()
+        self.account_sid.is_some() && self.auth_token.is_some() && self.verify_service_sid.is_some()
     }
 
     /// True when Twilio Programmable Messaging is configured.
@@ -279,11 +335,17 @@ impl AppleSettings {
 pub struct Settings {
     /// ACCOUNTS_ENVIRONMENT (development | test | production).
     pub environment: Environment,
-    /// ACCOUNTS_BIND_ADDR. Default `127.0.0.1:8589`: the account site (Next.js) serves the public
-    /// origin and proxies `/v1/*` and `/.well-known/*` to this address.
+    /// ACCOUNTS_BIND_ADDR. Default `127.0.0.1:8589`.
     pub bind_addr: SocketAddr,
-    /// ACCOUNTS_PUBLIC_URL without a trailing slash; also the token issuer.
+    /// ACCOUNTS_PUBLIC_URL without a trailing slash: the account site, where people open pages. It
+    /// is also the token issuer, a name that never changes with [`Settings::backend_url`].
     pub public_url: String,
+    /// SILICON_ACCOUNTS_BACKEND_URL without a trailing slash: where this service answers. Every API
+    /// address the service hands out is on it.
+    pub backend_url: String,
+    /// ACCOUNTS_SITE_KEY: proves that a request came through the account site's own server, so its
+    /// `X-Accounts-Visitor-Address` names the visitor (see [`crate::http::meta`]).
+    pub site_key: Option<SecretString>,
     /// Origin (`scheme://host[:port]`) of `public_url`.
     pub public_origin: String,
     /// ACCOUNTS_EXTRA_ALLOWED_ORIGINS, normalized to origins.
@@ -294,10 +356,11 @@ pub struct Settings {
     pub profile_directory_app_ids: Vec<String>,
     /// ACCOUNTS_DATABASE_URL.
     pub database_url: SecretString,
-    /// ACCOUNTS_DATABASE_MAX_CONNECTIONS.
+    /// ACCOUNTS_DATABASE_MAX_CONNECTIONS. Several small copies of the service share one database, so
+    /// each takes few.
     pub database_max_connections: u32,
-    /// ACCOUNTS_WEB_DIST.
-    pub web_dist: Option<PathBuf>,
+    /// ACCOUNTS_SERVER_THREADS: threads that serve requests.
+    pub server_threads: usize,
     /// ACCOUNTS_TOKEN_PEPPER (base64url 32 bytes).
     pub token_pepper: SecretString,
     /// ACCOUNTS_ENCRYPTION_KEYRING (JSON version → base64url 32-byte key).
@@ -326,16 +389,24 @@ pub struct Settings {
     pub iris_base_url: String,
     /// ACCOUNTS_IP_TIMEZONE_HEADERS (lowercase header names).
     pub ip_timezone_headers: Vec<String>,
-    /// ACCOUNTS_TRUST_FORWARDED_FOR.
+    /// ACCOUNTS_TRUST_FORWARDED_FOR; ignored when `trusted_proxy_networks` is set.
     pub trust_forwarded_for: bool,
-    /// ACCOUNTS_SILICON_APPS_URL.
+    /// TRUSTED_PROXY_NETWORKS: only a request that comes from one of these networks may name its
+    /// visitor in `X-Forwarded-For`. `None` when it isn't set.
+    pub trusted_proxy_networks: Option<Vec<IpNet>>,
+    /// SILICON_APPS_URL.
     pub silicon_apps_url: String,
     pub organizations_url: String,
+    /// SILICON_ORGANIZATIONS_BACKEND_URL without a trailing slash.
+    pub organizations_backend_url: String,
+    /// SILICON_INTERFACES_BACKEND_URL without a trailing slash. Saved links to files of interfaces
+    /// (logos, backgrounds) are shown with it ([`Settings::interface_file`]).
+    pub interfaces_backend_url: String,
     /// Ting API origin for Silicon account delivery.
     pub ting_url: String,
     /// ACCOUNTS_DOCS_URL: where the published docs live (`GET /v1/meta` `docs_url`).
     pub docs_url: String,
-    /// ACCOUNTS_DEVELOPER_URL without a trailing slash: the developer platform
+    /// SILICON_DEVELOPERS_URL without a trailing slash: the developer platform
     /// (`GET /v1/meta` `developer_url`). The first-party app `developer` may only redirect to
     /// `{developer_url}/auth/callback`.
     pub developer_url: String,
@@ -471,6 +542,30 @@ impl Reader<'_> {
             .collect()
     }
 
+    /// Networks separated by commas; a single address is a network of one.
+    fn networks(&mut self, var: &str) -> Option<Vec<IpNet>> {
+        let raw = self.raw(var)?;
+        let mut networks = Vec::new();
+        for part in raw.split(',').map(str::trim) {
+            let network = part
+                .parse::<IpNet>()
+                .or_else(|_| part.parse::<IpAddr>().map(IpNet::from));
+            match network {
+                // Visitors' IPv4 addresses are compared as IPv4, so this would never match.
+                Ok(IpNet::V6(n)) if n.addr().to_ipv4_mapped().is_some() => self.problem(
+                    var,
+                    format!("'{part}' is IPv4 written as IPv6; write it as IPv4, like 10.0.0.0/16"),
+                ),
+                Ok(n) => networks.push(n),
+                Err(_) => self.problem(
+                    var,
+                    format!("'{part}' is not a network; write networks like 10.0.0.0/16 or 2001:db8::/32, separated by commas"),
+                ),
+            }
+        }
+        Some(networks)
+    }
+
     fn http_url(&mut self, var: &str, default: &str) -> String {
         let v = self.string(var, default);
         match Url::parse(&v) {
@@ -547,13 +642,15 @@ impl Settings {
         Settings {
             environment,
             bind_addr: SocketAddr::from(([127, 0, 0, 1], 8589)),
-            public_url: "http://localhost:8590".into(),
+            public_url: DEV_SITE_URL.into(),
+            backend_url: DEV_BACKEND_URL.into(),
+            site_key: None,
             public_origin: "http://localhost:8590".into(),
             extra_allowed_origins: Vec::new(),
             profile_directory_app_ids: Vec::new(),
             database_url: SecretString::from("postgres://postgres@127.0.0.1:5444/silicon_accounts"),
-            database_max_connections: 32,
-            web_dist: None,
+            database_max_connections: DEFAULT_DATABASE_CONNECTIONS,
+            server_threads: DEFAULT_SERVER_THREADS,
             token_pepper: SecretString::from(DEV_TOKEN_PEPPER),
             encryption_keyring: SecretString::from(format!("{{\"1\":\"{DEV_ENCRYPTION_KEY}\"}}")),
             encryption_current_version: 1,
@@ -597,15 +694,18 @@ impl Settings {
                 jwks_url: "https://appleid.apple.com/auth/keys".into(),
                 issuer: "https://appleid.apple.com".into(),
             },
-            iris_base_url: "https://iris.teamofsilicons.com".into(),
+            iris_base_url: endpoints::IRIS.into(),
             ip_timezone_headers: vec![
                 "cloudfront-viewer-time-zone".into(),
                 "x-vercel-ip-timezone".into(),
             ],
             trust_forwarded_for: false,
-            silicon_apps_url: "https://apps.teamofsilicons.com".into(),
-            organizations_url: "https://organizations.teamofsilicons.com".into(),
-            ting_url: "https://backend.ting.teamofsilicons.com".into(),
+            trusted_proxy_networks: None,
+            silicon_apps_url: endpoints::APPS_SITE.into(),
+            organizations_url: endpoints::ORGANIZATIONS_SITE.into(),
+            organizations_backend_url: endpoints::ORGANIZATIONS_BACKEND.into(),
+            interfaces_backend_url: endpoints::INTERFACES_BACKEND.into(),
+            ting_url: endpoints::TING_BACKEND.into(),
             docs_url: DEFAULT_DOCS_URL.into(),
             developer_url: if prod {
                 DEFAULT_DEVELOPER_URL
@@ -697,7 +797,17 @@ impl Settings {
             }
         }
 
-        s.public_url = r.http_url("ACCOUNTS_PUBLIC_URL", "http://localhost:8590");
+        s.public_url = r.http_url("ACCOUNTS_PUBLIC_URL", DEV_SITE_URL);
+        s.backend_url = r.http_url("SILICON_ACCOUNTS_BACKEND_URL", DEV_BACKEND_URL);
+        s.site_key = r.secret("ACCOUNTS_SITE_KEY");
+        if let Some(key) = &s.site_key
+            && key.expose_secret().len() < 32
+        {
+            r.problem(
+                "ACCOUNTS_SITE_KEY",
+                "must be at least 32 characters: whoever knows it can claim any visitor address",
+            );
+        }
         s.public_origin = origin_of(&s.public_url).unwrap_or_else(|| s.public_url.clone());
 
         let mut extras = Vec::new();
@@ -723,8 +833,18 @@ impl Settings {
         if let Some(v) = r.secret("ACCOUNTS_DATABASE_URL") {
             s.database_url = v;
         }
-        s.database_max_connections = r.int("ACCOUNTS_DATABASE_MAX_CONNECTIONS", 32, 1, 1000) as u32;
-        s.web_dist = r.opt("ACCOUNTS_WEB_DIST").map(PathBuf::from);
+        s.database_max_connections = r.int(
+            "ACCOUNTS_DATABASE_MAX_CONNECTIONS",
+            i64::from(DEFAULT_DATABASE_CONNECTIONS),
+            1,
+            1000,
+        ) as u32;
+        s.server_threads = r.int(
+            "ACCOUNTS_SERVER_THREADS",
+            DEFAULT_SERVER_THREADS as i64,
+            1,
+            256,
+        ) as usize;
 
         // Secrets: dev defaults outside production; required (and never the dev values) in production.
         let pepper_given = r.raw("ACCOUNTS_TOKEN_PEPPER").is_some();
@@ -848,8 +968,10 @@ impl Settings {
         s.twilio.account_sid = r.opt("ACCOUNTS_TWILIO_ACCOUNT_SID");
         s.twilio.auth_token = r.secret("ACCOUNTS_TWILIO_AUTH_TOKEN");
         s.twilio.verify_service_sid = r.opt("ACCOUNTS_TWILIO_VERIFY_SERVICE_SID");
-        s.twilio.verify_api_url =
-            r.http_url("ACCOUNTS_TWILIO_VERIFY_API_URL", "https://verify.twilio.com");
+        s.twilio.verify_api_url = r.http_url(
+            "ACCOUNTS_TWILIO_VERIFY_API_URL",
+            "https://verify.twilio.com",
+        );
         s.twilio.messaging_service_sid = r.opt("ACCOUNTS_TWILIO_MESSAGING_SERVICE_SID");
         s.twilio.from = r.opt("ACCOUNTS_TWILIO_FROM");
         s.twilio.api_url = r.http_url("ACCOUNTS_TWILIO_API_URL", "https://api.twilio.com");
@@ -913,7 +1035,7 @@ impl Settings {
             );
         }
 
-        s.iris_base_url = r.http_url("ACCOUNTS_IRIS_BASE_URL", "https://iris.teamofsilicons.com");
+        s.iris_base_url = r.http_url("ACCOUNTS_IRIS_BASE_URL", endpoints::IRIS);
         s.ip_timezone_headers = r
             .list(
                 "ACCOUNTS_IP_TIMEZONE_HEADERS",
@@ -923,21 +1045,33 @@ impl Settings {
             .map(|h| h.to_ascii_lowercase())
             .collect();
         s.trust_forwarded_for = r.bool("ACCOUNTS_TRUST_FORWARDED_FOR", false);
-        s.organizations_url = r.http_url(
-            "ACCOUNTS_ORGANIZATIONS_URL",
-            "https://organizations.teamofsilicons.com",
+        s.trusted_proxy_networks = r.networks("TRUSTED_PROXY_NETWORKS");
+        s.organizations_url =
+            r.http_url("SILICON_ORGANIZATIONS_URL", endpoints::ORGANIZATIONS_SITE);
+        s.organizations_backend_url = r.http_url(
+            "SILICON_ORGANIZATIONS_BACKEND_URL",
+            endpoints::ORGANIZATIONS_BACKEND,
         );
-        s.silicon_apps_url = r.http_url(
-            "ACCOUNTS_SILICON_APPS_URL",
-            "https://apps.teamofsilicons.com",
-        );
+        // Browsers load the links this address goes into, so a wrong one must stop the start.
+        if let Some(v) = r.opt("SILICON_INTERFACES_BACKEND_URL") {
+            let url = v.trim_end_matches('/');
+            if origin_of(url).as_deref() == Some(url) && (!prod || url.starts_with("https://")) {
+                s.interfaces_backend_url = url.to_string();
+            } else {
+                r.problem(
+                    "SILICON_INTERFACES_BACKEND_URL",
+                    "must be an origin like https://backend.interfaces.example.com, without a path; production requires https",
+                );
+            }
+        }
+        s.silicon_apps_url = r.http_url("SILICON_APPS_URL", endpoints::APPS_SITE);
         s.docs_url = r.http_url("ACCOUNTS_DOCS_URL", DEFAULT_DOCS_URL);
         let developer_default = if prod {
             DEFAULT_DEVELOPER_URL
         } else {
             DEV_DEVELOPER_URL
         };
-        s.developer_url = r.http_url("ACCOUNTS_DEVELOPER_URL", developer_default);
+        s.developer_url = r.http_url("SILICON_DEVELOPERS_URL", developer_default);
         s.developer_origin = origin_of(&s.developer_url).unwrap_or_else(|| s.developer_url.clone());
         s.internal_token = r.secret("ACCOUNTS_INTERNAL_TOKEN");
         for (var, token) in [
@@ -997,10 +1131,7 @@ impl Settings {
                 );
             }
         }
-        s.ting_url = r.http_url(
-            "ACCOUNTS_TING_URL",
-            "https://backend.ting.teamofsilicons.com",
-        );
+        s.ting_url = r.http_url("SILICON_TING_BACKEND_URL", endpoints::TING_BACKEND);
         if let Ok(url) = Url::parse(&s.ting_url) {
             if !url.username().is_empty()
                 || url.password().is_some()
@@ -1009,7 +1140,7 @@ impl Settings {
                 || url.path() != "/"
                 || (prod && url.scheme() != "https")
             {
-                r.problem("ACCOUNTS_TING_URL", "must be an origin without credentials, path, query or fragment; production requires HTTPS");
+                r.problem("SILICON_TING_BACKEND_URL", "must be an origin without credentials, path, query or fragment; production requires HTTPS");
             }
         }
         s.worker_enabled = r.bool("ACCOUNTS_WORKER_ENABLED", true);
@@ -1075,9 +1206,19 @@ impl Settings {
                     ),
                 );
             }
+            if !s.backend_url.starts_with("https://") {
+                r.problem(
+                    "SILICON_ACCOUNTS_BACKEND_URL",
+                    format!(
+                        "is '{}' but production must hand out https addresses for this service, for example {}",
+                        s.backend_url,
+                        endpoints::ACCOUNTS_BACKEND
+                    ),
+                );
+            }
             if !s.developer_url.starts_with("https://") {
                 r.problem(
-                    "ACCOUNTS_DEVELOPER_URL",
+                    "SILICON_DEVELOPERS_URL",
                     format!(
                         "is '{}' but production must send developer sign-ins to an https site (its tokens travel on that redirect)",
                         s.developer_url
@@ -1124,13 +1265,48 @@ impl Settings {
         &self.public_url
     }
 
-    /// Absolute URL on the public origin, e.g. `settings.url("/v1/photos/x")`.
-    pub fn url(&self, path: &str) -> String {
+    /// Absolute URL of a page on the account site, e.g. `settings.page("/device")`.
+    pub fn page(&self, path: &str) -> String {
         if path.starts_with('/') {
             format!("{}{}", self.public_url, path)
         } else {
             format!("{}/{}", self.public_url, path)
         }
+    }
+
+    /// Absolute URL on this service, e.g. `settings.backend("/v1/oauth/token")`.
+    pub fn backend(&self, path: &str) -> String {
+        format!("{}/{}", self.backend_url, path.trim_start_matches('/'))
+    }
+
+    /// The link to show for a saved link to a file of Silicon Interfaces (a logo, a sign-in
+    /// background): its old address becomes `SILICON_INTERFACES_BACKEND_URL`.
+    /// The saved link stays as it is, and so does a link to anywhere else.
+    pub fn interface_file(&self, saved: &str) -> String {
+        match saved
+            .strip_prefix(crate::endpoints::OLD_INTERFACES_BACKEND)
+            .filter(|path| path.starts_with("/v1/"))
+        {
+            Some(path) => format!("{}{path}", self.interfaces_backend_url),
+            None => saved.to_string(),
+        }
+    }
+
+    /// [`Settings::interface_file`] for an interface's logo and the three files its saved branding
+    /// can name.
+    pub fn interface_files(
+        &self,
+        logo_url: Option<String>,
+        mut branding: serde_json::Value,
+    ) -> (Option<String>, serde_json::Value) {
+        for key in ["logo_url", "logo_dark_url", "background_image_url"] {
+            if let Some(link) = branding.get_mut(key)
+                && let Some(saved) = link.as_str()
+            {
+                *link = self.interface_file(saved).into();
+            }
+        }
+        (logo_url.map(|l| self.interface_file(&l)), branding)
     }
 
     /// The public origin plus ACCOUNTS_EXTRA_ALLOWED_ORIGINS.
@@ -1140,7 +1316,7 @@ impl Settings {
     }
 
     /// The only redirect URI of the first-party app `developer`:
-    /// `{ACCOUNTS_DEVELOPER_URL}/auth/callback`.
+    /// `{SILICON_DEVELOPERS_URL}/auth/callback`.
     pub fn developer_callback_url(&self) -> String {
         format!("{}{DEVELOPER_CALLBACK_PATH}", self.developer_url)
     }
@@ -1208,6 +1384,8 @@ mod tests {
         );
         assert_eq!(s.public_url, "http://localhost:8590");
         assert_eq!(s.public_origin, "http://localhost:8590");
+        assert_eq!(s.backend_url, "http://localhost:8589");
+        assert!(s.site_key.is_none());
         assert!(!s.cookie_secure);
         assert!(s.webhook_allow_private);
         assert_eq!(s.delivery, DeliveryMode::Local);
@@ -1241,7 +1419,7 @@ mod tests {
             ("ACCOUNTS_DELIVERY", "providers"),
             ("ACCOUNTS_IP_TIMEZONE_HEADERS", "X-Test-TZ"),
             ("ACCOUNTS_DOCS_URL", "https://docs.example.test/accounts/"),
-            ("ACCOUNTS_DEVELOPER_URL", "http://localhost:8600/"),
+            ("SILICON_DEVELOPERS_URL", "http://localhost:8600/"),
         ]))
         .expect("valid");
         assert_eq!(s.docs_url, "https://docs.example.test/accounts");
@@ -1289,7 +1467,7 @@ mod tests {
             ("ACCOUNTS_JWT_PRIVATE_KEY", DEV_JWT_SEED),
             ("ACCOUNTS_EXPOSE_DEV_OUTBOX", "true"),
             ("ACCOUNTS_WEBHOOK_ALLOW_PRIVATE", "true"),
-            ("ACCOUNTS_DEVELOPER_URL", "http://localhost:8600"),
+            ("SILICON_DEVELOPERS_URL", "http://localhost:8600"),
             ("ACCOUNTS_INTERNAL_TOKEN", PUBLISHED_DEV_INTERNAL_TOKENS[0]),
             (
                 "ACCOUNTS_INTERFACES_INTERNAL_TOKEN",
@@ -1306,7 +1484,7 @@ mod tests {
             "ACCOUNTS_EXPOSE_DEV_OUTBOX",
             "ACCOUNTS_PUBLIC_URL",
             "ACCOUNTS_WEBHOOK_ALLOW_PRIVATE",
-            "ACCOUNTS_DEVELOPER_URL",
+            "SILICON_DEVELOPERS_URL",
             "ACCOUNTS_INTERNAL_TOKEN",
             "ACCOUNTS_INTERFACES_INTERNAL_TOKEN",
         ] {
@@ -1355,6 +1533,7 @@ mod tests {
         let s = Settings::from_lookup(lookup(&[
             ("ACCOUNTS_ENVIRONMENT", "production"),
             ("ACCOUNTS_PUBLIC_URL", "https://accounts.teamofsilicons.com"),
+            ("SILICON_ACCOUNTS_BACKEND_URL", endpoints::ACCOUNTS_BACKEND),
             (
                 "ACCOUNTS_TOKEN_PEPPER",
                 "ZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1-f4CBgoM",
@@ -1373,9 +1552,147 @@ mod tests {
         ]))
         .expect("valid production settings");
         assert_eq!(s.developer_url, "https://developers.teamofsilicons.com");
+        assert_eq!(s.issuer(), "https://accounts.teamofsilicons.com");
+        assert_eq!(
+            s.backend("/v1/oauth/token"),
+            "https://backend.accounts.teamofsilicons.com/v1/oauth/token"
+        );
+        assert_eq!(
+            s.page("/device"),
+            "https://accounts.teamofsilicons.com/device"
+        );
         assert!(s.cookie_secure);
         assert!(!s.webhook_allow_private);
         assert_eq!(s.encryption_current_version, 2);
+    }
+
+    #[test]
+    fn saved_interface_links_are_shown_with_the_new_address() {
+        use serde_json::json;
+        const OLD: &str = "https://api.interfaces.teamofsilicons.com/v1/files";
+        const NEW: &str = "https://backend.interfaces.acme.test/v1/files";
+        let own = "https://cdn.example/https://api.interfaces.teamofsilicons.com/v1/files/x.png";
+        let logo = Some(format!("{OLD}/a.png?v=2"));
+        let branding = json!({"logo_url":format!("{OLD}/b.png"),"logo_dark_url":own,
+            "background_image_url":format!("{OLD}/d.png"),"primary_color":"#112233"});
+
+        let mut s = Settings::for_tests();
+        assert_eq!(
+            s.interface_files(logo.clone(), json!({})).0.as_deref(),
+            Some("https://backend.interfaces.teamofsilicons.com/v1/files/a.png?v=2"),
+            "with the address every deployment has unless it sets its own"
+        );
+        s.interfaces_backend_url = "https://backend.interfaces.acme.test".into();
+        let shown = s.interface_files(logo, branding);
+        assert_eq!(
+            shown,
+            (
+                Some(format!("{NEW}/a.png?v=2")),
+                json!({"logo_url":format!("{NEW}/b.png"),"logo_dark_url":own,
+                    "background_image_url":format!("{NEW}/d.png"),"primary_color":"#112233"}),
+            )
+        );
+        assert_eq!(s.interface_files(shown.0.clone(), shown.1.clone()), shown);
+        let other = "https://api.interfaces.teamofsilicons.com.example/v1/f.png";
+        assert_eq!(s.interface_file(other), other);
+        assert_eq!(s.interface_files(None, json!({})), (None, json!({})));
+    }
+
+    #[test]
+    fn production_needs_an_https_backend_address() {
+        let production = |extra: &[(&str, &str)]| {
+            let mut pairs = vec![
+                ("ACCOUNTS_ENVIRONMENT", "production"),
+                ("ACCOUNTS_PUBLIC_URL", "https://accounts.example.test"),
+            ];
+            pairs.extend_from_slice(extra);
+            Settings::from_lookup(lookup(&pairs))
+                .expect_err("the secrets are missing")
+                .problems
+                .into_iter()
+                .any(|p| p.var == "SILICON_ACCOUNTS_BACKEND_URL")
+        };
+        assert!(production(&[]), "forgotten");
+        assert!(production(&[(
+            "SILICON_ACCOUNTS_BACKEND_URL",
+            "http://backend.example.test"
+        )]));
+        assert!(!production(&[(
+            "SILICON_ACCOUNTS_BACKEND_URL",
+            "https://backend.example.test"
+        )]));
+    }
+
+    /// A company runs everything on its own domain: nothing keeps a teamofsilicons.com address
+    /// once its setting is given.
+    #[test]
+    fn every_address_can_be_changed() {
+        let s = Settings::from_lookup(lookup(&[
+            ("ACCOUNTS_PUBLIC_URL", "https://accounts.acme.test"),
+            (
+                "SILICON_ACCOUNTS_BACKEND_URL",
+                "https://backend.accounts.acme.test/",
+            ),
+            ("SILICON_DEVELOPERS_URL", "https://developers.acme.test"),
+            ("SILICON_APPS_URL", "https://apps.acme.test"),
+            ("SILICON_ORGANIZATIONS_URL", "https://orgs.acme.test"),
+            (
+                "SILICON_ORGANIZATIONS_BACKEND_URL",
+                "https://backend.orgs.acme.test",
+            ),
+            ("SILICON_TING_BACKEND_URL", "https://backend.ting.acme.test"),
+            ("ACCOUNTS_IRIS_BASE_URL", "https://iris.acme.test"),
+            ("ACCOUNTS_DOCS_URL", "https://docs.acme.test"),
+        ]))
+        .expect("valid");
+        assert_eq!(s.issuer(), "https://accounts.acme.test");
+        assert_eq!(
+            s.backend("v1/me"),
+            "https://backend.accounts.acme.test/v1/me"
+        );
+        for (address, host) in [
+            (&s.developer_url, "developers"),
+            (&s.silicon_apps_url, "apps"),
+            (&s.organizations_url, "orgs"),
+            (&s.organizations_backend_url, "backend.orgs"),
+            (&s.ting_url, "backend.ting"),
+            (&s.iris_base_url, "iris"),
+            (&s.docs_url, "docs"),
+        ] {
+            assert_eq!(*address, format!("https://{host}.acme.test"));
+        }
+    }
+
+    #[test]
+    fn the_interfaces_backend_is_an_origin() {
+        let read = |value: &str| {
+            Settings::from_lookup(lookup(&[("SILICON_INTERFACES_BACKEND_URL", value)]))
+                .map(|s| s.interfaces_backend_url)
+        };
+        assert_eq!(
+            Settings::from_lookup(lookup(&[]))
+                .expect("valid")
+                .interfaces_backend_url,
+            "https://backend.interfaces.teamofsilicons.com"
+        );
+        assert_eq!(
+            read("https://backend.interfaces.acme.test/").expect("valid"),
+            "https://backend.interfaces.acme.test"
+        );
+        for wrong in ["backend.interfaces.acme.test", "https://acme.test/v1"] {
+            assert!(read(wrong).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn the_site_key_must_be_long() {
+        let key = "k".repeat(32);
+        let s = Settings::from_lookup(lookup(&[("ACCOUNTS_SITE_KEY", &key)])).expect("valid");
+        assert!(s.site_key.is_some());
+        let err = Settings::from_lookup(lookup(&[("ACCOUNTS_SITE_KEY", "short")]))
+            .expect_err("too short");
+        assert_eq!(err.problems[0].var, "ACCOUNTS_SITE_KEY");
+        assert!(!err.to_string().contains("short"), "never shows the value");
     }
 
     #[test]
@@ -1383,6 +1700,7 @@ mod tests {
         let err = Settings::from_lookup(lookup(&[
             ("ACCOUNTS_ENVIRONMENT", "production"),
             ("ACCOUNTS_PUBLIC_URL", "https://accounts.teamofsilicons.com"),
+            ("SILICON_ACCOUNTS_BACKEND_URL", endpoints::ACCOUNTS_BACKEND),
             (
                 "ACCOUNTS_TOKEN_PEPPER",
                 "ZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1-f4CBgoM",
@@ -1423,6 +1741,29 @@ mod tests {
     }
 
     #[test]
+    fn a_broken_network_list_stops_the_start() {
+        let read = |v: &str| Settings::from_lookup(lookup(&[("TRUSTED_PROXY_NETWORKS", v)]));
+        assert_eq!(read(" ").expect("not set").trusted_proxy_networks, None);
+        let networks = read("10.0.0.0/16, 2001:db8::/32,192.0.2.7")
+            .expect("valid")
+            .trusted_proxy_networks
+            .expect("set");
+        assert_eq!(networks.len(), 3);
+        assert!(networks[2].contains(&IpAddr::from([192, 0, 2, 7])));
+        for broken in [
+            "10.0.0.0/33",
+            "10.0.0.0/16,",
+            ",",
+            "vpc",
+            "10.0.0.0/16 10.1.0.0/16",
+            "::ffff:10.0.0.0/104",
+        ] {
+            let e = read(broken).expect_err(broken).to_string();
+            assert!(e.contains("TRUSTED_PROXY_NETWORKS"), "{broken}: {e}");
+        }
+    }
+
+    #[test]
     fn retired_variables_are_found_and_never_read() {
         for var in RETIRED_VARIABLES {
             assert!(!VARIABLES.contains(var), "{var} is both read and retired");
@@ -1447,6 +1788,24 @@ mod tests {
         };
         assert!(Settings::from_lookup(with_old).is_ok());
         assert!(retired_variables_set(|_| None).is_empty());
+    }
+
+    #[test]
+    fn production_names_what_is_missing() {
+        let names = |lookup: &dyn Fn(&str) -> Option<String>| -> Vec<&'static str> {
+            missing_in_production(lookup)
+                .into_iter()
+                .map(|(var, _)| var)
+                .collect()
+        };
+        assert_eq!(names(&|_| None).len(), WANTED_IN_PRODUCTION.len());
+        assert!(names(&|_| Some("set".to_owned())).is_empty());
+        let empty_key =
+            |k: &str| Some(if k == "ACCOUNTS_SITE_KEY" { " " } else { "set" }.to_owned());
+        assert_eq!(names(&empty_key), ["ACCOUNTS_SITE_KEY"]);
+        for (var, _) in WANTED_IN_PRODUCTION {
+            assert!(VARIABLES.contains(&var), "{var} is not a setting");
+        }
     }
 
     #[test]

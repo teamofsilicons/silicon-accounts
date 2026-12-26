@@ -35,7 +35,7 @@ fn now() -> i64 {
 
 fn claims(ctx: &TestContext, silicon: &str, jti: &str) -> Value {
     json!({
-        "iss": silicon, "sub": silicon, "aud": ctx.state.settings.url("/v1/oauth/token"),
+        "iss": silicon, "sub": silicon, "aud": ctx.state.settings.backend("/v1/oauth/token"),
         "iat": now(), "exp": now() + 120, "jti": jti,
     })
 }

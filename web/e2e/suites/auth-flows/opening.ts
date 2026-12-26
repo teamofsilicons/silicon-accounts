@@ -51,7 +51,7 @@ const stoppedNoise = (oidc: string) => new RegExp(`requestfailed GET ${literally
  */
 async function cutFirstConfigRead(page: Page, site: string, appId: string): Promise<() => number> {
   let reads = 0;
-  const url = `${site}/v1/apps/${appId}/public`;
+  const url = `${site}/api/v1/apps/${appId}/public`;
   await page.route(
     candidate => candidate.href.startsWith(url),
     async (route: Route) => {

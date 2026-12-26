@@ -91,9 +91,11 @@ pub fn endpoints(settings: &Settings, provider: Provider) -> Endpoints {
     }
 }
 
-/// Where the provider sends the browser back: `{PUBLIC_URL}/v1/oauth/callback/{provider}`.
+/// Where the provider sends the browser back: `{PUBLIC_URL}/v1/oauth/callback/{provider}`. It is on
+/// the account site, which passes it on to this service, because the answer sets the sign-in cookie
+/// and that cookie belongs to the site.
 pub fn callback_url(settings: &Settings, provider: Provider) -> String {
-    settings.url(&format!("/v1/oauth/callback/{}", provider.as_str()))
+    settings.page(&format!("/v1/oauth/callback/{}", provider.as_str()))
 }
 
 /// A provider request that got no answer at all (connection refused or dropped, TLS failure,

@@ -163,7 +163,7 @@ export const journey: Journey = {
       results.check("`silicon-accounts app import status <job> --wait` reports the failed job with its reason and exits 1 (as `silicon-accounts app import <file> --wait` does for a failed job)", status.code === 1 && statusJob?.status === "failed" && statusJob.error === failed.error, `exit ${status.code}; ${status.stdout.slice(0, 300)} ${status.stderr.slice(0, 200)}`);
       const statusText = await cli(env, home, ["app", "import", "status", fail.job.id, "--app-id", crm.app_id, "--app-secret-stdin"], { stdin: `${crm.secret}\n` });
       results.check("…and in text mode it says the job failed and why", statusText.stdout.includes(`Import ${fail.job.id}: failed (${failed.processed_rows}/${N2} rows).`) && statusText.stdout.includes("stopped (the server restarted or crashed) more than twice"), `exit ${statusText.code}; ${statusText.stdout.replace(/\s+/g, " ").slice(0, 400)}`);
-      const again = await submitTo(ctx, env.site, crm, csv2);
+      const again = await submitTo(ctx, `${env.site}/api`, crm, csv2);
       const rest = await waitJob(ctx, crm, again.id, 10 * 60_000, 300);
       results.check(`importing the same file again imports the rest: matched ${failed.processed_rows} (already imported), created ${N2 - failed.processed_rows}, no error`, rest.status === "completed" && rest.counts.matched === failed.processed_rows && rest.counts.created === N2 - failed.processed_rows && rest.counts.error === 0, countsText(rest.counts));
       const total2 = await psql(env, `select count(*) from account_emails where email like ${lit(`%@${domain2}`)}`);

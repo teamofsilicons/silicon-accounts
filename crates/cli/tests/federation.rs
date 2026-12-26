@@ -8,18 +8,16 @@
 mod support;
 
 use serde_json::Value;
-use support::{Env, Mock, stdout_json};
+use support::{Env, ISSUER, Mock, stdout_json};
 
 #[test]
 fn a_ci_job_signs_in_with_its_token_from_a_variable() {
     let mock = Mock::start();
-    let env = Env::new();
+    let env = Env::at(&mock);
     let output = env
         .cmd()
         .env("SILICON_ID_TOKEN", "eyJ.ci.ok")
         .args([
-            "--url",
-            &mock.url,
             "login",
             "--silicon",
             "si:scout",
@@ -38,7 +36,8 @@ fn a_ci_job_signs_in_with_its_token_from_a_variable() {
     assert_eq!(json["authenticated"], true);
     assert_eq!(json["id"], "si:scout");
     let session: Value =
-        serde_json::from_slice(&std::fs::read(env.state_file("session.json")).unwrap()).unwrap();
+        serde_json::from_slice(&std::fs::read(env.saved_file(&mock, "session.json")).unwrap())
+            .unwrap();
     assert_eq!(session["method"], "federated");
     // The sign-in ends with the outside token; the refresh token stops with it.
     assert_eq!(session["refresh_expires_at"], "2026-10-09T01:00:00Z");
@@ -97,7 +96,7 @@ fn a_ci_job_signs_in_with_its_token_from_a_variable() {
 #[test]
 fn github_actions_gets_the_token_for_the_service_audience() {
     let mock = Mock::start();
-    let env = Env::new();
+    let env = Env::at(&mock);
     let output = env
         .cmd()
         .env(
@@ -106,8 +105,6 @@ fn github_actions_gets_the_token_for_the_service_audience() {
         )
         .env("ACTIONS_ID_TOKEN_REQUEST_TOKEN", "gh-request-token")
         .args([
-            "--url",
-            &mock.url,
             "login",
             "--silicon",
             "si:scout",
@@ -125,21 +122,20 @@ fn github_actions_gets_the_token_for_the_service_audience() {
     let queries = mock.queries("GET", "/github-oidc");
     assert_eq!(queries.len(), 1);
     assert!(
-        queries[0].contains("audience=http%3A%2F%2Faccounts.test"),
-        "asks for the service's public URL: {queries:?}"
+        queries[0].contains("audience=https%3A%2F%2Faccounts.test"),
+        "asks for the issuer, a trust's default audience: {queries:?}"
     );
     let session: Value =
-        serde_json::from_slice(&std::fs::read(env.state_file("session.json")).unwrap()).unwrap();
+        serde_json::from_slice(&std::fs::read(env.saved_file(&mock, "session.json")).unwrap())
+            .unwrap();
     assert_eq!(session["federation"]["source"], "github-actions");
-    assert_eq!(session["federation"]["audience"], "http://accounts.test");
+    assert_eq!(session["federation"]["audience"], ISSUER);
 
     // Outside GitHub Actions the flag says what's missing.
-    let env = Env::new();
+    let env = Env::at(&mock);
     let output = env
         .cmd()
         .args([
-            "--url",
-            &mock.url,
             "login",
             "--silicon",
             "si:scout",
@@ -157,13 +153,11 @@ fn github_actions_gets_the_token_for_the_service_audience() {
 #[test]
 fn a_token_no_trust_accepts_is_refused_with_the_reason() {
     let mock = Mock::start();
-    let env = Env::new();
+    let env = Env::at(&mock);
     let output = env
         .cmd()
         .env("SILICON_ID_TOKEN", "eyJ.ci.other")
         .args([
-            "--url",
-            &mock.url,
             "login",
             "--silicon",
             "si:scout",
@@ -178,7 +172,7 @@ fn a_token_no_trust_accepts_is_refused_with_the_reason() {
     // --federated needs a Silicon.
     let output = env
         .cmd()
-        .args(["--url", &mock.url, "login", "--federated", "env:X"])
+        .args(["login", "--federated", "env:X"])
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(2));
@@ -187,14 +181,12 @@ fn a_token_no_trust_accepts_is_refused_with_the_reason() {
 #[test]
 fn a_relative_token_file_is_stored_as_an_absolute_path() {
     let mock = Mock::start();
-    let env = Env::new();
+    let env = Env::at(&mock);
     std::fs::write(env.path().join("id_token.jwt"), "eyJ.ci.ok").unwrap();
     let output = env
         .cmd()
         .current_dir(env.path())
         .args([
-            "--url",
-            &mock.url,
             "login",
             "--silicon",
             "si:scout",
@@ -210,7 +202,8 @@ fn a_relative_token_file_is_stored_as_an_absolute_path() {
         String::from_utf8_lossy(&output.stderr)
     );
     let session: Value =
-        serde_json::from_slice(&std::fs::read(env.state_file("session.json")).unwrap()).unwrap();
+        serde_json::from_slice(&std::fs::read(env.saved_file(&mock, "session.json")).unwrap())
+            .unwrap();
     let source = session["federation"]["source"].as_str().unwrap();
     let path = std::path::Path::new(source.strip_prefix('@').unwrap());
     assert!(path.is_absolute(), "{source}");

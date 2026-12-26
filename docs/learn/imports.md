@@ -27,7 +27,7 @@ curl -s -u "$APP_ID:$APP_SECRET" -H 'Content-Type: application/json' -d '{
     {"email": "kofi@example.com", "phone": "+14155550163"}
   ],
   "options": {"dry_run": true}
-}' "$ACCOUNTS_URL/v1/apps/$APP_ID/imports"
+}' "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$APP_ID/imports"
 ```
 
 `silicon-accounts app import rows <job-id>` then shows:
@@ -169,7 +169,7 @@ An import request only reads and checks the file; a background worker processes 
 |---|---|---|
 | Requests per app | 60 per hour | Every request is read and parsed, even a refused one. A few big files are cheap; thousands of tiny ones are not. |
 | Rows per app | 2,000,000 per 24 hours | A dry run tells you which addresses have accounts; the budget keeps imports from being an address lookup service. A refused import costs nothing. |
-| Bodies parsed at once | 2 per server, up to 50 MB each | Parsing runs off the threads that serve sign-ins, and memory stays bounded; the third waits up to 30 seconds, then gets `503 imports_busy`. |
+| Bodies parsed at once | 1 per server, up to 50 MB | Parsing runs off the threads that serve sign-ins, and memory stays bounded; the next one waits up to 30 seconds, then gets `503 imports_busy`. |
 | Per file | 100,000 rows, 50 MB, 200 columns, 8 KB per value, 50 items per list | Far above any real export (12 columns, at most 10 emails and 10 phones per Carbon), small enough to parse in bounded time and memory. |
 
 Messages have limits too (5 per kind of invalid address per row, values cut to 80 characters, at most 2,000 characters each), so one malformed cell can't turn a report into megabytes.

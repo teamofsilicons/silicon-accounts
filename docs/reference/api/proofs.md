@@ -21,7 +21,7 @@ What a proof's scopes mean, and which actions they allow, is up to the apps. For
 Here the receiving app verifies a proof token:
 
 ```sh
-curl -s -X POST "$ACCOUNTS_URL/v1/proofs/verify" -u "briefcase:$BRIEFCASE_SECRET" \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/proofs/verify" -u "briefcase:$BRIEFCASE_SECRET" \
   -H 'Content-Type: application/json' -d '{"proof_token":"'"$PROOF_TOKEN"'"}'
 ```
 
@@ -86,7 +86,7 @@ response still tells the truth about how much time is left.
 | `access_ttl_seconds` | optional, 60 to 1800 |
 
 ```sh
-curl -s -X POST "$ACCOUNTS_URL/v1/proofs/user-verification" -u "dm:$DM_SECRET" \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/proofs/user-verification" -u "dm:$DM_SECRET" \
   -H 'Content-Type: application/json' -H 'Idempotency-Key: user_verification-briefcase-8HV-1' \
   -d '{"subject_token":"'"$ACCOUNT_ACCESS_TOKEN"'","receiving_app":"briefcase","scopes":["files.write"],"access_ttl_seconds":600}'
 ```
@@ -191,7 +191,7 @@ x-accounts-hint: proof_token must be a proof token (it starts with sap_), but th
 
 `user.membership_id` is the account's membership with the **issuing** app (the grant the proof
 stands on), and `user.id` is the account's current id. Verifying is one indexed lookup (well under
-a millisecond of database time), and the app's credentials are checked through a 60-second cache,
+a millisecond of database time), and the app's credentials are one more read by primary key,
 so verify on every call that needs the proof.
 
 ## `POST /v1/proofs/revoke`

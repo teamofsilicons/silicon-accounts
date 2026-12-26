@@ -6,6 +6,7 @@ import { ButtonLink } from "@/components/foundation/button-link";
 import { ReadingNav } from "@/components/landing/reading-nav";
 import { AccountsGlyph } from "@/components/foundation/shell/brand-mark";
 import { AUDIENCES, audiences, type Audience } from "@/lib/audiences";
+import { ADDRESSES } from "@/lib/endpoints";
 import { paths } from "@/lib/navigation";
 import { LINKS } from "@/lib/site";
 import styles from "./marketing.module.css";
@@ -13,7 +14,7 @@ import styles from "./marketing.module.css";
 export const SIGN_UP = `${paths.signIn}?intent=signup`;
 export const SIGN_IN = paths.signIn;
 export const POWERUSER = "/poweruser";
-export const ORGANIZATIONS_URL = "https://organizations.teamofsilicons.com";
+export const ORGANIZATIONS_URL = ADDRESSES.organizations;
 /** Silicon Accounts is open source under the MIT license. */
 export const GITHUB = LINKS.accountsGithub;
 
@@ -299,7 +300,7 @@ export function Foot({ developerUrl, note }: { developerUrl: string; note: strin
             <p className={styles.footColTitle}>Build</p>
             <a href={`${developerUrl}/docs/accounts`}>Developers</a>
             <a href={`${developerUrl}/docs/accounts/start/add-sign-in`}>Add sign-in</a>
-            <a href="/openapi.json">OpenAPI 3.1</a>
+            <a href={`${developerUrl}/docs/accounts/reference/api`}>API reference</a>
             <a href={GITHUB}>GitHub (MIT)</a>
           </div>
           <div className={styles.footCol}>

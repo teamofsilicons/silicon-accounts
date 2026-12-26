@@ -22,14 +22,14 @@ import { chromium, webkit, type Browser, type BrowserContext, type Cookie, type 
 export type Engine = "chromium" | "webkit";
 
 export interface Env {
-  /** The public origin: the account site, which proxies /v1 and /.well-known to accounts-api. */
+  /** The page address: the account site, which forwards /api/v1 and /.well-known to accounts-api (siteAddress). */
   site: string;
   /**
    * The developer site (silicon-developers, http://localhost:<base+5>): a BFF whose Next server signs Carbons in through the
    * account site's hosted pages (first-party app `developer`) and proxies /api/accounts/* to accounts-api /v1/*.
    */
   developer: string;
-  /** accounts-api itself (http://127.0.0.1:<base-1>), for calls that should not cross the site. */
+  /** The backend address: accounts-api itself (http://127.0.0.1:<base-1>), for apps, the SDK, the CLI and photos. */
   api: string;
   messaging: string;
   oidc: string;
@@ -50,6 +50,12 @@ export interface Env {
 }
 
 const trim = (value: string) => value.replace(/\/+$/, "");
+
+/** The backend address as accounts-api hands it out (discovery, photos): scripts/dev.sh names it on localhost. */
+export const backendAddress = (env: Env): string => env.api.replace("//127.0.0.1:", "//localhost:");
+
+/** `path` on the account site: the API's own paths (/v1/me) are under /api there, except the providers' callbacks. */
+export const siteAddress = (site: string, path: string): string => `${trim(site)}${/^\/v1\/(?!oauth\/callback\/)/.test(path) ? "/api" : ""}${path}`;
 
 /** This directory (web/e2e). */
 export const E2E_DIR = dirname(fileURLToPath(import.meta.url));
@@ -196,7 +202,7 @@ export interface ContextOptions {
   dark?: boolean;
   cookies?: Cookie[];
   /**
-   * The client address accounts-api sees for this browser's calls to the site's /v1 (default: a new random 10.x
+   * The client address accounts-api sees for this browser's calls to the site's API (default: a new random 10.x
    * address per context; null: none, so they count as 127.0.0.1). Next passes X-Forwarded-For through to accounts-api,
    * which the e2e stacks trust (ACCOUNTS_TRUST_FORWARDED_FOR=true), so every context gets its own per-network limits
    * (30 codes per 10 minutes, ids/available, telemetry…) and journeys never use up each other's.
@@ -218,13 +224,13 @@ export async function newContext(browser: Browser, options: ContextOptions = {})
 }
 
 /**
- * Sends `X-Forwarded-For: ip` on this context's requests to `${site}/v1/…` only. Playwright's extraHTTPHeaders would
+ * Sends `X-Forwarded-For: ip` on this context's API requests to the site only. Playwright's extraHTTPHeaders would
  * put it on every request, and Chromium then preflights cross-origin fetches (the SDK's call from an app's page) that
  * the API does not allow that header on; routing just the site's API calls leaves every other request untouched.
  */
 export async function forwardAs(context: BrowserContext, site: string, ip: string): Promise<void> {
-  const prefix = `${trim(site)}/v1/`;
-  await context.route(url => url.href.startsWith(prefix), route => route.continue({ headers: { ...route.request().headers(), "x-forwarded-for": ip } }));
+  const { origin } = new URL(site);
+  await context.route(url => url.origin === origin && /^\/(api\/)?v1\//.test(url.pathname), route => route.continue({ headers: { ...route.request().headers(), "x-forwarded-for": ip } }));
 }
 
 export async function shot(env: Env, page: Page, name: string, fullPage = false): Promise<void> {
@@ -457,7 +463,7 @@ export interface ApiInit extends Omit<RequestInit, "body"> {
   /** A JSON body (sets Content-Type). */
   json?: unknown;
   body?: RequestInit["body"];
-  /** Straight at accounts-api (env.api) instead of through the site's /v1 proxy. */
+  /** Straight at accounts-api (env.api) instead of through the site. */
   direct?: boolean;
   /** The client address accounts-api sees (default: the journey's own, ctx.ip; null: none, i.e. 127.0.0.1). */
   forwardedFor?: string | null;
@@ -475,7 +481,7 @@ export function api<T = unknown>(ctx: { env: Env; ip: string }, path: string, in
   const ip = forwardedFor === undefined ? ctx.ip : forwardedFor;
   if (ip) merged.set("x-forwarded-for", ip);
   if (payload !== undefined && !merged.has("content-type")) merged.set("content-type", "application/json");
-  return json<T>(`${direct ? ctx.env.api : ctx.env.site}${path}`, { ...rest, headers: merged, ...(payload !== undefined ? { body: JSON.stringify(payload) } : {}) });
+  return json<T>(direct ? `${ctx.env.api}${path}` : siteAddress(ctx.env.site, path), { ...rest, headers: merged, ...(payload !== undefined ? { body: JSON.stringify(payload) } : {}) });
 }
 
 /** The newest message sequence number in the mock email/SMS server (read before asking for a code). */
@@ -507,7 +513,7 @@ export const cliHome = () => mkdtempSync(join(tmpdir(), "sa-e2e-cli-"));
 export function cli(env: Env, home: string, args: string[], options: { stdin?: string; onStderr?: (line: string) => void } = {}): Promise<CliRun> {
   return new Promise(done => {
     const started = Date.now();
-    const child = spawn(env.cli, ["--url", env.site, "--home", home, ...args], { env: { ...process.env, NO_COLOR: "1" } });
+    const child = spawn(env.cli, ["--accounts-backend-url", env.api, "--home", home, ...args], { env: { ...process.env, NO_COLOR: "1" } });
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", chunk => (stdout += chunk));
@@ -907,7 +913,7 @@ export async function readFlow(page: Page): Promise<FlowSeen | null> {
   const url = new URL(page.url());
   const match = /^\/authorize\/flow\/([^/?#]+)/.exec(url.pathname);
   if (!match) return null;
-  const response = await page.request.get(`${url.origin}/v1/flows/${match[1]}`);
+  const response = await page.request.get(`${url.origin}/api/v1/flows/${match[1]}`);
   if (!response.ok()) return null;
   return ((await response.json()) as { flow: FlowSeen }).flow;
 }
@@ -1198,7 +1204,7 @@ const basic = (appId: string) => `Basic ${Buffer.from(`${appId}:${fakeApp(appId)
 /**
  * Issues an app verification proof as the fake app `app` (its own credentials) for exactly one receiving app (UNDERSTANDING.md:
  * "An app verification proof is always for exactly one app"): POST /v1/proofs/app-verification `{receiving_app}` with an Idempotency-Key.
- * Talking to two apps is two proofs, two calls. Through the site's /v1 unless `direct`; `ms` is the round trip.
+ * Talking to two apps is two proofs, two calls. Through the site unless `direct`; `ms` is the round trip.
  */
 export async function issueAppVerification(ctx: { env: Env; ip: string }, app: string, receivingApp: string, options: { scopes?: string[]; ttlSeconds?: number; idempotencyKey?: string; direct?: boolean } = {}): Promise<JsonAnswer<IssuedProof> & { ms: number }> {
   const started = performance.now();

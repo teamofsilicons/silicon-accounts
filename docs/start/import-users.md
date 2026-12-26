@@ -91,11 +91,11 @@ The dry run follows the same rules as the real import, but it saves no accounts 
   `curl -u` sends. With the CLI, `silicon-accounts app use legacy-crm --secret-stdin` stores the
   secret (mode 0600). Run `silicon-accounts app use legacy-crm` without a secret to act as one of
   the app's authors through your own session.
-- **Where.** The CLI talks to `https://accounts.teamofsilicons.com` unless `--url` or
-  `ACCOUNTS_URL` says otherwise. The curl examples assume:
+- **Where.** The CLI talks to `https://backend.accounts.teamofsilicons.com` unless
+  `--accounts-backend-url` or `SILICON_ACCOUNTS_BACKEND_URL` says otherwise. The curl examples assume:
 
   ```sh
-  export ACCOUNTS_URL=https://accounts.teamofsilicons.com   # or a local stack: http://localhost:8590
+  export SILICON_ACCOUNTS_BACKEND_URL=https://backend.accounts.teamofsilicons.com   # or a local stack: http://localhost:8589
   export APP_ID=legacy-crm
   export APP_SECRET=sa_app_…        # from Silicon Apps; never commit it
   ```
@@ -197,7 +197,7 @@ or over HTTP:
 curl -s -u "$APP_ID:$APP_SECRET" \
   -H 'Content-Type: text/csv' \
   --data-binary @users.csv \
-  "$ACCOUNTS_URL/v1/apps/$APP_ID/imports?default_country=US&dry_run=true"
+  "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$APP_ID/imports?default_country=US&dry_run=true"
 ```
 
 A dry run is a normal job with `"dry_run": true`. It reads every row, matches, picks ids and
@@ -218,7 +218,7 @@ curl -s -u "$APP_ID:$APP_SECRET" \
   -H 'Content-Type: text/csv' \
   -H 'Idempotency-Key: crm-import-1' \
   --data-binary @users.csv \
-  "$ACCOUNTS_URL/v1/apps/$APP_ID/imports?default_country=US"
+  "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$APP_ID/imports?default_country=US"
 ```
 
 The request only reads and checks the file; we process the rows in the background. It answers
@@ -248,7 +248,7 @@ The request only reads and checks the file; we process the rows in the backgroun
 Poll the job until `status` is `completed` or `failed`:
 
 ```sh
-curl -s -u "$APP_ID:$APP_SECRET" "$ACCOUNTS_URL/v1/apps/$APP_ID/imports/01a11440-64b1-73a5-ae75-ebe9dbfa28d6"
+curl -s -u "$APP_ID:$APP_SECRET" "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$APP_ID/imports/01a11440-64b1-73a5-ae75-ebe9dbfa28d6"
 ```
 
 ```json
@@ -296,7 +296,7 @@ to retry an upload safely.
 
 ```sh
 curl -s -u "$APP_ID:$APP_SECRET" \
-  "$ACCOUNTS_URL/v1/apps/$APP_ID/imports/01a11440-64b1-73a5-ae75-ebe9dbfa28d6/rows?code=id_conflict"
+  "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$APP_ID/imports/01a11440-64b1-73a5-ae75-ebe9dbfa28d6/rows?code=id_conflict"
 ```
 
 ```json
@@ -517,7 +517,7 @@ characters, so one bad cell can't make a report unreadable.
 | Body per request | 50 MB | `413 payload_too_large`; split the file. |
 | Requests per app | 60 per hour, dry runs and refused files included | `429 rate_limited` with `Retry-After` and `details.limit` |
 | Rows per app | 2,000,000 per 24 hours, dry runs included | `429 rate_limited` with `Retry-After`, `details.limit_rows`, `details.remaining_rows` and `details.import_rows` (a refused import costs nothing) |
-| Bodies read at once | 2 per server | A request waits up to 30 seconds for a slot, then `503 imports_busy` with `Retry-After: 15`; retry with the same `Idempotency-Key`. |
+| Bodies read at once | 1 per server | A request waits up to 30 seconds for a slot, then `503 imports_busy` with `Retry-After: 15`; retry with the same `Idempotency-Key`. |
 
 How a big job runs:
 
@@ -561,7 +561,7 @@ These answers come back before a job exists, so nothing was imported. Errors hav
 | 422 | `validation_failed` | The JSON body's shape or options are wrong: `rows` missing or not an array, a row that isn't an object, an unknown option, or an option given twice with different values (`details.fields`). | Fix the fields listed. |
 | 409 | `idempotency_key_reused` | The key was used for a different request. | Use a new key for a new file. |
 | 429 | `rate_limited` | Hourly requests or daily rows used up. | Wait `Retry-After` seconds. |
-| 503 | `imports_busy` | The server is reading two other imports. | Retry after 15 seconds with the same key. |
+| 503 | `imports_busy` | The server is reading another import. | Retry after 15 seconds with the same key. |
 | 401 | `invalid_app_credentials`, `unauthenticated` | Wrong secret, or no credentials. | Send the app's current secret, or sign in as one of its authors. |
 | 403 | `app_mismatch`, `not_app_owner`, `app_disabled` | Another app's credentials, an account that isn't one of the app's authors, or a disabled app. | Use this app's credentials or its owner's session. |
 | 404 | `import_not_found` | No such job for this app (when reading a job or its rows). | Take the id from the `202` or from the job list. |
@@ -571,7 +571,7 @@ These answers come back before a job exists, so nothing was imported. Errors hav
 TypeScript (Node 18 or later, no dependencies):
 
 ```ts
-const base = process.env.ACCOUNTS_URL ?? "https://accounts.teamofsilicons.com";
+const base = process.env.SILICON_ACCOUNTS_BACKEND_URL ?? "https://backend.accounts.teamofsilicons.com";
 const appId = process.env.APP_ID!;
 const auth = "Basic " + Buffer.from(`${appId}:${process.env.APP_SECRET}`).toString("base64");
 
@@ -647,7 +647,7 @@ use silicon_accounts_client::{AccountsClient, ImportInput, ImportOptions, Import
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let client = AccountsClient::new(std::env::var("ACCOUNTS_URL")?)?;
+    let client = AccountsClient::new(std::env::var("SILICON_ACCOUNTS_BACKEND_URL")?)?;
     let app = client.as_app(std::env::var("APP_ID")?, std::env::var("APP_SECRET")?);
     let csv = std::fs::read("users.csv")?;
 

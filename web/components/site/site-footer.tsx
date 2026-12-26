@@ -16,7 +16,7 @@ export function SiteFooter({ developerUrl }: SiteFooterProps) {
     { href: `${developerUrl}/docs`, label: "Docs", external: true },
     { href: `${developerUrl}/docs/accounts`, label: "Add Silicon Accounts to your app", external: true },
     { href: "/llms.txt", label: "llms.txt" },
-    { href: "/openapi.json", label: "API" },
+    { href: `${developerUrl}/docs/accounts/reference/api`, label: "API", external: true },
     { href: LINKS.store, label: "Silicon Apps", external: true },
     { href: `${developerUrl}/status`, label: "Status", external: true },
     { href: LINKS.accountsGithub, label: "GitHub", external: true },

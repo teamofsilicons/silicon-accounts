@@ -19,6 +19,7 @@ import { DatePicker } from "@teamofsilicons/silicon-ui/date-picker";
 import { Input } from "@teamofsilicons/silicon-ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@teamofsilicons/silicon-ui/popover";
 import { Select } from "@teamofsilicons/silicon-ui/select";
+import { useMeta } from "@/lib/query/session";
 import { timezoneOptions } from "@/lib/timezones";
 import { SkyBands } from "../silicons/sky-bands";
 import { describeError } from "./common";
@@ -256,9 +257,9 @@ const MAX_PHOTO_URL = 2048;
 
 /**
  * Why `raw` cannot be a profile photo link, before sending it; null when it can. The service takes an https link, or a
- * photo it serves itself (`{its origin}/v1/photos/{id}`, which is http in development).
+ * photo it serves itself (`{backendUrl}/v1/photos/{id}`, which is http in development).
  */
-export function photoUrlProblem(raw: string): string | null {
+export function photoUrlProblem(raw: string, backendUrl: string | null | undefined): string | null {
   const value = raw.trim();
   if (!value) return "Paste the https link of an image, for example https://example.com/scout.png.";
   if (value.length > MAX_PHOTO_URL) return `A photo link can be at most ${MAX_PHOTO_URL} characters (this one has ${value.length}).`;
@@ -268,7 +269,7 @@ export function photoUrlProblem(raw: string): string | null {
   } catch {
     return `“${value}” is not a full link. Start it with https://, for example https://example.com/scout.png.`;
   }
-  const ownPhoto = typeof window !== "undefined" && url.origin === window.location.origin && url.pathname.startsWith("/v1/photos/");
+  const ownPhoto = !!backendUrl && url.href.startsWith(`${backendUrl}/v1/photos/`);
   if (url.protocol !== "https:" && !ownPhoto) return `A photo link must start with https:// (this one starts with ${url.protocol}//).`;
   if (url.username || url.password) return "Remove the name and password before the @ from the link; photo links cannot carry credentials.";
   return null;
@@ -298,6 +299,7 @@ export function PhotoUrlForm({ value, name, onSave, onDone, autoFocus }: PhotoUr
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [probe, setProbe] = useState<Probe | null>(null);
+  const backendUrl = useMeta().data?.backend_url;
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (!autoFocus) return;
@@ -306,7 +308,7 @@ export function PhotoUrlForm({ value, name, onSave, onDone, autoFocus }: PhotoUr
   }, [autoFocus]);
   // A preview once typing pauses: one image request per pause, not one per keystroke.
   const url = draft.trim();
-  const valid = !!url && !photoUrlProblem(url);
+  const valid = !!url && !photoUrlProblem(url, backendUrl);
   useEffect(() => {
     if (!valid) return;
     let alive = true;
@@ -326,7 +328,7 @@ export function PhotoUrlForm({ value, name, onSave, onDone, autoFocus }: PhotoUr
   const shown = valid && probe?.url === url ? probe : null;
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const problem = photoUrlProblem(url);
+    const problem = photoUrlProblem(url, backendUrl);
     if (problem) return setError(problem);
     setPending(true);
     setError(null);

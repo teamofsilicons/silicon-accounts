@@ -5,18 +5,16 @@ use std::time::Duration;
 
 use axum::http::Method;
 
-/// Path prefixes the service owns. Everything else is the account site (single-page app).
-pub const API_PREFIXES: [&str; 7] = [
+/// Path prefixes the service owns. Everything else is unknown here: pages are on the account site.
+pub const API_PREFIXES: [&str; 5] = [
     "/v1",
     "/.well-known",
-    "/embed",
-    "/sdk",
     "/healthz",
     "/readyz",
     "/openapi.json",
 ];
 
-/// True for `/v1`, `/v1/…`, `/.well-known/…`, `/embed/…`, `/sdk/…`, `/healthz`, `/readyz`,
+/// True for `/v1`, `/v1/…`, `/.well-known/…`, `/healthz`, `/readyz`,
 /// `/openapi.json`.
 pub fn is_api_path(path: &str) -> bool {
     API_PREFIXES.iter().any(|prefix| {
@@ -27,9 +25,19 @@ pub fn is_api_path(path: &str) -> bool {
     })
 }
 
-/// True for the hashed build assets (`/assets/…`), which never fall back to the SPA.
-pub fn is_asset_path(path: &str) -> bool {
-    path.starts_with("/assets/")
+/// The one address of a path: without repeated slashes and, in the API, without a slash at the end.
+/// `None` when it already is.
+pub fn one_address(path: &str) -> Option<String> {
+    let mut clean = String::with_capacity(path.len());
+    for c in path.chars() {
+        if c != '/' || !clean.ends_with('/') {
+            clean.push(c);
+        }
+    }
+    if clean.ends_with('/') && (clean.starts_with("/v1/") || clean.starts_with("/.well-known/")) {
+        clean.pop();
+    }
+    (clean != path).then_some(clean)
 }
 
 /// True for liveness / readiness probes (logged at debug level only).
@@ -47,12 +55,11 @@ pub const DISCOVERY_PATHS: [&str; 4] = [
 ];
 
 /// Resources any origin may read (`Access-Control-Allow-Origin: *`): an app's public sign-in
-/// config, Interface public-client token operations, the SDK and discovery documents.
+/// config, Interface public-client token operations and discovery documents.
 /// Cookie-bound flows and verified backend credentials never receive CORS headers.
 pub fn is_public_cors_path(path: &str) -> bool {
     is_interface_public_token_path(path)
         || interface_profile_methods(path).is_some()
-        || path.starts_with("/sdk/")
         || path.starts_with("/.well-known/")
         || DISCOVERY_PATHS.contains(&path)
         || is_app_public_config(path)
@@ -243,8 +250,6 @@ mod tests {
             "/v1",
             "/v1/meta",
             "/.well-known/jwks.json",
-            "/embed/v1/buttons",
-            "/sdk/v1.js",
             "/healthz",
             "/readyz",
             "/openapi.json",
@@ -267,7 +272,7 @@ mod tests {
     #[test]
     fn public_cors_paths() {
         assert!(is_public_cors_path("/v1/apps/briefcase/public"));
-        assert!(is_public_cors_path("/sdk/v1.js"));
+        assert!(!is_public_cors_path("/sdk/v1.js"));
         assert!(is_public_cors_path("/.well-known/openid-configuration"));
         assert!(is_public_cors_path("/.well-known/agent.json"));
         assert!(is_public_cors_path("/openapi.json"));

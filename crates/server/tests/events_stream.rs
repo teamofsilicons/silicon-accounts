@@ -297,6 +297,104 @@ async fn an_app_streams_its_subscription_and_resumes() {
     assert_eq!(hub.open_streams(), 0, "permits are freed");
 }
 
+/// What a dump looks like in the Postgres it was restored into: the stored transaction numbers are
+/// far above the ones given out here. (deploy/pods/two-copies.sh does it with a real dump.)
+async fn move_to_another_postgres(ctx: &TestContext) {
+    sqlx::query(
+        "update webhook_events set tx_id = (tx_id::text::bigint + 1000000000)::text::xid8, \
+                occurred_at = occurred_at - interval '1 hour'",
+    )
+    .execute(&ctx.state.db)
+    .await
+    .expect("moved");
+}
+
+#[tokio::test]
+async fn a_stream_goes_on_after_the_database_moved() {
+    use accounts_core::repo::feed::notice_move;
+    let ctx = TestContext::new().await;
+    let db = &ctx.state.db;
+    let hub = StreamHub::with_timing(fast());
+    let (app, secret) = ctx.app("mover").await;
+    let r = send(
+        &ctx,
+        Req::post(&format!("/v1/apps/{}/subscriptions", app.app_id))
+            .basic(&app.app_id, &secret)
+            .json(json!({"delivery": "stream"})),
+    )
+    .await;
+    assert_eq!(r.status, 201, "{}", r.json);
+    let path = format!(
+        "/v1/apps/{}/subscriptions/{}/test",
+        app.app_id,
+        r.json["id"].as_str().expect("id")
+    );
+    let ping = || async {
+        let r = send(&ctx, Req::post(&path).basic(&app.app_id, &secret)).await;
+        assert_eq!(r.status, 202, "{}", r.json);
+        r.json["event_id"].as_str().expect("event id").to_string()
+    };
+    let stream_after = |id: &str| {
+        open(
+            router(&ctx, &hub),
+            Req::get("/v1/events/stream")
+                .basic(&app.app_id, &secret)
+                .header("last-event-id", id),
+        )
+    };
+    let mut sent = vec![ping().await, ping().await, ping().await];
+    assert_eq!(notice_move(db).await.expect("check"), None, "nothing moved");
+
+    move_to_another_postgres(&ctx).await;
+    // An older version of the server ran here before the new one: its event has a low number.
+    sent.push(ping().await);
+    // Reading by the number alone, as before migration 0047, finds none of the three missed events.
+    let by_number: i64 = sqlx::query_scalar(
+        "select count(*) from webhook_events e where e.tx_id < pg_snapshot_xmin(pg_current_snapshot()) \
+         and (e.tx_id, e.event_id) > (select tx_id, event_id from webhook_events where event_id = $1::uuid)",
+    )
+    .bind(&sent[0])
+    .fetch_one(db)
+    .await
+    .expect("count");
+    assert_eq!(by_number, 0);
+
+    // Two copies start at once: one new era.
+    let (a, b) = tokio::join!(notice_move(db), notice_move(db));
+    let mut eras = [a.expect("check"), b.expect("check")];
+    eras.sort();
+    assert_eq!(eras, [None, Some(1)]);
+    // An app that comes back gets all it missed, in order, and then what happens next.
+    let mut s = stream_after(&sent[0]).await;
+    assert_eq!(s.status, 200);
+    for id in &sent[1..] {
+        assert_eq!(s.event().await.id.as_ref(), Some(id));
+    }
+    sent.push(ping().await);
+    assert_eq!(s.event().await.id.as_ref(), sent.last());
+    // A stream that starts without a position gets only what is new.
+    let mut fresh = open(
+        router(&ctx, &hub),
+        Req::get("/v1/events/stream").basic(&app.app_id, &secret),
+    )
+    .await;
+    sent.push(ping().await);
+    assert_eq!(fresh.event().await.id.as_ref(), sent.last());
+    assert_eq!(s.event().await.id.as_ref(), sent.last());
+
+    // Every other start changes nothing.
+    assert_eq!(notice_move(db).await.expect("check"), None);
+
+    // A second move works the same.
+    move_to_another_postgres(&ctx).await;
+    assert_eq!(notice_move(db).await.expect("check"), Some(2));
+    sent.push(ping().await);
+    let mut s = stream_after(&sent[2]).await;
+    for id in &sent[3..] {
+        assert_eq!(s.event().await.id.as_ref(), Some(id));
+    }
+}
+
 #[tokio::test]
 async fn accounts_and_pending_requests_use_ting_instead_of_accounts_streams() {
     let ctx = TestContext::new().await;
@@ -427,8 +525,7 @@ async fn an_app_stream_outlives_a_database_outage() {
     )
     .await;
     assert_eq!(s.status, 200);
-    // The next recheck misses the credential cache and finds no database.
-    ctx.state.app_cache.invalidate(&app.app_id);
+    // The next recheck finds no database.
     ctx.state.db.close().await;
     let closed = s.event().await;
     assert_eq!(

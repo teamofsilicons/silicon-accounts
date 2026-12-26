@@ -847,7 +847,7 @@ async fn the_sign_up_page_uploads_the_photo_before_the_account_exists() {
     assert_eq!(r.headers["cache-control"], "no-store");
     let first = r.json["pfp_url"].as_str().expect("pfp_url").to_string();
     assert!(
-        first.starts_with(&format!("{}/v1/photos/", ctx.state.settings.public_url)),
+        first.starts_with(&format!("{}/v1/photos/", ctx.state.settings.backend_url)),
         "{first}"
     );
     assert_eq!(r.json["photo"]["width"], 128);

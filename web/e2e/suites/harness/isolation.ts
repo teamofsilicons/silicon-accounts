@@ -13,11 +13,11 @@ export const journey: Journey = {
   async run(ctx) {
     const { env, results, browser } = ctx;
 
-    // The site is this stack's own build: its /v1 proxy reaches this stack's accounts-api (each stack's public URL is
+    // The site is this stack's own build: its /api/v1 reaches this stack's accounts-api (each stack's public URL is
     // its own site, so another stack's API would answer with another URL).
-    const viaSite = await json<{ public_url?: string }>(`${env.site}/v1/meta`);
+    const viaSite = await json<{ public_url?: string }>(`${env.site}/api/v1/meta`);
     const direct = await json<{ public_url?: string }>(`${env.api}/v1/meta`);
-    results.check("the site's /v1 reaches this stack's accounts-api", viaSite.body.public_url === env.site && direct.body.public_url === env.site, `site → ${viaSite.body.public_url}, api → ${direct.body.public_url}`);
+    results.check("the site's /api/v1 reaches this stack's accounts-api", viaSite.body.public_url === env.site && direct.body.public_url === env.site, `site → ${viaSite.body.public_url}, api → ${direct.body.public_url}`);
     const [[database] = []] = await sql(env, "select current_database()");
     results.check("sql() reaches the stack's own database", !!database && env.db.endsWith(`/${database}`), String(database));
     const page0 = await fetch(`${env.site}/sign-in`);

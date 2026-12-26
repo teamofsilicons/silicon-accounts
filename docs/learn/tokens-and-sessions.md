@@ -64,7 +64,8 @@ retain the old behavior and need an update to use this protection.
 | The account removes your app's access on the account site | `membership.access_removed` | `… (access_removed)` |
 | A Silicon's custodian rotates its STK | `membership.signed_out`, reason `stk_rotated` | `… (stk_rotated)` |
 | A Silicon's CI trust is removed, for a sign-in made from a short-lived token its CI sign-in minted | `membership.signed_out`, reason `session_revoked` | `… (federation_removed)` |
-| The account is deleted | `account.deleted` | `… (account_deleted)` |
+| A Carbon asks to delete their account | `membership.signed_out`, reason `user_signed_out` | `… (account_archived)` |
+| The account is deleted, 10 days later for a Carbon | `account.deleted` | `… (account_deleted)` |
 | 900 days pass, or the CI sign-in a Silicon's sign-in came from ends | nothing | `The refresh token expired at …` |
 
 When an account removes your access, we revoke every sign-in your app holds for it (and the User verification proofs your app issued about it), mark the membership `access_removed` in your user base, and stop showing you its contact details. They come back only when the account signs in to your app again, through the what's-shared screen.

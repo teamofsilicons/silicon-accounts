@@ -13,7 +13,7 @@ use crate::types::{AccountKind, Jwks};
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct Claims {
-    /// Issuer: the Silicon Accounts public URL.
+    /// The issuer: the name of the Silicon Accounts the token comes from.
     #[serde(default)]
     pub iss: String,
     /// The account uuid.
@@ -87,14 +87,14 @@ fn one_or_many<'de, D: Deserializer<'de>>(
 pub struct VerifyOptions {
     /// Accepted audiences (your app id). Must not be empty.
     pub audiences: Vec<String>,
-    /// Accepted issuer (the Silicon Accounts public URL), when you want it checked.
+    /// Accepted issuer. `None`: the one the key set belongs to ([`Jwks::issuer`]).
     pub issuer: Option<String>,
     /// Allowed clock skew in seconds (default 30).
     pub leeway_seconds: u64,
 }
 
 impl VerifyOptions {
-    /// Accept tokens issued to `app_id`.
+    /// Accept tokens issued to `app_id` by the issuer the key set belongs to.
     pub fn for_app(app_id: &str) -> Self {
         Self {
             audiences: vec![app_id.to_owned()],
@@ -103,7 +103,8 @@ impl VerifyOptions {
         }
     }
 
-    /// Also require this issuer.
+    /// Require this issuer (from [`crate::AccountsClient::issuer`] or your own settings, never
+    /// built from the backend address).
     pub fn with_issuer(mut self, issuer: impl Into<String>) -> Self {
         self.issuer = Some(issuer.into());
         self
@@ -111,8 +112,12 @@ impl VerifyOptions {
 }
 
 /// Verifies an access token with a JWKS (from [`crate::AccountsClient::jwks`]): EdDSA
-/// signature by a key in the set, `exp`/`nbf`, `aud` and (optionally) `iss`. OIDC
-/// `id_token`s share the signing key but carry no `fid`/`mid`, so they are refused.
+/// signature by a key in the set, `exp`/`nbf`, `aud` and `iss`. OIDC `id_token`s share the
+/// signing key but carry no `fid`/`mid`, so they are refused.
+///
+/// The issuer is the one in `options` and the one the key set belongs to; a token must match
+/// both when both are given. With neither, every token is refused: a token of another Silicon
+/// Accounts could pass otherwise.
 ///
 /// This cannot see revocation (signed-out accounts, removed access); tokens live at most
 /// 30 minutes. Call `introspect` when you must know about revocation immediately.
@@ -164,16 +169,19 @@ pub fn verify_access_token(jwks: &Jwks, token: &str, options: &VerifyOptions) ->
             "Pass your app id as the audience (VerifyOptions::for_app).",
         ));
     }
+    let issuers = [options.issuer.as_deref(), jwks.issuer.as_deref()];
+    let Some(expected) = issuers.into_iter().flatten().next() else {
+        return Err(crate::Error::invalid_input(
+            "Refusing to verify an access token without an expected issuer: a token of another Silicon Accounts could pass.",
+            "Use the keys AccountsClient::jwks returns, which carry the issuer, or pass it with VerifyOptions::with_issuer.",
+        ));
+    };
     let mut validation = Validation::new(Algorithm::EdDSA);
     validation.leeway = options.leeway_seconds;
     validation.validate_nbf = true;
     validation.set_audience(&options.audiences);
-    let mut required = vec!["exp", "sub", "aud"];
-    if let Some(issuer) = &options.issuer {
-        validation.set_issuer(&[issuer]);
-        required.push("iss");
-    }
-    validation.set_required_spec_claims(&required);
+    validation.set_issuer(&[expected]);
+    validation.set_required_spec_claims(&["exp", "sub", "aud", "iss"]);
 
     match decode::<Claims>(token, &key, &validation) {
         Ok(data) if data.claims.fid.is_none() => {
@@ -182,7 +190,17 @@ pub fn verify_access_token(jwks: &Jwks, token: &str, options: &VerifyOptions) ->
         Ok(data) if data.claims.mid.is_none() => {
             Err(TokenError::MissingClaim("mid".to_owned()).into())
         }
-        Ok(data) => Ok(data.claims),
+        Ok(data) => match issuers
+            .into_iter()
+            .flatten()
+            .find(|i| *i != data.claims.iss)
+        {
+            Some(other) => Err(TokenError::WrongIssuer {
+                expected: other.to_owned(),
+            }
+            .into()),
+            None => Ok(data.claims),
+        },
         Err(e) => Err(match e.kind() {
             ErrorKind::InvalidSignature => TokenError::BadSignature,
             ErrorKind::ExpiredSignature => TokenError::Expired {
@@ -193,7 +211,7 @@ pub fn verify_access_token(jwks: &Jwks, token: &str, options: &VerifyOptions) ->
                 expected: options.audiences.clone(),
             },
             ErrorKind::InvalidIssuer => TokenError::WrongIssuer {
-                expected: options.issuer.clone().unwrap_or_default(),
+                expected: expected.to_owned(),
             },
             ErrorKind::MissingRequiredClaim(claim) | ErrorKind::InvalidClaimFormat(claim) => {
                 TokenError::MissingClaim(claim.clone())
@@ -249,6 +267,8 @@ mod tests {
     use crate::error::Error;
     use crate::types::Jwk;
 
+    const ISSUER: &str = "https://accounts.company.example";
+
     fn keypair(seed: u8) -> (EncodingKey, Jwk) {
         let signing = SigningKey::from_bytes(&[seed; 32]);
         let der = signing.to_pkcs8_der().unwrap();
@@ -266,7 +286,7 @@ mod tests {
     fn claims(aud: &str, exp_offset: i64) -> Value {
         let now = time::OffsetDateTime::now_utc().unix_timestamp();
         json!({
-            "iss": "http://127.0.0.1:8590", "sub": "a8K", "aud": aud, "exp": now + exp_offset, "iat": now,
+            "iss": ISSUER, "sub": "a8K", "aud": aud, "exp": now + exp_offset, "iat": now,
             "nbf": now, "jti": "j1", "kind": "silicon", "id": "si:scout", "mid": "remind:a8K", "fid": "f1",
             "scope": "profile timezone"
         })
@@ -275,12 +295,12 @@ mod tests {
     #[test]
     fn verifies_a_valid_token() {
         let (key, jwk) = keypair(7);
-        let jwks = Jwks::new(vec![jwk]);
+        let jwks = Jwks::new(ISSUER, vec![jwk]);
         let t = token(&key, "k7", &claims("remind", 600));
         let verified = verify_access_token(
             &jwks,
             &t,
-            &VerifyOptions::for_app("remind").with_issuer("http://127.0.0.1:8590"),
+            &VerifyOptions::for_app("remind").with_issuer(ISSUER),
         )
         .unwrap();
         assert_eq!(verified.sub, "a8K");
@@ -290,10 +310,54 @@ mod tests {
     }
 
     #[test]
+    fn a_token_must_come_from_the_expected_accounts() {
+        let (key, jwk) = keypair(7);
+        let own = token(&key, "k7", &claims("remind", 600));
+        let mut other = claims("remind", 600);
+        // The same signing key, as two development stacks have: only the issuer differs.
+        other["iss"] = json!("https://accounts.teamofsilicons.com");
+        let other = token(&key, "k7", &other);
+        let mut unnamed = claims("remind", 600);
+        unnamed.as_object_mut().unwrap().remove("iss");
+        let unnamed = token(&key, "k7", &unnamed);
+
+        let options = VerifyOptions::for_app("remind");
+        let bound = Jwks::new(ISSUER, vec![jwk.clone()]);
+        verify_access_token(&bound, &own, &options).unwrap();
+        for refused in [&other, &unnamed] {
+            let err = verify_access_token(&bound, refused, &options).unwrap_err();
+            assert!(
+                matches!(
+                    err,
+                    Error::Token(TokenError::WrongIssuer { .. } | TokenError::MissingClaim(_))
+                ),
+                "{err}"
+            );
+        }
+
+        // A key set parsed from the published document names no issuer.
+        let bare: Jwks = serde_json::from_value(json!({ "keys": [jwk] })).unwrap();
+        let err = verify_access_token(&bare, &own, &options).unwrap_err();
+        assert!(matches!(err, Error::InvalidInput { .. }), "{err}");
+        let named = options.clone().with_issuer(ISSUER);
+        verify_access_token(&bare, &own, &named).unwrap();
+        assert!(verify_access_token(&bare, &other, &named).is_err());
+
+        // Both given: the token must match both.
+        let elsewhere = options.with_issuer("https://accounts.teamofsilicons.com");
+        assert!(verify_access_token(&bound, &own, &elsewhere).is_err());
+        assert!(verify_access_token(&bound, &other, &elsewhere).is_err());
+
+        // A cached copy keeps the issuer.
+        let cached: Jwks = serde_json::from_str(&serde_json::to_string(&bound).unwrap()).unwrap();
+        assert_eq!(cached, bound);
+    }
+
+    #[test]
     fn rejects_wrong_audience_expiry_unknown_key_and_tampering() {
         let (key, jwk) = keypair(7);
         let (other_key, _) = keypair(9);
-        let jwks = Jwks::new(vec![jwk]);
+        let jwks = Jwks::new(ISSUER, vec![jwk]);
         let options = VerifyOptions::for_app("remind");
 
         let wrong_aud = token(&key, "k7", &claims("briefcase", 600));
@@ -347,13 +411,13 @@ mod tests {
     #[test]
     fn rejects_an_id_token() {
         let (key, jwk) = keypair(7);
-        let jwks = Jwks::new(vec![jwk]);
+        let jwks = Jwks::new(ISSUER, vec![jwk]);
         let now = time::OffsetDateTime::now_utc().unix_timestamp();
         let id_token = token(
             &key,
             "k7",
             &json!({
-                "iss": "http://127.0.0.1:8590", "sub": "a8K", "aud": "remind",
+                "iss": ISSUER, "sub": "a8K", "aud": "remind",
                 "exp": now + 600, "iat": now, "nonce": "n1"
             }),
         );

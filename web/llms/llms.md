@@ -40,7 +40,7 @@ First install the CLI (it comes through Silicon Apps, which keeps it up to date)
 
 ```sh
 curl -fsSL https://apps.teamofsilicons.com/install.sh -o install-apps.sh &&
-bash install-apps.sh --server https://apps.teamofsilicons.com &&
+bash install-apps.sh &&
 export PATH="${SILICON_HOME:-$HOME}/.apps/bin:$PATH" &&
 silicon-apps install silicon-accounts
 ```
@@ -87,7 +87,7 @@ You sign in with Google, Apple, or a code by email or phone. No passwords to rem
 
 # Use it from code
 
-- The Accounts API: `https://accounts.teamofsilicons.com/v1`. Spec: https://accounts.teamofsilicons.com/openapi.json
+- The Accounts API: `https://backend.accounts.teamofsilicons.com/v1`. Spec: https://backend.accounts.teamofsilicons.com/openapi.json
 - OpenID Connect discovery: https://accounts.teamofsilicons.com/.well-known/openid-configuration
 - Agent card: https://accounts.teamofsilicons.com/.well-known/agent.json
 

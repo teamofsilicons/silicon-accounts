@@ -414,13 +414,13 @@ pub fn validate_https_url(input: &str) -> Result<Url, String> {
 }
 
 /// Validates a profile photo URL: an https URL, or a photo served by this service written
-/// exactly as `POST /v1/me/photo` returns it (`{PUBLIC_URL}/v1/photos/{photo_id}`, see
-/// [`crate::pfp::photo_ref`]). Whether such a photo may be used by an account (its own upload,
+/// exactly as `POST /v1/me/photo` returns it (`{BACKEND_URL}/v1/photos/{photo_id}`, see
+/// [`crate::pfp::photo_ref`]; the same photo at its old address becomes that form). Whether such a photo may be used by an account (its own upload,
 /// or its custodian's) is checked against the database by `repo::photos::check_usable`.
 pub fn validate_pfp_url(settings: &Settings, input: &str) -> Result<String, String> {
     let s = input.trim();
     match crate::pfp::photo_ref(settings, s) {
-        crate::pfp::PhotoRef::Exact(_) => Ok(s.to_string()),
+        crate::pfp::PhotoRef::Exact(id) => Ok(crate::pfp::photo_url(settings, id)),
         crate::pfp::PhotoRef::Inexact(problem) => Err(problem),
         crate::pfp::PhotoRef::External => validate_https_url(s).map(|u| u.to_string()),
     }
@@ -824,6 +824,13 @@ mod tests {
         let e = validate_pfp_url(&settings, &format!("{photo}?v=2")).expect_err("inexact");
         assert!(e.contains(&photo), "{e}");
         assert!(validate_pfp_url(&settings, "http://localhost:8590/v1/photos/0190").is_err());
+        // The address photos had before the API got its own: the same photo, at its new address.
+        let old = photo.replace(&settings.backend_url, &settings.public_url);
+        assert_ne!(old, photo);
+        assert_eq!(
+            validate_pfp_url(&settings, &old).as_deref(),
+            Ok(photo.as_str())
+        );
         assert!(validate_pfp_url(&settings, "http://localhost:9999/x.png").is_err());
         assert!(
             validate_webhook_url(&settings, "http://127.0.0.1:8593/briefcase/webhooks").is_ok()

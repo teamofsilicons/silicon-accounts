@@ -474,6 +474,8 @@ pub struct Account {
     pub handle: Option<String>,
     pub status: AccountStatus,
     pub display_name: String,
+    /// The link to show; see `pfp` for the form it is saved in.
+    #[sqlx(try_from = "crate::pfp::SavedPhotoUrl")]
     pub pfp_url: String,
     pub dob: Date,
     pub timezone: String,

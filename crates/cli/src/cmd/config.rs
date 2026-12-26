@@ -66,14 +66,23 @@ fn home_command(ctx: &Ctx, dir: Option<std::path::PathBuf>, reset: bool) -> CliR
     }
     let Some(dir) = dir else {
         let home = ctx.home()?;
-        let text = kv(&[
+        // Where the sign-in for the current backend is kept, signed in or not. None when the
+        // address settings are wrong: this command must still show the home then.
+        let session_file = ctx
+            .saved("session.json")
+            .ok()
+            .map(|path| path.display().to_string());
+        let mut rows = vec![
             ("home", home.dir.display().to_string()),
             ("source", home.source.describe()),
             ("state", home.state_dir().display().to_string()),
-        ]);
+        ];
+        if let Some(path) = &session_file {
+            rows.push(("sign-in file", path.clone()));
+        }
         return Ok(Outcome::new(
-            json!({ "home": home.dir.display().to_string(), "source": home.source.key(), "state_dir": home.state_dir().display().to_string() }),
-            text,
+            json!({ "home": home.dir.display().to_string(), "source": home.source.key(), "state_dir": home.state_dir().display().to_string(), "session_file": session_file }),
+            kv(&rows),
         )
         .next("silicon-accounts config home <dir>", "keep the CLI's files somewhere else"));
     };
@@ -108,13 +117,28 @@ fn home_command(ctx: &Ctx, dir: Option<std::path::PathBuf>, reset: bool) -> CliR
     ))
 }
 
-const KEYS: &str = "url, home, app";
+const KEYS: &str = "accounts-backend-url, home, app";
+const BACKEND_URL: &str = "accounts-backend-url";
+
+/// `url` was the name before 0.9: it isn't taken, only answered.
+fn unknown_key(key: &str, known: &str) -> CliError {
+    if key == "url" {
+        return CliError::invalid(
+            "`url` is no longer used.",
+            "Set the address of the Silicon Accounts backend with `silicon-accounts config set accounts-backend-url <url>`.",
+        );
+    }
+    CliError::invalid(
+        format!("`{key}` is not a setting."),
+        format!("Settings: {known}."),
+    )
+}
 
 fn get(ctx: &Ctx, key: Option<&str>) -> CliResult<Outcome> {
     if key.is_some_and(is_telemetry) {
         return Ok(telemetry_removed());
     }
-    let (url, url_source) = ctx.url()?;
+    let (url, url_source) = ctx.backend_url()?;
     let home = ctx.home()?;
     let env_app = std::env::var("ACCOUNTS_APP_ID")
         .ok()
@@ -126,7 +150,7 @@ fn get(ctx: &Ctx, key: Option<&str>) -> CliResult<Outcome> {
     };
     let session = ctx.load_session()?;
     let all = json!({
-        "url": { "value": url, "source": url_source.key() },
+        BACKEND_URL: { "value": url, "source": url_source.key() },
         "home": { "value": home.dir.display().to_string(), "source": home.source.key(), "state_dir": home.state_dir().display().to_string() },
         "app": { "value": app, "source": app_source },
         "session": session.as_ref().map(|s| json!({ "id": s.account.id, "kind": s.kind.as_str(), "url": s.url })),
@@ -136,12 +160,9 @@ fn get(ctx: &Ctx, key: Option<&str>) -> CliResult<Outcome> {
         let key = key.trim().to_ascii_lowercase();
         let Some(value) = all
             .get(&key)
-            .filter(|_| ["url", "home", "app"].contains(&key.as_str()))
+            .filter(|_| [BACKEND_URL, "home", "app"].contains(&key.as_str()))
         else {
-            return Err(CliError::invalid(
-                format!("`{key}` is not a setting."),
-                format!("Settings: {KEYS}."),
-            ));
+            return Err(unknown_key(&key, KEYS));
         };
         let text = match value.get("value") {
             Some(Value::String(s)) => s.clone(),
@@ -151,7 +172,7 @@ fn get(ctx: &Ctx, key: Option<&str>) -> CliResult<Outcome> {
         return Ok(Outcome::new(value.clone(), text));
     }
     let text = kv(&[
-        ("url", format!("{url}  (from {})", url_source.key())),
+        (BACKEND_URL, format!("{url}  (from {})", url_source.key())),
         (
             "home",
             format!("{}  (from {})", home.dir.display(), home.source.describe()),
@@ -180,19 +201,15 @@ fn set(ctx: &Ctx, key: &str, value: &str) -> CliResult<Outcome> {
     let mut config = ctx.config()?.clone();
     let key = key.trim().to_ascii_lowercase();
     let shown = match key.as_str() {
-        "url" => {
+        BACKEND_URL => {
             let url = validate_url(value)?;
-            config.url = Some(url.clone());
-            if std::env::var("ACCOUNTS_URL").is_ok_and(|v| !v.trim().is_empty()) {
-                ctx.out
-                    .notice("Note: ACCOUNTS_URL is set and takes precedence over this setting.");
+            config.accounts_backend_url = Some(url.clone());
+            if std::env::var("SILICON_ACCOUNTS_BACKEND_URL").is_ok_and(|v| !v.trim().is_empty()) {
+                ctx.out.notice("Note: SILICON_ACCOUNTS_BACKEND_URL is set and takes precedence over this setting.");
             }
-            if let Some(session) = ctx.load_session()?
-                && session.url.trim_end_matches('/') != url
-            {
+            if !ctx.saved_for(&url, "session.json")?.exists() {
                 ctx.out.notice(&format!(
-                    "Note: you are signed in at {}; sign in at {url} with `silicon-accounts login`.",
-                    session.url
+                    "Note: you are not signed in at {url} yet; run `silicon-accounts login`."
                 ));
             }
             url
@@ -209,12 +226,7 @@ fn set(ctx: &Ctx, key: &str, value: &str) -> CliResult<Outcome> {
                 "Use `silicon-accounts config home <dir>`.",
             ));
         }
-        other => {
-            return Err(CliError::invalid(
-                format!("`{other}` is not a setting you can set."),
-                "Settings: url, app.",
-            ));
-        }
+        other => return Err(unknown_key(other, "accounts-backend-url, app")),
     };
     let path = ctx.save_config(&config)?;
     Ok(Outcome::new(
@@ -230,7 +242,7 @@ fn unset(ctx: &Ctx, key: &str) -> CliResult<Outcome> {
     let mut config = ctx.config()?.clone();
     let key = key.trim().to_ascii_lowercase();
     match key.as_str() {
-        "url" => config.url = None,
+        BACKEND_URL => config.accounts_backend_url = None,
         "app" => config.app = None,
         "home" => {
             return Err(CliError::invalid(
@@ -238,12 +250,7 @@ fn unset(ctx: &Ctx, key: &str) -> CliResult<Outcome> {
                 "Run that instead.",
             ));
         }
-        other => {
-            return Err(CliError::invalid(
-                format!("`{other}` is not a setting."),
-                "Settings: url, app.",
-            ));
-        }
+        other => return Err(unknown_key(other, "accounts-backend-url, app")),
     }
     let path = ctx.save_config(&config)?;
     Ok(Outcome::new(

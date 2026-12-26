@@ -192,7 +192,7 @@ pub async fn create_flow(
         // from accounts-api's own settings.
         let hint = if app_id == accounts_core::DEVELOPER_APP_ID {
             format!(
-                "The developer platform signs in only through {}. If the developer platform runs at another address, set ACCOUNTS_DEVELOPER_URL on accounts-api to its origin.",
+                "The developer platform signs in only through {}. If the developer platform runs at another address, set SILICON_DEVELOPERS_URL on accounts-api to its origin.",
                 state.settings.developer_callback_url()
             )
         } else if fa.first_party() {

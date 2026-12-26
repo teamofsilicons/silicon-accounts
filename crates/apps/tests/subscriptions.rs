@@ -361,7 +361,7 @@ async fn stream_subscriptions_record_without_deliveries() {
     assert!(r.json.get("secret").is_none());
     assert_eq!(
         r.json["stream_url"],
-        format!("{}/v1/events/stream", ctx.state.settings.public_url)
+        ctx.state.settings.backend("/v1/events/stream")
     );
     let dup = call(
         &ctx,

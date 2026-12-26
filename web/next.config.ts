@@ -1,26 +1,16 @@
 /**
  * Next.js config for the Silicon Accounts web app.
  *
- * Topology: Next serves the whole site on the public origin (dev http://localhost:8590, prod
- * https://accounts.teamofsilicons.com) and proxies the API with rewrites, so the browser stays same-origin (cookies,
- * the API's Origin check): /v1/*, /.well-known/* and /openapi.json → ACCOUNTS_API_URL (default
- * http://127.0.0.1:8589). Provider callbacks (/v1/oauth/callback/*, Apple's form_post too), the API's discovery
- * (/openapi.json, /v1/openapi.json, /v1/capabilities, /.well-known/agent.json, /.well-known/openid-configuration), the
- * event stream (/v1/events/stream) and every API call pass through unchanged, Set-Cookie and Location included. One
- * file under /.well-known is the site's own: security.txt (app/.well-known/security.txt), which the API does not serve.
- * Production's Caddy sends /v1/events/stream and /openapi.json straight to the API (deploy/install.py); locally they go
- * through here.
- *
- * ACCOUNTS_API_URL is read when this file loads: at `next dev` start, and at `next build` for `next start` and the
- * standalone server (Next bakes rewrites into the build). Build with the address the server will use; instrumentation.ts
- * warns at start when the environment says otherwise.
+ * Next serves the whole site on the page address (dev http://localhost:8590, prod https://accounts.teamofsilicons.com).
+ * The API is a separate server on the backend address, which proxy.ts forwards to when a request comes in
+ * (lib/server/backend.ts, lib/endpoints.ts): no address is read here, so one build works with any backend.
  *
  * Security headers for pages (nonce CSP, frame-ancestors, X-Frame-Options…) come from proxy.ts; this file adds the
  * SDK's CORS and cache headers.
  *
- * NEXT_DIST_DIR gives a build its own directory (default `.next`): because the API address is baked into each build,
- * every local stack on other ports (scripts/dev.sh, scripts/e2e.sh) builds into `.next-<port>`, so stacks that run at
- * the same time never share or overwrite a build. See isolatedBuild() for what such a build does differently.
+ * NEXT_DIST_DIR gives a build its own directory (default `.next`): every local stack on other ports (scripts/dev.sh,
+ * scripts/e2e.sh) builds into `.next-<port>`, so stacks that run at the same time never share or overwrite a build.
+ * See isolatedBuild() for what such a build does differently.
  */
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -28,7 +18,6 @@ import { fileURLToPath } from "node:url";
 import type { NextConfig } from "next";
 
 const root = dirname(fileURLToPath(import.meta.url));
-const apiUrl = (process.env.ACCOUNTS_API_URL ?? "http://127.0.0.1:8589").replace(/\/+$/, "");
 
 /** The build directory: `.next`, or NEXT_DIST_DIR (`.next-<name>`, inside web/, which .gitignore and tsconfig skip). */
 function distDirFromEnv(): string {
@@ -88,29 +77,14 @@ const nextConfig: NextConfig = {
   // that would fetch them server side.
   images: { unoptimized: true },
   experimental: {
-    // User imports send up to 50 MB plus a small envelope through the /v1 rewrite; Next cuts proxied bodies at
-    // 10 MB by default (the request then fails with a 500 after 30 s), and a big import can take minutes.
+    // For calls forwarded to the API (/api/v1): it takes bodies of up to 50 MB plus a small envelope (user imports), and
+    // Next cuts proxied bodies at 10 MB by default (the request then fails with a 500 after 30 s). A big one can take
+    // minutes.
     proxyClientMaxBodySize: "52mb",
     proxyTimeout: 300_000,
     // A stack's own build directory is thrown away with the stack (scripts/e2e.sh), so its ~100 MB Turbopack cache would
     // never be read again; a cold build takes seconds.
     ...(distDir === ".next" ? {} : { turbopackFileSystemCacheForBuild: false }),
-  },
-  env: {
-    // The rewrite destination this build was made with (instrumentation.ts compares it with the runtime value).
-    ACCOUNTS_API_URL_AT_BUILD: apiUrl,
-  },
-  async rewrites() {
-    return {
-      beforeFiles: [
-        { source: "/v1/:path*", destination: `${apiUrl}/v1/:path*` },
-        { source: "/openapi.json", destination: `${apiUrl}/openapi.json` },
-        // Every /.well-known path but security.txt, which the site serves itself.
-        { source: "/.well-known/:path((?!security\\.txt$).+)", destination: `${apiUrl}/.well-known/:path` },
-      ],
-      afterFiles: [],
-      fallback: [],
-    };
   },
   async redirects() {
     // The SolidJS site had the identity card at /identity too; it lives at / now.

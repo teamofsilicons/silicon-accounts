@@ -91,7 +91,7 @@ pub fn index() -> String {
     for (name, summary, _) in TOPICS {
         text.push_str(&format!("  {name:<width$}  {summary}\n"));
     }
-    text.push_str("\nOnline: https://developers.teamofsilicons.com/docs/accounts\n");
+    text.push_str(&format!("\nOnline: {}\n", crate::endpoints::DOCS_SITE));
     text
 }
 
@@ -105,6 +105,11 @@ mod tests {
             assert!(!summary.is_empty());
             assert!(content.starts_with("# "), "{name} must start with a title");
             assert!(content.len() > 400, "{name} is too short");
+            // Names of settings and addresses, not prose.
+            let content = content
+                .replace("accounts-backend-url", "")
+                .replace("backend.accounts.", "")
+                .replace("{home}/.accounts/backends/", "");
             for banned in [
                 "organisation",
                 "frontend",

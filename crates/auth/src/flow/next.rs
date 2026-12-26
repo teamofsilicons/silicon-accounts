@@ -93,12 +93,11 @@ pub async fn advance(
     if let Err(error) =
         accounts_core::repo::organizations::check(conn, &account.uuid, &fa.app.app_id).await
     {
-        accounts_core::repo::organizations::record_refusal(
+        accounts_core::repo::organizations::record_refusal_in_background(
             &state.db,
             &account.uuid,
             &fa.app.app_id,
-        )
-        .await?;
+        );
         return Err(error);
     }
     details::start(conn, state, meta, flow, fa, account).await
@@ -131,12 +130,11 @@ pub async fn complete(
     if let Err(error) =
         accounts_core::repo::organizations::check(conn, &account.uuid, &fa.app.app_id).await
     {
-        accounts_core::repo::organizations::record_refusal(
+        accounts_core::repo::organizations::record_refusal_in_background(
             &state.db,
             &account.uuid,
             &fa.app.app_id,
-        )
-        .await?;
+        );
         return Err(error);
     }
     if !fa.bypass_account_policies() && !account_domain_allowed(conn, &fa.config, account).await? {

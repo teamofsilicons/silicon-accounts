@@ -790,7 +790,7 @@ export function describeRaw(answer: RawAnswer): string {
 export function cliRaw(env: Env, home: string, args: string[], options: { stdin?: Buffer | string; extraEnv?: Record<string, string> } = {}): Promise<CliRun> {
   return new Promise(done => {
     const started = Date.now();
-    const child = spawn(env.cli, ["--url", env.site, "--home", home, ...args], { env: { ...process.env, NO_COLOR: "1", ...options.extraEnv } });
+    const child = spawn(env.cli, ["--accounts-backend-url", env.api, "--home", home, ...args], { env: { ...process.env, NO_COLOR: "1", ...options.extraEnv } });
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", chunk => (stdout += chunk));
@@ -983,7 +983,7 @@ export interface FlowView {
 export async function flowView(page: import("@playwright/test").Page): Promise<FlowView | null> {
   const id = /\/authorize\/flow\/([^/?#]+)/.exec(page.url())?.[1];
   if (!id) return null;
-  const view: unknown = await page.evaluate(async flow => ((await (await fetch(`/v1/flows/${flow}`)).json()) as { flow?: unknown }).flow ?? null, id);
+  const view: unknown = await page.evaluate(async flow => ((await (await fetch(`/api/v1/flows/${flow}`)).json()) as { flow?: unknown }).flow ?? null, id);
   return (view ?? null) as FlowView | null;
 }
 

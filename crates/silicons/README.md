@@ -49,8 +49,8 @@ CARGO_TARGET_DIR=target/silicons cargo test -p silicon-accounts-silicons
 Read in `crates/core/src/config.rs`:
 
 - `ACCOUNTS_PUBLIC_URL`: the issuer of identity tokens and the address in links and emails.
-- `ACCOUNTS_DEVELOPER_URL`, `ACCOUNTS_DOCS_URL`: links in answers.
-- `ACCOUNTS_TING_URL`: where Ting is. `ACCOUNTS_IRIS_BASE_URL`: where the default pictures come from.
+- `SILICON_DEVELOPERS_URL`, `ACCOUNTS_DOCS_URL`: links in answers.
+- `SILICON_TING_BACKEND_URL`: where Ting is. `ACCOUNTS_IRIS_BASE_URL`: where the default pictures come from.
 - `ACCOUNTS_FEDERATION_ALLOW_LOOPBACK`: allow an identity provider on this machine. Only for development; production
   refuses it.
 

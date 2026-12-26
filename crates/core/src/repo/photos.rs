@@ -1,9 +1,10 @@
 //! Uploaded profile photos (`photos`): storing uploads, which upload an account may show, and
 //! deleting the uploads nobody shows any more.
 //!
-//! A photo URL on this service is `{PUBLIC_URL}/v1/photos/{photo_id}`, written exactly as
+//! A photo URL on this service is `{BACKEND_URL}/v1/photos/{photo_id}`, written exactly as
 //! `POST /v1/me/photo` returns it (`pfp::photo_ref`; `normalize::validate_pfp_url` refuses other
-//! spellings). An account may show:
+//! spellings). The database keeps it with the account site's address (see `pfp`). An account may
+//! show:
 //! - a photo it uploaded itself;
 //! - for a Silicon, a photo its custodian uploaded (set through the custodian's routes), or one
 //!   the custodian uploaded for it (`POST /v1/me/silicons/{uuid}/photo`, owned by the Silicon).
@@ -27,7 +28,7 @@ use uuid::Uuid;
 
 use crate::config::Settings;
 use crate::error::{ApiError, ApiResult, FieldErrors};
-use crate::pfp::{PhotoRef, photo_ref, photo_url_prefix};
+use crate::pfp::{PhotoRef, photo_ref, photo_url_prefix, saved_photo_url_prefix};
 use crate::photo_upload::UploadedPhoto;
 
 /// Stores an upload owned by `account_uuid` and returns its id. Hold that account's row lock
@@ -185,13 +186,16 @@ pub async fn prune(
     settings: &Settings,
     account_uuid: &str,
 ) -> ApiResult<u64> {
-    // `a.pfp_url = <url>` is a plain equality, served by the hash index on accounts.pfp_url.
+    // `a.pfp_url = <url>` is a plain equality, served by the hash index on accounts.pfp_url. Links
+    // are saved with the second prefix (see `pfp`); the first one is counted as well, so that a
+    // photo stays whichever of its two addresses an account was saved with.
     Ok(sqlx::query(
         "delete from photos p where p.account_uuid = $1 and not exists ( \
-           select 1 from accounts a where a.pfp_url = ($2 || p.id::text) and a.status <> 'deleted')",
+           select 1 from accounts a where a.pfp_url in ($2 || p.id::text, $3 || p.id::text) and a.status <> 'deleted')",
     )
     .bind(account_uuid)
     .bind(photo_url_prefix(settings))
+    .bind(saved_photo_url_prefix(settings))
     .execute(&mut *conn)
     .await?
     .rows_affected())

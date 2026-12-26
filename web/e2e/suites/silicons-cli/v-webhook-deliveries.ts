@@ -146,7 +146,7 @@ export const journey: Journey = {
     await sinkFault(env, keyA, 0);
     const replayKey = `scli-replay-${t}`;
     const replay = () =>
-      json<Json>(`${env.site}/v1/me/webhook/replay`, {
+      json<Json>(`${env.site}/api/v1/me/webhook/replay`, {
         method: "POST",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json", "idempotency-key": replayKey, "x-forwarded-for": ctx.ip },
         body: JSON.stringify({ status: "failed" }),

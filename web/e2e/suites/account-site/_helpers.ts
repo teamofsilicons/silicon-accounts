@@ -16,7 +16,7 @@ import { resolve } from "node:path";
 import { deflateSync } from "node:zlib";
 import type { BrowserContext, Locator, Page } from "@playwright/test";
 import type { Ctx } from "../../context";
-import { E2E_DIR, api, appAccount, chooseMockIdentity, codeFor, completeDetails, json, lastSeq, newContext, randomIp, signInOnSite, sleep, sql, startAtApp, tag, type DetailField, type Env, type HostedWalk } from "../../lib";
+import { E2E_DIR, api, appAccount, chooseMockIdentity, codeFor, completeDetails, json, lastSeq, newContext, randomIp, signInOnSite, siteAddress, sleep, sql, startAtApp, tag, type DetailField, type Env, type HostedWalk } from "../../lib";
 
 /* ------------------------------------------------------------------------------------------------------------------ */
 /* Carbons                                                                                                              */
@@ -112,7 +112,7 @@ export interface CallInit {
  * and the context's forwarded address), exactly as the site's own code does.
  */
 export async function call<T = Record<string, unknown>>(page: Page, path: string, init: CallInit = {}): Promise<Answer<T>> {
-  const payload = { path, method: init.method ?? "GET", json: init.json === undefined ? null : JSON.stringify(init.json), b64: init.bytes ? init.bytes.toString("base64") : null, contentType: init.contentType ?? null, headers: init.headers ?? {} };
+  const payload = { path: siteAddress("", path), method: init.method ?? "GET", json: init.json === undefined ? null : JSON.stringify(init.json), b64: init.bytes ? init.bytes.toString("base64") : null, contentType: init.contentType ?? null, headers: init.headers ?? {} };
   return page.evaluate(async p => {
     const headers: Record<string, string> = { ...p.headers };
     let body: BodyInit | undefined;
@@ -165,7 +165,7 @@ export async function oversizedUploads(page: Page, path: string, head: Buffer, s
       }
     }
     return out;
-  }, { path, head: head.toString("base64"), size, times, contentType, method: options.method ?? "POST", fill: options.fill ?? 0 });
+  }, { path: siteAddress("", path), head: head.toString("base64"), size, times, contentType, method: options.method ?? "POST", fill: options.fill ?? 0 });
 }
 
 /**

@@ -31,6 +31,7 @@ import { EmptyState } from "@teamofsilicons/silicon-ui/empty-state";
 import { SkeletonBlock } from "@/components/foundation/feedback/skeleton-block";
 import { Page } from "@/components/foundation/layout/layout";
 import type { CarbonMe, IdentityView, Provider, SessionInfo } from "@/lib/api/types";
+import { ADDRESSES, hostOf } from "@/lib/endpoints";
 import { formatPhone, formatRelative } from "@/lib/format";
 import { paths } from "@/lib/navigation";
 import { useMe, useMeta } from "@/lib/query/session";
@@ -366,7 +367,7 @@ function DeviceRow({ session, now }: { session: SessionInfo; now: number }) {
   const [error, setError] = useState<string | null>(null);
   const seen = session.current ? "Active now" : session.last_seen_at ? <>Active <span className={styles.strong}>{formatRelative(session.last_seen_at, now)}</span></> : "Not used yet";
   return (
-    <Row lead={<DeviceIcon session={session} />} title={sessionName(session)} detail={<>{seen}{session.kind === "developer" ? " · developers.teamofsilicons.com" : session.ip ? ` · ${session.ip}` : ""}</>} error={error}>
+    <Row lead={<DeviceIcon session={session} />} title={sessionName(session)} detail={<>{seen}{session.kind === "developer" ? ` · ${hostOf(ADDRESSES.developers)}` : session.ip ? ` · ${session.ip}` : ""}</>} error={error}>
       {session.current ? <Badge size="sm" tone="success">This Device</Badge> : (
         <Button variant="secondary" size="sm" loading={revoke.isPending} onClick={() => { setError(null); revoke.mutateAsync(session.id).catch(raw => setError(describeError(raw))); }}>Sign Out</Button>
       )}

@@ -39,7 +39,7 @@ export const journey: Journey = {
         continue;
       }
       if (contains(created.text)) leaks.push(`${method ?? "no method"}: POST /v1/flows echoes it`);
-      const read = await call(`${env.site}/v1/flows/${flow.id}`, { jar, ip: ctx.ip });
+      const read = await call(`${env.site}/api/v1/flows/${flow.id}`, { jar, ip: ctx.ip });
       if (contains(read.text)) leaks.push(`${method ?? "no method"}: GET /v1/flows/{id} echoes it`);
       const stored = await sql(env, `select row_to_json(f)::text from signin_flows f where id = '${flow.id}'`);
       if (contains(stored.map(row => row.join("|")).join("\n"))) leaks.push(`${method ?? "no method"}: stored with the flow`);

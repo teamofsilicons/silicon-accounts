@@ -2,7 +2,10 @@
 //! authorization server metadata (`/.well-known/oauth-authorization-server`, RFC 8414), the
 //! JWKS (`/.well-known/jwks.json`) and the SPIFFE bundle (`/.well-known/spiffe-bundle.json`).
 //!
-//! The issuer is `ACCOUNTS_PUBLIC_URL`; every endpoint is absolute on it. Access tokens and
+//! The issuer is `ACCOUNTS_PUBLIC_URL`, a name that stays the same wherever the service runs. The
+//! sign-in page is on the account site; every other endpoint is on this service
+//! (`SILICON_ACCOUNTS_BACKEND_URL`). The account site passes `/.well-known/*` on to this service,
+//! because standard libraries look for the document at the issuer: both addresses answer the same. Access tokens and
 //! `id_tokens` are `EdDSA` (Ed25519) JWTs whose `kid` names the key in the JWKS. Identity tokens
 //! (a Silicon's OIDC tokens for outside services such as AWS STS, Google Cloud and Microsoft
 //! Entra, which don't accept EdDSA) are RS256 with their own key, published in the same JWKS
@@ -72,13 +75,13 @@ fn document(state: &AppState) -> Value {
     let client_auth = ["client_secret_basic", "client_secret_post"];
     json!({
         "issuer": s.issuer(),
-        "authorization_endpoint": s.url("/authorize"),
-        "token_endpoint": s.url("/v1/oauth/token"),
-        "userinfo_endpoint": s.url("/v1/userinfo"),
-        "jwks_uri": s.url("/.well-known/jwks.json"),
-        "revocation_endpoint": s.url("/v1/oauth/revoke"),
-        "introspection_endpoint": s.url("/v1/oauth/introspect"),
-        "device_authorization_endpoint": s.url("/v1/device/authorize"),
+        "authorization_endpoint": s.page("/authorize"),
+        "token_endpoint": s.backend("/v1/oauth/token"),
+        "userinfo_endpoint": s.backend("/v1/userinfo"),
+        "jwks_uri": s.backend("/.well-known/jwks.json"),
+        "revocation_endpoint": s.backend("/v1/oauth/revoke"),
+        "introspection_endpoint": s.backend("/v1/oauth/introspect"),
+        "device_authorization_endpoint": s.backend("/v1/device/authorize"),
         "service_documentation": s.docs_url,
         "response_types_supported": ["code"],
         "response_modes_supported": ["query"],

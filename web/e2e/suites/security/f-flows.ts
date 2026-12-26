@@ -49,7 +49,7 @@ export const journey: Journey = {
     const victimEmail = randomEmail("flowvictim");
     const readable: string[] = [];
     for (const [label, jar] of attackers) {
-      const read = await call(`${env.site}/v1/flows/${flowId}`, { jar, ip: ctx.ip });
+      const read = await call(`${env.site}/api/v1/flows/${flowId}`, { jar, ip: ctx.ip });
       if (!notBound(read)) readable.push(`${label} GET: ${brief(read)}`);
       const drive = await flowStep(t, jar, flowId, "email", { email: victimEmail });
       if (!notBound(drive)) readable.push(`${label} email: ${brief(drive)}`);
@@ -105,7 +105,7 @@ export const journey: Journey = {
     const asOther = await flowStep(t, otherSession, flowId, "details/continue", { share: [] });
     const withoutSession = await flowStep(t, noSession, flowId, "details/continue", { share: [] });
     const cancelAsOther = await flowStep(t, otherSession, flowId, "review", { approve: false });
-    const stillThere = flowOf(await call(`${env.site}/v1/flows/${flowId}`, { jar: victimJar, ip: ctx.ip }));
+    const stillThere = flowOf(await call(`${env.site}/api/v1/flows/${flowId}`, { jar: victimJar, ip: ctx.ip }));
     results.check(`on the details page a stolen flow id is refused for all ${detailsActions.length} v2 actions (continue, back, approve, cancel, add a phone, verify) with no cookie, another flow's cookie or a made-up one (${detailsActions.length * attackers.length} × 403 flow_not_bound)`, atDetails && answered.length === 0, `flow at ${flow?.step}; ${answered.join(" | ") || "all refused"}`);
     results.check("…and with the right flow cookie but another Carbon's session (409 account_changed) or no session (401 session_required) the page can't be continued or cancelled; the flow stays on its details page", asOther.status === 409 && errorOf(asOther).code === "account_changed" && withoutSession.status === 401 && errorOf(withoutSession).code === "session_required" && cancelAsOther.status === 409 && stillThere?.step === "details", `another session ${brief(asOther)}; cancel ${brief(cancelAsOther)}; no session ${brief(withoutSession)}; flow ${stillThere?.step}`);
     if (flow && flow.step !== "complete") flow = await advance(t, victimJar, flow);
@@ -117,14 +117,14 @@ export const journey: Journey = {
     // After completion the flow holds the code in redirect_to: a stolen id still reads nothing.
     const leaked: string[] = [];
     for (const [label, jar] of attackers) {
-      const read = await call(`${env.site}/v1/flows/${flowId}`, { jar, ip: ctx.ip });
+      const read = await call(`${env.site}/api/v1/flows/${flowId}`, { jar, ip: ctx.ip });
       if (!notBound(read) || (authCode && read.text.includes(authCode))) leaked.push(`${label}: ${brief(read)}`);
     }
     const attackerCarbon = await signInWithEmail(t, { label: "flowattacker" });
     remember(ctx, "session cookie", attackerCarbon.jar.get("sa_session"));
     const continueAsAttacker = await flowStep(t, attackerCarbon.jar, flowId, "continue");
     results.check("the completed flow (its redirect_to holds the code) can't be read with a stolen id, and a signed-in attacker can't continue in it (403 flow_not_bound)", leaked.length === 0 && notBound(continueAsAttacker), leaked.join(" | ") || brief(continueAsAttacker));
-    const exchange = await call<{ access_token?: string }>(`${env.site}/v1/oauth/token`, { form: { grant_type: "authorization_code", code: authCode ?? "", redirect_uri: callback, code_verifier: verifier }, basic: appCredentials("briefcase"), ip: ctx.ip });
+    const exchange = await call<{ access_token?: string }>(`${env.site}/api/v1/oauth/token`, { form: { grant_type: "authorization_code", code: authCode ?? "", redirect_uri: callback, code_verifier: verifier }, basic: appCredentials("briefcase"), ip: ctx.ip });
     remember(ctx, "access token", exchange.body.access_token);
     results.check("control: briefcase redeems the victim's code with the PKCE verifier", exchange.status === 200 && !!exchange.body.access_token, brief(exchange));
 
@@ -141,11 +141,11 @@ export const journey: Journey = {
     const callbackUrl = location.startsWith(env.site) ? location : `${env.site}${new URL(location, env.site).pathname}${new URL(location, env.site).search}`;
     const elsewhere = await call(callbackUrl, { jar: new Jar(), ip: ctx.ip, headers: { accept: "text/html" } });
     const elsewhereSetsSession = elsewhere.setCookies.some(cookie => /sa_session|sa_signup/.test(cookie.name) && cookie.value);
-    const afterElsewhere = await call<{ flow?: FlowView }>(`${env.site}/v1/flows/${gFlow?.id}`, { jar: gJar, ip: ctx.ip });
+    const afterElsewhere = await call<{ flow?: FlowView }>(`${env.site}/api/v1/flows/${gFlow?.id}`, { jar: gJar, ip: ctx.ip });
     const gView = flowOf(afterElsewhere);
     results.check("a Google answer delivered by another browser is discarded: the callback refuses it (403), sets no session or sign-up cookie anywhere, and the real browser's flow did not sign anyone in", leg.status === 200 && answer.status >= 300 && answer.status < 400 && elsewhere.status === 403 && !elsewhereSetsSession && gView?.step !== "signup" && gView?.step !== "complete" && !gJar.get("sa_session"), `leg ${leg.status}, provider ${answer.status}, callback from elsewhere ${elsewhere.status} (${/data-error="([^"]+)"/.exec(elsewhere.text)?.[1] ?? errorOf(elsewhere).code ?? ""}), flow now ${gView?.step} ${gView?.error?.code ?? ""}`);
     const replay = await call(callbackUrl, { jar: gJar, ip: ctx.ip, headers: { accept: "text/html" } });
-    const afterReplay = flowOf(await call(`${env.site}/v1/flows/${gFlow?.id}`, { jar: gJar, ip: ctx.ip }));
+    const afterReplay = flowOf(await call(`${env.site}/api/v1/flows/${gFlow?.id}`, { jar: gJar, ip: ctx.ip }));
     results.check("…and the intercepted answer is used up: replaying it in the real browser signs nobody in", afterReplay?.step !== "signup" && afterReplay?.step !== "complete" && !gJar.get("sa_session"), `replay ${replay.status} → ${replay.headers.get("location") ?? ""}; flow ${afterReplay?.step} ${afterReplay?.error?.code ?? ""}`);
     const control = await flowStep(t, gJar, gFlow?.id ?? "", "oauth/google");
     const controlUrl = new URL(String((control.body as { authorize_url?: string } | null)?.authorize_url ?? authorizeUrl));
@@ -153,7 +153,7 @@ export const journey: Journey = {
     const controlAnswer = await fetch(controlUrl, { redirect: "manual" });
     const controlLocation = controlAnswer.headers.get("location") ?? "";
     const delivered = await call(controlLocation.startsWith(env.site) ? controlLocation : `${env.site}${new URL(controlLocation, env.site).pathname}${new URL(controlLocation, env.site).search}`, { jar: gJar, ip: ctx.ip, headers: { accept: "text/html" } });
-    const claimed = flowOf(await call(`${env.site}/v1/flows/${gFlow?.id}`, { jar: gJar, ip: ctx.ip }));
+    const claimed = flowOf(await call(`${env.site}/api/v1/flows/${gFlow?.id}`, { jar: gJar, ip: ctx.ip }));
     results.check("control: a new Google leg delivered by the browser that started it goes through (302 back to the flow, which moves on to sign-up)", delivered.status === 302 && (delivered.headers.get("location") ?? "").includes(`/authorize/flow/${gFlow?.id}`) && claimed?.step === "signup", `${delivered.status} → ${delivered.headers.get("location")}; flow ${claimed?.step}`);
 
     // An Apple answer comes back as a form_post: a cross-site POST, which carries no SameSite=Lax cookie. It is parked
@@ -183,7 +183,7 @@ export const journey: Journey = {
     const missingTicket = `${env.site}/v1/oauth/callback/apple?ticket=no-ticket-was-issued`;
     const ticketUrl = parked.headers.get("location") ?? "";
     const ticketElsewhere = await call(ticketUrl || missingTicket, { jar: new Jar(), ip: ctx.ip, headers: { accept: "text/html" } });
-    const aView = flowOf(await call(`${env.site}/v1/flows/${aId}`, { jar: aJar, ip: ctx.ip }));
+    const aView = flowOf(await call(`${env.site}/api/v1/flows/${aId}`, { jar: aJar, ip: ctx.ip }));
     results.check(
       "an Apple answer (form_post) delivered by another browser is parked (303 to a same-site ticket URL, no cookie set) and its ticket without the starting browser's binding cookie is refused (403 flow_not_bound): no session or sign-up cookie anywhere, and the real flow says provider_answer_elsewhere",
       intercepted.leg === 200 && !!intercepted.fields.code && parked.status === 303 && ticketUrl.startsWith(`${env.site}/v1/oauth/callback/apple?ticket=`) && parked.setCookies.length === 0 && ticketElsewhere.status === 403 && errorCode(ticketElsewhere) === "flow_not_bound" && !signsIn(ticketElsewhere) && aView?.error?.code === "provider_answer_elsewhere" && !aView.signed_in_as && !aJar.get("sa_session") && !aJar.get("sa_signup"),
@@ -191,7 +191,7 @@ export const journey: Journey = {
     );
     const ticketReplayed = await call(ticketUrl || missingTicket, { jar: aJar, ip: ctx.ip, headers: { accept: "text/html" } });
     const postedAgain = await formPost(intercepted);
-    const afterReplays = flowOf(await call(`${env.site}/v1/flows/${aId}`, { jar: aJar, ip: ctx.ip }));
+    const afterReplays = flowOf(await call(`${env.site}/api/v1/flows/${aId}`, { jar: aJar, ip: ctx.ip }));
     results.check("…and the discarded answer is used up: its ticket replayed in the right browser and the same form_post sent again are refused (400 invalid_state) and sign nobody in", ticketReplayed.status === 400 && errorCode(ticketReplayed) === "invalid_state" && postedAgain.status === 400 && !signsIn(ticketReplayed) && !signsIn(postedAgain) && afterReplays?.step === "choose_method" && !aJar.get("sa_session") && !aJar.get("sa_signup"), `ticket replay ${ticketReplayed.status} ${errorCode(ticketReplayed)}; form_post again ${postedAgain.status} ${errorCode(postedAgain)}; flow ${afterReplays?.step}`);
 
     // Control: the browser that started it continues its own parked answer, exactly once.
@@ -201,7 +201,7 @@ export const journey: Journey = {
     const parkedTwice = await formPost(ownAnswer);
     const ticketByPost = await call(ownTicket, { method: "POST", body: "", contentType: "application/x-www-form-urlencoded", jar: aJar.clone(), ip: ctx.ip, headers: { accept: "text/html" } });
     const continued = await call(ownTicket, { jar: aJar, ip: ctx.ip, headers: { accept: "text/html" } });
-    const claimedApple = flowOf(await call(`${env.site}/v1/flows/${aId}`, { jar: aJar, ip: ctx.ip }));
+    const claimedApple = flowOf(await call(`${env.site}/api/v1/flows/${aId}`, { jar: aJar, ip: ctx.ip }));
     remember(ctx, "sa_signup cookie", aJar.get("sa_signup"));
     const ticketReused = await call(ownTicket, { jar: aJar, ip: ctx.ip, headers: { accept: "text/html" } });
     results.check(

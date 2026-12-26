@@ -29,7 +29,7 @@ npm init -y && npm pkg set type=module && npm install openid-client
 import { createServer } from "node:http";
 import * as oidc from "openid-client";
 
-const ISSUER = new URL(process.env.ACCOUNTS_URL ?? "https://accounts.teamofsilicons.com");
+const ISSUER = new URL(process.env.SILICON_ACCOUNTS_URL ?? "https://accounts.teamofsilicons.com");
 const APP_ID = process.env.ACCOUNTS_APP_ID ?? "briefcase"; // your client_id
 const APP_SECRET = process.env.ACCOUNTS_APP_SECRET ?? ""; // your client_secret
 const PORT = Number(process.env.PORT ?? 3000);
@@ -154,26 +154,26 @@ metadata.
   "claims_parameter_supported": false,
   "claims_supported": ["iss", "sub", "aud", "exp", "iat", "auth_time", "nonce", "name", "picture", "preferred_username", "email", "email_verified", "phone_number", "phone_number_verified", "zoneinfo", "birthdate"],
   "code_challenge_methods_supported": ["S256", "plain"],
-  "device_authorization_endpoint": "https://accounts.teamofsilicons.com/v1/device/authorize",
+  "device_authorization_endpoint": "https://backend.accounts.teamofsilicons.com/v1/device/authorize",
   "grant_types_supported": ["authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:device_code", "urn:silicon:params:oauth:grant-type:slt", "urn:ietf:params:oauth:grant-type:jwt-bearer", "urn:ietf:params:oauth:grant-type:token-exchange"],
   "id_token_signing_alg_values_supported": ["EdDSA", "RS256"],
-  "introspection_endpoint": "https://accounts.teamofsilicons.com/v1/oauth/introspect",
+  "introspection_endpoint": "https://backend.accounts.teamofsilicons.com/v1/oauth/introspect",
   "introspection_endpoint_auth_methods_supported": ["client_secret_basic", "client_secret_post"],
   "issuer": "https://accounts.teamofsilicons.com",
-  "jwks_uri": "https://accounts.teamofsilicons.com/.well-known/jwks.json",
+  "jwks_uri": "https://backend.accounts.teamofsilicons.com/.well-known/jwks.json",
   "prompt_values_supported": ["none", "login", "consent", "select_account"],
   "request_parameter_supported": false,
   "request_uri_parameter_supported": false,
   "response_modes_supported": ["query"],
   "response_types_supported": ["code"],
-  "revocation_endpoint": "https://accounts.teamofsilicons.com/v1/oauth/revoke",
+  "revocation_endpoint": "https://backend.accounts.teamofsilicons.com/v1/oauth/revoke",
   "revocation_endpoint_auth_methods_supported": ["client_secret_basic", "client_secret_post", "none"],
   "scopes_supported": ["profile", "email", "phone", "dob", "timezone", "openid", "offline_access"],
   "service_documentation": "https://developers.teamofsilicons.com/docs/accounts",
   "subject_types_supported": ["public"],
-  "token_endpoint": "https://accounts.teamofsilicons.com/v1/oauth/token",
+  "token_endpoint": "https://backend.accounts.teamofsilicons.com/v1/oauth/token",
   "token_endpoint_auth_methods_supported": ["client_secret_basic", "client_secret_post", "none"],
-  "userinfo_endpoint": "https://accounts.teamofsilicons.com/v1/userinfo"
+  "userinfo_endpoint": "https://backend.accounts.teamofsilicons.com/v1/userinfo"
 }
 ```
 

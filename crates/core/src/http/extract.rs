@@ -139,6 +139,12 @@ where
             )
             .hint("Send the body as JSON with the header Content-Type: application/json."));
         }
+        // Serde would fill a struct from a list, field by field. Bodies here are objects.
+        if bytes.trim_ascii_start().starts_with(b"[") {
+            let mut fields = FieldErrors::new();
+            fields.add("body", "must be a JSON object, not a list");
+            return Err(ApiError::validation(fields));
+        }
         parse_json(&bytes).map(Json)
     }
 }
@@ -304,6 +310,15 @@ mod tests {
                 .is_some_and(|m| m.contains("invalid type")),
             "{:?}",
             e.details
+        );
+
+        let e = extract(Some("application/json"), r#" ["Saket"]"#)
+            .await
+            .expect_err("a list");
+        assert_eq!(e.code, "validation_failed");
+        assert_eq!(
+            e.details["fields"]["body"],
+            "must be a JSON object, not a list"
         );
 
         let e = extract(Some("text/plain"), r#"{"display_name":"x"}"#)

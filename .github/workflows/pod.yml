@@ -1,0 +1,47 @@
+name: Pod
+
+# Every change of the backend builds its image once and runs all backend tests with it. Nothing is
+# uploaded but GitHub's own build cache. The Rust tests are in rust.yml.
+on:
+  push:
+    branches: [main, next/pods]
+    paths: [
+      "crates/**", "migrations/**", "vendor/**", "Cargo.*", "rust-toolchain.toml", "Dockerfile",
+      ".dockerignore", "deploy/pods/**", ".github/workflows/pod.yml", "!**/*.md",
+    ]
+  pull_request:
+    paths: [
+      "crates/**", "migrations/**", "vendor/**", "Cargo.*", "rust-toolchain.toml", "Dockerfile",
+      ".dockerignore", "deploy/pods/**", ".github/workflows/pod.yml", "!**/*.md",
+    ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pod-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pod:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    env:
+      IMAGE: tos-accounts:two-copies
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: The image builds
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          tags: ${{ env.IMAGE }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: It migrates, starts and answers
+        run: deploy/pods/two-copies.sh "$IMAGE" start
+      - name: All backend tests
+        run: deploy/pods/test.sh "$IMAGE"

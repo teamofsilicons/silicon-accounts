@@ -1,20 +1,24 @@
 #!/usr/bin/env node
-// A minimal stand-in for the account site's proxy: forwards /v1/* and /.well-known/* from the
-// public origin to accounts-api exactly the way the Next.js site's `rewrites` do, and serves
-// nothing else. scripts/dev.sh --web=proxy and scripts/journeys.sh --proxy put it in front of
-// accounts-api to prove the API works behind a proxy without building the site.
+// A minimal stand-in for the account site: passes on to accounts-api what the Next.js site passes
+// on, and serves nothing else:
+//   /api/v1/*                 → /v1/*   what the pages call, on their own origin
+//   /v1/oauth/callback/*      → same    where Google and Apple send the browser back
+//   /.well-known/*            → same    the issuer's documents (security.txt is the site's own)
+// Everything else under /v1 is on the backend's own address only. scripts/dev.sh --web=proxy and
+// scripts/journeys.sh --proxy put it in front of accounts-api to prove the API works behind a proxy
+// without building the site.
 //
 //   node scripts/dev-proxy.mjs --port 8590 --target http://127.0.0.1:8589 [--host 127.0.0.1] [--quiet]
 //
-// What it does, matching Next.js 16 (`next/dist/server/lib/router-utils/proxy-request.js`):
-// - method, path, query string and body are forwarded unchanged (streamed, any size);
+// What it does with them:
+// - method, query string and body are forwarded unchanged (streamed, any size);
 // - every request header is forwarded unchanged (Cookie, Origin, Authorization, Content-Type,
 //   Idempotency-Key, X-Forwarded-For…), except that Host becomes the target's (changeOrigin) and
-//   X-Forwarded-Host carries the original Host. Like Next, it adds no X-Forwarded-For: a client's
+//   X-Forwarded-Host carries the original Host. It adds no X-Forwarded-For: a client's
 //   own X-Forwarded-For passes through untouched, and without one accounts-api sees the proxy's
-//   address (in production the load balancer in front of the site appends the client address);
+//   address (the real site names the visitor with ACCOUNTS_SITE_KEY instead);
 // - the status and every response header come back unchanged, including each Set-Cookie and an
-//   absolute Location (Next sets no Location or cookie rewriting either);
+//   absolute Location;
 // - hop-by-hop headers (Connection, Keep-Alive, Transfer-Encoding…) are not forwarded.
 // Other paths answer 404 with a short note: the pages themselves are the Next.js site's job.
 
@@ -62,7 +66,13 @@ try {
 }
 if (target.protocol !== 'http:') usage('--target must be an http:// URL (accounts-api listens on plain http locally)');
 
-const proxied = (path) => path === '/v1' || path.startsWith('/v1/') || path === '/.well-known' || path.startsWith('/.well-known/');
+/** The path accounts-api is asked for, or null when the site answers itself. */
+function passedOn(path) {
+  if (path.startsWith('/api/v1/')) return path.slice('/api'.length);
+  if (/^\/v1\/oauth\/callback\/[^/]+$/.test(path)) return path;
+  if (path.startsWith('/.well-known/') && path !== '/.well-known/security.txt') return path;
+  return null;
+}
 
 function log(line) {
   if (!options.quiet) process.stdout.write(`${new Date().toISOString()} ${line}\n`);
@@ -103,10 +113,11 @@ function backHeaders(res) {
 const server = http.createServer((req, res) => {
   const started = performance.now();
   const path = (req.url ?? '/').split('?')[0];
-  if (!proxied(path)) {
+  const targetPath = passedOn(path);
+  if (targetPath === null) {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end(
-      `Not found: ${path}\n\nThis is scripts/dev-proxy.mjs, a stand-in for the account site that only forwards /v1/* and /.well-known/* to accounts-api at ${target.origin}.\nThe pages are served by the Next.js site (web/): run scripts/dev.sh without --web=proxy once web/ has its Next.js app.\n`,
+      `Not found: ${path}\n\nThis is scripts/dev-proxy.mjs, a stand-in for the account site that passes on only /api/v1/*, /v1/oauth/callback/* and /.well-known/* to accounts-api at ${target.origin}. Programs call accounts-api itself.\nThe pages are served by the Next.js site (web/): run scripts/dev.sh without --web=proxy once web/ has its Next.js app.\n`,
     );
     log(`${req.method} ${path} 404 (not proxied)`);
     return;
@@ -117,7 +128,7 @@ const server = http.createServer((req, res) => {
       hostname: target.hostname,
       port: target.port || 80,
       method: req.method,
-      path: req.url,
+      path: targetPath + req.url.slice(path.length),
       headers: forwardHeaders(req),
     },
     (upstreamRes) => {
@@ -154,7 +165,7 @@ server.on('clientError', (error, socket) => {
 server.listen(port, options.host, () => {
   const address = server.address();
   process.stdout.write(
-    `dev-proxy listening on http://${options.host}:${typeof address === 'object' && address ? address.port : port} → ${target.origin} (/v1/*, /.well-known/*)\n`,
+    `dev-proxy listening on http://${options.host}:${typeof address === 'object' && address ? address.port : port} → ${target.origin} (/api/v1/*, /v1/oauth/callback/*, /.well-known/*)\n`,
   );
 });
 

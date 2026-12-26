@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Journey } from "../../context";
-import { forgetRateLimits, json, sql, tag, type Env } from "../../lib";
+import { forgetRateLimits, json, sql, tag, siteAddress, type Env } from "../../lib";
 import { ROOT, accounts, appSltLogin, asCarbon, cliError as cliErrorOf, freshDir, loginSilicon, obj, short, signUpCarbon, sinkUrl, str, type Carbon, type Json } from "./_helpers";
 
 /** Every row of the stack's database, as pg_dump writes it (data only). */
@@ -24,7 +24,7 @@ function stackLogs(env: Env): { files: string[]; text: string } {
 
 /** A call as the Carbon (session cookie) with an Idempotency-Key, as the site's own pages make them. */
 const withKey = (env: Env, carbon: Carbon, method: string, path: string, key: string, body: unknown) =>
-  json<Json>(`${env.site}${path}`, {
+  json<Json>(siteAddress(env.site, path), {
     method,
     headers: { cookie: `sa_session=${carbon.session}`, origin: env.site, "content-type": "application/json", "idempotency-key": key, "x-forwarded-for": carbon.ip },
     body: JSON.stringify(body),

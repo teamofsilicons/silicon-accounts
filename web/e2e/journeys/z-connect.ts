@@ -29,7 +29,7 @@ export const journey: Journey = {
     const page = await context.newPage();
     results.watch(page, "z");
     const t = tag();
-    const me = async () => (await (await page.request.get(`${env.site}/v1/me`)).json()) as Me;
+    const me = async () => (await (await page.request.get(`${env.site}/api/v1/me`)).json()) as Me;
 
     const gmail = `ada.connect.${t}@gmail.test`;
     await connect(ctx, page, "Google", gmail);
