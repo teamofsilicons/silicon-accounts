@@ -11627,6 +11627,9 @@
           "409": {
             "$ref": "#/components/responses/Conflict"
           },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
           "500": {
             "$ref": "#/components/responses/InternalError"
           },
@@ -11778,6 +11781,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
           },
           "500": {
             "$ref": "#/components/responses/InternalError"

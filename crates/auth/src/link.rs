@@ -29,7 +29,7 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::flow::FlowApp;
 use crate::flow::model::{self, LinkIntent, NewFlow, Prompt};
@@ -55,7 +55,9 @@ fn parse_body(raw: &[u8]) -> ApiResult<LinkBody> {
     if raw.iter().all(u8::is_ascii_whitespace) {
         return Ok(LinkBody::default());
     }
-    serde_json::from_slice(raw).map_err(|e| {
+    // By way of a map, because serde would also fill the struct from a list.
+    let body = serde_json::from_slice(raw).map(Value::Object);
+    body.and_then(serde_json::from_value).map_err(|e| {
         ApiError::bad_request(
             "invalid_json",
             format!(
