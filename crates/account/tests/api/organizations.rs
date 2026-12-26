@@ -72,6 +72,25 @@ async fn linked_account_notifications_go_to_the_configured_ting() {
 }
 
 #[tokio::test]
+async fn an_invitation_to_an_unknown_organization_is_not_found() {
+    let ctx = org_context(test_settings()).await;
+    let r = call(
+        &ctx,
+        Req::post("/v1/internal/organizations/nobody/invitations")
+            .basic(organizations::APP_ID, SECRET)
+            .json(json!({
+                "invite_id": "inv1",
+                "handle": "ada",
+                "email": "ada@example.test",
+                "return_to": format!("{}/", ctx.state.settings.organizations_url),
+            })),
+    )
+    .await;
+    assert_status(&r, 404);
+    assert_eq!(r.error_code(), Some("organization_not_found"));
+}
+
+#[tokio::test]
 async fn invitation_notifications_go_to_the_configured_ting() {
     let (ctx, server) = with_local_ting().await;
     let invited = ctx.carbon().await;

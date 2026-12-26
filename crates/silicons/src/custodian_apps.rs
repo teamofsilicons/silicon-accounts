@@ -306,6 +306,8 @@ pub(crate) async fn get_allowed_apps(
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct AllowedAppsBody {
+    /// Has to be there: left out, it would silently mean "every app".
+    #[serde(deserialize_with = "Option::deserialize")]
     allowed_apps: Option<Vec<String>>,
 }
 

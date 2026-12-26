@@ -1414,6 +1414,11 @@ fn unknown_keys(value: &Value, template: &Value, path: &str, errors: &mut FieldE
         }
         return;
     }
+    if let (Value::Array(_), Value::Object(_)) = (value, template) {
+        // Serde would fill the struct from the list, and what it lacks with defaults.
+        errors.add(path, "must be an object, not a list");
+        return;
+    }
     let (Value::Object(v), Value::Object(t)) = (value, template) else {
         return;
     };
@@ -1823,6 +1828,11 @@ mod tests {
         assert!(patched.methods.google && patched.methods.email);
         assert_eq!(patched.branding.radius, 28);
         assert_eq!(patched.branding.light.primary, "#0A0A0A");
+
+        let err = base
+            .apply_patch(&json!({"copy": []}), no_secrets())
+            .expect_err("a list");
+        assert!(err.get("copy").is_some_and(|m| m.contains("an object")));
 
         let err = base
             .apply_patch(&json!({"branding": {"colour": "red"}}), no_secrets())
