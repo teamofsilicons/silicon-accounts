@@ -6,20 +6,22 @@
 //!    an upload), so a client or proxy still uploading gets the answer instead of a reset
 //!    connection. With `Expect: 100-continue` it wraps the answer's body itself, so it sits
 //!    outside every layer that might read an answer's body.
-//! 3. [`observe`] — one log line per request (inside a span carrying the request id) with the
+//! 3. Compression: gzip for text of 1 KB and more, when the client accepts it. Event streams and
+//!    photos stay as they are.
+//! 4. [`observe`] — one log line per request (inside a span carrying the request id) with the
 //!    route template, method, status and duration. Silicon Accounts records no telemetry.
-//! 4. [`policy`] — security headers + CSP, CORS (`*` only for an app's public config, the SDK
+//! 5. [`policy`] — security headers + CSP, CORS (`*` only for an app's public config, the SDK
 //!    and discovery; no CORS headers anywhere else), and JSON bodies for error responses that
 //!    were produced as plain text (405s, framework rejections).
-//! 5. [`version`]: API version negotiation. `Accounts-Version` on the request pins a
+//! 6. [`version`]: API version negotiation. `Accounts-Version` on the request pins a
 //!    version (an unknown one is 400 `unsupported_version`), and every API answer says which
 //!    version served it.
-//! 6. `DefaultBodyLimit::disable()` + [`limits`] — the per-route body limit (64 KB default,
+//! 7. `DefaultBodyLimit::disable()` + [`limits`] — the per-route body limit (64 KB default,
 //!    2 MB `POST /v1/me/photo`, 50 MB `POST /v1/apps/{app_id}/imports`, 5 MB
 //!    `POST /v1/internal/apps/sync`, 512 KB `PATCH /v1/apps/{app_id}/signin-config`), enforced
 //!    on the declared `Content-Length` and on the body stream itself, and the per-route time
 //!    budget (30 s; 60 s photo and sync; 5 min imports).
-//! 7. [`panic`] — a panicking handler becomes a 500 JSON error with the request id.
+//! 8. [`panic`] — a panicking handler becomes a 500 JSON error with the request id.
 //!
 //! Errors made by these layers use the API error object, except on `/v1/oauth/token`,
 //! `/v1/oauth/revoke` and `/v1/oauth/introspect`, which get RFC 6749 bodies ([`errors`]).
@@ -31,6 +33,8 @@ use accounts_core::AppState;
 use accounts_core::http::request_id;
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
+use tower_http::compression::CompressionLayer;
+use tower_http::compression::predicate::{DefaultPredicate, Predicate as _, SizeAbove};
 
 use crate::paths::Timeouts;
 
@@ -41,6 +45,9 @@ pub mod observe;
 pub mod panic;
 pub mod policy;
 pub mod version;
+
+/// Smaller answers aren't worth compressing.
+const COMPRESS_FROM: u64 = 1024;
 
 /// Tunables of the stack (tests shorten the time budgets).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,6 +79,10 @@ pub fn apply(router: Router<AppState>, state: &AppState, policy: Policy) -> Rout
             policy::response_policy,
         ))
         .layer(axum::middleware::from_fn(observe::observe))
+        .layer(
+            CompressionLayer::new()
+                .compress_when(DefaultPredicate::new().and(SizeAbove::new(COMPRESS_FROM))),
+        )
         .layer(axum::middleware::from_fn_with_state(
             policy.timeouts,
             linger::linger,

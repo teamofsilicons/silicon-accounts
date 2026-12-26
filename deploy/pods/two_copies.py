@@ -224,7 +224,7 @@ def tokens(copy, secret, **form):
 
 
 def sql(run, query):
-    return docker("exec", f"{run}-db", "psql", "-U", "postgres", "-d", "accounts", "-Atc", query)
+    return docker("exec", os.environ["TOS_DB"], "psql", "-U", "postgres", "-d", "accounts", "-Atc", query)
 
 
 class Connections(threading.Thread):
@@ -447,21 +447,81 @@ def part2(run, state):
     check(sql(run, "select count(*) from accounts") == state["accounts"], f"all {state['accounts']} accounts are there")
 
 
+def rename(copy, state, name):
+    """One event for the app's stream: the Carbon changes its display name."""
+    headers = {"Cookie": f"sa_session={state['session']}", "Origin": SITE}
+    copy.call("PATCH", "/v1/me", {"display_name": name}, headers=headers).expect(200)
+
+
+def before_move(run, state):
+    copies = [Copy(run, 1), Copy(run, 2)]
+    for c in copies:
+        c.wait_ready()
+    state["secret"] = new_secret()
+    register_app(copies[0], state["secret"])
+    bea = Browser(copies)
+    tokens(copies[0], state["secret"], grant_type="authorization_code", code=bea.sign_in("bea@example.test"), redirect_uri=REDIRECT).expect(200)
+    state["session"] = bea.cookies["sa_session"]
+    copies[0].call("POST", f"/v1/apps/{APP}/subscriptions", {"delivery": "stream"}, basic=(APP, state["secret"])).expect(201)
+    # Postgres numbers its transactions. This one has counted much further than a new one.
+    subprocess.run(
+        ["docker", "exec", "-e", "PGOPTIONS=-csynchronous_commit=off", os.environ["TOS_DB"], "psql", "-q", "-U", "postgres",
+         "-d", "accounts", "-c",
+         "do $$ begin for i in 1..100000 loop perform pg_current_xact_id(); commit; end loop; end $$"],
+        check=True,
+    )
+    stream = Stream(copies[0], (APP, state["secret"]))
+    time.sleep(1)
+    rename(copies[1], state, "Seen")
+    _, seen = stream.wait_for("account.updated")
+    stream.connection.close()
+    for i in range(3):
+        rename(copies[i % 2], state, f"Missed {i}")
+    state.update(last_event=seen["id"], accounts=sql(run, "select count(*) from accounts"))
+
+
+def after_move(run, state):
+    copies = [Copy(run, 1), Copy(run, 2)]
+    for c in copies:
+        c.wait_ready()
+        c.call("GET", "/v1/me", headers={"Cookie": f"sa_session={state['session']}"}).expect(200)
+    ok("the browser is still signed in on both copies")
+    check(sql(run, "select count(*) from accounts") == state["accounts"], f"all {state['accounts']} accounts are there")
+    for c in copies:
+        stream = Stream(c, (APP, state["secret"]), state["last_event"])
+        end = time.time() + 10
+        while len(stream.events) < 3 and time.time() < end:
+            time.sleep(0.02)
+        started = time.time()
+        rename(copies[0], state, "After the move" if c is copies[0] else "Later")
+        while len(stream.events) < (4 if c is copies[0] else 5) and time.time() < end:
+            time.sleep(0.02)
+        got = [json.loads(e["data"])["data"]["account"]["display_name"] for _, e in stream.events]
+        want = ["Missed 0", "Missed 1", "Missed 2", "After the move"] + (["Later"] if c is copies[1] else [])
+        check(got == want, f"{c.container}: the app gets what it missed, in order, and what is new", got)
+        took = stream.events[-1][0] - started
+        check(took < 2, f"{c.container}: the new event arrived after {took:.1f} s")
+    docker("restart", copies[0].container)
+    Copy(run, 1).wait_ready()
+    check(sql(run, "select era from webhook_feed") == "1", "starting again changes nothing")
+    encrypted = "select bool_and(s.ssl) from pg_stat_activity a join pg_stat_ssl s using (pid) where a.client_addr is not null"
+    check(sql(run, encrypted) == "t", "every connection to the database is encrypted")
+
+
 if __name__ == "__main__":
+    parts = {"part1": part1, "part2": part2, "before-move": before_move, "after-move": after_move}
     parser = argparse.ArgumentParser()
     parser.add_argument("--run", required=True)
-    parser.add_argument("part", choices=["start", "part1", "part2"])
+    parser.add_argument("part", choices=["start", *parts])
     args = parser.parse_args()
-    # What part 2 needs to know stays in the database container, never on this computer's disk.
-    keep = "/tmp/two-copies-state"
     if args.part == "start":
         start(args.run)
-    elif args.part == "part1":
-        kept = {}
-        part1(args.run, kept)
-        subprocess.run(
-            ["docker", "exec", "-i", f"{args.run}-db", "sh", "-c", f"umask 077; cat > {keep}"],
-            input=json.dumps(kept), text=True, check=True,
-        )
-    else:
-        part2(args.run, json.loads(docker("exec", f"{args.run}-db", "cat", keep)))
+        sys.exit(0)
+    # What the next part needs to know stays in a container, never on this computer's disk.
+    keep, holder = "/tmp/two-copies-state", f"{args.run}-hook"
+    kept = {} if args.part == "part1" else json.loads(docker("exec", holder, "cat", keep))
+    parts[args.part](args.run, kept)
+    subprocess.run(
+        ["docker", "exec", "-i", holder, "sh", "-c", f"umask 077; cat > {keep}"],
+        input=json.dumps(kept), text=True, check=True,
+    )

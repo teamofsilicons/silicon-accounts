@@ -25,6 +25,21 @@ pub fn is_api_path(path: &str) -> bool {
     })
 }
 
+/// The one address of a path: without repeated slashes and, in the API, without a slash at the end.
+/// `None` when it already is.
+pub fn one_address(path: &str) -> Option<String> {
+    let mut clean = String::with_capacity(path.len());
+    for c in path.chars() {
+        if c != '/' || !clean.ends_with('/') {
+            clean.push(c);
+        }
+    }
+    if clean.ends_with('/') && (clean.starts_with("/v1/") || clean.starts_with("/.well-known/")) {
+        clean.pop();
+    }
+    (clean != path).then_some(clean)
+}
+
 /// True for liveness / readiness probes (logged at debug level only).
 pub fn is_health_path(path: &str) -> bool {
     path == "/healthz" || path == "/readyz"

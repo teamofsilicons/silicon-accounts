@@ -4,7 +4,7 @@ on:
   pull_request:
     paths: ["crates/**", "migrations/**", "vendor/**", "testkit/**", "Cargo.*", "rust-toolchain.toml", "deny.toml", ".github/workflows/rust.yml"]
   push:
-    branches: [main]
+    branches: [main, next/pods]
     paths: ["crates/**", "migrations/**", "vendor/**", "testkit/**", "Cargo.*", "rust-toolchain.toml", "deny.toml", ".github/workflows/rust.yml"]
   workflow_dispatch:
 
@@ -15,7 +15,7 @@ concurrency:
   group: rust-${{ github.ref }}
   cancel-in-progress: true
 
-# Pull requests from next/pods are checked by pod.yml alone, one job instead of three.
+# A push to next/pods runs the tests, so its pull request doesn't run them again.
 jobs:
   test:
     if: github.head_ref != 'next/pods'
@@ -23,7 +23,7 @@ jobs:
     timeout-minutes: 60
     services:
       postgres:
-        image: postgres:16
+        image: postgres:18-alpine
         env:
           POSTGRES_HOST_AUTH_METHOD: trust
           POSTGRES_INITDB_ARGS: --encoding=UTF8
@@ -54,13 +54,20 @@ jobs:
           until docker exec "${{ job.services.postgres.id }}" pg_isready -U postgres; do sleep 1; done
       - name: Test
         run: cargo test --workspace --locked --no-fail-fast
+      # Finds requests that wait for a second connection while they hold one.
+      - name: Test with one database connection
+        if: ${{ !cancelled() && github.ref_name == 'next/pods' }}
+        continue-on-error: true
+        env:
+          ACCOUNTS_TEST_CONNECTIONS: 1
+        run: cargo test --workspace --locked --no-fail-fast
       - name: Lint
         if: ${{ !cancelled() }}
         run: cargo clippy --workspace --all-targets --locked
 
   advisories:
     name: Known security warnings
-    if: github.head_ref != 'next/pods'
+    if: github.head_ref != 'next/pods' && github.ref_name != 'next/pods'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

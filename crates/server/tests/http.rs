@@ -23,6 +23,46 @@ async fn send(ctx: &TestContext, req: Req) -> Resp {
 }
 
 #[tokio::test]
+async fn too_many_slashes_are_redirected() {
+    let ctx = TestContext::new().await;
+    for (asked, location) in [
+        ("/v1/me/", "/v1/me"),
+        ("/v1//me?x=1&y=%2F", "/v1/me?x=1&y=%2F"),
+        ("//v1/apps//notes/public//", "/v1/apps/notes/public"),
+        (
+            "/.well-known/openid-configuration/",
+            "/.well-known/openid-configuration",
+        ),
+        // Never a way to another site.
+        ("//evil.example/x/", "/evil.example/x/"),
+    ] {
+        for req in [Req::get(asked), Req::post(asked).json(json!({}))] {
+            let r = send(&ctx, req).await;
+            assert_eq!(r.status, 308, "{asked}");
+            assert_eq!(header(&r, "location"), Some(location), "{asked}");
+        }
+    }
+    // Pages are not here, so a slash at the end of anything else is an unknown address.
+    assert_eq!(send(&ctx, Req::get("/login/")).await.status, 404);
+}
+
+#[tokio::test]
+async fn long_text_is_compressed_when_asked() {
+    let ctx = TestContext::new().await;
+    let gzip = |path: &str| Req::get(path).header("accept-encoding", "gzip, br");
+    let r = send(&ctx, gzip("/openapi.json")).await;
+    assert_eq!(r.status, 200);
+    assert_eq!(header(&r, "content-encoding"), Some("gzip"));
+    assert_eq!(&r.body[..2], [0x1f, 0x8b], "gzip");
+    let plain = send(&ctx, Req::get("/openapi.json")).await;
+    assert_eq!(header(&plain, "content-encoding"), None);
+    assert!(plain.body.len() > 4 * r.body.len());
+    let short = send(&ctx, gzip("/readyz")).await;
+    assert_eq!(header(&short, "content-encoding"), None);
+    assert_eq!(short.json, json!({"database": "ok"}));
+}
+
+#[tokio::test]
 async fn health_ready_and_meta() {
     let ctx = TestContext::new().await;
     let r = send(&ctx, Req::get("/healthz")).await;

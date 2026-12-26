@@ -17,9 +17,10 @@
 //! nothing is skipped: delivery is at least once, dedupe on `event_id`. `?types=a,b` keeps only
 //! those event types.
 //!
-//! **Order and resume.** Events are read from `webhook_events` in `(tx_id, event_id)` order and
-//! only below the oldest transaction still running (`pg_snapshot_xmin`), so an event whose
-//! transaction commits late is never passed over. A new stream (no cursor) starts with the
+//! **Order and resume.** Events are read from `webhook_events` in `(feed_era, tx_id, event_id)` order
+//! and only below the oldest transaction still running (`pg_snapshot_xmin`), so an event whose
+//! transaction commits late is never passed over. The era changes when the data moves to another
+//! Postgres, which numbers its transactions from the start ([`accounts_core::repo::feed`]). A new stream (no cursor) starts with the
 //! events of transactions still running when it opened.
 //!
 //! **Load.** Each stream polls its feed once a second with one indexed query, holding a pooled
@@ -381,9 +382,10 @@ impl Feed {
     }
 }
 
-/// A position in a feed: after the event `(tx_id, event_id)`.
+/// A position in a feed: after the event `(feed_era, tx_id, event_id)`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Cursor {
+    era: i32,
     tx: u64,
     id: Uuid,
 }
@@ -528,28 +530,30 @@ pub async fn stream(
             Some(raw) => {
                 let id = Uuid::parse_str(raw).map_err(|_| unknown_event(raw))?;
                 let sql = format!(
-                    "select e.tx_id::text from webhook_events e where e.event_id = $2 and {}",
+                    "select e.feed_era, e.tx_id::text from webhook_events e where e.event_id = $2 and {}",
                     feed.condition()
                 );
-                let tx: Option<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+                let at: Option<(i32, String)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
                     .bind(feed.key())
                     .bind(id)
                     .fetch_optional(&mut *conn)
                     .await?;
-                let tx = tx
-                    .and_then(|t| t.parse::<u64>().ok())
+                let (era, tx) = at
+                    .and_then(|(era, tx)| Some((era, tx.parse::<u64>().ok()?)))
                     .ok_or_else(|| unknown_event(raw))?;
-                Cursor { tx, id }
+                Cursor { era, tx, id }
             }
             None => {
-                let xmin: String =
-                    sqlx::query_scalar("select pg_snapshot_xmin(pg_current_snapshot())::text")
-                        .fetch_one(&mut *conn)
-                        .await?;
+                let (era, xmin): (i32, String) = sqlx::query_as(
+                    "select era, pg_snapshot_xmin(pg_current_snapshot())::text from webhook_feed",
+                )
+                .fetch_one(&mut *conn)
+                .await?;
                 let xmin: u64 = xmin
                     .parse()
                     .map_err(|_| ApiError::internal(format!("unreadable xmin '{xmin}'")))?;
                 Cursor {
+                    era,
                     tx: xmin.saturating_sub(1),
                     id: Uuid::max(),
                 }
@@ -696,6 +700,7 @@ struct EventRow {
     #[sqlx(rename = "type")]
     event_type: String,
     payload: Value,
+    feed_era: i32,
     tx: String,
 }
 
@@ -703,11 +708,12 @@ impl StreamState {
     /// The next events of the feed after the cursor (only finished transactions).
     async fn fetch(&mut self) -> Result<Vec<EventRow>, ApiError> {
         let sql = format!(
-            "select e.event_id, e.type, e.payload, e.tx_id::text as tx from webhook_events e \
-             where {} and e.tx_id < pg_snapshot_xmin(pg_current_snapshot()) \
-               and (e.tx_id, e.event_id) > ($2::text::xid8, $3) \
+            "select e.event_id, e.type, e.payload, e.feed_era, e.tx_id::text as tx from webhook_events e \
+             where {} and (e.feed_era, e.tx_id) < \
+                 ((select era from webhook_feed), pg_snapshot_xmin(pg_current_snapshot())) \
+               and (e.feed_era, e.tx_id, e.event_id) > ($5, $2::text::xid8, $3) \
                and ($4::text[] is null or e.type = any($4)) \
-             order by e.tx_id, e.event_id limit {BATCH}",
+             order by e.feed_era, e.tx_id, e.event_id limit {BATCH}",
             self.feed.condition()
         );
         let mut conn = self.state.db.acquire().await?;
@@ -716,6 +722,7 @@ impl StreamState {
             .bind(self.cursor.tx.to_string())
             .bind(self.cursor.id)
             .bind(self.types.clone())
+            .bind(self.cursor.era)
             .fetch_all(&mut *conn)
             .await?)
     }
@@ -801,6 +808,7 @@ impl StreamState {
         for row in rows {
             if let Ok(tx) = row.tx.parse::<u64>() {
                 self.cursor = Cursor {
+                    era: row.feed_era,
                     tx,
                     id: row.event_id,
                 };

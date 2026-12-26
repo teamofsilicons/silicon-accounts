@@ -243,6 +243,8 @@ trust domain is revoked.
 
 Behind a load balancer, the API trusts `X-Forwarded-For` only when `ACCOUNTS_TRUST_FORWARDED_FOR=true`. It uses the **right-most** entry, the one the balancer appended, for rate limits and history, because the caller may have supplied the earlier ones.
 
+With `TRUSTED_PROXY_NETWORKS` (the balancer's networks, separated by commas), the header counts only when the connection itself comes from one of these networks. The visitor is then the last address in it that isn't in them. This setting replaces `ACCOUNTS_TRUST_FORWARDED_FOR`, and a list that can't be read stops the start.
+
 ## Telemetry
 
 Silicon Accounts records no telemetry, in the service, the `silicon-accounts` CLI or the Rust

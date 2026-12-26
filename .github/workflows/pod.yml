@@ -1,7 +1,7 @@
 name: Pod
 
 # Builds the image of the backend and runs two copies of it next to each other. Nothing is uploaded
-# but GitHub's own build cache.
+# but GitHub's own build cache. The Rust tests are in rust.yml.
 on:
   push:
     branches: [next/pods]
@@ -33,6 +33,6 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: It migrates, starts and answers
-        run: deploy/pods/two-copies.sh start
-      - name: Two copies work as one
-        run: deploy/pods/two-copies.sh
+        run: deploy/pods/two-copies.sh "$IMAGE" start
+      - name: All backend tests
+        run: deploy/pods/test.sh "$IMAGE"

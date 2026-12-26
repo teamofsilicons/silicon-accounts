@@ -3,6 +3,8 @@
 //!
 //! 1. Applies the embedded database migrations and reports every version. They only add things, so
 //!    the version that is still serving keeps working.
+//!    Then it notices data that came from another Postgres, so that event feeds go on there
+//!    ([`accounts_core::repo::feed`]).
 //! 2. The data steps, which need the service's settings (its keys): stored retry answers of proofs
 //!    get their current names, the key that signs identity tokens is made when there is none, and the
 //!    stored sign-in setup of the developer platform's app follows SILICON_DEVELOPERS_URL.
@@ -179,6 +181,17 @@ async fn run(args: Args) -> ExitCode {
                     l.description
                 ),
                 None => println!("accounts-migrate: done; no migrations exist"),
+            }
+            match accounts_core::repo::feed::notice_move(&pool).await {
+                Ok(None) => {}
+                Ok(Some(era)) => println!(
+                    "  the data came from another Postgres; event feeds go on in era {era}"
+                ),
+                Err(e) => {
+                    eprintln!("error: could not check the event feeds of {shown}: {e}");
+                    pool.close().await;
+                    return ExitCode::from(1);
+                }
             }
             match settings {
                 None => ExitCode::SUCCESS,

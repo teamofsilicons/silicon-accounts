@@ -11,13 +11,14 @@ the command line tool, the developer site and the other Silicon services call it
 
 ## How it works
 
-1. `src/bin/accounts_api.rs` reads the settings, connects to Postgres and refuses to start when a migration is missing.
+1. `src/serve.rs` reads the settings, connects to Postgres and refuses to start when a migration is missing.
    Then it opens the port and starts the background work (`src/background.rs`).
-2. A request passes the layers in `src/middleware/`: request id, log line, security headers and CORS, API version, size
-   and time limits, panic recovery. `src/paths.rs` says which path gets which limit.
+2. A request passes the layers in `src/middleware/`: request id, log line, compression, security headers and CORS, API
+   version, size and time limits, panic recovery. `src/paths.rs` says which path gets which limit.
 3. `src/lib.rs` (`build_router`) hands it to the crate that owns the route. This crate owns only health checks,
    discovery, bug reports, the event stream and the development outbox (`src/routes/`).
-4. On Ctrl-C or SIGTERM it stops taking requests and finishes the running ones, for at most 30 seconds.
+4. On Ctrl-C or SIGTERM `/readyz` answers 503, event streams close and the running requests finish. That takes at most
+   25 seconds. After SIGTERM new requests are still answered for 5 of them, until the load balancer has noticed.
 
 ## How to run and test it
 
@@ -27,8 +28,9 @@ scripts/dev-db.sh     # only Postgres, for the tests
 CARGO_TARGET_DIR=target/server cargo test -p silicon-accounts-server
 ```
 
-Four programs: `accounts-api` (the service), `accounts-migrate` (database migrations), `accounts-seed` (loads the local
-fake apps) and `accounts-migrate-uuids` (a one-time offline id change, see
+The programs: `server` (in the container image: `serve` and `migrate`, see [deploy/pods](../../deploy/pods/README.md)),
+`accounts-api` (the same as `server serve`), `accounts-migrate` (the same as `server migrate`), `accounts-seed` (loads the
+local fake apps) and `accounts-migrate-uuids` (a one-time offline id change, see
 [its runbook](../../docs/operations/account-uuid-migration.md)).
 
 ## Settings and addresses
@@ -39,7 +41,7 @@ fake apps) and `accounts-migrate-uuids` (a one-time offline id change, see
 - Most used here: `ACCOUNTS_BIND_ADDR` (address and port to listen on), `ACCOUNTS_DATABASE_URL`,
   `SILICON_ACCOUNTS_BACKEND_URL` (this service's own address, for programs), `ACCOUNTS_PUBLIC_URL` (the account site and
   token issuer), `SILICON_DEVELOPERS_URL` (the developer site), `ACCOUNTS_WORKER_ENABLED` (background work on or off),
-  `ACCOUNTS_TRUST_FORWARDED_FOR` (take the caller's address from the proxy in front), `ACCOUNTS_SITE_KEY` (lets the
+  `TRUSTED_PROXY_NETWORKS` or `ACCOUNTS_TRUST_FORWARDED_FOR` (take the caller's address from the proxy in front), `ACCOUNTS_SITE_KEY` (lets the
   sites name their visitors' addresses).
 - Production's addresses and files are in [deploy/README.md](../../deploy/README.md).
 
@@ -69,16 +71,17 @@ Google and Apple callbacks and `/.well-known/*` on to this service, so cookies a
 unchanged. Apps, the CLI and servers call this service itself.
 
 The client address is the right-most `X-Forwarded-For` entry with
-`ACCOUNTS_TRUST_FORWARDED_FOR=true` (Caddy or a load balancer in front must set it). For the site's
+`ACCOUNTS_TRUST_FORWARDED_FOR=true` (Caddy in front must set it), or with `TRUSTED_PROXY_NETWORKS`
+the last one outside the load balancer's networks. For the site's
 visitors that would be the site's address, so the site names the visitor in
 `X-Accounts-Visitor-Address`, which counts only with the shared `ACCOUNTS_SITE_KEY` in
 `X-Accounts-Site-Key`.
 
-When `SILICON_ACCOUNTS_BACKEND_URL` first differs from the address saved photo links use,
-`accounts-api` moves those links at start-up and tells the accounts' apps (`account.updated`).
+Saved links are never rewritten. The database keeps a photo's link as `{ACCOUNTS_PUBLIC_URL}/v1/photos/{id}`,
+and everything read from it shows `{SILICON_ACCOUNTS_BACKEND_URL}/v1/photos/{id}` (`accounts_core::pfp`).
 Accounts also keeps a copy of each interface's logo links for the sign-in page. Set
-`SILICON_INTERFACES_BACKEND_URL` once the new Silicon Interfaces backend answers, and the next start
-moves the copies that use its old address. Until it is set they stay as they are.
+`SILICON_INTERFACES_BACKEND_URL` once the new Silicon Interfaces backend answers, and the links with its
+old address are shown with the new one. Until it is set they are shown as they are.
 
 The developer platform (Next.js, [silicon-developers](https://github.com/teamofsilicons/silicon-developers); `SILICON_DEVELOPERS_URL`,
 `https://developers.teamofsilicons.com`; `http://localhost:8600` locally) is a separate site in
@@ -87,14 +90,14 @@ pages as the first-party public client `developer` (PKCE S256, no secret; it may
 `{SILICON_DEVELOPERS_URL}/auth/callback`) and calls `accounts-api` server to server with their
 tokens. Those tokens (`aud = developer`) only read the signed-in account (`GET /v1/me`,
 `GET /v1/session`) and list and manage its apps (`GET /v1/me/owned-apps`, `GET /v1/me/app-verifications`,
-`/v1/apps/{app_id}/…`); every other route answers 401 `token_wrong_audience`. At start-up `accounts-api` writes this
+`/v1/apps/{app_id}/…`); every other route answers 401 `token_wrong_audience`. `accounts-migrate` writes this
 deployment's callback into the `developer` app's stored sign-in setup
 (`first_party::sync_developer_app`; the rule itself is applied in code).
 
 | binary | what it does |
 |---|---|
 | `accounts-api` | the HTTP API (listens on `ACCOUNTS_BIND_ADDR`, default `127.0.0.1:8589`) and, with `ACCOUNTS_WORKER_ENABLED=true`, the background work |
-| `accounts-migrate` | applies the embedded migrations, printing every pending and applied version; `--check` only lists them (exit 3 when some are pending) |
+| `accounts-migrate` | applies the embedded migrations, printing every pending and applied version, and does the data steps of a new version, which need the settings; `--schema-only` leaves those out; `--check` only lists the migrations (exit 3 when some are pending) |
 | `accounts-seed` | `--fake-apps testkit/fake-apps.json [--force]`: loads the fake apps through `accounts_apps::seed_fake_apps` (the same upsert as `POST /v1/internal/apps/sync`) |
 | `accounts-migrate-uuids` | `prepare` and `migrate`: the offline change of account UUIDs (`docs/operations/account-uuid-migration.md`) |
 

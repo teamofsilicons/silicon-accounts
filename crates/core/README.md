@@ -34,12 +34,12 @@ the end.
 
 ## Settings and addresses
 
-`src/config.rs` reads all 62 settings of the server (`ACCOUNTS_*`, and `SILICON_*` for the addresses of services) and
+`src/config.rs` reads all 63 settings of the server (`ACCOUNTS_*`, `SILICON_*` for the addresses of services, and `TRUSTED_PROXY_NETWORKS`) and
 knows their defaults; `VARIABLES` there is the list. [`.env.example`](../../.env.example) explains each one. Locally
 none is needed. `src/endpoints.rs` holds every address of another Silicon service. In production the server refuses to
 start with development keys, `http://` addresses or test switches turned on, and lists every problem at once.
 
-The tests use `ACCOUNTS_TEST_ADMIN_URL`, the address of a Postgres where they may create databases.
+The tests use `ACCOUNTS_TEST_ADMIN_URL`, the address of a Postgres where they may create databases. With `ACCOUNTS_TEST_CONNECTIONS=1` every request gets by with one database connection, or its test fails.
 
 ## Where data is kept
 
@@ -693,8 +693,9 @@ Postmark posts to `{ACCOUNTS_POSTMARK_API_URL}/email`; Twilio to
   Bearer token with `aud` `silicon-accounts`, `developer` or `silicon-apps` (403 `not_app_owner`, 404 `unknown_app`).
   `history_actor()` → `"app"` | owner uuid; `audit_actor()`.
 - `ClientMeta { ip, user_agent, ip_timezone, origin }` — serve with
-  `into_make_service_with_connect_info::<SocketAddr>()`; with ACCOUNTS_TRUST_FORWARDED_FOR the IP is
-  the right-most `X-Forwarded-For` entry. For the account site's visitors it is the address the site
+  `into_make_service_with_connect_info::<SocketAddr>()`; with TRUSTED_PROXY_NETWORKS the IP is
+  the last `X-Forwarded-For` entry outside these networks, if the connection comes from inside them;
+  with only ACCOUNTS_TRUST_FORWARDED_FOR it is the right-most entry. For the account site's visitors it is the address the site
   names in `X-Accounts-Visitor-Address`, only with the right `X-Accounts-Site-Key`.
 - `Json<T>` (in and out), `Query<T>`, `Path<T>` — rejections are `ApiError`s naming the field.
   `parse_form_or_json::<T>(&headers, &bytes)` for the token endpoint (wrap the `String` error in
@@ -761,7 +762,7 @@ cargo run -p silicon-accounts-server --bin accounts-migrate  # applies migration
   address); access token 1800 s; refresh 900 days; codes and SLTs 120 s; device codes 600 s (poll
   5 s); id reservations 10 days; 10 emails and 10 phones. Beyond the contract: 5 id changes per
   24 hours; 10 wrong STKs lock a Silicon's sign-in for 60 s.
-- Migrations: there are 46, `0001_init` to `0046_terminal_details`; the file names say what each is for.
+- Migrations: there are 47, `0001_init` to `0047_event_feeds_after_a_move`; the file names say what each is for.
   The first five: `0001_init` (the first schema) and `0002_hardening` (removes unverified rows left on
   non-imported accounts, `browser_sessions.authenticated_at`, `authorization_codes.auth_time`,
   `token_families.auth_time`, `webhook_deliveries.requeued_at`, and indexes for proof listings and

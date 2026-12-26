@@ -44,6 +44,15 @@ pub fn admin_url() -> String {
         .unwrap_or_else(|_| "postgres://postgres@127.0.0.1:5444/postgres".into())
 }
 
+/// Connections per test database: 8, or ACCOUNTS_TEST_CONNECTIONS. With 1, a request that waits for
+/// a second connection while it holds one fails, instead of only under load in production.
+fn connections() -> u32 {
+    std::env::var("ACCOUNTS_TEST_CONNECTIONS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(8)
+}
+
 /// A throwaway, fully migrated database. Dropped (with FORCE) when this value drops.
 pub struct TestDb {
     pub pool: PgPool,
@@ -85,7 +94,7 @@ impl TestDb {
             .unwrap_or_else(|e| panic!("ACCOUNTS_TEST_ADMIN_URL is not a URL: {e}"));
         url.set_path(&format!("/{name}"));
         let url = url.to_string();
-        let pool = crate::db::connect_url(&url, 8)
+        let pool = crate::db::connect_url(&url, connections())
             .await
             .unwrap_or_else(|e| panic!("could not connect to {name}: {e}"));
         TestDb {

@@ -2,10 +2,10 @@
 # Starts two copies of the image next to each other on one empty Postgres and checks that they work
 # as one service (two_copies.py has the checks). Needs Docker and Python 3, nothing else.
 #
-#   deploy/pods/two-copies.sh                          builds the image and tests it
-#   IMAGE=silicon-accounts:mine deploy/pods/two-copies.sh   tests an image that is already built
-#   deploy/pods/two-copies.sh start                    only: it migrates, starts and answers
-#   KEEP=1 deploy/pods/two-copies.sh                   leaves everything running to look around
+#   deploy/pods/two-copies.sh               builds the image and tests it
+#   deploy/pods/two-copies.sh IMAGE         tests an image that is already built
+#   deploy/pods/two-copies.sh IMAGE start   only: it migrates, starts and answers
+#   KEEP=1 deploy/pods/two-copies.sh        leaves everything running to look around
 #
 # Every secret is made here, for this run only. Containers and the network are removed at the end,
 # also after a failure.
@@ -14,11 +14,18 @@ cd "$(dirname "$0")/../.."
 
 run="tos-accounts-$$"
 net="$run"
-image="${IMAGE:-tos-accounts:two-copies}"
-postgres="${POSTGRES_IMAGE:-postgres:16}"
+given="${1:-${IMAGE:-}}"
+image="${given:-tos-accounts:two-copies}"
+postgres="${POSTGRES_IMAGE:-postgres:18-alpine}"
+live_postgres="${LIVE_POSTGRES_IMAGE:-postgres:16}"   # what the data moves away from
+
+dump="$(mktemp)"
+# Certificates for one step, in this folder because Docker on a Mac can't see every other one.
+certificates="$(mktemp -d "$PWD/deploy/pods/.certificates.XXXXXX")"
 
 cleanup() {
   status=$?
+  rm -rf "$dump" "$certificates"
   if [ "$status" -ne 0 ]; then
     for c in "$run-1" "$run-2"; do
       echo "--- last lines of $c"
@@ -28,7 +35,7 @@ cleanup() {
   if [ -n "${KEEP:-}" ]; then
     echo "left running (KEEP): network $net, containers $run-*"
   else
-    docker rm -fv "$run-1" "$run-2" "$run-db" "$run-hook" >/dev/null 2>&1 || true
+    docker rm -fv "$run-1" "$run-2" "$run-db" "$run-old" "$run-new" "$run-hook" >/dev/null 2>&1 || true
     docker network rm "$net" >/dev/null 2>&1 || true
   fi
   exit "$status"
@@ -36,7 +43,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
-if [ -z "${IMAGE:-}" ]; then
+if [ -z "$given" ]; then
   echo "building $image"
   docker build -q -t "$image" . >/dev/null
 fi
@@ -53,7 +60,6 @@ export POSTGRES_PASSWORD="$TOS_DB_PASSWORD"
 export ACCOUNTS_ENVIRONMENT=test
 export ACCOUNTS_PUBLIC_URL=http://localhost:8590
 export SILICON_ACCOUNTS_BACKEND_URL=http://accounts.test:8080
-export ACCOUNTS_DATABASE_URL="postgres://postgres:$TOS_DB_PASSWORD@$run-db:5432/accounts"
 export ACCOUNTS_TOKEN_PEPPER ACCOUNTS_ENCRYPTION_KEYRING ACCOUNTS_JWT_PRIVATE_KEY
 ACCOUNTS_TOKEN_PEPPER="$(secret)"
 ACCOUNTS_ENCRYPTION_KEYRING="{\"1\":\"$(secret)\"}"
@@ -64,14 +70,13 @@ export ACCOUNTS_INTERNAL_TOKEN="$TOS_APPS_TOKEN"
 export ACCOUNTS_DELIVERY=local
 export ACCOUNTS_EXPOSE_DEV_OUTBOX=true
 export ACCOUNTS_WEBHOOK_ALLOW_PRIVATE=true
-export ACCOUNTS_TRUST_FORWARDED_FOR=true
 export ACCOUNTS_LOG_FILTER=info
 settings=()
 for name in ACCOUNTS_ENVIRONMENT ACCOUNTS_PUBLIC_URL SILICON_ACCOUNTS_BACKEND_URL \
   ACCOUNTS_DATABASE_URL ACCOUNTS_TOKEN_PEPPER ACCOUNTS_ENCRYPTION_KEYRING \
   ACCOUNTS_ENCRYPTION_CURRENT_VERSION ACCOUNTS_JWT_PRIVATE_KEY ACCOUNTS_JWT_KEY_ID \
   ACCOUNTS_INTERNAL_TOKEN ACCOUNTS_DELIVERY ACCOUNTS_EXPOSE_DEV_OUTBOX \
-  ACCOUNTS_WEBHOOK_ALLOW_PRIVATE ACCOUNTS_TRUST_FORWARDED_FOR ACCOUNTS_LOG_FILTER; do
+  ACCOUNTS_WEBHOOK_ALLOW_PRIVATE TRUSTED_PROXY_NETWORKS ACCOUNTS_LOG_FILTER; do
   settings+=(-e "$name")
 done
 # A pod: read-only disk, no rights, no administrator, little memory, empty /tmp.
@@ -79,15 +84,30 @@ pod=(--network "$net" --read-only --tmpfs /tmp:size=16m --cap-drop ALL
   --security-opt no-new-privileges --memory 256m --cpus 1 "${settings[@]}")
 
 docker network create "$net" >/dev/null
-docker run -d --name "$run-db" --network "$net" -e POSTGRES_PASSWORD -e POSTGRES_DB=accounts \
-  "$postgres" >/dev/null
+# This script is the load balancer: its requests come from the network's own address.
+TRUSTED_PROXY_NETWORKS="$(docker network inspect -f '{{range .IPAM.Config}}{{.Gateway}} {{end}}' "$net" | xargs | tr ' ' ',')"
+export TRUSTED_PROXY_NETWORKS
+start_database() { # name, image, then how to start it when not as usual
+  local name="$1" image="$2"
+  shift 2
+  docker run -d --name "$name" --network "$net" -e POSTGRES_PASSWORD -e POSTGRES_DB=accounts \
+    -v "$certificates:/certificates:ro" "$image" "$@" >/dev/null
+  for _ in $(seq 60); do
+    docker exec "$name" pg_isready -q -h 127.0.0.1 -U postgres -d accounts && return
+    sleep 1
+  done
+  docker logs --tail 20 "$name"
+  return 1
+}
+use_database() { # name, then what comes after the address
+  export TOS_DB="$1"
+  export ACCOUNTS_DATABASE_URL="postgres://postgres:$TOS_DB_PASSWORD@$1:5432/accounts${2:-}"
+}
+start_database "$run-db" "$postgres"
+use_database "$run-db"
 docker run -d --name "$run-hook" --network "$net" -p 127.0.0.1::8080 \
   -v "$PWD/deploy/pods/webhook_receiver.py:/receiver.py:ro" python:3-alpine \
   python3 -u /receiver.py >/dev/null
-for _ in $(seq 60); do
-  docker exec "$run-db" pg_isready -q -h 127.0.0.1 -U postgres -d accounts && break
-  sleep 1
-done
 
 echo "migrate, twice"
 docker run --rm "${pod[@]}" "$image" migrate
@@ -99,7 +119,7 @@ start_copy() { # number
 start_copy 1
 start_copy 2
 
-if [ "${1:-}" = start ]; then
+if [ "${2:-}" = start ]; then
   python3 deploy/pods/two_copies.py --run "$run" start
   exit 0
 fi
@@ -110,4 +130,55 @@ docker rm -fv "$run-1" "$run-2" >/dev/null
 start_copy 1
 start_copy 2
 python3 deploy/pods/two_copies.py --run "$run" part2
+
+echo "6. the data moves from $live_postgres to $postgres, with checked and encrypted connections"
+docker rm -fv "$run-1" "$run-2" "$run-db" >/dev/null
+start_database "$run-old" "$live_postgres"
+use_database "$run-old"
+docker run --rm "${pod[@]}" "$image" migrate >/dev/null
+start_copy 1
+start_copy 2
+python3 deploy/pods/two_copies.py --run "$run" before-move
+docker rm -fv "$run-1" "$run-2" >/dev/null
+docker exec "$run-old" pg_dump -U postgres -Fc accounts >"$dump"
+
+# Two certificate authorities, both made for this run: the database's own, and a stranger's.
+for ca in ours stranger; do
+  openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=$ca" \
+    -keyout "$certificates/$ca.key" -out "$certificates/$ca.pem" 2>/dev/null
+done
+openssl req -newkey rsa:2048 -nodes -subj "/CN=$run-new" \
+  -keyout "$certificates/server.key" -out "$certificates/server.csr" 2>/dev/null
+echo "subjectAltName=DNS:$run-new" >"$certificates/names"
+openssl x509 -req -days 2 -in "$certificates/server.csr" -extfile "$certificates/names" \
+  -CA "$certificates/ours.pem" -CAkey "$certificates/ours.key" -set_serial 1 \
+  -out "$certificates/server.pem" 2>/dev/null
+chmod 755 "$certificates"
+chmod 644 "$certificates"/*.pem
+start_database "$run-new" "$postgres" bash -c '
+  install -o postgres -m 600 /certificates/server.key /tmp/server.key
+  exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/certificates/server.pem \
+    -c ssl_key_file=/tmp/server.key'
+docker exec -i "$run-new" pg_restore -U postgres -d accounts --no-owner --exit-on-error <"$dump"
+
+use_database "$run-new" "?sslmode=verify-full&sslrootcert=/certificates/rds.pem"
+refused() { # command
+  local said
+  if said="$(docker run --rm "${pod[@]}" -v "$certificates/stranger.pem:/certificates/rds.pem:ro" "$image" "$1" 2>&1)"; then
+    echo "  FAILED  $1 accepted a database with a stranger's certificate"
+    return 1
+  fi
+  if ! grep -qi certificate <<<"$said" || grep -q "$TOS_DB_PASSWORD" <<<"$said"; then
+    echo "  FAILED  what $1 said about the certificate: ${said//$TOS_DB_PASSWORD/(the password)}"
+    return 1
+  fi
+  echo "  ok  $1 refuses it: $(grep -i -m 1 certificate <<<"$said")"
+}
+refused migrate
+refused serve
+pod+=(-v "$certificates/ours.pem:/certificates/rds.pem:ro")
+docker run --rm "${pod[@]}" "$image" migrate | tee /dev/stderr | grep -q "event feeds go on in era 1"
+start_copy 1
+start_copy 2
+python3 deploy/pods/two_copies.py --run "$run" after-move
 echo "two copies: everything passed"
