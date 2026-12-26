@@ -251,7 +251,7 @@ Over HTTP it's `DELETE /v1/me` with `{"confirm": "c:dora"}` (the bare handle wor
 
 That's a `409`. Transfer each Silicon (`silicon-accounts silicon transfer`) or delete it (`silicon-accounts silicon delete <si:id> --confirm <si:id>`), then delete the account.
 
-**First the account is archived for 10 days.** The status becomes `archived`, every session and app sign-in (tokens) is revoked, and we email the primary email saying when the account will be deleted. Everything else stays: the id, emails, phones, Google or Apple links and app memberships. Apps aren't told yet. Signing in again with a new six-digit code sent after the deletion request to one of the account's verified sign-in emails or phones brings the account back as `active` (its old sign-ins stay ended); a Google or Apple sign-in is refused with a hint to use a code.
+**First the account is archived for 10 days.** The status becomes `archived`, every session and app sign-in (tokens) is revoked, and we email the primary email saying when the account will be deleted. Everything else stays: the id, emails, phones, Google or Apple links and app memberships. Apps it is signed in to hear that the sign-in ended (`membership.signed_out`, reason `user_signed_out`). Signing in again with a new six-digit code sent after the deletion request to one of the account's verified sign-in emails or phones brings the account back as `active` (its old sign-ins stay ended); a Google or Apple sign-in is refused with a hint to use a code.
 
 **After 10 days without that sign-in, the account is deleted**, in one step that can't be undone:
 

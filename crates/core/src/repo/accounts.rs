@@ -1066,9 +1066,10 @@ pub struct ArchivedAccount {
 /// A Carbon deletes its own account (`DELETE /v1/me`): it is archived for [`ARCHIVE_DAYS`]
 /// first. Status `archived`, `version` bumps, browser sessions and token families
 /// (`account_archived`) are revoked, and its primary email (when verified) is told. Its id,
-/// emails, phones, Google/Apple links and app memberships stay, and apps are told nothing yet:
-/// signing in with an email or phone code brings it back ([`restore_archived`]); otherwise the
-/// sweep runs [`delete_account`] on it.
+/// emails, phones, Google/Apple links and app memberships stay. Each app with a live sign-in
+/// hears that it ended (`membership.signed_out`, reason `user_signed_out`), but not that the
+/// account is archived: signing in with an email or phone code brings it back
+/// ([`restore_archived`]); otherwise the sweep runs [`delete_account`] on it.
 ///
 /// `carbon` must be row-locked by the caller, after the pending custodian requests addressed to
 /// it ([`delete_account`]'s lock order). 409 `custodian_of_silicons` while it still has Silicons
@@ -1094,14 +1095,20 @@ pub async fn archive_account(
         .bind(&carbon.uuid)
         .execute(&mut *conn)
         .await?;
-    let revoked_families = sqlx::query(
-        "update token_families set revoked_at = now(), revoke_reason = 'account_archived' \
-         where account_uuid = $1 and revoked_at is null",
+    let everywhere = super::tokens::RevokeFilter {
+        account_uuid: &carbon.uuid,
+        ..Default::default()
+    };
+    let mut families =
+        super::tokens::revoke_families(conn, &everywhere, "account_archived").await?;
+    let revoked_families = families.len() as u64;
+    families.retain(|f| f.expires_at > OffsetDateTime::now_utc());
+    crate::events::signed_out_for_families(
+        conn,
+        &families,
+        crate::events::signout_reason::USER_SIGNED_OUT,
     )
-    .bind(&carbon.uuid)
-    .execute(&mut *conn)
-    .await?
-    .rows_affected();
+    .await?;
     sqlx::query("update interface_sessions set revoked_at=now(),revoke_reason='account_archived' where account_uuid=$1 and revoked_at is null")
         .bind(&carbon.uuid).execute(&mut *conn).await?;
     sqlx::query("update authorization_codes set consumed_at=now() where account_uuid=$1 and consumed_at is null")

@@ -180,7 +180,7 @@ silicon-accounts delete-account --confirm c:dora
 
 Over HTTP it's `DELETE /v1/me` with `{"confirm": "c:dora"}`. If you're the custodian of a Silicon, transfer it or delete it first (`409 custodian_of_silicons`), because every Silicon always has exactly one custodian. A Silicon can't delete itself: its custodian runs `silicon-accounts silicon delete si:dora_helper --confirm si:dora_helper`. [Deleting an account](accounts.md#deleting-an-account) has every rule.
 
-A Carbon's account is archived first, for 10 days: you're signed out everywhere and we email your primary email, but we keep everything and apps aren't told. Signing in again with a code sent to your email or phone in that time brings the account back. After 10 days it's deleted in one step that can't be undone. Apps you signed in to get `account.deleted`. Then:
+A Carbon's account is archived first, for 10 days: you're signed out everywhere and we email your primary email, but we keep everything. Apps you were signed in to hear that this sign-in ended. Signing in again with a code sent to your email or phone in that time brings the account back. After 10 days it's deleted in one step that can't be undone. Apps you signed in to get `account.deleted`. Then:
 
 **Removed:**
 

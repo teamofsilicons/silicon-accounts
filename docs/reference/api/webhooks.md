@@ -217,12 +217,12 @@ The `membership.signed_out` reasons:
 - `refresh_token_reuse`: a used refresh token was presented, so the sign-in was revoked;
 - `authorization_code_reuse`: a code was redeemed twice, so the tokens issued from it were
   revoked;
+- `user_signed_out`: the Carbon signed out of everything at once;
 - `session_revoked`: the sign-in was made from a short-lived token that a Silicon's CI sign-in
   minted, and that CI trust was removed, which ends every sign-in it started
   ([CI and cloud](../../start/ci-and-cloud.md#what-an-app-sign-in-from-ci-lasts)).
 
-`user_signed_out` exists too, and `session_revoked` also ends first-party sign-ins (the CLI, the
-account site), but no app receives those.
+Both also end first-party sign-ins (the CLI, the account site), which no app hears about.
 
 Real payloads:
 

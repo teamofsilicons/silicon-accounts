@@ -414,7 +414,8 @@ surfaces, not a fill. The dark `danger` was `#F97066` (4.46:1 on the old `#35343
   `account_not_unclaimed` when someone finished it already.
 - `archive_account(&mut conn, &settings, &carbon)` → `ArchivedAccount`: what `DELETE /v1/me` does first.
   Status `archived`, sessions and sign-ins revoked, an email to the Carbon; its id, contacts and
-  memberships stay and apps hear nothing yet. Signing in with a code within `ARCHIVE_DAYS` (10) brings it
+  memberships stay. Apps with a live sign-in hear only that it ended (`membership.signed_out`,
+  `user_signed_out`). Signing in with a code within `ARCHIVE_DAYS` (10) brings it
   back (`restore_archived`); after that the account crate's sweep runs `delete_account`.
 - `delete_account(&mut conn, &settings, uuid, actor, reserve_id)` → `DeletedAccount { before, old_id,
   revoked_families, revoked_proofs, deleted_photos, released_silicons, deleted_now }`, one

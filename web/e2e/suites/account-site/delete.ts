@@ -110,7 +110,7 @@ const blocked: Journey = {
 
 const deletion: Journey = {
   name: "account-site-delete",
-  title: "deleting the account on Data & privacy (a dialog, the CarbonID typed): sessions/CLI/app tokens end at once and the account is archived (emailed, apps not told); 10 days later (time travel) apps with access get account.deleted (signed), proofs end, an app whose access was removed hears nothing, the c:id is free at the end of recovery, a waiting Silicon is released, the email signs up a new account with a new uuid",
+  title: "deleting the account on Data & privacy (a dialog, the CarbonID typed): sessions/CLI/app tokens end at once and the account is archived (emailed, apps hear only that the sign-in ended); 10 days later (time travel) apps with access get account.deleted (signed), proofs end, an app whose access was removed hears nothing, the c:id is free at the end of recovery, a waiting Silicon is released, the email signs up a new account with a new uuid",
   async run(ctx) {
     const { env, results } = ctx;
     const t = tag();
@@ -207,7 +207,7 @@ const deletion: Journey = {
     const [[archived, keptId, keptEmails, mailed] = []] = await sql(env, `select a.status, a.handle, (select count(*) from account_emails where account_uuid = a.uuid), (select count(*) from outbound_messages where to_address = '${leaver.email}' and purpose = 'account_archived') from accounts a where a.uuid = '${uuid}'`);
     results.check("the account is archived with its id and emails, and its email is told", archived === "archived" && keptId === leaver.id && keptEmails !== "0" && mailed === "1", `${archived} ${keptId} emails ${keptEmails} mailed ${mailed}`);
     await sleep(2_000);
-    results.check("…and no app is told yet", (await queuedEvents(env, "briefcase", uuid, "account.deleted")) === 0 && (await queuedEvents(env, "commit", uuid, "account.deleted")) === 0);
+    results.check("…and no app is told yet that it was deleted", (await queuedEvents(env, "briefcase", uuid, "account.deleted")) === 0 && (await queuedEvents(env, "commit", uuid, "account.deleted")) === 0);
     await sql(env, `update accounts set archived_at = now() - interval '10 days 1 second' where uuid = '${uuid}'`);
     const travelled = Date.now();
     const [swept] = await until(async () => (await sql(env, `select status from accounts where uuid = '${uuid}'`))[0] ?? [], row => row[0] === "deleted", 90_000, 1_000);

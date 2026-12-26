@@ -195,7 +195,7 @@ Your app hears about every account that is a member (active or imported):
 | `account.id_changed` | The `c:`/`si:` id changed. | Update the id you display. |
 | `account.updated` | A detail your app may see changed: `data.changed` lists them, `data.account` is the new view. | Update your copy. |
 | `account.deleted` | The account was deleted. | Delete or anonymise its data. |
-| `membership.signed_out` | One of your sign-ins ended. `data.reason`: `app_revoked` (your app revoked it), `refresh_token_reuse`, `authorization_code_reuse` (a token or code was used twice), `stk_rotated` (a Silicon's custodian rotated its STK) or `session_revoked` (a Silicon's CI trust was removed, ending the sign-ins made from it). | End your own session for it. |
+| `membership.signed_out` | One of your sign-ins ended. `data.reason`: `app_revoked` (your app revoked it), `refresh_token_reuse`, `authorization_code_reuse` (a token or code was used twice), `stk_rotated` (a Silicon's custodian rotated its STK), `user_signed_out` (the Carbon signed out everywhere) or `session_revoked` (a Silicon's CI trust was removed, ending the sign-ins made from it). | End your own session for it. |
 | `membership.access_removed` | The account removed your app's access. | End its sessions; you no longer receive its details. |
 | `silicon.custodian_changed` | A member Silicon moved to another custodian. `data.from` and `data.to` are the old and new custodian as `{uuid, id}`. | Update who is responsible for it. |
 | `ping` | You sent a test. | Answer 2xx. |

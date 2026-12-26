@@ -238,7 +238,8 @@ label as detail, never the internal `code:…` marker) or "Signed out of the dev
 non-deleted Silicon; Silicons get 403 `custodian_required` (their custodian deletes them). The
 account is archived first (core's `accounts::archive_account`): status `archived`, sessions and
 token families (`account_archived`) revoked, an `account_archived` email to the verified primary
-email, everything else kept and no app told. A sign-in code to one of its verified emails or
+email, everything else kept. Apps with a live sign-in hear only that it ended
+(`membership.signed_out`, reason `user_signed_out`). A sign-in code to one of its verified emails or
 phones in the hosted flow restores it (`accounts::restore_archived`, audit `account.restored`).
 After `ARCHIVE_DAYS` (10) the minute sweep (`delete_archived_accounts`, audit `account.deleted`
 by `system`) runs core's `accounts::delete_account`, in one transaction: status `deleted`, CarbonID released at the end of the ten-day recovery period, emails/phones/identities removed, sessions, token families and User verification proofs revoked,

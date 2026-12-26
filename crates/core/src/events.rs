@@ -63,6 +63,7 @@ pub mod types {
 pub mod signout_reason {
     pub const APP_REVOKED: &str = "app_revoked";
     pub const STK_ROTATED: &str = "stk_rotated";
+    /// The account ended its sign-ins itself. Apps hear it when a Carbon closes its account.
     pub const USER_SIGNED_OUT: &str = "user_signed_out";
     pub const SESSION_REVOKED: &str = "session_revoked";
     pub const REFRESH_TOKEN_REUSE: &str = "refresh_token_reuse";

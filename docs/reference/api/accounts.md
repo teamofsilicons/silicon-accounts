@@ -596,7 +596,8 @@ Deletes your account. **account (Carbon).** Send `{"confirm": "c:ada"}` with you
 
 The account is archived first: it becomes `archived`, every session and sign-in is revoked, and
 its primary email is told when it will be deleted. Its id, emails, phones, linked identities and
-memberships stay, and apps are told nothing. Signing in again with an email or phone code
+memberships stay. Every app it is signed in to gets `membership.signed_out` with reason
+`user_signed_out`. Signing in again with an email or phone code
 (`POST /v1/flows/{id}/verify`) within 10 days makes it `active` again. Otherwise, 10 days later,
 it is deleted in one step:
 

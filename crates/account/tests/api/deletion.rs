@@ -133,7 +133,8 @@ async fn deleting_an_account_removes_it_everywhere() {
         .expect("cookie cleared");
     assert!(set_cookie.contains("Max-Age=0"));
 
-    // Archived for 10 days: signed out, kept with its id and emails, emailed; apps hear nothing.
+    // Archived for 10 days: signed out, kept with its id and emails, emailed; apps hear only that
+    // the sign-in ended.
     let archived = reload(&ctx, &carbon.uuid).await;
     assert_eq!(archived.status.as_str(), "archived");
     assert_eq!(archived.handle.as_deref(), Some(old_id.as_str()));
@@ -433,6 +434,54 @@ async fn a_transfer_waiting_for_a_deleted_carbon_is_just_cancelled() {
     );
 }
 
+/// Closing an account ends its sign-ins at once, and each app that has one hears it.
+#[tokio::test]
+async fn apps_with_a_live_sign_in_hear_that_it_ended() {
+    let ctx = TestContext::new().await;
+    let carbon = ctx.carbon().await;
+    let other = ctx.carbon().await;
+    let mut apps = Vec::new();
+    for name in ["two-sign-ins", "expired", "revoked", "never"] {
+        apps.push(member_app(&ctx, name, &carbon, &[Scope::Profile]).await);
+    }
+    let [live, expired, revoked, never] = apps.try_into().expect("four apps");
+    for app in [&live, &live, &expired, &revoked] {
+        ctx.tokens_for(&carbon, app, &[Scope::Profile]).await;
+    }
+    ctx.tokens_for(&other, &never, &[Scope::Profile]).await;
+    for (app, change) in [
+        (&expired, "expires_at = now() - interval '1 minute'"),
+        (
+            &revoked,
+            "revoked_at = now(), revoke_reason = 'app_revoked'",
+        ),
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "update token_families set {change} where app_id = $1"
+        )))
+        .bind(app)
+        .execute(&ctx.state.db)
+        .await
+        .expect("change the sign-in");
+    }
+
+    let r = call(
+        &ctx,
+        Req::delete("/v1/me")
+            .bearer(&token(&ctx, &carbon).await)
+            .json(json!({ "confirm": carbon.handle })),
+    )
+    .await;
+    assert_status(&r, 204);
+    let heard = events(&ctx, &live, types::MEMBERSHIP_SIGNED_OUT).await;
+    assert_eq!(heard.len(), 1, "once for both sign-ins");
+    assert_eq!(heard[0]["data"]["uuid"], carbon.uuid);
+    assert_eq!(heard[0]["data"]["reason"], "user_signed_out");
+    for app in [&expired, &revoked, &never] {
+        assert!(event_types(&ctx, app).await.is_empty(), "{app}");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_second_delete_in_flight_does_nothing() {
     let ctx = TestContext::new().await;
@@ -441,6 +490,7 @@ async fn a_second_delete_in_flight_does_nothing() {
     let tok = token(&ctx, &carbon).await;
     let cookie = ctx.browser_session(&carbon).await;
     let id = carbon.handle.clone().expect("id");
+    ctx.tokens_for(&carbon, &app, &[Scope::Profile]).await;
 
     // Both requests authenticate, then queue behind a transaction holding the account row.
     let mut holder = ctx.state.db.begin().await.expect("begin");
@@ -484,6 +534,8 @@ async fn a_second_delete_in_flight_does_nothing() {
     assert_eq!(archived, 1);
     let email = format!("{}@example.test", id.trim_start_matches("c:"));
     assert_eq!(ctx.outbox(&email).await.len(), 1, "one email");
+    let signed_out = events(&ctx, &app, types::MEMBERSHIP_SIGNED_OUT).await;
+    assert_eq!(signed_out.len(), 1, "one event");
     erase(&ctx, &carbon.uuid).await;
     assert_eq!(events(&ctx, &app, types::ACCOUNT_DELETED).await.len(), 1);
     let audits: i64 = scalar(

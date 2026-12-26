@@ -5,8 +5,8 @@
 //! `custodian_of_silicons`: a Silicon always has exactly one custodian; transfer it first);
 //! otherwise status `archived`, browser sessions and token families revoked, and an email to its
 //! primary email saying when it will be deleted. Its id, emails, phones, Google/Apple links and
-//! memberships stay, and apps are told nothing yet. Signing in again with an email or phone code
-//! within 10 days restores it (the hosted flow's `verify`); otherwise this crate's minute sweep
+//! memberships stay, and apps hear only that a sign-in ended. Signing in again with an email or
+//! phone code within 10 days restores it (the hosted flow's `verify`); otherwise this crate's minute sweep
 //! ([`delete_archived_accounts`]) runs core's `accounts::delete_account`: status `deleted`, the
 //! id released at the end of the recovery period, emails/phones/identities removed, User verification proofs revoked,
 //! pending custodian requests cancelled, the photo back to the default and the uploads no other
