@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
-  "git": { "deploymentEnabled": { "next/pods": false } },
+  "git": { "deploymentEnabled": { "next/pods": false, "merge/pods": false } },
   "regions": ["bom1"]
 }

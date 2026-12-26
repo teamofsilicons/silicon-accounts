@@ -15,10 +15,8 @@ concurrency:
   group: rust-${{ github.ref }}
   cancel-in-progress: true
 
-# A push to next/pods runs the tests, so its pull request doesn't run them again.
 jobs:
   test:
-    if: github.head_ref != 'next/pods'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     services:
@@ -67,7 +65,6 @@ jobs:
 
   advisories:
     name: Known security warnings
-    if: github.head_ref != 'next/pods' && github.ref_name != 'next/pods'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
