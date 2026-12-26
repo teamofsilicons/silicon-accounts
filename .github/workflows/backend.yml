@@ -4,7 +4,7 @@ name: Backend
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, next/pods]
 
 permissions: {}
 
@@ -15,13 +15,13 @@ concurrency:
 
 jobs:
   check:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.ref_name == 'next/pods'
     permissions:
       contents: read
     uses: teamofsilicons/silicon-infrastructure/.github/workflows/check.yml@main
 
   deploy:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && github.ref_name == 'main'
     permissions:
       contents: read
       id-token: write
