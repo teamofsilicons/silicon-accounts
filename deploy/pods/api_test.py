@@ -378,6 +378,11 @@ def without_secrets(value, name=""):
     return value
 
 
+def another(key):
+    """A key of its own for a request that must fail. Without one, some calls look at nothing else."""
+    return key and f"{key}-{os.urandom(6).hex()}"
+
+
 class Test:
     def __init__(self, copies, hook=None):
         self.copies, self.hook, self.turn = copies, hook, 0
@@ -445,7 +450,7 @@ class Test:
         request = dict(path=path, query=query, body=body, form=form, data=data, kind=kind)
         if probe and call not in self.probed and set(wanted) & set(good):
             self.probed.add(call)
-            self.probe(call, who, request, mine, open)
+            self.probe(call, who, request, mine, open, key)
         if open:
             self.open[call] = open
         r = self.last = self.send(call, who, key=key, **request)
@@ -478,24 +483,24 @@ class Test:
 
     # The three ways a request must fail.
 
-    def probe(self, call, who, request, mine=False, open=None):
+    def probe(self, call, who, request, mine=False, open=None, key=None):
         ways = self.api.sign_in(call)
         if ways:
-            r = self.send(call, SameWithoutSignIn(who), key=None, **request)
+            r = self.send(call, SameWithoutSignIn(who), key=another(key), **request)
             self.refused(call, r, (400, 401, 403, 404, 410), "without sign-in")
             named = [p for p in request["path"] if p != "provider"]
             exists = any(s[0] in "23" for s in self.api.calls[call]["responses"])
             if who.stranger and exists and not open and (named or mine):
-                r = self.send(call, who.stranger, key=None, **request)
+                r = self.send(call, who.stranger, key=another(key), **request)
                 # OAuth says 400 invalid_grant for somebody else's code or token.
                 oauth = (400,) if "/oauth/" in call else ()
                 self.refused(call, r, (401, 403, 404, *oauth), "with somebody else's sign-in")
             elif who.stranger and exists and not open and call.startswith("GET "):
-                r = self.send(call, who.stranger, key=None, **request)
+                r = self.send(call, who.stranger, key=another(key), **request)
                 said = r.body.decode(errors="replace")
                 if r.status < 400 and any(word and word in said for word in who.knows):
                     self.missing(call, r, "with somebody else's sign-in")
-        self.wrong(call, who, request)
+        self.wrong(call, who, request, key)
 
     def refused(self, call, r, statuses, how):
         if r.status not in statuses:
@@ -526,11 +531,11 @@ class Test:
             code = error["code"] if ours else error
             self.failures.append(f"{call} {how}: {r.status} {code} is not in openapi.json")
 
-    def wrong(self, call, who, request):
+    def wrong(self, call, who, request, key=None):
         """Requests that can't be right. Each must get a 4xx."""
 
         def try_(how, extra=None, **change):
-            r = self.send(call, who, key=None, extra=extra, **{**request, **change})
+            r = self.send(call, who, key=another(key), extra=extra, **{**request, **change})
             if not 400 <= r.status < 500 or r.status == 429:
                 self.failures.append(f"{call} {how}: {r.status}: {self.words(r)}")
             else:
