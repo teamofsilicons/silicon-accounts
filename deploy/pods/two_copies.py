@@ -447,6 +447,117 @@ def part2(run, state):
     check(sql(run, "select count(*) from accounts") == state["accounts"], f"all {state['accounts']} accounts are there")
 
 
+class Alone:
+    """The only copy, reached through a load balancer: while it isn't ready, requests wait."""
+
+    def __init__(self, run):
+        self.of_run, self.copy, self.failures = run, None, []
+        self.ready, self.on = threading.Event(), True
+        threading.Thread(target=self.look, daemon=True).start()
+
+    def look(self):
+        while self.on:
+            try:
+                copy = Copy(self.of_run, 1)
+                good = copy.call("GET", "/readyz").status == 200
+            except (OSError, http.client.HTTPException, subprocess.CalledProcessError, IndexError):
+                good = False
+            if good:
+                self.copy = copy
+                self.ready.set()
+            else:
+                self.ready.clear()
+            time.sleep(0.3)
+
+    def call(self, method, path, *args, **more):
+        if not self.ready.wait(90):
+            raise AssertionError("the only copy didn't come back within 90 s")
+        try:
+            return self.copy.call(method, path, *args, **more)
+        except (OSError, http.client.HTTPException) as e:
+            self.failures.append(f"{method} {path.split('?')[0]}: {e!r}")
+            raise
+
+
+def alone(run, state):
+    """One copy only, stopped while it works, and started again with nothing kept: its disk is
+    read-only and /tmp is gone. Then the same with a crash in the middle of an import."""
+    print("one copy alone stops in the middle of work and starts again", flush=True)
+    one = Alone(run)
+    secret, container = state["secret"], f"{run}-1"
+    receiver = Copy(run, "hook")
+    receiver.call("PUT", "/slow", {"seconds": 2}).expect(200)
+    before = len(receiver.call("GET", "/").json)
+
+    def new_import(name, count):
+        rows = [{"email": f"{name}{i}@example.test", "display_name": f"{name} {i}"} for i in range(count)]
+        body = {"rows": rows, "options": {}}
+        return one.call("POST", f"/v1/apps/{APP}/imports", body, basic=(APP, secret)).expect(202)["job"]["id"]
+
+    def look_at(job):
+        return one.call("GET", f"/v1/apps/{APP}/imports/{job}", basic=(APP, secret)).expect(200)["job"]
+
+    def until(what, seconds, look):
+        end = time.time() + seconds
+        while not look():
+            if time.time() > end:
+                sys.exit(f"  FAILED  {what}: not within {seconds} s")
+            time.sleep(0.1)
+
+    def people(name):
+        return int(sql(run, f"select count(*) from account_emails where email like '{name}%@example.test'"))
+
+    going = [True]
+
+    def sign_ins(i):
+        done = 0
+        while going[0]:
+            b = Browser([one])
+            code = b.sign_in(f"alone{i}x{done}@example.test")
+            tokens(one, secret, grant_type="authorization_code", code=code, redirect_uri=REDIRECT).expect(200)
+            done += 1
+        return done
+
+    for how in ("stop", "kill"):
+        with ThreadPoolExecutor(20) as pool:
+            going[0] = True
+            visitors = [pool.submit(sign_ins, i) for i in range(12)] if how == "stop" else []
+            rows = 20000
+            job = new_import(how, rows)
+            if how == "stop":
+                pings = [one.call("POST", f"/v1/apps/{APP}/webhook/test", basic=(APP, secret)).expect(202)["event_id"] for _ in range(150)]
+            until("the import has begun", 60, lambda: people(how) > 0)
+            started = time.time()
+            docker("stop", "-t", "30", container) if how == "stop" else docker("kill", container)
+            made = people(how)
+            check(0 < made < rows, f"{how}: the import was in the middle, {made} of {rows} rows")
+            if how == "stop":
+                code = docker("inspect", "-f", "{{.State.ExitCode}}", container)
+                check(code == "0", f"it stopped by itself in {time.time() - started:.1f} s", code)
+                waiting = int(sql(run, "select count(*) from webhook_deliveries where status='pending'"))
+                check(waiting > 0, f"{waiting} webhooks were waiting")
+            docker("start", container)
+            one.ready.clear()
+            until("the copy is ready again", 60, one.ready.is_set)
+            ok(f"ready again {time.time() - started:.1f} s after the {how}")
+            time.sleep(3)
+            going[0] = False
+            signed_in = sum(v.result() for v in visitors)
+        if how == "stop":
+            check(not one.failures and signed_in >= 12, f"no request failed, {signed_in} Carbons signed in meanwhile", one.failures[:3])
+            check(people("alone") == signed_in, "each of them has one account")
+            receiver.call("PUT", "/slow", {"seconds": 0}).expect(200)
+            until("all webhooks are sent", 120, lambda: not int(sql(run, "select count(*) from webhook_deliveries where status='pending'")))
+            events = [s["event"] for s in receiver.call("GET", "/").json[before:]]
+            check(set(pings) <= set(events) and len(set(events)) == len(events), f"{len(events)} webhooks arrived, each once")
+        until("the import is finished", 180, lambda: look_at(job)["status"] in ("completed", "failed"))
+        done = look_at(job)
+        check(done["status"] == "completed" and done["counts"]["created"] == rows and people(how) == rows,
+              f"{how}: the import went on and made {rows} accounts, once each", (done["status"], done["counts"], people(how)))
+    one.on = False
+    state["accounts"] = sql(run, "select count(*) from accounts")
+
+
 def rename(copy, state, name):
     """One event for the app's stream: the Carbon changes its display name."""
     headers = {"Cookie": f"sa_session={state['session']}", "Origin": SITE}
@@ -509,7 +620,7 @@ def after_move(run, state):
 
 
 if __name__ == "__main__":
-    parts = {"part1": part1, "part2": part2, "before-move": before_move, "after-move": after_move}
+    parts = {"part1": part1, "part2": part2, "alone": alone, "before-move": before_move, "after-move": after_move}
     parser = argparse.ArgumentParser()
     parser.add_argument("--run", required=True)
     parser.add_argument("part", choices=["start", *parts])

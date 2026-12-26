@@ -30,8 +30,9 @@ ways, and the real one after it shows that they changed nothing:
 
   - without sign-in. It must be refused.
   - with somebody else's sign-in, when the path names something or `mine=True` says that the body does.
-    It must be refused with 401, 403 or 404. When everybody may read the thing, say why: `open="..."`.
-    Without either, an answer to somebody else must not contain anything `who.knows`.
+    It must be refused with 401, 403 or 404. When anybody may do it, say why: `open="..."`.
+    A GET without either must not show somebody else anything `who.knows`. When the answer to
+    somebody else is a success that says nothing, ask in the story and use `t.hidden(...)`.
   - with wrong input: broken JSON, a wrong type for every field, every required field left out, a path
     and a query that can't be right, an unknown version. It must get a 4xx with our error form.
 
@@ -72,6 +73,12 @@ PUBLIC_LOG = bool(os.environ.get("GITHUB_ACTIONS"))
 
 # Calls that have no story yet, and why. This list must end up empty.
 NOT_YET = {
+    "POST /v1/flows/{id}/select-account": "Organizations: needs a work account",
+    "POST /v1/me/linked-accounts/link": "Organizations: needs a work account",
+    "POST /v1/me/linked-accounts/link/complete": "Organizations: needs a work account",
+    "POST /v1/me/linked-accounts/switch": "Organizations: needs a work account",
+    "POST /v1/me/linked-accounts/requests/{id}/{action}": "Organizations: needs a work Silicon",
+    "POST /v1/me/personal-account": "Organizations: needs a work account",
     "GET /v1/work-invitations/{ticket}": "Organizations",
     "POST /v1/work-invitations/{ticket}/email-code": "Organizations",
     "POST /v1/work-invitations/{ticket}/verify": "Organizations",
@@ -477,14 +484,17 @@ class Test:
             r = self.send(call, SameWithoutSignIn(who), key=None, **request)
             self.refused(call, r, (400, 401, 403, 404, 410), "without sign-in")
             named = [p for p in request["path"] if p != "provider"]
-            if who.stranger:
+            exists = any(s[0] in "23" for s in self.api.calls[call]["responses"])
+            if who.stranger and exists and not open and (named or mine):
                 r = self.send(call, who.stranger, key=None, **request)
-                if (named or mine) and not open:
-                    self.refused(call, r, (401, 403, 404), "with somebody else's sign-in")
-                elif not open and r.status < 400:
-                    said = r.body.decode(errors="replace")
-                    if any(word and word in said for word in who.knows):
-                        self.missing(call, r, "with somebody else's sign-in")
+                # OAuth says 400 invalid_grant for somebody else's code or token.
+                oauth = (400,) if "/oauth/" in call else ()
+                self.refused(call, r, (401, 403, 404, *oauth), "with somebody else's sign-in")
+            elif who.stranger and exists and not open and call.startswith("GET "):
+                r = self.send(call, who.stranger, key=None, **request)
+                said = r.body.decode(errors="replace")
+                if r.status < 400 and any(word and word in said for word in who.knows):
+                    self.missing(call, r, "with somebody else's sign-in")
         self.wrong(call, who, request)
 
     def refused(self, call, r, statuses, how):
@@ -492,6 +502,13 @@ class Test:
             self.missing(call, r, how)
         else:
             self.error_form(call, r, how)
+
+    def hidden(self, condition, what):
+        """Something somebody else must not see or change. Like a refusal, only counted in public."""
+        if not condition:
+            self.not_refused += 1
+            if not PUBLIC_LOG:
+                print(f"  NOT HIDDEN  {what}", flush=True)
 
     def missing(self, call, r, how):
         self.not_refused += 1
@@ -640,8 +657,7 @@ class Test:
             if flow["step"] == "complete":
                 break
             step, body = {
-                "select_account": ("select-account", {"account_uuid": who.uuid}),
-                "continue": ("continue", None),
+                "choose_method": ("continue", None),
                 "details": ("details/continue", {"share": []}),
                 "review": ("review", {"approve": True}),
             }.get(flow["step"], (None, None))

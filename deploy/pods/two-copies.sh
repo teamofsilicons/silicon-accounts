@@ -70,6 +70,7 @@ export ACCOUNTS_JWT_KEY_ID=two-copies
 export ACCOUNTS_INTERNAL_TOKEN="$TOS_APPS_TOKEN"
 export ACCOUNTS_INTERFACES_INTERNAL_TOKEN
 ACCOUNTS_INTERFACES_INTERNAL_TOKEN="$(openssl rand -hex 24)"
+export ACCOUNTS_PROFILE_DIRECTORY_APP_IDS=directory-app
 # Other services: webhook_receiver.py answers for them.
 export SILICON_TING_BACKEND_URL="http://$run-hook:8080/ting"
 export SILICON_ORGANIZATIONS_BACKEND_URL="http://$run-hook:8080/organizations"
@@ -81,7 +82,7 @@ settings=()
 for name in ACCOUNTS_ENVIRONMENT ACCOUNTS_PUBLIC_URL SILICON_ACCOUNTS_BACKEND_URL \
   ACCOUNTS_DATABASE_URL ACCOUNTS_TOKEN_PEPPER ACCOUNTS_ENCRYPTION_KEYRING \
   ACCOUNTS_ENCRYPTION_CURRENT_VERSION ACCOUNTS_JWT_PRIVATE_KEY ACCOUNTS_JWT_KEY_ID \
-  ACCOUNTS_INTERNAL_TOKEN ACCOUNTS_INTERFACES_INTERNAL_TOKEN SILICON_TING_BACKEND_URL \
+  ACCOUNTS_PROFILE_DIRECTORY_APP_IDS ACCOUNTS_INTERNAL_TOKEN ACCOUNTS_INTERFACES_INTERNAL_TOKEN SILICON_TING_BACKEND_URL \
   SILICON_ORGANIZATIONS_BACKEND_URL ACCOUNTS_DELIVERY ACCOUNTS_EXPOSE_DEV_OUTBOX \
   ACCOUNTS_WEBHOOK_ALLOW_PRIVATE TRUSTED_PROXY_NETWORKS ACCOUNTS_LOG_FILTER; do
   settings+=(-e "$name")
@@ -141,6 +142,10 @@ docker rm -fv "$run-1" "$run-2" >/dev/null
 start_copy 1
 start_copy 2
 python3 deploy/pods/two_copies.py --run "$run" part2
+
+docker rm -fv "$run-1" "$run-2" >/dev/null
+start_copy 1
+python3 deploy/pods/two_copies.py --run "$run" alone
 
 echo "6. the data moves from $live_postgres to $postgres, with checked and encrypted connections"
 docker rm -fv "$run-1" "$run-2" "$run-db" >/dev/null

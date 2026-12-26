@@ -1,14 +1,16 @@
 """Everybody Accounts calls in the tests of this folder, in one small program.
 
-- An app's webhook address: takes every delivery, lists them at GET /.
+- An app's webhook address: takes every delivery, lists them at GET /. PUT /slow {"seconds"} makes
+  it think that long about each one.
 - Other services (Ting, Organizations, ...): PUT /answers {"path", "status", "body"} says what a path
   answers from then on. GET /asked lists every request to such a path, with its headers and body.
 """
 
 import json
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-seen, asked, answers = [], [], {}
+seen, asked, answers, slow = [], [], {}, [0]
 
 
 class Receiver(BaseHTTPRequestHandler):
@@ -18,6 +20,9 @@ class Receiver(BaseHTTPRequestHandler):
         if self.command == "PUT" and path == "/answers":
             answer = json.loads(raw)
             answers[answer["path"]] = (answer["status"], json.dumps(answer["body"]).encode())
+            self.answer(b"{}")
+        elif self.command == "PUT" and path == "/slow":
+            slow[0] = json.loads(raw)["seconds"]
             self.answer(b"{}")
         elif self.command == "GET" and path in ("/", "/asked"):
             self.answer(json.dumps(seen if path == "/" else asked).encode())
@@ -29,6 +34,7 @@ class Receiver(BaseHTTPRequestHandler):
         elif delivery := self.headers["X-Accounts-Delivery-Id"]:
             body = json.loads(raw)
             seen.append({"delivery": delivery, "event": body["event_id"], "type": body["type"]})
+            time.sleep(slow[0])
             self.answer(b"{}")
         else:
             self.answer(b"{}", 404)

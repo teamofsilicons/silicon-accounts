@@ -13,16 +13,21 @@ docker image inspect "$image" >/dev/null
 
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
-deploy/pods/two-copies.sh "$image" 2>&1 | tee "$log"
-passed="$(grep -c '^  ok  ' "$log" || true)"
-if [ "$passed" -lt 40 ] || ! grep -q '^two copies: everything passed$' "$log"; then
-  echo "only $passed checks ran, so this proves nothing"
-  exit 1
-fi
-echo "$passed checks passed"
+failed=0
 
-deploy/pods/two-copies.sh "$image" api 2>&1 | tee "$log"
-if ! grep -q '^API test: everything passed$' "$log"; then
-  echo "the API test did not finish"
-  exit 1
+# Both always run, so that one try shows everything that is wrong.
+deploy/pods/two-copies.sh "$image" 2>&1 | tee "$log" || failed=1
+passed="$(grep -c '^  ok  ' "$log" || true)"
+if [ "$passed" -lt 50 ] || ! grep -q '^two copies: everything passed$' "$log"; then
+  echo "two copies: not finished, $passed checks passed"
+  failed=1
 fi
+
+deploy/pods/two-copies.sh "$image" api 2>&1 | tee "$log" || failed=1
+if ! grep -q '^API test: everything passed$' "$log"; then
+  echo "the API test did not pass"
+  failed=1
+fi
+
+[ "$failed" = 0 ] && echo "all backend tests passed"
+exit "$failed"
