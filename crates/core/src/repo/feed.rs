@@ -22,18 +22,21 @@ pub struct Settled {
 /// transaction that got its number a moment ago and has no lock on it yet. A normal database user
 /// sees all of this about every session (unlike `pg_stat_activity.backend_xid`).
 ///
-/// The list is taken before the locks and sessions are looked at. When a session of ours ends in
-/// between and another database gets its process id, its transaction is left out too; it is
-/// finished then, and the next statement sees its events.
+/// One that ended while the locks were read has no lock any more either. So whoever is left is
+/// asked last (`offset 0` keeps the order) whether it still runs: if not, the next statement sees
+/// its events. The same goes for one that is left out by mistake, because its session ended and
+/// another database's got the process id.
 const SETTLED: &str = "select f.era, coalesce( \
-       (select x from pg_snapshot_xip(pg_current_snapshot()) as x \
-        where not exists (select 1 from pg_locks l join pg_stat_activity a on a.pid = l.pid \
-                          where l.locktype = 'transactionid' and l.transactionid = x::xid \
-                            and l.mode = 'ExclusiveLock' and l.granted \
-                            and a.datid <> (select oid from pg_database where datname = current_database())) \
-          and not exists (select 1 from pg_prepared_xacts p \
-                          where p.transaction = x::xid and p.database <> current_database()) \
-        order by x limit 1), \
+       (select x from \
+          (select x from pg_snapshot_xip(pg_current_snapshot()) as x \
+           where not exists (select 1 from pg_locks l join pg_stat_activity a on a.pid = l.pid \
+                             where l.locktype = 'transactionid' and l.transactionid = x::xid \
+                               and l.mode = 'ExclusiveLock' and l.granted \
+                               and a.datid <> (select oid from pg_database where datname = current_database())) \
+             and not exists (select 1 from pg_prepared_xacts p \
+                             where p.transaction = x::xid and p.database <> current_database()) \
+           offset 0) as ours \
+        where pg_xact_status(x) = 'in progress' order by x limit 1), \
        pg_snapshot_xmax(pg_current_snapshot()))::text \
      from webhook_feed f";
 
