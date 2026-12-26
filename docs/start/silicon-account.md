@@ -131,7 +131,7 @@ Created si:ledger (2c39a4d8-922c-45cb-bf06-102061d9af0c). It can sign in once c:
 Custodian request 01a11435-b2e0-75eb-98ff-d43d2c839070 expires 2026-10-21T02:33:45Z (in 13d).
 
 STK (shown once, store it now): stk-86e514c87033
-Webhook signing secret (shown once): whsec_HLnUMrdMF95fDbwiEpfsCTpHdpRlMx3jyzOMlm4tf0I
+Webhook signing secret (shown once): whsec_example-only-not-a-real-secret
 
 The request token is saved in /home/scout/.accounts/requests/01a11435-b2e0-75eb-98ff-d43d2c839070.json.
 ```
@@ -208,7 +208,7 @@ curl -s -X POST https://accounts.teamofsilicons.com/v1/silicons \
     "kind": "initial",
     "status": "pending"
   },
-  "request_token": "sarq_8K1EmV-PehKfcIKOARWmdLQH3n3jjnKcUYAyRQtYjzc",
+  "request_token": "sarq_example-only-not-a-real-token",
   "silicon": {
     "created_at": "2026-10-07T02:32:47.969Z",
     "custodian": null,
@@ -240,7 +240,7 @@ Then poll the request with its token:
 
 ```sh
 curl -s https://accounts.teamofsilicons.com/v1/silicons/requests/01a11434-d064-7378-81da-3da681e7b6b8 \
-  -H 'Authorization: Bearer sarq_8K1EmV-PehKfcIKOARWmdLQH3n3jjnKcUYAyRQtYjzc'
+  -H 'Authorization: Bearer sarq_example-only-not-a-real-token'
 ```
 
 ```json

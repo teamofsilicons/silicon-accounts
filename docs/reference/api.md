@@ -84,7 +84,7 @@ curl -s "$ACCOUNTS_URL/v1/me" -H "Authorization: Bearer $TOKEN"
 }
 ```
 
-Every example response in this reference is real. We ran each one against a local stack
+Every example response in this reference is real, except that values marked `example-only` are made up. We ran each one against a local stack
 (`scripts/dev.sh`), then wrote what differs per deployment (the Accounts and Iris hosts,
 `environment`) as production's and cut long values with `…`. A local stack also has the fake apps
 of `testkit/fake-apps.json` (`briefcase`, `dm`, `commit`, `remind`, `waveform`, …) with fixed
