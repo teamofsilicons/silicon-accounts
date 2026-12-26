@@ -33024,7 +33024,6 @@
             ]
           },
           "login_hint": {
-            "type": "string",
             "description": "Accepted and ignored."
           },
           "timezone": {

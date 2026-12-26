@@ -35,7 +35,20 @@ def sign_up(t):
     t.call("POST /v1/flows/{id}/signup/photo", b, id=flow["id"], data=png(), kind="image/png")
     now = step("signup", {"display_name": "Nina", "id": "c:nina", "timezone": "Asia/Kolkata", "dob": "1990-01-02"})
     t.check(now["step"] == "details" and now["details"]["id"] == "contact", "the first page", now)
+
+    def only_here(name, body):
+        """The right request without the flow's browser, and from another one, changes nothing."""
+        call, path = f"POST /v1/flows/{{id}}/{name}", {"id": flow["id"]}
+        look = lambda: t.call("GET /v1/flows/{id}", b, probe=False, **path)["flow"]
+        before = look()
+        for who, how in ((Browser(), "without the flow's browser"), (eve, "from another browser")):
+            r = t.send(call, who, path, None, body, None, None, None)
+            t.refused(call, r, (401, 403, 404), how)
+            t.hidden(look() == before, f"{call} {how} changed the flow")
+
+    only_here("details/add", {"phone": "+14155550101"})
     step("details/add", {"phone": "+14155550101"})
+    only_here("details/verify", {"code": t.code("+14155550101")})
     step("details/verify", {"code": t.code("+14155550101")})
     t.check(step("details/continue", {"share": ["phone"]})["details"]["id"] == "about-you", "the second page")
     t.check(step("details/back")["details"]["id"] == "contact", "back to the first page")

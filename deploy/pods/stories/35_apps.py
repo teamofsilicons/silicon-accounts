@@ -119,7 +119,9 @@ def subscriptions(t):
     ping = t.call("POST /v1/apps/{app_id}/subscriptions/{subscription_id}/test", app, app_id="lab", subscription_id=made["id"])
     t.wait("the ping is on the stream", 10, lambda: any(ping["event_id"] in e.get("data", "") for _, e in stream.events))
     t.call("DELETE /v1/apps/{app_id}/subscriptions/{subscription_id}", app, app_id="lab", subscription_id=made["id"])
-    t.wait("the stream ends", 10, stream.closed.is_set)
+    # The server looks every 30 s whether a stream may go on.
+    t.wait("the stream ends", 40, stream.closed.is_set)
+    t.check("subscription_deleted" in stream.events[-1][1].get("data", ""), "and says why", stream.events[-1][1])
 
 
 @story("Silicons and accounts have no webhooks any more")

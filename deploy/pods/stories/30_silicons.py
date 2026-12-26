@@ -60,9 +60,12 @@ def tokens(t):
     t.check(t.call("GET /v1/me/silicons/{uuid}/allowed-apps", ada, uuid=scout.uuid)["allowed_apps"] == ["notes-api"], "the list")
     t.app("shop")
     t.call("POST /v1/me/short-lived-tokens", scout, body={"app_id": "shop"}, expect=403)
-    slt = t.call("POST /v1/me/short-lived-tokens", scout, body={"app_id": "notes-api"})["slt"]
-    form = {"grant_type": "slt", "slt": slt}
-    t.call("POST /v1/oauth/token", notes.stranger, form=form, expect=(400, 401, 403))
+    slt = lambda: t.call("POST /v1/me/short-lived-tokens", scout, body={"app_id": "notes-api"})["slt"]
+    form = {"grant_type": "slt", "slt": slt()}
+    t.call("POST /v1/oauth/token", notes.stranger, form=form, expect=400)
+    # Another app had it, so it is used up for everybody.
+    t.call("POST /v1/oauth/token", notes, form=form, expect=400)
+    form = {"grant_type": "slt", "slt": slt()}
     got = t.call("POST /v1/oauth/token", notes, form=form)
     t.check(got["account"]["uuid"] == scout.uuid, "the Silicon is signed in to the app")
     t.call("POST /v1/oauth/token", notes, form=form, expect=400)
