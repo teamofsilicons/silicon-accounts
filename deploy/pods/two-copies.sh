@@ -72,7 +72,7 @@ export ACCOUNTS_INTERFACES_INTERNAL_TOKEN
 ACCOUNTS_INTERFACES_INTERNAL_TOKEN="$(openssl rand -hex 24)"
 export ACCOUNTS_PROFILE_DIRECTORY_APP_IDS=directory-app
 # Other services: webhook_receiver.py answers for them.
-export SILICON_TING_BACKEND_URL="http://$run-hook:8080/ting"
+export SILICON_TING_BACKEND_URL="http://$run-hook:8080"
 export SILICON_ORGANIZATIONS_BACKEND_URL="http://$run-hook:8080/organizations"
 export ACCOUNTS_DELIVERY=local
 export ACCOUNTS_EXPOSE_DEV_OUTBOX=true

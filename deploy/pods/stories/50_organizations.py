@@ -177,10 +177,10 @@ def of_a_carbon(t):
     t.call("POST /v1/work-invitations/{ticket}/email-code", ticket=ticket, expect=(403, 409))
     t.check(not act("invite-yes", "check", {"actor_token": actor(t, founder(t))})["can_accept"], "it is not for the founder")
     t.check(act("invite-yes", "check", as_omar)["can_accept"], "it is for him")
-    t.neighbour("/ting/v1/tings", 201, {})
+    t.neighbour("/v1/tings", 201, {})
     told = act("invite-yes", "notify", {"proof_token": "proof-example-only", "notification": {
         "type": "silicon-organizations.inviteSent", "key": "k1", "data": {}}}, key="notify-omar")
-    ting = t.asked("/ting/v1/tings")[-1]
+    ting = t.asked("/v1/tings")[-1]
     t.check(told["delivered"] == 1 and json.loads(ting["body"])["for"] == omar.uuid, "Ting tells him")
     t.check(ting["headers"]["authorization"] == "Bearer proof-example-only", "with the proof from Organizations")
     listed = t.call("POST /v1/internal/organizations/linked-accounts", orgs, body={"access_token": as_omar["actor_token"]})
@@ -218,10 +218,10 @@ def actions(t):
     linked = t.call("GET /v1/me/linked-accounts", me, probe=False)["accounts"]
     t.check({a["uuid"] for a in linked} == {robot, own["silicon"]["uuid"]}, "only the second one is linked", linked)
 
-    t.neighbour("/ting/v1/tings", 201, {})
+    t.neighbour("/v1/tings", 201, {})
     told = act(olga.work["uuid"], "notify-linked", {"proof_token": "proof-example-only", "notification": {
         "type": "silicon-organizations.roleChanged", "key": "k2", "data": {}}})
-    ting = json.loads(t.asked("/ting/v1/tings")[-1]["body"])
+    ting = json.loads(t.asked("/v1/tings")[-1]["body"])
     t.check(told["delivered"] == 1 and ting["for"] == olga.uuid, "her personal account hears it too", ting)
 
     t.check(act(robot, "close", {})["ok"], "the account is closed")

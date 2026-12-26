@@ -80,9 +80,9 @@ def tokens(t):
 def ting(t):
     scout = silicon(t)
     t.app("ting")
-    t.neighbour("/ting/v1/subscriptions", 200, {"id": "sub_test", "app_id": "silicon-accounts", "for": scout.uuid, "active": True})
+    t.neighbour("/v1/subscriptions", 200, {"id": "sub_test", "app_id": "silicon-accounts", "for": scout.uuid, "active": True})
     t.check(t.call("POST /v1/me/notifications/ting", scout)["enabled"], "Ting took it")
-    asked = t.asked("/ting/v1/subscriptions")
+    asked = t.asked("/v1/subscriptions")
     t.check(asked and asked[-1]["headers"]["authorization"].startswith("Bearer "), "with a proof, not the Silicon's token")
     t.hidden(scout.token not in asked[-1]["headers"]["authorization"], "the Silicon's token goes to Ting")
 
