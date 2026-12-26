@@ -11,13 +11,13 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { type WebhookBody, envelopeProblems, percentile, sameJson, signatureFor, verifySignature } from "../_helpers";
 
-const SECRET = "whsec_xp1TbBVqPjD74gtqOKEkhRvHYvz8rtBjWjoUxEdLmn0";
+const SECRET = "whsec_test-only-briefcase-not-a-real-secret-xxxxx";
 const TIMESTAMP = "1791340541";
 const BODY =
   '{"app_id":"dm","data":{"kind":"silicon","membership_id":"dm:8HV","new_id":"si:scout_two","old_id":"si:scout","uuid":"8HV"},"event_id":"01a11437-7425-7016-b4cf-b336b9779be8","occurred_at":"2026-10-07T02:35:40.965Z","silicon":null,"type":"account.id_changed"}';
-const BODY_SIGNATURE = "v1=e8b683b1fc5c5daaf70f578ed12f0a626f6fa3d776a730eea3a7f50b4853e6ca";
+const BODY_SIGNATURE = "v1=1d7f081b143b45c29678c1fcdbe756210802d97f2d4510334c8d838db273c192";
 const UNICODE_BODY = '{"name":"Zoë « 漢字 » \\"q\\" 🚀"}';
-const UNICODE_SIGNATURE = "v1=82d53bff2c1f228b5cf86d538db7bc728d646e03aa3b0bbf3b89123c6b87ea24";
+const UNICODE_SIGNATURE = "v1=40fe1b878a3638b18e312e5093decf0f2cef091f320c0e3d0281899d5c928854";
 
 describe("signatureFor", () => {
   it("is v1=<hex HMAC-SHA256(the whole whsec_ secret, \"{timestamp}.{raw body}\")>, as Python's hmac computes it", () => {

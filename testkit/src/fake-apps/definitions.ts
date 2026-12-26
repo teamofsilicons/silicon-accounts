@@ -15,21 +15,21 @@ const FIRST_PARTY_PRIVACY = 'https://teamofsilicons.com/legal/privacy';
 
 /** Fixed per-app secrets. Changing one breaks every environment seeded with it. */
 const SECRETS: Record<string, { secret: string; webhook_secret: string }> = {
-  briefcase: { secret: 'sa_app_briefcase_AMVzlxdzf7qyZky8KlQdEekYO2kKkq7QhPhqWvWK', webhook_secret: 'whsec_xp1TbBVqPjD74gtqOKEkhRvHYvz8rtBjWjoUxEdLmn0' },
-  dm: { secret: 'sa_app_dm_ekYvM9LJrnrpe2GqvbvAhWfdMD6SzVv1hToGmmUZ', webhook_secret: 'whsec_zUpC02FM_og8hd3mYrqekmGvWZvl1gUFbMIJ2AbtO_E' },
-  commit: { secret: 'sa_app_commit_iDcYJWSZmonuzCssCPanX74SX41q3rpADf0wmbYs', webhook_secret: 'whsec_BZ5Jw79Mkod1ARFH4UPiiC7j-XxJaAzwbBCIS62gW18' },
-  waveform: { secret: 'sa_app_waveform_wocVaVMBmPDCz7WfHHtsFLeYIOZqFffOCKQkIIMQ', webhook_secret: 'whsec_8HdqMnnAJy-TUKvdwQiOsbakpzAkvu2J5DmNnwmp0vM' },
-  remind: { secret: 'sa_app_remind_N7j6xLRgBs2NlUIBDzPrYcxMQUxeSNZhxSBUj6sx', webhook_secret: 'whsec_vt-J0XTLv2wNHTPvNkCwx4mmfysBKKgYqrJcrSx_Bmw' },
-  browser: { secret: 'sa_app_browser_Gcyai0co4PEeDrZ21GGVGoYWoNhWfjgMPcrsDq6M', webhook_secret: 'whsec_bxdXfcyp8Z03bs4T7eQgEwHV4efQYl7Lo4jxqYuUEh0' },
-  spacestation: { secret: 'sa_app_spacestation_8uZqmtgdd4pbCxfISaghIGnaRbWFp2OaJ7FpyQWE', webhook_secret: 'whsec_OFXBk7vlznGcYV1aYim-__4ilXFaOHaezIhqWjhfPho' },
-  interface: { secret: 'sa_app_interface_h8CnlmtVhqHDSPMu6CRxSntWpqkYdfyISJaxbjwD', webhook_secret: 'whsec_B0NrDM4gN8Skzk4kVbiPeKVUAMqB7EjLeqVU5cdL0Rc' },
-  'acme-notes': { secret: 'sa_app_acme-notes_s1smais9iGzOwxRYSMjkf9oTbmFVGGEqu6wpAa2X', webhook_secret: 'whsec_CC5WxebmSGGI_pS3Zk9i5WgWXUidY6-18m8c57y45F8' },
-  'pixel-studio': { secret: 'sa_app_pixel-studio_iw4ejt8HVvf4qO35yjLKu1nxobVv9a6zh0CGvh0T', webhook_secret: 'whsec_3wvH28FgxfTQMlqL7uug1zDYbHjUKWY3qwAVk45NWB8' },
-  ledgerly: { secret: 'sa_app_ledgerly_FefJ6PgP4U9HBFi3LvjyeCLJdxyE1aNf28FXgSSo', webhook_secret: 'whsec_hGZYsYHnQDsVZjcJVluA0o-uaoh1t9wm2RmeS6TRjDw' },
-  'campus-connect': { secret: 'sa_app_campus-connect_BuAE0ltJwQNSEcEZCOrIDLRY1AQb8MbnJjBPIMTU', webhook_secret: 'whsec_eiEICaDQ8Xrvd0TjrmVbLorReLrKSBM4lCmLudjZ00g' },
-  'legacy-crm': { secret: 'sa_app_legacy-crm_insfxFVisZEd3zZCSDUesIz4fgkKI4I2l6MPN6bk', webhook_secret: 'whsec_9LTjWJSN2AyinLqBZXh7YpIGSnCsFwOPaABqneRw50M' },
-  'orbit-games': { secret: 'sa_app_orbit-games_pG2eHzDJBwix7tAgTMLESp7hdV2HW43PoHpAtBeH', webhook_secret: 'whsec_PtLTpSoLSK3dp2tZxWjoajOeVrl0vOelZ6jMZYpEtgE' },
-  'quill-docs': { secret: 'sa_app_quill-docs_Xkd6ZTgdHg9FEhMqpHXj8OG3ZL25G9Av90l3jIr5', webhook_secret: 'whsec_ir2bifLBrfDIdqH2yGD0-YfnSlt3kIkcnoqyQWaOE04' },
+  briefcase: { secret: 'sa_app_briefcase_AMVzlxdzf7qyZky8KlQdEekYO2kKkq7QhPhqWvWK', webhook_secret: 'whsec_test-only-briefcase-not-a-real-secret-xxxxx' },
+  dm: { secret: 'sa_app_dm_ekYvM9LJrnrpe2GqvbvAhWfdMD6SzVv1hToGmmUZ', webhook_secret: 'whsec_test-only-dm-not-a-real-secret-xxxxxxxxxxxx' },
+  commit: { secret: 'sa_app_commit_iDcYJWSZmonuzCssCPanX74SX41q3rpADf0wmbYs', webhook_secret: 'whsec_test-only-commit-not-a-real-secret-xxxxxxxx' },
+  waveform: { secret: 'sa_app_waveform_wocVaVMBmPDCz7WfHHtsFLeYIOZqFffOCKQkIIMQ', webhook_secret: 'whsec_test-only-waveform-not-a-real-secret-xxxxxx' },
+  remind: { secret: 'sa_app_remind_N7j6xLRgBs2NlUIBDzPrYcxMQUxeSNZhxSBUj6sx', webhook_secret: 'whsec_test-only-remind-not-a-real-secret-xxxxxxxx' },
+  browser: { secret: 'sa_app_browser_Gcyai0co4PEeDrZ21GGVGoYWoNhWfjgMPcrsDq6M', webhook_secret: 'whsec_test-only-browser-not-a-real-secret-xxxxxxx' },
+  spacestation: { secret: 'sa_app_spacestation_8uZqmtgdd4pbCxfISaghIGnaRbWFp2OaJ7FpyQWE', webhook_secret: 'whsec_test-only-spacestation-not-a-real-secret-xx' },
+  interface: { secret: 'sa_app_interface_h8CnlmtVhqHDSPMu6CRxSntWpqkYdfyISJaxbjwD', webhook_secret: 'whsec_test-only-interface-not-a-real-secret-xxxxx' },
+  'acme-notes': { secret: 'sa_app_acme-notes_s1smais9iGzOwxRYSMjkf9oTbmFVGGEqu6wpAa2X', webhook_secret: 'whsec_test-only-acme-notes-not-a-real-secret-xxxx' },
+  'pixel-studio': { secret: 'sa_app_pixel-studio_iw4ejt8HVvf4qO35yjLKu1nxobVv9a6zh0CGvh0T', webhook_secret: 'whsec_test-only-pixel-studio-not-a-real-secret-xx' },
+  ledgerly: { secret: 'sa_app_ledgerly_FefJ6PgP4U9HBFi3LvjyeCLJdxyE1aNf28FXgSSo', webhook_secret: 'whsec_test-only-ledgerly-not-a-real-secret-xxxxxx' },
+  'campus-connect': { secret: 'sa_app_campus-connect_BuAE0ltJwQNSEcEZCOrIDLRY1AQb8MbnJjBPIMTU', webhook_secret: 'whsec_test-only-campus-connect-not-a-real-secret-' },
+  'legacy-crm': { secret: 'sa_app_legacy-crm_insfxFVisZEd3zZCSDUesIz4fgkKI4I2l6MPN6bk', webhook_secret: 'whsec_test-only-legacy-crm-not-a-real-secret-xxxx' },
+  'orbit-games': { secret: 'sa_app_orbit-games_pG2eHzDJBwix7tAgTMLESp7hdV2HW43PoHpAtBeH', webhook_secret: 'whsec_test-only-orbit-games-not-a-real-secret-xxx' },
+  'quill-docs': { secret: 'sa_app_quill-docs_Xkd6ZTgdHg9FEhMqpHXj8OG3ZL25G9Av90l3jIr5', webhook_secret: 'whsec_test-only-quill-docs-not-a-real-secret-xxxx' },
 };
 
 export const OWNERS = {
