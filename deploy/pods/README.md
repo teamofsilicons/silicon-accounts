@@ -215,7 +215,12 @@ dies while it sends it; receivers know it by its `event_id`.
   come back. The rows are worked on afterwards, by any copy.
 - `/healthz` says that the program runs. `/readyz` also asks the database, and nobody else.
 
-## What two-copies.sh checks
+## The tests
+
+`deploy/pods/test.sh IMAGE` runs all of them against a finished image and ends with 0 only if everything passed. The
+**Pod** workflow does it for every change of the backend.
+
+### two-copies.sh
 
 1. A sign-in whose every step lands on the other copy, the session, codes, refresh tokens and a Silicon on both copies;
    the same refresh sent to both at once; a replaced app secret refused by the other copy at once.
@@ -223,12 +228,20 @@ dies while it sends it; receivers know it by its `event_id`.
 3. An import and 30 webhooks, done once.
 4. 120 new Carbons at the same time with 5 connections per copy. Then copy 1 gets `SIGTERM` during requests and an upload:
    none fails, the stream is told to reconnect and goes on at copy 2.
-5. Both copies start again from nothing, and everybody is still signed in.
+5. Both copies start again from nothing, and everybody is still signed in. Then only one copy runs. It is stopped during
+   sign-ins, an import of 20,000 rows and waiting webhooks, and started again: no request fails, and every account and
+   webhook is there once. In a second round it crashes in the middle of an import, which still ends with each row once.
 6. The data moves from Postgres 16 to 18 with a dump. The app gets every event it missed, in order, and new ones at once.
    The connections to the new one are encrypted and checked, and a database with a stranger's certificate is refused.
 
-`deploy/pods/test.sh IMAGE` runs everything against a finished image and ends with 0 only if all of it passed.
 `deploy/pods/two-copies.sh IMAGE start` checks only that the image migrates, starts and answers.
 
-Not in it: Google, Apple, Postmark and Twilio (the Rust tests have stand-ins for them), and the calls between Accounts and
-Organizations or Ting.
+### Every call of the API
+
+`deploy/pods/two-copies.sh IMAGE api` runs `api_test.py`. It takes the list of calls from the image itself, and a call
+that no story in `deploy/pods/stories/` uses fails the test. Each call is made as it should be, without sign-in, with
+somebody else's sign-in and with wrong input, and every answer is compared with `openapi.json`. How to add a story is at
+the top of `api_test.py`.
+
+Not in these tests: Postmark and Twilio (the Rust tests have stand-ins for them), and what Organizations, Ting,
+Interfaces and Apps themselves do with our answers.
