@@ -72,7 +72,7 @@ def check_web(port):
     base = 'http://127.0.0.1:%d' % port
     for path in ('/v1/meta', '/', '/sign-in', '/device', '/interface-authorize'):
         healthy(base + path)
-    status, body = get(base + '/v1/oauth/callback/google')
+    status, body = get(base + '/api/v1/oauth/callback/google')
     assert status == 400 and b'main>a{flex:none' in body and b'id="callback-error"' in body
     for name in ('sdk/v1.js', 'sdk/signin-v1.woff2', manifest['motion_chunk']):
         path = name.replace('.next/static/', '_next/static/')

@@ -73,6 +73,16 @@ impl Browser {
     }
 
     pub async fn call(&mut self, ctx: &TestContext, req: Req) -> Resp {
+        // The real account site strips /api before forwarding to the Rust router. These tests
+        // call that router in-process, so keep the browser-facing URL while applying the same forwarding.
+        let mut req = req;
+        req.uri = if req.uri == "/api/v1" {
+            "/v1".into()
+        } else {
+            req.uri
+                .replacen("/api/v1/", "/v1/", 1)
+                .replacen("/api/v1?", "/v1?", 1)
+        };
         let resp = ctx.call(router(), self.apply(req)).await;
         self.absorb(&resp);
         resp

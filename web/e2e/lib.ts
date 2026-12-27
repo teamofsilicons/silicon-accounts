@@ -54,8 +54,8 @@ const trim = (value: string) => value.replace(/\/+$/, "");
 /** The backend address as accounts-api hands it out (discovery, photos): scripts/dev.sh names it on localhost. */
 export const backendAddress = (env: Env): string => env.api.replace("//127.0.0.1:", "//localhost:");
 
-/** `path` on the account site: the API's own paths (/v1/me) are under /api there, except the providers' callbacks. */
-export const siteAddress = (site: string, path: string): string => `${trim(site)}${/^\/v1\/(?!oauth\/callback\/)/.test(path) ? "/api" : ""}${path}`;
+/** `path` on the account site: every backend path, including provider callbacks, uses the /api/v1 alias. */
+export const siteAddress = (site: string, path: string): string => `${trim(site)}${/^\/v1(?:\/|$)/.test(path) ? "/api" : ""}${path}`;
 
 /** This directory (web/e2e). */
 export const E2E_DIR = dirname(fileURLToPath(import.meta.url));

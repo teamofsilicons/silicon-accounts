@@ -96,7 +96,7 @@ export const journey: Journey = {
       // Bring your own Google: the exact callback to paste, the ID and the secret.
       await google.getByRole("radio", { name: "Bring your own" }).click();
       const callback = (await google.locator('code[aria-label^="Authorized redirect URI: "]').innerText().catch(() => "")).trim();
-      results.check("Bring your own shows the exact authorized redirect URI to paste into Google", callback === `${env.site}/v1/oauth/callback/google`, callback);
+      results.check("Bring your own shows the exact authorized redirect URI to paste into Google", callback === `${env.site}/api/v1/oauth/callback/google`, callback);
       const empty = await saveChanges(page);
       results.check("saving without the client ID and secret is stopped in place, naming both", !empty.saved && /client ID/i.test(empty.text) && /client secret/i.test(empty.text), empty.text.slice(0, 300));
       await google.getByRole("textbox", { name: "Client ID" }).fill(googleId);
@@ -145,7 +145,7 @@ export const journey: Journey = {
       // Bring your own Apple: the domain and return URL to configure, the IDs, and the .p8 key.
       await apple.getByRole("radio", { name: "Bring your own" }).click();
       const appleSteps = (await apple.innerText()).replace(/\s+/g, " ");
-      results.check("Apple's bring-your-own shows the domain and the exact return URL to configure", appleSteps.includes(new URL(env.site).host) && appleSteps.includes(`${env.site}/v1/oauth/callback/apple`), appleSteps.slice(0, 300));
+      results.check("Apple's bring-your-own shows the domain and the exact return URL to configure", appleSteps.includes(new URL(env.site).host) && appleSteps.includes(`${env.site}/api/v1/oauth/callback/apple`), appleSteps.slice(0, 300));
       await apple.getByRole("textbox", { name: "Services ID" }).fill(servicesId);
       await apple.getByRole("textbox", { name: "Team ID" }).fill(teamId.slice(0, 9));
       await apple.getByRole("textbox", { name: "Key ID" }).fill(keyId);

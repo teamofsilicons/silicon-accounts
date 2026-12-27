@@ -103,6 +103,7 @@ class MovingTests(Running, unittest.TestCase):
 
     def test_the_pages_calls_reach_the_api_whole(self):
         for path, there in [('/api/v1/session', '/v1/session'), ('/api/v1/auth/start?x=1', '/v1/auth/start?x=1'), ('/v1/me', '/v1/me'),
+                            ('/api/v1/oauth/callback/apple', '/v1/oauth/callback/apple'),
                             ('/v1/oauth/callback/apple', '/v1/oauth/callback/apple'), ('/.well-known/openid-configuration', '/.well-known/openid-configuration')]:
             self.assertTrue(self.get(path)[1].startswith(f'api {there}|{COOKIES}|Bearer SECRET4|127.0.0.1|'), path)
 

@@ -36,7 +36,7 @@ test("the site forwards /api/v1, the providers' callbacks and /.well-known to th
     [apiPath("/v1/session"), "/v1/session"],
     [apiPath("/v1/ids/available?id=c%3Aada&x=a%2Bb"), "/v1/ids/available?id=c%3Aada&x=a%2Bb"],
     [apiPath("/v1/accounts/by-id/si%3Atools%2Fdeploy"), "/v1/accounts/by-id/si%3Atools%2Fdeploy"],
-    ["/v1/oauth/callback/google?code=1&state=2", "/v1/oauth/callback/google?code=1&state=2"],
+    [apiPath("/v1/oauth/callback/google?code=1&state=2"), "/v1/oauth/callback/google?code=1&state=2"],
     ["/.well-known/openid-configuration", "/.well-known/openid-configuration"],
     ["/.well-known/jwks.json", "/.well-known/jwks.json"],
     ["/.well-known/agent.json", "/.well-known/agent.json"],
@@ -48,6 +48,9 @@ test("the site forwards /api/v1, the providers' callbacks and /.well-known to th
   const apple = await ask("/v1/oauth/callback/apple", { method: "POST", headers: { origin: "https://appleid.apple.com", "content-type": "application/x-www-form-urlencoded" }, body: "code=1&state=2" });
   assert.equal(rewritten(apple), `${BACKEND}/v1/oauth/callback/apple`);
   assert.equal(sent(apple, "origin"), "https://appleid.apple.com");
+  const safeApple = await ask("/api/v1/oauth/callback/apple", { method: "POST", headers: { origin: "https://appleid.apple.com", "content-type": "application/x-www-form-urlencoded" }, body: "code=1&state=2" });
+  assert.equal(rewritten(safeApple), `${BACKEND}/v1/oauth/callback/apple`);
+  assert.equal(sent(safeApple, "origin"), "https://appleid.apple.com");
 });
 
 test("the rest of the API is not on the page address: 404, naming the backend", async () => {

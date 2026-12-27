@@ -236,7 +236,7 @@ async fn google_and_apple_work_against_the_testkit_mock() {
     let callback = location
         .strip_prefix(&public)
         .unwrap_or_else(|| panic!("callback {location} is not on {public}"));
-    assert!(callback.starts_with("/v1/oauth/callback/google?"));
+    assert!(callback.starts_with("/api/v1/oauth/callback/google?"));
     // The browser that started the sign-in follows Google's redirect (with its cookies).
     let r = b.call(&ctx, Req::get(callback)).await;
     assert_eq!(r.status, 302, "{}", String::from_utf8_lossy(&r.body));

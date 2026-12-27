@@ -1,4 +1,5 @@
-//! `GET|POST /v1/oauth/callback/{provider}`: where Google (redirect, GET) and Apple
+//! `GET|POST /api/v1/oauth/callback/{provider}` on the account site (forwarded to the backend
+//! `/v1/oauth/callback/{provider}`): where Google (redirect, GET) and Apple
 //! (form_post, cross-site POST) send the browser back.
 //!
 //! 1. The `state` names the flow and proves this is the answer to its pending leg.
@@ -6,7 +7,8 @@
 //!    carry the flow's binding cookie (`sa_flow`). A Google redirect is a top-level GET, so it
 //!    carries the SameSite=Lax cookie. Apple's form_post is a cross-site POST, which doesn't:
 //!    its answer is parked on the leg and the browser is sent (303) to
-//!    `GET /v1/oauth/callback/{provider}?ticket=…`, a same-site GET that carries the cookie and
+//!    `GET /api/v1/oauth/callback/{provider}?ticket=…` on the account site, a same-site GET that
+//!    carries the cookie and
 //!    is checked the same way. An answer delivered by any other browser is discarded (the leg
 //!    is used up and the flow says why): otherwise a genuine Google or Apple link forwarded to
 //!    a victim would sign the sender's browser in as the victim.
@@ -49,7 +51,9 @@ use sqlx::PgConnection;
 
 use super::id_token::{self, Expectations, ProviderClaims};
 use super::start::{flow_id_of_state, provider_state, unknown_provider};
-use super::{Credential, ProviderClient, apple, callback_url, endpoints, resolve_client};
+use super::{
+    Credential, ProviderClient, apple, callback_path, callback_url, endpoints, resolve_client,
+};
 use crate::flow::model::{
     self, Flow, FlowError, LinkIntent, ParkedAnswer, Pending, PendingSignup, ProviderLeg, Step,
 };
@@ -109,7 +113,8 @@ enum Next {
     Redirect(String),
 }
 
-/// `GET /v1/oauth/callback/{provider}` (Google's redirect, or a parked form_post coming back).
+/// `GET /api/v1/oauth/callback/{provider}` on the site, forwarded to the backend (Google's
+/// redirect, or a parked form_post coming back).
 pub async fn callback_get(
     State(state): State<AppState>,
     meta: ClientMeta,
@@ -122,7 +127,8 @@ pub async fn callback_get(
     handle(&state, &meta, &headers, &provider, params, Via::Get).await
 }
 
-/// `POST /v1/oauth/callback/{provider}` (Apple's form_post).
+/// `POST /api/v1/oauth/callback/{provider}` on the site, forwarded to the backend (Apple's
+/// form_post).
 pub async fn callback_post(
     State(state): State<AppState>,
     meta: ClientMeta,
@@ -248,7 +254,7 @@ async fn receive(
         tx.commit().await?;
         let continuation = local_origin.map_or_else(
             || callback_url(&state.settings, provider),
-            |origin| format!("{origin}/v1/oauth/callback/{}", provider.as_str()),
+            |origin| format!("{origin}{}", callback_path(provider)),
         );
         let location = with_query(&continuation, &[("ticket", Some(&ticket))]);
         return Ok(Next::Continue(location));

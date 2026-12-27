@@ -73,7 +73,7 @@ fn continue_path(ctx: &TestContext, r: &Resp) -> String {
         .strip_prefix(&ctx.state.settings.public_url)
         .unwrap_or_else(|| panic!("{location} is not on the site"));
     assert!(
-        path.starts_with("/v1/oauth/callback/apple?ticket="),
+        path.starts_with("/api/v1/oauth/callback/apple?ticket="),
         "{path}"
     );
     path.to_string()
@@ -135,7 +135,13 @@ async fn google_new_identity_signs_up_with_its_name_and_picture() {
     );
     assert_eq!(
         query_param(&url, "redirect_uri").as_deref(),
-        Some(format!("{}/v1/oauth/callback/google", ctx.state.settings.public_url).as_str())
+        Some(
+            format!(
+                "{}/api/v1/oauth/callback/google",
+                ctx.state.settings.public_url
+            )
+            .as_str()
+        )
     );
     assert_eq!(
         query_param(&url, "scope").as_deref(),
@@ -1255,7 +1261,7 @@ async fn local_frontend_provider_handoff_keeps_binding_and_single_use() {
             assert_eq!(
                 query_param(url, "redirect_uri").unwrap(),
                 format!(
-                    "{}/v1/oauth/callback/{provider}",
+                    "{}/api/v1/oauth/callback/{provider}",
                     ctx.state.settings.public_url
                 )
             );
@@ -1269,7 +1275,7 @@ async fn local_frontend_provider_handoff_keeps_binding_and_single_use() {
             assert_eq!(r.status, 303, "{}", r.json);
             let location = r.headers["location"].to_str().unwrap();
             let path = location.strip_prefix("http://localhost:9100").unwrap();
-            assert!(path.starts_with(&format!("/v1/oauth/callback/{provider}?ticket=")));
+            assert!(path.starts_with(&format!("/api/v1/oauth/callback/{provider}?ticket=")));
             assert!(!location.contains(&code));
             assert!(r.headers.get("set-cookie").is_none());
             let r = if wrong_browser {

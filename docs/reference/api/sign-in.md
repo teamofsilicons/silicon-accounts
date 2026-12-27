@@ -409,20 +409,21 @@ credentials in bring-your-own mode, and ours otherwise. Errors: 404 `unknown_pro
 
 ```json
 {
-  "authorize_url": "https://accounts.google.com/o/oauth2/v2/auth?client_id=…&redirect_uri=https%3A%2F%2Faccounts.teamofsilicons.com%2Fv1%2Foauth%2Fcallback%2Fgoogle&response_type=code&state=…&nonce=…&scope=openid+email+profile&code_challenge=…&code_challenge_method=S256&prompt=select_account"
+  "authorize_url": "https://accounts.google.com/o/oauth2/v2/auth?client_id=…&redirect_uri=https%3A%2F%2Faccounts.teamofsilicons.com%2Fapi%2Fv1%2Foauth%2Fcallback%2Fgoogle&response_type=code&state=…&nonce=…&scope=openid+email+profile&code_challenge=…&code_challenge_method=S256&prompt=select_account"
 }
 ```
 
 ### `GET` / `POST /v1/oauth/callback/{provider}`
 
-Where Google and Apple send the browser back. When you bring your own credentials, register
-`https://accounts.teamofsilicons.com/v1/oauth/callback/google` or `/apple` with the provider.
+The backend route is `/v1/oauth/callback/{provider}`. On the hosted account site, Google and Apple send the
+browser to `/api/v1/oauth/callback/{provider}`, which is forwarded to that backend route. When you bring your own
+credentials, register `https://accounts.teamofsilicons.com/api/v1/oauth/callback/google` or `/apple` with the provider.
 
 The callback verifies the provider's answer (state, PKCE, the `id_token` against the provider's
 keys, issuer, audience, expiry, nonce, a verified email) and answers **302** to
 `{PUBLIC_URL}/authorize/flow/{flow_id}`. The next `GET /v1/flows/{id}` claims the outcome.
 Apple's `form_post` is a cross-site POST without cookies, so we answer it with **303** to
-`GET /v1/oauth/callback/apple?ticket=…`, a same-site request that carries the binding cookie.
+`GET /api/v1/oauth/callback/apple?ticket=…` on the account site, a same-site request that carries the binding cookie.
 
 Only the browser that started the sign-in can deliver the answer. An answer from any other
 browser is discarded (403 `flow_not_bound` page). A malformed `state` is a 400 `invalid_state`

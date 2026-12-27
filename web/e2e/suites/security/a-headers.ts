@@ -323,9 +323,9 @@ export const journey: Journey = {
     // accounts-api's own HTML: the page a provider callback shows when the sign-in can't go on (Google and Apple send
     // the browser there, with whatever the query or form carried).
     const hostileCallbacks: Array<[string, string]> = [
-      ["an unknown provider name carrying markup", `/v1/oauth/callback/${encodeURIComponent("<img src=x onerror=alert(1)>")}?state=x&code=y`],
-      ["a made-up state carrying markup", `/v1/oauth/callback/google?state=${encodeURIComponent('"><script>alert(1)</script>')}&code=y`],
-      ["a provider error carrying markup", `/v1/oauth/callback/apple?state=${encodeURIComponent("<svg onload=alert(1)>")}&error=${encodeURIComponent("<b>x</b>")}&error_description=${encodeURIComponent("<iframe src=//evil.example>")}`],
+      ["an unknown provider name carrying markup", `/api/v1/oauth/callback/${encodeURIComponent("<img src=x onerror=alert(1)>")}?state=x&code=y`],
+      ["a made-up state carrying markup", `/api/v1/oauth/callback/google?state=${encodeURIComponent('"><script>alert(1)</script>')}&code=y`],
+      ["a provider error carrying markup", `/api/v1/oauth/callback/apple?state=${encodeURIComponent("<svg onload=alert(1)>")}&error=${encodeURIComponent("<b>x</b>")}&error_description=${encodeURIComponent("<iframe src=//evil.example>")}`],
     ];
     const callbackFailures: string[] = [];
     for (const [where, url] of [["site", env.site], ["accounts-api", env.api]] as const) {

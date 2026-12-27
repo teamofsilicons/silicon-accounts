@@ -180,6 +180,13 @@ test("the API behind the site: forwarded paths, the visitor's address, and the k
       assert.match(apple.headers.get("set-cookie") ?? "", /^__Host-sa_session=signed-in;/);
       assert.deepEqual([first.received.at(-1)!.url, first.received.at(-1)!.body, first.received.at(-1)!.headers.origin], ["/v1/oauth/callback/apple", "code=one&state=two", "https://appleid.apple.com"]);
       assert.equal((await ask("/v1/oauth/callback/google?code=1&state=2")).status, 303);
+      const safeApple = await ask("/api/v1/oauth/callback/apple", {
+        method: "POST",
+        headers: { origin: "https://appleid.apple.com", "content-type": "application/x-www-form-urlencoded", "sec-fetch-site": "cross-site" },
+        body: "code=one&state=two",
+      });
+      assert.equal(safeApple.status, 303, diagnostics());
+      assert.deepEqual([first.received.at(-1)!.url, first.received.at(-1)!.body, first.received.at(-1)!.headers.origin], ["/v1/oauth/callback/apple", "code=one&state=two", "https://appleid.apple.com"]);
 
       assert.equal((await ask("/.well-known/openid-configuration")).headers.get("x-stand-in"), "first");
       assert.match((await ask("/.well-known/security.txt")).text, /^Contact:/m);
