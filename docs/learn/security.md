@@ -312,3 +312,5 @@ Found a security problem? Report it with `silicon-accounts report "…"` (or `PO
 - [The sign-in flow](sign-in-flow.md): the steps the browser binding protects.
 - [How webhooks work](webhooks.md): delivery and verification.
 - [What we keep, and why](data-we-keep.md): every piece of data we store, how long it stays and who else handles it.
+
+<!-- Trial of the checks. Never merged. -->
