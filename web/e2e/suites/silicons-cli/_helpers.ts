@@ -24,7 +24,7 @@ import { E2E_DIR, json, lastSeq, newContext, randomIp, sleep, sql, siteAddress, 
 export const ROOT = resolve(E2E_DIR, "../..");
 
 /** The report recipients UNDERSTANDING.md names (silicon-accounts report). */
-export const REPORT_RECIPIENTS = ["saketdev12@gmail.com", "shubhastro2@gmail.com", "bugs@teamofsilicons.com"];
+export const REPORT_RECIPIENTS = ["bugs@example.test", "ops@example.test", "team@example.test"];
 
 export type Json = Record<string, unknown>;
 

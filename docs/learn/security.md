@@ -273,8 +273,8 @@ sent to your email or phone also signs you in, so keep those protected too.
   load balancer: a copy that fails is replaced, and more copies start when there's more to do. The
   account site and the developer site run on Vercel. PostgreSQL is one server without a second one
   standing by, so a failure of that server takes the service down until it's back.
-- **Backups.** The database can be brought back to any minute of the last 7 days, so a restore
-  usually loses no more than about the last ten minutes (see
+- **Backups.** The database can be brought back to any minute since its oldest backup, which is at
+  most 14 days old, so a restore usually loses no more than about the last ten minutes (see
   [What we keep](data-we-keep.md#where-it-lives-and-backups)).
 - **Signing keys.** The Ed25519 key that signs access tokens and `id_token`s is never in the
   database. It's kept encrypted in AWS Parameter Store, and the API is given it through its

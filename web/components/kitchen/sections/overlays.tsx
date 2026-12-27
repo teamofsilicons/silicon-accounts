@@ -37,7 +37,7 @@ export function Overlays() {
             <DrawerContent title="Saket Dev" description="briefcase:a8K · signed in 2 minutes ago">
               <DescriptionList>
                 <DescriptionItem label="Id"><span className={styles.mono}>c:saket</span></DescriptionItem>
-                <DescriptionItem label="Email">saketdev12@gmail.com</DescriptionItem>
+                <DescriptionItem label="Email">saketdev@example.com</DescriptionItem>
                 <DescriptionItem label="Shared">Profile, email, timezone</DescriptionItem>
               </DescriptionList>
             </DrawerContent>

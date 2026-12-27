@@ -29,6 +29,7 @@ export function accountsEnvForMocks(urls: MockUrls = {}, credentials: DevCredent
     ACCOUNTS_POSTMARK_API_URL: `${messaging}/postmark`,
     ACCOUNTS_POSTMARK_SERVER_TOKEN: postmark.server_token,
     ACCOUNTS_POSTMARK_FROM: postmark.from,
+    ACCOUNTS_REPORT_RECIPIENTS: 'bugs@example.test,ops@example.test,team@example.test',
     ACCOUNTS_TWILIO_API_URL: `${messaging}/twilio`,
     ACCOUNTS_TWILIO_ACCOUNT_SID: twilio.account_sid,
     ACCOUNTS_TWILIO_AUTH_TOKEN: twilio.auth_token,

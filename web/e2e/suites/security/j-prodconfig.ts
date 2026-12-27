@@ -46,6 +46,7 @@ const accountsApi: Journey = {
       ACCOUNTS_DELIVERY: "providers",
       ACCOUNTS_POSTMARK_SERVER_TOKEN: credentials.messaging.postmark.server_token,
       ACCOUNTS_POSTMARK_API_URL: `${env.messaging}/postmark`,
+      ACCOUNTS_REPORT_RECIPIENTS: "bugs@example.test",
       ACCOUNTS_WORKER_ENABLED: "false",
     };
 

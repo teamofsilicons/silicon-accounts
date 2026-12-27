@@ -73,7 +73,7 @@ export const journey: Journey = {
     const freshKey = await report(7, `sec-${tag()}${tag()}`);
     const forgedReport = await call(`${env.site}/api/v1/reports`, { json: { message: `forged ${runTag}` }, headers: { "x-forwarded-for": `203.0.113.77, ${reportIp}`, "idempotency-key": `sec-${tag()}` } });
     results.check("…neither a new Idempotency-Key nor a forged left-most X-Forwarded-For gets another one through (429)", freshKey.status === 429 && forgedReport.status === 429, `${brief(freshKey)} / ${brief(forgedReport)}`);
-    const recipients = ["saketdev12@gmail.com", "shubhastro2@gmail.com", "bugs@teamofsilicons.com"];
+    const recipients = ["bugs@example.test", "ops@example.test", "team@example.test"];
     const mailed = async () => Promise.all(recipients.map(async to => ((await call<{ items?: unknown[] }>(`${env.messaging}/_messages?to=${encodeURIComponent(to)}&contains=${encodeURIComponent(runTag)}&limit=50`)).body.items ?? []).length));
     let counts = await mailed();
     for (let waited = 0; waited < 40 && counts.some(count => count < 5); waited++) {

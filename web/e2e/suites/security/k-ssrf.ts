@@ -81,6 +81,7 @@ export const journeys: Journey[] = [
           ACCOUNTS_DELIVERY: "providers",
           ACCOUNTS_POSTMARK_SERVER_TOKEN: credentials.messaging.postmark.server_token,
           ACCOUNTS_POSTMARK_API_URL: `${env.messaging}/postmark`,
+          ACCOUNTS_REPORT_RECIPIENTS: "bugs@example.test",
           ACCOUNTS_TWILIO_API_URL: `${env.messaging}/twilio`,
           ACCOUNTS_TWILIO_ACCOUNT_SID: credentials.messaging.twilio.account_sid,
           ACCOUNTS_TWILIO_AUTH_TOKEN: credentials.messaging.twilio.auth_token,

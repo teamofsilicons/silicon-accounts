@@ -48,6 +48,9 @@ pub const DEFAULT_DEVELOPER_URL: &str = endpoints::DEVELOPERS_SITE;
 pub const DEV_SITE_URL: &str = "http://localhost:8590";
 pub const DEV_BACKEND_URL: &str = "http://localhost:8589";
 
+/// Who gets the bug reports outside production unless ACCOUNTS_REPORT_RECIPIENTS says otherwise.
+const DEV_REPORT_RECIPIENT: &str = "bugs@teamofsilicons.com";
+
 /// The developer platform's default outside production: silicon-developers on port 8600
 /// (scripts/dev.sh sets SILICON_DEVELOPERS_URL for stacks on other ports).
 pub const DEV_DEVELOPER_URL: &str = "http://localhost:8600";
@@ -416,7 +419,7 @@ pub struct Settings {
     pub internal_token: Option<SecretString>,
     /// Dedicated service credential for `/v1/internal/interfaces/*` only.
     pub interfaces_internal_token: Option<SecretString>,
-    /// ACCOUNTS_REPORT_RECIPIENTS.
+    /// ACCOUNTS_REPORT_RECIPIENTS: who gets the bug reports. Production has no default.
     pub report_recipients: Vec<String>,
     /// ACCOUNTS_WORKER_ENABLED.
     pub worker_enabled: bool,
@@ -721,11 +724,11 @@ impl Settings {
             .into(),
             internal_token: None,
             interfaces_internal_token: None,
-            report_recipients: vec![
-                "saketdev12@gmail.com".into(),
-                "shubhastro2@gmail.com".into(),
-                "bugs@teamofsilicons.com".into(),
-            ],
+            report_recipients: if prod {
+                Vec::new()
+            } else {
+                vec![DEV_REPORT_RECIPIENT.into()]
+            },
             worker_enabled: true,
             webhook_allow_private: !prod,
             federation_allow_loopback: false,
@@ -1121,13 +1124,20 @@ impl Settings {
         }
         s.report_recipients = r.list(
             "ACCOUNTS_REPORT_RECIPIENTS",
-            "saketdev12@gmail.com,shubhastro2@gmail.com,bugs@teamofsilicons.com",
+            if prod { "" } else { DEV_REPORT_RECIPIENT },
         );
-        for rcpt in s.report_recipients.clone() {
-            if crate::normalize::normalize_email(&rcpt).is_err() {
+        if prod && s.report_recipients.is_empty() {
+            r.problem(
+                "ACCOUNTS_REPORT_RECIPIENTS",
+                "is required in production: who gets the bug reports, email addresses separated by commas",
+            );
+        }
+        for (i, rcpt) in s.report_recipients.iter().enumerate() {
+            if crate::normalize::normalize_email(rcpt).is_err() {
+                // The addresses are private, so the message counts instead of quoting.
                 r.problem(
                     "ACCOUNTS_REPORT_RECIPIENTS",
-                    format!("'{rcpt}' is not a valid email address"),
+                    format!("entry {} is not a valid email address", i + 1),
                 );
             }
         }
@@ -1389,7 +1399,7 @@ mod tests {
         assert!(!s.cookie_secure);
         assert!(s.webhook_allow_private);
         assert_eq!(s.delivery, DeliveryMode::Local);
-        assert_eq!(s.report_recipients.len(), 3);
+        assert_eq!(s.report_recipients, [DEV_REPORT_RECIPIENT]);
         assert!(s.is_allowed_origin("http://localhost:8590"));
         assert!(!s.is_allowed_origin("http://localhost:5190"));
         assert!(s.profile_directory_app_ids.is_empty());
@@ -1497,6 +1507,29 @@ mod tests {
         assert!(vars.contains(&"ACCOUNTS_TOKEN_PEPPER"));
         assert!(vars.contains(&"ACCOUNTS_ENCRYPTION_KEYRING"));
         assert!(vars.contains(&"ACCOUNTS_JWT_PRIVATE_KEY"));
+        assert!(vars.contains(&"ACCOUNTS_REPORT_RECIPIENTS"));
+    }
+
+    #[test]
+    fn report_recipients_are_a_list_and_a_wrong_one_is_not_quoted() {
+        let s = Settings::from_lookup(lookup(&[(
+            "ACCOUNTS_REPORT_RECIPIENTS",
+            "ops@example.com, team@example.com",
+        )]))
+        .expect("valid settings");
+        assert_eq!(s.report_recipients, ["ops@example.com", "team@example.com"]);
+
+        let err = Settings::from_lookup(lookup(&[(
+            "ACCOUNTS_REPORT_RECIPIENTS",
+            "ops@example.com,not-an-address",
+        )]))
+        .expect_err("must refuse");
+        let said = err.to_string();
+        assert!(
+            said.contains("entry 2 is not a valid email address"),
+            "{said}"
+        );
+        assert!(!said.contains("not-an-address"), "{said}");
     }
 
     #[test]
@@ -1549,6 +1582,7 @@ mod tests {
             ),
             ("ACCOUNTS_DELIVERY", "providers"),
             ("ACCOUNTS_POSTMARK_SERVER_TOKEN", "pm-token"),
+            ("ACCOUNTS_REPORT_RECIPIENTS", "ops@example.com"),
         ]))
         .expect("valid production settings");
         assert_eq!(s.developer_url, "https://developers.teamofsilicons.com");
@@ -1716,6 +1750,7 @@ mod tests {
             ),
             ("ACCOUNTS_DELIVERY", "providers"),
             ("ACCOUNTS_POSTMARK_SERVER_TOKEN", "pm-token"),
+            ("ACCOUNTS_REPORT_RECIPIENTS", "ops@example.com"),
             ("ACCOUNTS_FEDERATION_ALLOW_LOOPBACK", "true"),
         ]))
         .expect_err("must refuse");

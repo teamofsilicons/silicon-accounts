@@ -355,9 +355,17 @@ async fn report_messages(ctx: &TestContext) -> Vec<(String, String, String, Stri
     .expect("messages")
 }
 
+async fn three_report_recipients() -> TestContext {
+    let mut settings = Settings::for_tests();
+    settings.report_recipients = ["bugs", "ops", "team"]
+        .map(|name| format!("{name}@example.com"))
+        .into();
+    TestContext::with_settings(settings).await
+}
+
 #[tokio::test]
 async fn reports_mail_every_recipient() {
-    let ctx = TestContext::new().await;
+    let ctx = three_report_recipients().await;
     let pr = "https://github.com/teamofsilicons/silicon-accounts/pull/7";
     let r = send(
         &ctx,
@@ -375,11 +383,7 @@ async fn reports_mail_every_recipient() {
     let to: Vec<&str> = sent.iter().map(|m| m.0.as_str()).collect();
     assert_eq!(
         to,
-        vec![
-            "bugs@teamofsilicons.com",
-            "saketdev12@gmail.com",
-            "shubhastro2@gmail.com"
-        ]
+        ["bugs@example.com", "ops@example.com", "team@example.com"]
     );
     for (_, subject, text, status) in &sent {
         assert_eq!(
@@ -404,7 +408,7 @@ async fn reports_mail_every_recipient() {
 
 #[tokio::test]
 async fn reports_validate_input_and_rate_limit() {
-    let ctx = TestContext::new().await;
+    let ctx = three_report_recipients().await;
     let r = send(
         &ctx,
         Req::post("/v1/reports")
@@ -466,7 +470,7 @@ async fn reports_validate_input_and_rate_limit() {
 
 #[tokio::test]
 async fn signed_in_reports_are_idempotent_and_audited() {
-    let ctx = TestContext::new().await;
+    let ctx = three_report_recipients().await;
     let carbon = ctx.carbon().await;
     let token = ctx.first_party_tokens(&carbon).await.access_token;
     let body = json!({"message": "Rotating an STK twice in a row fails."});

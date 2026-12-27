@@ -8,7 +8,7 @@ import styles from "./parts.module.css";
 const FULL_MAX = 30;
 
 /**
- * A confirm question that shortens on phones, where the full one ("Remove cricketdrop6@gmail.com?") would be cut off
+ * A confirm question that shortens on phones, where the full one ("Remove cricket@example.com?") would be cut off
  * beside Cancel and the confirm button. The row it sits in already names the thing, so the short one ("Remove this
  * email?") loses nothing; on the narrowest phones (up to 374 px) `tiny` ("Remove it?") takes over where given. Only the
  * shown one is read out.
