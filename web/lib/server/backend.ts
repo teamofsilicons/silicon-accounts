@@ -3,7 +3,7 @@
  * cookies stay on this host and the API's Origin check sees this site's own address. proxy.ts asks `forward` first:
  *
  *   /api/v1/*                                     → {backend}/v1/*          every call a page makes (lib/api/http.ts)
- *   /v1/oauth/callback/google, …/apple            → {backend}, same path    Google and Apple send people back here
+ *   /api/v1/oauth/callback/google, …/apple        → {backend}/v1, forwarded like every browser API call
  *   /.well-known/* (but security.txt, our own)    → {backend}, same path    where discovery looks for it
  *   any other /v1/*, /openapi.json                → 404, naming the backend's address
  *
@@ -20,7 +20,7 @@ import { errorResponse } from "./public-response";
 const VISITOR_ADDRESS = "x-accounts-visitor-address";
 const SITE_KEY = "x-accounts-site-key";
 
-/** Provider callbacks registered with Google and Apple on this site's address (Apple's is a form POST). */
+/** Legacy provider callbacks remain accepted locally. New registrations use the /api/v1 alias above. */
 const CALLBACKS = new Set(["/v1/oauth/callback/google", "/v1/oauth/callback/apple"]);
 
 /** The visitor's address as the host (Vercel) tells it, or null. */

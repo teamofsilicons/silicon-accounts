@@ -2,7 +2,7 @@
 // A minimal stand-in for the account site: passes on to accounts-api what the Next.js site passes
 // on, and serves nothing else:
 //   /api/v1/*                 → /v1/*   what the pages call, on their own origin
-//   /v1/oauth/callback/*      → same    where Google and Apple send the browser back
+//   /api/v1/oauth/callback/* → /v1/*  where Google and Apple send the browser back
 //   /.well-known/*            → same    the issuer's documents (security.txt is the site's own)
 // Everything else under /v1 is on the backend's own address only. scripts/dev.sh --web=proxy and
 // scripts/journeys.sh --proxy put it in front of accounts-api to prove the API works behind a proxy
@@ -117,7 +117,7 @@ const server = http.createServer((req, res) => {
   if (targetPath === null) {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end(
-      `Not found: ${path}\n\nThis is scripts/dev-proxy.mjs, a stand-in for the account site that passes on only /api/v1/*, /v1/oauth/callback/* and /.well-known/* to accounts-api at ${target.origin}. Programs call accounts-api itself.\nThe pages are served by the Next.js site (web/): run scripts/dev.sh without --web=proxy once web/ has its Next.js app.\n`,
+      `Not found: ${path}\n\nThis is scripts/dev-proxy.mjs, a stand-in for the account site that passes on only /api/v1/*, legacy /v1/oauth/callback/* and /.well-known/* to accounts-api at ${target.origin}. Programs call accounts-api itself.\nThe pages are served by the Next.js site (web/): run scripts/dev.sh without --web=proxy once web/ has its Next.js app.\n`,
     );
     log(`${req.method} ${path} 404 (not proxied)`);
     return;
@@ -165,7 +165,7 @@ server.on('clientError', (error, socket) => {
 server.listen(port, options.host, () => {
   const address = server.address();
   process.stdout.write(
-    `dev-proxy listening on http://${options.host}:${typeof address === 'object' && address ? address.port : port} → ${target.origin} (/api/v1/*, /v1/oauth/callback/*, /.well-known/*)\n`,
+    `dev-proxy listening on http://${options.host}:${typeof address === 'object' && address ? address.port : port} → ${target.origin} (/api/v1/*, legacy /v1/oauth/callback/*, /.well-known/*)\n`,
   );
 });
 

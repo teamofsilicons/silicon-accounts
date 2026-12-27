@@ -100,7 +100,7 @@ accounts.teamofsilicons.com. The site's own server passes these on to this host 
 | On accounts.teamofsilicons.com | On this host | Why |
 | --- | --- | --- |
 | `/api/v1/*` | `/v1/*` | every call a page makes |
-| `/v1/oauth/callback/google`, `/apple` | the same | the addresses registered with Google and Apple |
+| `/api/v1/oauth/callback/google`, `/apple` | `/v1/oauth/callback/{provider}` | the public addresses registered with Google and Apple |
 | `/.well-known/*`, except `security.txt` | the same | OpenID Connect looks for these at the issuer |
 
 Any other `/v1/*` there is a 404 that names this host. Vercel limits a request body to 4.5 MB; the largest a page sends
@@ -159,7 +159,7 @@ This releases the API. The front ends release themselves (above).
    remove them from the secret.
 5. Verify `https://backend.accounts.teamofsilicons.com/readyz` and `/v1/meta` (`backend_url`, `public_url`),
    discovery on both addresses, developer authentication redirect and real provider flows. Provider console callbacks must include
-   `https://accounts.teamofsilicons.com/v1/oauth/callback/google` and `/apple`.
+   `https://accounts.teamofsilicons.com/api/v1/oauth/callback/google` and `/apple`.
    A redirect reaching a provider is not proof of a completed sign-in.
 
 ### Moving the pages to Vercel

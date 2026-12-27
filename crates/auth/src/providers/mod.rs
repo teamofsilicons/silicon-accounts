@@ -3,7 +3,8 @@
 //! - [`start`]: `POST /v1/flows/{id}/oauth/{provider}` builds the provider's authorize URL
 //!   (state bound to the flow, nonce, PKCE S256 for Google, `response_mode=form_post` for
 //!   Apple) with the app's own client (`mode: byo`) or ours (`mode: managed`).
-//! - [`callback`]: `GET|POST /v1/oauth/callback/{provider}` accepts an answer only from the
+//! - [`callback`]: the site-facing `GET|POST /api/v1/oauth/callback/{provider}` (forwarded to the
+//!   backend's `/v1/oauth/callback/{provider}`) accepts an answer only from the
 //!   browser that started the sign-in (its `sa_flow` cookie; Apple's cookieless form_post
 //!   continues through a same-site 303), exchanges the code, verifies the id_token
 //!   ([`id_token`]) and resolves the identity (known identity → its account; verified email of
@@ -91,11 +92,15 @@ pub fn endpoints(settings: &Settings, provider: Provider) -> Endpoints {
     }
 }
 
-/// Where the provider sends the browser back: `{PUBLIC_URL}/v1/oauth/callback/{provider}`. It is on
-/// the account site, which passes it on to this service, because the answer sets the sign-in cookie
-/// and that cookie belongs to the site.
+/// The public-site path that forwards a provider answer to the backend. Keeping this on the account
+/// site preserves the host-only flow cookie while avoiding the site's blocked legacy API path.
+pub fn callback_path(provider: Provider) -> String {
+    format!("/api/v1/oauth/callback/{}", provider.as_str())
+}
+
+/// Where the provider sends the browser back: `{PUBLIC_URL}/api/v1/oauth/callback/{provider}`.
 pub fn callback_url(settings: &Settings, provider: Provider) -> String {
-    settings.page(&format!("/v1/oauth/callback/{}", provider.as_str()))
+    settings.page(&callback_path(provider))
 }
 
 /// A provider request that got no answer at all (connection refused or dropped, TLS failure,

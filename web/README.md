@@ -123,7 +123,7 @@ site (its cookies, and the API's Origin check, need one origin), and the site's 
 | Path | Served by |
 | --- | --- |
 | `/api/v1/*` | the API's `/v1/*` (`{backend}/v1/*`): every call a page makes. Pages write the API's own path (`/v1/me`); `apiPath` in `lib/api/http.ts` puts `/api` in front |
-| `/v1/oauth/callback/google`, `/v1/oauth/callback/apple` | the same path on the API: the addresses registered with Google and Apple. This step sets the sign-in cookie, so it stays on this host |
+| `/api/v1/oauth/callback/google`, `/api/v1/oauth/callback/apple` | the public aliases forwarded to the API's `/v1/oauth/callback/{provider}` route. These are the addresses registered with Google and Apple |
 | `/.well-known/*` (but `security.txt`) | the same path on the API: discovery is looked for on the page address (the token issuer) |
 | any other `/v1/*`, `/openapi.json` | 404, naming the backend's address |
 | `/`, signed out | the public landing page, server-rendered with no client providers (see "The public landing page") |

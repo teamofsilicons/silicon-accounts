@@ -92,7 +92,7 @@ export const journeys: Journey[] = [
       }
 
       // Location, Origin and X-Forwarded-For through the site. A provider's callback lands on the site's
-      // /v1/oauth/callback/{provider}, and accounts-api answers it with a 302 to the flow page.
+      // /api/v1/oauth/callback/{provider}, and accounts-api answers it with a 302 to the flow page.
       {
         const context = await auditContext(ctx.browser);
         const page = await context.newPage();
@@ -100,13 +100,13 @@ export const journeys: Journey[] = [
         await page.goto(await hostedLink(env, page, "briefcase"));
         await page.getByRole("button", { name: "Continue with Google" }).click({ timeout: 30_000 });
         await page.waitForURL(new RegExp(env.oidc.replace(/[.:/]/g, "\\$&")), { timeout: 30_000 });
-        const callback = page.waitForResponse(response => new URL(response.url()).pathname === "/v1/oauth/callback/google", { timeout: 30_000 });
+        const callback = page.waitForResponse(response => new URL(response.url()).pathname === "/api/v1/oauth/callback/google", { timeout: 30_000 });
         await page.locator('#new-identity input[name="_auto"]').fill(`uxa.loc.${tag()}@gmail.test`);
         await page.locator('#new-identity input[name="_name"]').fill("Location Check");
         await page.locator('#new-identity button[data-action="use-another"]').click();
         const answer = await callback.catch(() => null);
         const location = answer?.headers()["location"] ?? "";
-        results.check("note 5: the API's absolute Location passes through the site unchanged (Google's callback → 302 to the flow page)", !!answer && answer.status() >= 300 && answer.status() < 400 && location.startsWith(`${env.site}/authorize/flow/`) && answer.url().startsWith(`${env.site}/v1/oauth/callback/google`), `${answer?.status()} ${answer?.url().slice(0, 80)} → ${location.slice(0, 120)}`);
+        results.check("note 5: the API's absolute Location passes through the site unchanged (Google's callback → 302 to the flow page)", !!answer && answer.status() >= 300 && answer.status() < 400 && location.startsWith(`${env.site}/authorize/flow/`) && answer.url().startsWith(`${env.site}/api/v1/oauth/callback/google`), `${answer?.status()} ${answer?.url().slice(0, 80)} → ${location.slice(0, 120)}`);
         await context.close();
       }
       const foreign = await owner.page.request.patch(`${env.site}/api/v1/me`, { headers: { "content-type": "application/json", origin: "https://evil.example" }, data: { display_name: "Not me" } });
