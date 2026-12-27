@@ -5,7 +5,7 @@ name: Test the website
 # Starts only by hand for now. To run it on pull requests and on main, put these back above workflow_dispatch:
 #   pull_request:
 #   push:
-#     branches: [main]
+#     branches: [staging]
 on:
   workflow_dispatch:
 
