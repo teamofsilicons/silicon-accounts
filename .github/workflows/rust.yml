@@ -1,11 +1,13 @@
 name: Test the Rust services and packages
 
+# Every pull request starts this, because main requires "Rust checks" and a required check that never starts blocks a
+# pull request for ever. "What changed" then skips the tests when they aren't concerned. Its list and `paths:` below are
+# the same. The command line contains crates/cli/docs, and a test reads .env.example, so both count.
 on:
   pull_request:
-    paths: ["crates/**", "migrations/**", "vendor/**", "testkit/**", "Cargo.*", "rust-toolchain.toml", "deny.toml", ".github/workflows/rust.yml", "!**/*.md"]
   push:
     branches: [main, next/pods]
-    paths: ["crates/**", "migrations/**", "vendor/**", "testkit/**", "Cargo.*", "rust-toolchain.toml", "deny.toml", ".github/workflows/rust.yml", "!**/*.md"]
+    paths: ["crates/**", "migrations/**", "vendor/**", "testkit/**", "Cargo.*", "rust-toolchain.toml", "deny.toml", ".env.example", ".github/workflows/rust.yml"]
   workflow_dispatch:
 
 permissions:
@@ -16,7 +18,33 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changed:
+    name: What changed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      rust: ${{ steps.look.outputs.rust }}
+    steps:
+      # A pull request is checked as the merge it would make. Its first parent is main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: look
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          # When in doubt, and when git can't tell, everything is tested.
+          rust=true
+          if [ "$EVENT" = pull_request ] && git diff --quiet HEAD^1 HEAD -- crates migrations vendor testkit \
+            'Cargo.*' rust-toolchain.toml deny.toml .env.example .github/workflows/rust.yml; then
+            rust=false
+          fi
+          echo "rust=$rust" | tee -a "$GITHUB_OUTPUT"
+
   test:
+    needs: changed
+    if: needs.changed.outputs.rust == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     services:
@@ -65,6 +93,8 @@ jobs:
 
   advisories:
     name: Known security warnings
+    needs: changed
+    if: needs.changed.outputs.rust == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -74,3 +104,20 @@ jobs:
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
           command: check advisories
+
+  # The one check of this file that main requires. It always ends: green when nothing here is concerned, red when a job
+  # above failed or was stopped. GitHub alone counts a job as passed that was skipped because another one failed.
+  # Whoever renames it must rename it in the rule for main too.
+  passed:
+    name: Rust checks
+    needs: [changed, test, advisories]
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          JOBS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$JOBS"
+          jq -e 'if .changed.outputs.rust == "false" then .changed.result == "success"
+            else all(.result == "success") end' <<< "$JOBS"

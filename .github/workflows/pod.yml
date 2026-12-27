@@ -2,6 +2,9 @@ name: Pod
 
 # Every change of the backend builds its image once and runs all backend tests with it. Nothing is
 # uploaded but GitHub's own build cache. The Rust tests are in rust.yml.
+# Every pull request starts this, because main requires "Pod checks" and a required check that never starts blocks a
+# pull request for ever. "What changed" then skips the build when it isn't concerned. Its list and `paths:` below are
+# the same.
 on:
   push:
     branches: [main, next/pods]
@@ -10,10 +13,6 @@ on:
       ".dockerignore", "deploy/pods/**", ".github/workflows/pod.yml", "!**/*.md",
     ]
   pull_request:
-    paths: [
-      "crates/**", "migrations/**", "vendor/**", "Cargo.*", "rust-toolchain.toml", "Dockerfile",
-      ".dockerignore", "deploy/pods/**", ".github/workflows/pod.yml", "!**/*.md",
-    ]
 
 permissions:
   contents: read
@@ -23,7 +22,33 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changed:
+    name: What changed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      pod: ${{ steps.look.outputs.pod }}
+    steps:
+      # A pull request is checked as the merge it would make. Its first parent is main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: look
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          # When in doubt, and when git can't tell, the image is built and tested.
+          pod=true
+          if [ "$EVENT" = pull_request ] && git diff --quiet HEAD^1 HEAD -- crates migrations vendor 'Cargo.*' \
+            rust-toolchain.toml Dockerfile .dockerignore deploy/pods .github/workflows/pod.yml ':!*.md'; then
+            pod=false
+          fi
+          echo "pod=$pod" | tee -a "$GITHUB_OUTPUT"
+
   pod:
+    needs: changed
+    if: needs.changed.outputs.pod == 'true'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
     env:
@@ -45,3 +70,20 @@ jobs:
         run: deploy/pods/two-copies.sh "$IMAGE" start
       - name: All backend tests
         run: deploy/pods/test.sh "$IMAGE"
+
+  # The one check of this file that main requires. It always ends: green when nothing here is concerned, red when a job
+  # above failed or was stopped. GitHub alone counts a job as passed that was skipped because another one failed.
+  # Whoever renames it must rename it in the rule for main too.
+  passed:
+    name: Pod checks
+    needs: [changed, pod]
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          JOBS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$JOBS"
+          jq -e 'if .changed.outputs.pod == "false" then .changed.result == "success"
+            else all(.result == "success") end' <<< "$JOBS"
