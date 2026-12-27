@@ -4,7 +4,7 @@ name: Pod
 # uploaded but GitHub's own build cache. The Rust tests are in rust.yml.
 on:
   push:
-    branches: [main, next/pods]
+    branches: [staging, next/pods]
     paths: [
       "crates/**", "migrations/**", "vendor/**", "Cargo.*", "rust-toolchain.toml", "Dockerfile",
       ".dockerignore", "deploy/pods/**", ".github/workflows/pod.yml", "!**/*.md",

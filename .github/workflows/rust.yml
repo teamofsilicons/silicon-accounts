@@ -5,7 +5,7 @@ on:
     branches: [staging]
     paths: ["crates/**", "migrations/**", "vendor/**", "testkit/**", "Cargo.*", "rust-toolchain.toml", "deny.toml", ".github/workflows/rust.yml", "!**/*.md"]
   push:
-    branches: [main, next/pods]
+    branches: [staging, next/pods]
     paths: ["crates/**", "migrations/**", "vendor/**", "testkit/**", "Cargo.*", "rust-toolchain.toml", "deny.toml", ".github/workflows/rust.yml", "!**/*.md"]
   workflow_dispatch:
 
