@@ -39,10 +39,10 @@ fn carbon_device_login_prints_the_code_and_signs_in() {
     assert_eq!(json["authenticated"], true);
     assert_eq!(json["kind"], "carbon");
     assert_eq!(json["id"], "c:saket");
-    let authorize = mock.requests("POST", "/v1/device/authorize");
+    let authorize = mock.requests("POST", "/device/authorize");
     assert!(authorize[0].1.contains("ci box"), "label is sent");
     assert_eq!(
-        mock.count("POST", "/v1/oauth/token"),
+        mock.count("POST", "/oauth/token"),
         2,
         "one pending poll, then tokens"
     );
@@ -197,7 +197,7 @@ fn silicon_self_create_saves_the_request_and_waits_for_the_custodian() {
             0o600
         );
     }
-    let sent = mock.requests("POST", "/v1/silicons");
+    let sent = mock.requests("POST", "/silicons");
     let body: Value = serde_json::from_str(&sent[0].1).unwrap();
     assert_eq!(body["id"], "si:scout", "the si: prefix is added");
     assert_eq!(
@@ -227,11 +227,11 @@ fn silicon_self_create_saves_the_request_and_waits_for_the_custodian() {
         .assert()
         .success()
         .stdout(predicate::str::contains("sarq_").not());
-    let bindings = mock.requests("PUT", "/v1/silicons/requests/req-1/ting-session");
+    let bindings = mock.requests("PUT", "/silicons/requests/req-1/ting-session");
     assert_eq!(bindings.len(), 1);
     assert_eq!(bindings[0].0.as_deref(), Some("Bearer sarq_poll"));
     assert_eq!(
-        unrelated.count("PUT", "/v1/silicons/requests/req-1/ting-session"),
+        unrelated.count("PUT", "/silicons/requests/req-1/ting-session"),
         0
     );
 
@@ -349,7 +349,7 @@ fn a_signed_in_carbon_creates_a_silicon_as_custodian() {
     let created = stdout_json(&output);
     assert_eq!(created["stk"], STK);
     assert_eq!(created["silicon"]["status"], "active");
-    let sent = mock.requests("POST", "/v1/me/silicons");
+    let sent = mock.requests("POST", "/me/silicons");
     assert_eq!(sent[0].0.as_deref(), Some("Bearer at-carbon"));
 
     env.cmd()
@@ -398,7 +398,7 @@ fn app_import_waits_and_shows_first_errors() {
         job["first_errors"][0]["messages"][0]["code"],
         "missing_identifier"
     );
-    let uploads = mock.requests("POST", "/v1/apps/briefcase/imports");
+    let uploads = mock.requests("POST", "/apps/briefcase/imports");
     assert!(
         uploads[0].1.starts_with("email,name"),
         "the CSV is sent as-is"
@@ -420,7 +420,7 @@ fn app_import_waits_and_shows_first_errors() {
         .assert()
         .code(2)
         .stderr(predicate::str::contains("--format"));
-    assert_eq!(mock.count("POST", "/v1/apps/briefcase/imports"), 1);
+    assert_eq!(mock.count("POST", "/apps/briefcase/imports"), 1);
 }
 
 /// A file over the 50 MB import limit gets the precise refusal (exit 2, payload_too_large,
@@ -541,7 +541,7 @@ fn app_import_refuses_files_over_50_mb_before_sending_anything() {
     assert!(error["details"]["size_bytes"].as_u64().unwrap() > LIMIT);
 
     assert_eq!(
-        mock.count("POST", "/v1/apps/briefcase/imports"),
+        mock.count("POST", "/apps/briefcase/imports"),
         0,
         "no import was uploaded"
     );
@@ -636,7 +636,7 @@ fn app_webhook_set_keeps_the_secret_after_the_first_time() {
             .and(predicate::str::contains("whsec_").not()),
         );
     let (_, body) = mock
-        .requests("PUT", "/v1/apps/briefcase/webhook")
+        .requests("PUT", "/apps/briefcase/webhook")
         .pop()
         .unwrap();
     assert_eq!(
@@ -688,7 +688,7 @@ fn app_subscriptions_pick_updates_and_destinations() {
     .success()
     .stdout(predicate::str::contains("whsec_sub"));
     let (_, body) = mock
-        .requests("POST", "/v1/apps/briefcase/subscriptions")
+        .requests("POST", "/apps/briefcase/subscriptions")
         .pop()
         .unwrap();
     assert_eq!(
@@ -710,7 +710,7 @@ fn app_subscriptions_pick_updates_and_destinations() {
     assert!(output.status.success());
     assert_eq!(stdout_json(&output)["status"], "paused");
     let (_, body) = mock
-        .requests("POST", "/v1/apps/briefcase/subscriptions")
+        .requests("POST", "/apps/briefcase/subscriptions")
         .pop()
         .unwrap();
     assert_eq!(
@@ -721,7 +721,7 @@ fn app_subscriptions_pick_updates_and_destinations() {
         .assert()
         .success();
     let (_, body) = mock
-        .requests("POST", "/v1/apps/briefcase/subscriptions")
+        .requests("POST", "/apps/briefcase/subscriptions")
         .pop()
         .unwrap();
     assert_eq!(
@@ -730,7 +730,7 @@ fn app_subscriptions_pick_updates_and_destinations() {
     );
 
     // Mistakes are caught before anything is sent.
-    let before = mock.count("POST", "/v1/apps/briefcase/subscriptions");
+    let before = mock.count("POST", "/apps/briefcase/subscriptions");
     app(&["subscription", "create", "webhook"])
         .assert()
         .code(2)
@@ -746,7 +746,7 @@ fn app_subscriptions_pick_updates_and_destinations() {
     .code(2)
     .stderr(predicate::str::contains("id_change"));
     assert_eq!(
-        mock.count("POST", "/v1/apps/briefcase/subscriptions"),
+        mock.count("POST", "/apps/briefcase/subscriptions"),
         before
     );
     app(&["subscription", "update", "sub-1"])
@@ -765,7 +765,7 @@ fn app_subscriptions_pick_updates_and_destinations() {
     .assert()
     .success();
     let (_, body) = mock
-        .requests("PATCH", "/v1/apps/briefcase/subscriptions/sub-1")
+        .requests("PATCH", "/apps/briefcase/subscriptions/sub-1")
         .pop()
         .unwrap();
     assert_eq!(
@@ -782,7 +782,7 @@ fn app_subscriptions_pick_updates_and_destinations() {
         .stdout(predicate::str::contains("ev-ping"));
     app(&["subscription", "delete", "sub-1"]).assert().success();
     assert_eq!(
-        mock.count("DELETE", "/v1/apps/briefcase/subscriptions/sub-1"),
+        mock.count("DELETE", "/apps/briefcase/subscriptions/sub-1"),
         1
     );
 }

@@ -28,7 +28,7 @@ const ab: any = app_verification.body;
 console.log(`  timings ${JSON.stringify(ab.timings)}`);
 check(ab.proofs?.remind?.receiving_app === 'remind' && ab.proofs?.waveform?.receiving_app === 'waveform' && ab.proofs.remind.proof_id !== ab.proofs.waveform.proof_id, 'commit made two proofs: one for remind, one for waveform', ab.proofs);
 check(app_verification.status === 200 && ab.ok === true && ab.results?.remind?.verification?.valid === true && ab.results?.waveform?.verification?.valid === true, 'remind and waveform each verified their own proof', ab);
-const multi: any = await accounts.app('commit').request('POST', '/v1/proofs/app-verification', { json: { audiences: ['remind', 'waveform'] } });
+const multi: any = await accounts.app('commit').request('POST', '/proofs/app-verification', { json: { audiences: ['remind', 'waveform'] } });
 check(multi.status === 422 && multi.body?.error?.code === 'app_verification_single_app', 'a proof for several apps at once is refused (app_verification_single_app)', multi.body);
 
 section('non-audience verification → exactly {valid:false, expires_at:null}');

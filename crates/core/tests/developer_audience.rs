@@ -1,5 +1,5 @@
 //! Developer platform tokens (`aud = developer`): they act for the Carbon they belong to only
-//! on `GET /v1/me`, `GET /v1/session`, `GET /v1/me/owned-apps` and the owner routes of apps
+//! on `GET /me`, `GET /session`, `GET /me/owned-apps` and the owner routes of apps
 //! (`AppOrOwner`); everything else answers 401 `token_wrong_audience`.
 
 use accounts_core::http::{AccountAuth, AppOrOwner, CarbonAuth, request_id};
@@ -13,30 +13,30 @@ use serde_json::json;
 fn router() -> Router<AppState> {
     Router::new()
         .route(
-            "/v1/me",
+            "/me",
             get(|a: AccountAuth| async move { Json(json!({"uuid": a.uuid()})) })
                 .patch(|a: AccountAuth| async move { Json(json!({"uuid": a.uuid()})) }),
         )
         .route(
-            "/v1/session",
+            "/session",
             get(|a: AccountAuth| async move { Json(json!({"uuid": a.uuid()})) }),
         )
         .route(
-            "/v1/me/owned-apps",
+            "/me/owned-apps",
             get(|a: CarbonAuth| async move { Json(json!({"uuid": a.uuid()})) }),
         )
         .route(
-            "/v1/me/emails",
+            "/me/emails",
             get(|a: CarbonAuth| async move { Json(json!({"uuid": a.uuid()})) }),
         )
         .route(
-            "/v1/ids/available",
+            "/ids/available",
             get(|a: Option<AccountAuth>| async move {
                 Json(json!({"uuid": a.map(|a| a.account.uuid)}))
             }),
         )
         .route(
-            "/v1/apps/{app_id}/thing",
+            "/apps/{app_id}/thing",
             get(|a: AppOrOwner| async move {
                 Json(json!({"app_id": a.app.app_id, "actor": a.history_actor()}))
             })
@@ -56,13 +56,13 @@ async fn developer_tokens_read_identity_and_manage_owned_apps_only() {
         .await
         .access_token;
 
-    for path in ["/v1/me", "/v1/session", "/v1/me/owned-apps"] {
+    for path in ["/me", "/session", "/me/owned-apps"] {
         let r = ctx.call(router(), Req::get(path).bearer(&dev)).await;
         assert_eq!(r.status, 200, "{path}: {}", r.json);
         assert_eq!(r.json["uuid"], owner.uuid, "{path}");
     }
     // Every owner route of an app the Carbon owns, reads and writes.
-    let path = format!("/v1/apps/{}/thing", owned.app_id);
+    let path = format!("/apps/{}/thing", owned.app_id);
     let r = ctx.call(router(), Req::get(&path).bearer(&dev)).await;
     assert_eq!(r.status, 200, "{}", r.json);
     assert_eq!(r.json["actor"], owner.uuid);
@@ -72,7 +72,7 @@ async fn developer_tokens_read_identity_and_manage_owned_apps_only() {
     let r = ctx
         .call(
             router(),
-            Req::get(&format!("/v1/apps/{}/thing", theirs.app_id)).bearer(&dev),
+            Req::get(&format!("/apps/{}/thing", theirs.app_id)).bearer(&dev),
         )
         .await;
     assert_eq!(r.status, 403);
@@ -80,9 +80,9 @@ async fn developer_tokens_read_identity_and_manage_owned_apps_only() {
 
     // Everything else is refused precisely, even where auth is optional.
     for req in [
-        Req::patch("/v1/me").json(json!({"display_name": "x"})),
-        Req::get("/v1/me/emails"),
-        Req::get("/v1/ids/available?id=c:x"),
+        Req::patch("/me").json(json!({"display_name": "x"})),
+        Req::get("/me/emails"),
+        Req::get("/ids/available?id=c:x"),
     ] {
         let r = ctx.call(router(), req.bearer(&dev)).await;
         assert_eq!(r.status, 401, "{}", r.json);
@@ -99,12 +99,12 @@ async fn developer_tokens_read_identity_and_manage_owned_apps_only() {
         assert_eq!(r.json["error"]["details"]["aud"], "developer");
     }
     let r = ctx
-        .call(router(), Req::patch("/v1/me").bearer(&dev).json(json!({})))
+        .call(router(), Req::patch("/me").bearer(&dev).json(json!({})))
         .await;
     assert!(
         r.json["error"]["message"]
             .as_str()
-            .is_some_and(|m| m.contains("PATCH /v1/me")),
+            .is_some_and(|m| m.contains("PATCH /me")),
         "names the refused route: {}",
         r.json
     );
@@ -112,9 +112,9 @@ async fn developer_tokens_read_identity_and_manage_owned_apps_only() {
     // First-party tokens keep working everywhere; other apps' tokens nowhere.
     let fp = ctx.first_party_tokens(&owner).await.access_token;
     for req in [
-        Req::get("/v1/me"),
-        Req::patch("/v1/me").json(json!({})),
-        Req::get("/v1/me/emails"),
+        Req::get("/me"),
+        Req::patch("/me").json(json!({})),
+        Req::get("/me/emails"),
         Req::get(&path),
     ] {
         let r = ctx.call(router(), req.bearer(&fp)).await;
@@ -125,7 +125,7 @@ async fn developer_tokens_read_identity_and_manage_owned_apps_only() {
         .await
         .access_token;
     let r = ctx
-        .call(router(), Req::get("/v1/me").bearer(&app_token))
+        .call(router(), Req::get("/me").bearer(&app_token))
         .await;
     assert_eq!(r.status, 401);
     assert_eq!(r.error_code(), Some("token_wrong_audience"));
@@ -137,7 +137,7 @@ async fn developer_tokens_read_identity_and_manage_owned_apps_only() {
         r.json
     );
     let r = ctx
-        .call(router(), Req::get("/v1/me/emails").bearer(&app_token))
+        .call(router(), Req::get("/me/emails").bearer(&app_token))
         .await;
     assert!(
         r.json["error"]["message"]
@@ -164,7 +164,7 @@ async fn developer_tokens_read_identity_and_manage_owned_apps_only() {
     .await
     .expect("revoke");
     drop(conn);
-    let r = ctx.call(router(), Req::get("/v1/me").bearer(&dev)).await;
+    let r = ctx.call(router(), Req::get("/me").bearer(&dev)).await;
     assert_eq!(r.error_code(), Some("token_revoked"));
 }
 
@@ -178,7 +178,7 @@ async fn developer_portal_coauthors_have_the_same_app_boundary_as_owners() {
         .tokens_for(&author, accounts_core::DEVELOPER_APP_ID, &[Scope::Profile])
         .await
         .access_token;
-    let path = format!("/v1/apps/{}/thing", app.app_id);
+    let path = format!("/apps/{}/thing", app.app_id);
     let response = ctx.call(router(), Req::post(&path).bearer(&token)).await;
     assert_eq!(response.status, 403, "{}", response.json);
     let mut conn = ctx.conn().await;

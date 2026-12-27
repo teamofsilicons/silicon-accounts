@@ -46,7 +46,7 @@ export const journey: Journey = {
     const { env, results, browser } = ctx;
     const context = await newContext(browser);
     const page = await context.newPage();
-    results.watch(page, "intents", [/status of 400 \(Bad Request\) @ https?:\/\/[^ ]+\/v1\/flows\b/]);
+    results.watch(page, "intents", [/status of 400 \(Bad Request\) @ https?:\/\/[^ ]+\/flows\b/]);
 
     // briefcase: its sign-in and sign-up pages.
     const signinHref = await startAtApp(env, page, "briefcase");

@@ -3,12 +3,12 @@
 //!
 //! | endpoint | who | what |
 //! |---|---|---|
-//! | `POST /v1/silicons/{id}/keys` | the Silicon, or its custodian | `{"public_key", "name"?}` → 201 the key |
-//! | `GET /v1/silicons/{id}/keys` | the same | `{"items": [key…], "next_cursor": null}`, live first, each group newest first, revoked ones too |
-//! | `DELETE /v1/silicons/{id}/keys/{key_id}` | the same | 204: the key stops working and the sign-ins it started end |
+//! | `POST /silicons/{id}/keys` | the Silicon, or its custodian | `{"public_key", "name"?}` → 201 the key |
+//! | `GET /silicons/{id}/keys` | the same | `{"items": [key…], "next_cursor": null}`, live first, each group newest first, revoked ones too |
+//! | `DELETE /silicons/{id}/keys/{key_id}` | the same | 204: the key stops working and the sign-ins it started end |
 //!
 //! `{id}` is the Silicon's si:id or uuid. Anyone else gets 404 `silicon_not_found`. At most
-//! [`MAX_KEYS_PER_SILICON`] live keys. Signing in: `POST /v1/silicons/login`
+//! [`MAX_KEYS_PER_SILICON`] live keys. Signing in: `POST /silicons/login`
 //! `{"assertion": "<JWT>"}` (see `login`), or the token endpoint's
 //! `urn:ietf:params:oauth:grant-type:jwt-bearer` grant.
 
@@ -69,7 +69,7 @@ pub(crate) struct AddKeyBody {
     name: Option<String>,
 }
 
-/// `POST /v1/silicons/{id}/keys`.
+/// `POST /silicons/{id}/keys`.
 pub(crate) async fn add(
     State(state): State<AppState>,
     me: AccountAuth,
@@ -134,7 +134,7 @@ pub(crate) async fn add(
                 silicon.display_id()
             ),
         )
-        .hint("Revoke a key it no longer uses (DELETE /v1/silicons/{id}/keys/{key_id}), then add this one."));
+        .hint("Revoke a key it no longer uses (DELETE /silicons/{id}/keys/{key_id}), then add this one."));
     }
     let existing: Option<Uuid> = sqlx::query_scalar(
         "select id from silicon_keys where silicon_uuid = $1 and public_key = $2 and revoked_at is null",
@@ -175,7 +175,7 @@ pub(crate) async fn add(
     Ok((StatusCode::CREATED, Json(row.view())))
 }
 
-/// `GET /v1/silicons/{id}/keys`.
+/// `GET /silicons/{id}/keys`.
 pub(crate) async fn list(
     State(state): State<AppState>,
     me: AccountAuth,
@@ -193,7 +193,7 @@ pub(crate) async fn list(
     Ok(Json(json!({"items": items, "next_cursor": Value::Null})))
 }
 
-/// `DELETE /v1/silicons/{id}/keys/{key_id}`.
+/// `DELETE /silicons/{id}/keys/{key_id}`.
 pub(crate) async fn revoke(
     State(state): State<AppState>,
     me: AccountAuth,
@@ -205,7 +205,7 @@ pub(crate) async fn revoke(
             "key_not_found",
             format!("No key '{}' belongs to this Silicon.", key_id.trim()),
         )
-        .hint("List its keys with GET /v1/silicons/{id}/keys.")
+        .hint("List its keys with GET /silicons/{id}/keys.")
     };
     let id = Uuid::parse_str(key_id.trim()).map_err(|_| not_found())?;
     let mut tx = state.db.begin().await?;

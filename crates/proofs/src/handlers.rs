@@ -44,7 +44,7 @@ fn no_store(mut response: Response) -> Response {
 
 // ---- issue -----------------------------------------------------------------------------------
 
-/// `POST /v1/proofs/user-verification` (app, IDEMPOTENT).
+/// `POST /proofs/user-verification` (app, IDEMPOTENT).
 pub async fn issue_user_verification(
     State(state): State<AppState>,
     auth: AppAuth,
@@ -55,7 +55,7 @@ pub async fn issue_user_verification(
     let scope = idempotency::scope(
         &format!("app:{}", auth.app.app_id),
         "POST",
-        "/v1/proofs/user-verification",
+        "/proofs/user-verification",
     );
     let issuer = Issuer::app(&auth.app, meta.ip.as_deref());
     let response = idempotency::run(&state, key.as_deref(), &scope, &body, true, || async {
@@ -66,7 +66,7 @@ pub async fn issue_user_verification(
     Ok(no_store(response))
 }
 
-/// `POST /v1/proofs/app-verification` (app, IDEMPOTENT).
+/// `POST /proofs/app-verification` (app, IDEMPOTENT).
 pub async fn issue_app_verification(
     State(state): State<AppState>,
     auth: AppAuth,
@@ -77,21 +77,21 @@ pub async fn issue_app_verification(
     let scope = idempotency::scope(
         &format!("app:{}", auth.app.app_id),
         "POST",
-        "/v1/proofs/app-verification",
+        "/proofs/app-verification",
     );
     let issuer = Issuer::app(&auth.app, meta.ip.as_deref());
     let response = idempotency::run(&state, key.as_deref(), &scope, &body, true, || async {
         let proof =
-            issue::app_verification(&state, &issuer, &body, "/v1/proofs/app-verification").await?;
+            issue::app_verification(&state, &issuer, &body, "/proofs/app-verification").await?;
         Ok((StatusCode::CREATED, serde_json::to_value(&proof)?))
     })
     .await?;
     Ok(no_store(response))
 }
 
-/// `POST /v1/apps/{app_id}/proofs/app-verification` (app-or-owner, IDEMPOTENT): the app's App verification page (on
+/// `POST /apps/{app_id}/proofs/app-verification` (app-or-owner, IDEMPOTENT): the app's App verification page (on
 /// developers.teamofsilicons.com, through the owner's session). Same body and response as
-/// `POST /v1/proofs/app-verification`.
+/// `POST /proofs/app-verification`.
 pub async fn issue_app_verification_for_app(
     State(state): State<AppState>,
     who: AppOrOwner,
@@ -107,7 +107,7 @@ pub async fn issue_app_verification_for_app(
     let scope = idempotency::scope(
         &caller,
         "POST",
-        &format!("/v1/apps/{}/proofs/app-verification", who.app.app_id),
+        &format!("/apps/{}/proofs/app-verification", who.app.app_id),
     );
     let issuer = Issuer {
         app: &who.app,
@@ -115,7 +115,7 @@ pub async fn issue_app_verification_for_app(
         actor_id,
         ip: meta.ip.as_deref(),
     };
-    let endpoint = format!("/v1/apps/{}/proofs/app-verification", who.app.app_id);
+    let endpoint = format!("/apps/{}/proofs/app-verification", who.app.app_id);
     let response = idempotency::run(&state, key.as_deref(), &scope, &body, true, || async {
         let proof = issue::app_verification(&state, &issuer, &body, &endpoint).await?;
         Ok((StatusCode::CREATED, serde_json::to_value(&proof)?))
@@ -126,7 +126,7 @@ pub async fn issue_app_verification_for_app(
 
 // ---- refresh ---------------------------------------------------------------------------------
 
-/// `POST /v1/proofs/refresh` (the issuing app). An optional `Idempotency-Key` makes a retried
+/// `POST /proofs/refresh` (the issuing app). An optional `Idempotency-Key` makes a retried
 /// refresh replay its first answer (for 10 minutes) instead of tripping reuse detection.
 pub async fn refresh(
     State(state): State<AppState>,
@@ -149,7 +149,7 @@ pub async fn refresh(
     let scope = idempotency::scope(
         &format!("app:{}", auth.app.app_id),
         "POST",
-        "/v1/proofs/refresh",
+        "/proofs/refresh",
     );
     let response = idempotency::run(&state, key.as_deref(), &scope, &body, true, || async {
         let proof = crate::refresh::refresh(
@@ -168,7 +168,7 @@ pub async fn refresh(
 
 // ---- verify ----------------------------------------------------------------------------------
 
-/// `POST /v1/proofs/verify` (the verifying app, which must be the proof's receiving app).
+/// `POST /proofs/verify` (the verifying app, which must be the proof's receiving app).
 ///
 /// One indexed query (plus the cached credential check of the extractor). Valid →
 /// `{"valid":true,"proof_id","kind","expires_at","issuing_app","receiving_app","user","scopes"}`;
@@ -267,7 +267,7 @@ fn parse_proof_id(raw: &str) -> Result<Uuid, ApiError> {
 
 fn proof_not_found(message: String) -> ApiError {
     ApiError::not_found("proof_not_found", message)
-        .hint("List the proofs you can see (GET /v1/apps/{app_id}/proofs for an app, GET /v1/me/proofs for an account) to find the right proof_id.")
+        .hint("List the proofs you can see (GET /apps/{app_id}/proofs for an app, GET /me/proofs for an account) to find the right proof_id.")
 }
 
 /// 404 for a proof token / proof refresh token that matches no stored token. Besides a typo or
@@ -287,7 +287,7 @@ fn unknown_proof_token(field: &str) -> ApiError {
         "proof_not_found",
         format!("No proof has this {field}: {why}."),
     )
-    .hint("Revoke by proof_id instead (from the issue response or GET /v1/apps/{app_id}/proofs); a proof whose tokens were deleted can't be used any more anyway.")
+    .hint("Revoke by proof_id instead (from the issue response or GET /apps/{app_id}/proofs); a proof whose tokens were deleted can't be used any more anyway.")
 }
 
 /// Revokes `family` (if still live) and writes the audit entry. Returns whether this call
@@ -356,7 +356,7 @@ fn check_prefix(field: &str, token: &str, expected: &str, noun: &str) -> Result<
     Err(ApiError::validation(f))
 }
 
-/// `POST /v1/proofs/revoke` (the issuing app): `{"proof_id"}` or `{"proof_token"}` or
+/// `POST /proofs/revoke` (the issuing app): `{"proof_id"}` or `{"proof_token"}` or
 /// `{"proof_refresh_token"}` → 204. Revoking an already revoked proof is a no-op (204).
 pub async fn revoke(
     State(state): State<AppState>,
@@ -428,7 +428,7 @@ pub async fn revoke(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `DELETE /v1/apps/{app_id}/proofs/{proof_id}` (app-or-owner) → 204.
+/// `DELETE /apps/{app_id}/proofs/{proof_id}` (app-or-owner) → 204.
 pub async fn revoke_app_proof(
     State(state): State<AppState>,
     who: AppOrOwner,
@@ -466,7 +466,7 @@ pub async fn revoke_app_proof(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `DELETE /v1/me/proofs/{proof_id}` (session): revoke a user verification proof issued on your behalf → 204.
+/// `DELETE /me/proofs/{proof_id}` (session): revoke a user verification proof issued on your behalf → 204.
 pub async fn revoke_my_proof(
     State(state): State<AppState>,
     me: AccountAuth,
@@ -487,7 +487,7 @@ pub async fn revoke_my_proof(
                 "No User verification with id {id} was issued on behalf of {}.",
                 me.account.display_id()
             ))
-            .hint("List your proofs with GET /v1/me/proofs (or `silicon-accounts proofs list`)."));
+            .hint("List your proofs with GET /me/proofs (or `silicon-accounts proofs list`)."));
         }
     };
     revoke_family(
@@ -541,7 +541,7 @@ fn parse_status(s: &str) -> ProofStatus {
     }
 }
 
-/// `GET /v1/apps/{app_id}/proofs` (app-or-owner): proofs the app issued, newest first.
+/// `GET /apps/{app_id}/proofs` (app-or-owner): proofs the app issued, newest first.
 pub async fn list_app_proofs(
     State(state): State<AppState>,
     who: AppOrOwner,
@@ -601,7 +601,7 @@ pub(crate) fn app_item(r: store::AppProofRow) -> AppProofItem {
     }
 }
 
-/// `GET /v1/me/proofs` (session): User verification proofs issued on the signed-in account's behalf.
+/// `GET /me/proofs` (session): User verification proofs issued on the signed-in account's behalf.
 pub async fn list_my_proofs(
     State(state): State<AppState>,
     me: AccountAuth,

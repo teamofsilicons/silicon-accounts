@@ -626,7 +626,7 @@ export function buildFakeApps(credentials: DevCredentials, base: string = FAKE_A
   });
   return {
     _comment:
-      'Fake apps standing in for Silicon Apps (generated from testkit/src/fake-apps/definitions.ts by `pnpm -C testkit gen:apps`; do not edit by hand). Same shape as the POST /v1/internal/apps/sync body. Extra per-app fields for the testkit: webhook_url, webhook_secret, testkit. Development-only secrets.',
+      'Fake apps standing in for Silicon Apps (generated from testkit/src/fake-apps/definitions.ts by `pnpm -C testkit gen:apps`; do not edit by hand). Same shape as the POST /internal/apps/sync body. Extra per-app fields for the testkit: webhook_url, webhook_secret, testkit. Development-only secrets.',
     version: 1,
     fake_app_server: base,
     apps,

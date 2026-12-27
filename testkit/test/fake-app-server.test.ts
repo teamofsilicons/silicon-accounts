@@ -49,9 +49,9 @@ describe('fake-app-server', () => {
     const iframe = new URL(attr(html, /<iframe id="signin-iframe"[^>]*>/, 'src') ?? '');
     assert.equal(iframe.pathname, '/embed/v1/buttons');
     assert.notEqual(iframe.searchParams.get('state'), hosted.searchParams.get('state'));
-    assert.equal(attr(html, /<script src="[^"]*\/sdk\/v1\.js"[^>]*>/, 'data-app-id'), 'briefcase');
-    assert.equal(attr(html, /<script src="[^"]*\/sdk\/v1\.js"[^>]*>/, 'data-target'), '#silicon-accounts');
-    assert.ok(attr(html, /<script src="[^"]*\/sdk\/v1\.js"[^>]*>/, 'data-state'));
+    assert.equal(attr(html, /<script src="[^"]*\/sdk\\.js"[^>]*>/, 'data-app-id'), 'briefcase');
+    assert.equal(attr(html, /<script src="[^"]*\/sdk\\.js"[^>]*>/, 'data-target'), '#silicon-accounts');
+    assert.ok(attr(html, /<script src="[^"]*\/sdk\\.js"[^>]*>/, 'data-state'));
     // The app's own buttons: Create an account (intent=signup) and direct "Continue with …"
     // buttons in its method order, each its own sign-in; never a login_hint.
     const signup = new URL(attr(html, /<a id="signup-hosted"[^>]*>/, 'href') ?? '');

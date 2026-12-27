@@ -5,7 +5,7 @@
 //!
 //! The client must be able to send its whole body and then read the answer. An answer followed
 //! by closing the connection while the client still uploads makes the client's TCP stack reset
-//! the connection: the client (or a proxy in front of the API, such as the account site's /v1
+//! the connection: the client (or a proxy in front of the API, such as the account site's /api
 //! rewrite) then gets EPIPE / ECONNRESET instead of the answer.
 
 use std::net::SocketAddr;
@@ -245,10 +245,10 @@ async fn a_declared_body_over_the_limit_is_read_before_the_413() {
     // Photo route (2 MB): one byte over, and the sizes a client may really send; the import
     // route (50 MB): 51 MB. Every try, a fresh connection.
     let cases: Vec<(&str, usize, usize)> = vec![
-        ("/v1/me/photo", 2 * MIB + 1, 8),
-        ("/v1/me/photo", 4 * MIB, 3),
-        ("/v1/me/photo", 8 * MIB, 3),
-        ("/v1/apps/some-app/imports", 51 * MIB, 2),
+        ("/me/photo", 2 * MIB + 1, 8),
+        ("/me/photo", 4 * MIB, 3),
+        ("/me/photo", 8 * MIB, 3),
+        ("/apps/some-app/imports", 51 * MIB, 2),
     ];
     for (path, size, tries) in cases {
         let body = vec![b'a'; size];
@@ -282,7 +282,7 @@ async fn a_declared_body_over_the_limit_is_read_before_the_413() {
             // The whole body was read, so the connection stays usable.
             assert_ne!(answer.header("connection"), Some("close"));
             stream
-                .write_all(b"GET /v1/meta HTTP/1.1\r\nhost: localhost\r\n\r\n")
+                .write_all(b"GET /meta HTTP/1.1\r\nhost: localhost\r\n\r\n")
                 .await
                 .expect("second request");
             let mut buf = Vec::new();
@@ -300,8 +300,8 @@ async fn expect_100_continue_gets_the_413_without_being_asked_for_the_body() {
     let ctx = TestContext::new().await;
     let addr = serve(&ctx).await;
     for (path, size) in [
-        ("/v1/apps/some-app/imports", 51 * MIB),
-        ("/v1/me/photo", 2 * MIB + 1),
+        ("/apps/some-app/imports", 51 * MIB),
+        ("/me/photo", 2 * MIB + 1),
     ] {
         let mut stream = connect(addr).await;
         let head = post_head(
@@ -343,14 +343,14 @@ async fn expect_100_continue_gets_the_413_without_being_asked_for_the_body() {
 
 #[tokio::test]
 async fn expect_100_continue_from_a_proxy_that_sends_the_body_anyway() {
-    // Proxies such as the account site's /v1 rewrite forward `Expect: 100-continue` but stream
+    // Proxies such as the account site's /api rewrite forward `Expect: 100-continue` but stream
     // the body at once without waiting for 100 Continue.
     let ctx = TestContext::new().await;
     let addr = serve(&ctx).await;
     for (path, size, tries) in [
-        ("/v1/me/photo", 2 * MIB + 1, 6),
-        ("/v1/me/photo", 8 * MIB, 2),
-        ("/v1/apps/some-app/imports", 51 * MIB, 2),
+        ("/me/photo", 2 * MIB + 1, 6),
+        ("/me/photo", 8 * MIB, 2),
+        ("/apps/some-app/imports", 51 * MIB, 2),
     ] {
         let body = vec![b'a'; size];
         for attempt in 0..tries {
@@ -395,7 +395,7 @@ async fn a_body_declared_over_64_mb_that_a_proxy_forwards_in_part_gets_the_413()
         if expect {
             extra.push(("expect", "100-continue".to_string()));
         }
-        let head = post_head("/v1/apps/some-app/imports", &extra);
+        let head = post_head("/apps/some-app/imports", &extra);
         let started = Instant::now();
         let exchange = within(
             "partly forwarded import",
@@ -438,7 +438,7 @@ async fn an_upload_refused_before_its_body_was_read_still_gets_its_answer() {
     for attempt in 0..6 {
         let mut stream = connect(addr).await;
         let head = post_head(
-            "/v1/me/photo",
+            "/me/photo",
             &[
                 ("content-type", "image/png".to_string()),
                 ("content-length", body.len().to_string()),
@@ -467,7 +467,7 @@ async fn a_streamed_body_past_the_limit_gets_the_413_after_the_upload() {
     for attempt in 0..4 {
         let mut stream = connect(addr).await;
         let head = post_head(
-            "/v1/me/photo",
+            "/me/photo",
             &[
                 ("authorization", format!("Bearer {token}")),
                 ("content-type", "image/png".to_string()),

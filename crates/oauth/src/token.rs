@@ -1,4 +1,4 @@
-//! `POST /v1/oauth/token`: every grant, RFC 6749 errors.
+//! `POST /oauth/token`: every grant, RFC 6749 errors.
 
 use std::time::Instant;
 
@@ -81,7 +81,7 @@ impl Grant {
             JWT_BEARER_GRANT_TYPE => return Ok(Grant::JwtBearer),
             TOKEN_EXCHANGE_GRANT_TYPE => return Ok(Grant::TokenExchange),
             "client_credentials" => {
-                " Silicon Accounts doesn't issue app-only access tokens: one app proves itself to another with an App verification proof (POST /v1/proofs/app-verification)."
+                " Silicon Accounts doesn't issue app-only access tokens: one app proves itself to another with an App verification proof (POST /proofs/app-verification)."
             }
             "password" => {
                 " Carbons never hand their credentials to apps: send them through the hosted sign-in (/authorize). Silicons get a short-lived token with `silicon-accounts login --app <app_id>` and the app exchanges it with grant_type=urn:silicon:params:oauth:grant-type:slt."
@@ -118,7 +118,7 @@ pub(crate) struct Trace {
     pub(crate) retry_after: Option<u64>,
 }
 
-/// `POST /v1/oauth/token`.
+/// `POST /oauth/token`.
 pub(crate) async fn token(
     State(state): State<AppState>,
     meta: ClientMeta,
@@ -193,7 +193,7 @@ async fn handle(
     if grant == Grant::TokenExchange {
         if client.app.app_id != FIRST_PARTY_APP_ID {
             return Err(OAuthError::unauthorized_client(format!(
-                "grant_type={TOKEN_EXCHANGE_GRANT_TYPE} signs a Silicon into Silicon Accounts itself with a trusted outside token: send client_id={FIRST_PARTY_APP_ID} (or no client at all). To act for an account at another app, get a User verification proof (POST /v1/proofs/user-verification)."
+                "grant_type={TOKEN_EXCHANGE_GRANT_TYPE} signs a Silicon into Silicon Accounts itself with a trusted outside token: send client_id={FIRST_PARTY_APP_ID} (or no client at all). To act for an account at another app, get a User verification proof (POST /proofs/user-verification)."
             )));
         }
         let response = grants::federated::exchange(state, &params, meta, trace).await?;
@@ -255,7 +255,7 @@ async fn issue(
             // A Silicon's own sign-in to Silicon Accounts: first-party tokens only.
             if client.app.app_id != FIRST_PARTY_APP_ID {
                 return Err(OAuthError::unauthorized_client(format!(
-                    "grant_type={JWT_BEARER_GRANT_TYPE} signs a Silicon into Silicon Accounts itself: send client_id={FIRST_PARTY_APP_ID}. To act for an account at another app, get a User verification proof (POST /v1/proofs/user-verification)."
+                    "grant_type={JWT_BEARER_GRANT_TYPE} signs a Silicon into Silicon Accounts itself: send client_id={FIRST_PARTY_APP_ID}. To act for an account at another app, get a User verification proof (POST /proofs/user-verification)."
                 )));
             }
             let assertion = opt(params.assertion.as_deref()).ok_or_else(|| {
@@ -280,7 +280,7 @@ async fn issue(
     }
 }
 
-/// A key-signed assertion is the credential `POST /v1/silicons/login` takes too, so it counts
+/// A key-signed assertion is the credential `POST /silicons/login` takes too, so it counts
 /// against the same limit, in the same bucket: 60 Silicon sign-in attempts per minute per
 /// address across both endpoints (core's `rate_limit::SILICON_LOGIN_BUCKET`). Every attempt
 /// counts, before the client or the assertion is checked. Over it: 429 `rate_limited` with
@@ -369,7 +369,7 @@ async fn require_device_client(state: &AppState, client: &ClientAuth) -> Result<
         return Ok(());
     }
     Err(OAuthError::unauthorized_client(format!(
-        "grant_type={DEVICE_CODE_GRANT_TYPE} is not turned on for the app '{}'. An app lets its own command-line tool sign Carbons in with a code once it sets \"device_flow\": true in its sign-in setup (PATCH /v1/apps/{{app_id}}/signin-config); until then it signs accounts in through /authorize.",
+        "grant_type={DEVICE_CODE_GRANT_TYPE} is not turned on for the app '{}'. An app lets its own command-line tool sign Carbons in with a code once it sets \"device_flow\": true in its sign-in setup (PATCH /apps/{{app_id}}/signin-config); until then it signs accounts in through /authorize.",
         client.app.app_id
     )))
 }
@@ -396,7 +396,7 @@ mod tests {
         assert_eq!(e.error, "unsupported_grant_type");
         assert!(
             e.description.contains("App verification proof")
-                && e.description.contains("/v1/proofs/app-verification"),
+                && e.description.contains("/proofs/app-verification"),
             "{}",
             e.description
         );

@@ -1,9 +1,9 @@
 /**
- * The fetch wrapper every endpoint goes through: same-origin (this site forwards /api/v1 to the API), cookies included,
+ * The fetch wrapper every endpoint goes through: same-origin (this site forwards /api to the API), cookies included,
  * JSON in and out, errors mapped to ApiError (message + hint), Idempotency-Key support, headers set once for every
  * request (the telemetry opt-out) and a 401 hook so the shell can send people to sign in.
  *
- * Callers name the API's own paths (/v1/me); `apiPath` is the one place that turns them into this site's (/api/v1/me).
+ * Callers name the API's own paths (/me); `apiPath` is the one place that turns them into this site's (/api/me).
  *
  * Framework-free: the TanStack Query hooks (lib/query) and any plain code call these functions.
  */
@@ -51,7 +51,7 @@ export function setApiHeader(name: string, value: string | null): void {
   else globalHeaders.set(name, value);
 }
 
-/** This site's address for an API path: /v1/me → /api/v1/me (lib/server/backend.ts forwards it). */
+/** This site's address for an API path. */
 export const apiPath = (path: string): string => `/api${path}`;
 
 /** A fresh Idempotency-Key (1..200 chars). Keep it for the retries of one logical action. */
@@ -106,7 +106,7 @@ let renderedProfile: string | undefined;
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const method = options.method ?? (options.body !== undefined || options.raw !== undefined ? "POST" : "GET");
   const headers: Record<string, string> = { Accept: "application/json", ...Object.fromEntries(globalHeaders), ...options.headers };
-  if (renderedProfile && !options.auth && (path === "/v1/me" || path.startsWith("/v1/me/") || path.startsWith("/v1/session/"))) {
+  if (renderedProfile && !options.auth && (path === "/me" || path.startsWith("/me/") || path.startsWith("/session/"))) {
     headers["X-Accounts-Profile"] = renderedProfile;
   }
   let body: BodyInit | undefined;
@@ -142,7 +142,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     if (error.status === 401 && !options.quiet401) config.onUnauthenticated?.(error);
     throw error;
   }
-  if (typeof window !== "undefined" && path === "/v1/session" && !options.auth) {
+  if (typeof window !== "undefined" && path === "/session" && !options.auth) {
     const profile = (parsed as { account?: { uuid?: string } } | null)?.account?.uuid;
     if (profile && renderedProfile && renderedProfile !== profile) window.location.replace("/");
     else if (profile) renderedProfile = profile;

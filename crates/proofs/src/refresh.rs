@@ -1,4 +1,4 @@
-//! `POST /v1/proofs/refresh`: rotation with reuse detection, the same logic as sign-in refresh
+//! `POST /proofs/refresh`: rotation with reuse detection, the same logic as sign-in refresh
 //! tokens. Every use marks the presented refresh token used and returns a new proof token plus
 //! the next refresh token; presenting a used refresh token again revokes the whole proof.
 
@@ -50,7 +50,7 @@ pub async fn refresh(
                 "The proof refresh token is not known: it is mistyped, it belongs to another environment, or its proof was revoked or expired more than {ENDED_PROOF_RETENTION_DAYS} days ago (every token of a proof is deleted then)."
             ),
         )
-        .hint("Send the proof_refresh_token (sapr_…) from the latest issue or refresh response of this proof. If the proof ended, issue a new one (POST /v1/proofs/user-verification or POST /v1/proofs/app-verification)."));
+        .hint("Send the proof_refresh_token (sapr_…) from the latest issue or refresh response of this proof. If the proof ended, issue a new one (POST /proofs/user-verification or POST /proofs/app-verification)."));
     };
     if token.kind != "refresh" {
         return Err(invalid_refresh(
@@ -245,9 +245,9 @@ pub async fn refresh(
 fn reissue_hint(kind: ProofKind) -> &'static str {
     match kind {
         ProofKind::UserVerification => {
-            "Issue a new proof with POST /v1/proofs/user-verification (the account must still be signed into your app)."
+            "Issue a new proof with POST /proofs/user-verification (the account must still be signed into your app)."
         }
-        ProofKind::AppVerification => "Issue a new proof with POST /v1/proofs/app-verification.",
+        ProofKind::AppVerification => "Issue a new proof with POST /proofs/app-verification.",
     }
 }
 
@@ -272,7 +272,7 @@ fn grant_ended(
     let who = who(grant);
     let mut e = ApiError::gone("proof_revoked", message)
         .hint(format!(
-            "User verifications end with the grant they were issued under. Once {who} signs into '{issuing_app}' again, issue a new proof with POST /v1/proofs/user-verification."
+            "User verifications end with the grant they were issued under. Once {who} signs into '{issuing_app}' again, issue a new proof with POST /proofs/user-verification."
         ))
         .detail("proof_id", proof_id.to_string())
         .detail("reason", reason);
@@ -355,7 +355,7 @@ fn check_grant(grant: &GrantState, issuing_app: &str, proof_id: &str) -> Result<
             ),
         )
         .hint(format!(
-            "Once {who} signs into '{issuing_app}' again, issue a new proof with POST /v1/proofs/user-verification."
+            "Once {who} signs into '{issuing_app}' again, issue a new proof with POST /proofs/user-verification."
         ))
         .detail("proof_id", proof_id.to_string())
         .detail("reason", revoke_reason::SIGN_IN_EXPIRED));

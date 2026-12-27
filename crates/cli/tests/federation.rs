@@ -47,7 +47,7 @@ fn a_ci_job_signs_in_with_its_token_from_a_variable() {
         !session.to_string().contains("eyJ.ci.ok"),
         "the outside token itself is never stored"
     );
-    let form = &mock.requests("POST", "/v1/oauth/token")[0].1;
+    let form = &mock.requests("POST", "/oauth/token")[0].1;
     assert!(form.contains("grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange"));
     assert!(form.contains("client_id=silicon-accounts"));
 
@@ -73,7 +73,7 @@ fn a_ci_job_signs_in_with_its_token_from_a_variable() {
         String::from_utf8_lossy(&output.stdout).trim(),
         "eyJ.identity.sig"
     );
-    let body = &mock.requests("POST", "/v1/me/identity-tokens")[0].1;
+    let body = &mock.requests("POST", "/me/identity-tokens")[0].1;
     let body: Value = serde_json::from_str(body).unwrap();
     assert_eq!(body["audience"], "sts.amazonaws.com");
     assert_eq!(body["ttl_seconds"], 900);

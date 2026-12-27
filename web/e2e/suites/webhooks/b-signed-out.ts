@@ -34,11 +34,11 @@ export const journey: Journey = {
       const session = await signIntoApp(ctx, carbon, APP);
       const since = Date.now();
       const after = await seq();
-      must("revoke the refresh token", await appCall(env, APP, "POST", "/v1/oauth/revoke", { form: { token: session.refreshToken } }), 200);
+      must("revoke the refresh token", await appCall(env, APP, "POST", "/oauth/revoke", { form: { token: session.refreshToken } }), 200);
       await expectSignedOut("app_revoked (refresh token)", carbon.uuid, "app_revoked", since, after);
-      const refresh = await appCall<{ error?: string }>(env, APP, "POST", "/v1/oauth/token", { form: { grant_type: "refresh_token", refresh_token: session.refreshToken } });
+      const refresh = await appCall<{ error?: string }>(env, APP, "POST", "/oauth/token", { form: { grant_type: "refresh_token", refresh_token: session.refreshToken } });
       results.check("app_revoked: the revoked refresh token no longer works (invalid_grant)", refresh.status === 400 && refresh.body.error === "invalid_grant", `${refresh.status} ${JSON.stringify(refresh.body).slice(0, 200)}`);
-      const otherApp = await appCall(env, "briefcase", "POST", "/v1/oauth/revoke", { form: { token: session.refreshToken } });
+      const otherApp = await appCall(env, "briefcase", "POST", "/oauth/revoke", { form: { token: session.refreshToken } });
       checkEq(results, "another app presenting this app's token revokes nothing and tells nobody", { status: otherApp.status, events: (await storedEvents(env, { account: carbon.uuid, afterMs: since - 1 })).length }, { status: 200, events: 1 });
     }
 
@@ -48,7 +48,7 @@ export const journey: Journey = {
       const session = await signIntoApp(ctx, carbon, APP);
       const since = Date.now();
       const after = await seq();
-      must("revoke the access token", await appCall(env, APP, "POST", "/v1/oauth/revoke", { form: { token: session.accessToken } }), 200);
+      must("revoke the access token", await appCall(env, APP, "POST", "/oauth/revoke", { form: { token: session.accessToken } }), 200);
       await expectSignedOut("app_revoked (access token)", carbon.uuid, "app_revoked", since, after);
     }
 
@@ -56,14 +56,14 @@ export const journey: Journey = {
     {
       const carbon = await newCarbon(ctx, "reuse");
       const session = await signIntoApp(ctx, carbon, APP);
-      const rotated = must("refresh once", await appCall<{ refresh_token: string }>(env, APP, "POST", "/v1/oauth/token", { form: { grant_type: "refresh_token", refresh_token: session.refreshToken } }), 200).body;
+      const rotated = must("refresh once", await appCall<{ refresh_token: string }>(env, APP, "POST", "/oauth/token", { form: { grant_type: "refresh_token", refresh_token: session.refreshToken } }), 200).body;
       checkEq(results, "refresh_token_reuse: a normal refresh tells the app nothing", (await storedEvents(env, { account: carbon.uuid })).length, 0);
       const since = Date.now();
       const after = await seq();
-      const reused = await appCall<{ error?: string; error_description?: string }>(env, APP, "POST", "/v1/oauth/token", { form: { grant_type: "refresh_token", refresh_token: session.refreshToken } });
+      const reused = await appCall<{ error?: string; error_description?: string }>(env, APP, "POST", "/oauth/token", { form: { grant_type: "refresh_token", refresh_token: session.refreshToken } });
       results.check("refresh_token_reuse: the used refresh token is refused (invalid_grant)", reused.status === 400 && reused.body.error === "invalid_grant", `${reused.status} ${reused.body.error_description ?? ""}`);
       await expectSignedOut("refresh_token_reuse", carbon.uuid, "refresh_token_reuse", since, after);
-      const rotatedNow = await appCall<{ error?: string }>(env, APP, "POST", "/v1/oauth/token", { form: { grant_type: "refresh_token", refresh_token: rotated.refresh_token } });
+      const rotatedNow = await appCall<{ error?: string }>(env, APP, "POST", "/oauth/token", { form: { grant_type: "refresh_token", refresh_token: rotated.refresh_token } });
       results.check("refresh_token_reuse: the whole family is revoked, the newest refresh token included", rotatedNow.status === 400 && rotatedNow.body.error === "invalid_grant", String(rotatedNow.status));
     }
 
@@ -73,14 +73,14 @@ export const journey: Journey = {
       const session = await signIntoApp(ctx, carbon, APP);
       const since = Date.now();
       const after = await seq();
-      const again = await appCall<{ error?: string }>(env, APP, "POST", "/v1/oauth/token", { form: { grant_type: "authorization_code", code: session.code, redirect_uri: session.redirectUri, code_verifier: session.codeVerifier } });
+      const again = await appCall<{ error?: string }>(env, APP, "POST", "/oauth/token", { form: { grant_type: "authorization_code", code: session.code, redirect_uri: session.redirectUri, code_verifier: session.codeVerifier } });
       results.check("authorization_code_reuse: the used code is refused (invalid_grant)", again.status === 400 && again.body.error === "invalid_grant", String(again.status));
       await expectSignedOut("authorization_code_reuse", carbon.uuid, "authorization_code_reuse", since, after);
-      const refresh = await appCall<{ error?: string }>(env, APP, "POST", "/v1/oauth/token", { form: { grant_type: "refresh_token", refresh_token: session.refreshToken } });
+      const refresh = await appCall<{ error?: string }>(env, APP, "POST", "/oauth/token", { form: { grant_type: "refresh_token", refresh_token: session.refreshToken } });
       results.check("authorization_code_reuse: the tokens that code gave are revoked", refresh.status === 400 && refresh.body.error === "invalid_grant", String(refresh.status));
       // Signed out, not removed: the membership is active and the app still hears of changes.
       const since2 = Date.now();
-      must("rename", await carbon.visitor.call("PATCH", "/v1/me", { json: { display_name: `WH Out ${uid()}` } }), 200);
+      must("rename", await carbon.visitor.call("PATCH", "/me", { json: { display_name: `WH Out ${uid()}` } }), 200);
       checkEq(results, "after a sign-out the membership is still active: the app still gets account.updated", (await storedEvents(env, { account: carbon.uuid, type: "account.updated", afterMs: since2 - 1 })).map(row => row.target_id), [APP]);
     }
   },

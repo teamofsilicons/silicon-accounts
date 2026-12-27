@@ -23,12 +23,12 @@ async fn the_discovery_document_describes_every_endpoint() {
     assert_eq!(d["authorization_endpoint"], format!("{site}/authorize"));
     assert_eq!(d["service_documentation"], ctx.state.settings.docs_url);
     for (field, path) in [
-        ("token_endpoint", "/v1/oauth/token"),
-        ("userinfo_endpoint", "/v1/userinfo"),
+        ("token_endpoint", "/oauth/token"),
+        ("userinfo_endpoint", "/userinfo"),
         ("jwks_uri", "/.well-known/jwks.json"),
-        ("revocation_endpoint", "/v1/oauth/revoke"),
-        ("introspection_endpoint", "/v1/oauth/introspect"),
-        ("device_authorization_endpoint", "/v1/device/authorize"),
+        ("revocation_endpoint", "/oauth/revoke"),
+        ("introspection_endpoint", "/oauth/introspect"),
+        ("device_authorization_endpoint", "/device/authorize"),
     ] {
         assert_eq!(d[field], format!("{base}{path}"), "{field}");
     }

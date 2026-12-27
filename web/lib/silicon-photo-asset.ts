@@ -19,7 +19,7 @@ function readableUrl(src: string): string | null {
   if (src.startsWith("data:image/")) return src; // The development card lab's legacy upload.
   try {
     const url = new URL(src);
-    return /^\/v1\/photos\/[0-9a-f-]{36}$/.test(url.pathname) ? apiPath(url.pathname) : null;
+    return /^\/photos\/[0-9a-f-]{36}$/.test(url.pathname) ? apiPath(url.pathname) : null;
   } catch { return null; }
 }
 

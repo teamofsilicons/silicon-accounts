@@ -16,7 +16,7 @@ related:
 
 These are the headers and JSON fields we send in a webhook request. Apps hear about changes to their users. Silicon account notifications use [Ting](../../start/silicon-notifications.md).
 
-Set an app's URL with [`PUT /v1/apps/{app_id}/webhook`](apps.md#put-v1appsapp_idwebhook). To build a handler, follow [Webhooks](../../start/webhooks.md); [How webhooks work](../../learn/webhooks.md) explains delivery and retries.
+Set an app's URL with [`PUT /apps/{app_id}/webhook`](apps.md#put-appsapp_idwebhook). To build a handler, follow [Webhooks](../../start/webhooks.md); [How webhooks work](../../learn/webhooks.md) explains delivery and retries.
 
 An example delivery, signed with the made-up secret `whsec_example-only-not-a-real-secret`:
 
@@ -119,14 +119,14 @@ A replay keeps the `event_id` and the payload, goes to the **current** URL signe
 
 | Who | List | One delivery | Replay |
 |---|---|---|---|
-| an app (or one of its authors) | [`GET /v1/apps/{app_id}/webhook/deliveries`](apps.md#get-v1appsapp_idwebhookdeliveries) | `GET /v1/apps/{app_id}/webhook/deliveries/{delivery_id}` | [`POST /v1/apps/{app_id}/webhook/replay`](apps.md#post-v1appsapp_idwebhookreplay) |
+| an app (or one of its authors) | [`GET /apps/{app_id}/webhook/deliveries`](apps.md#get-appsapp_idwebhookdeliveries) | `GET /apps/{app_id}/webhook/deliveries/{delivery_id}` | [`POST /apps/{app_id}/webhook/replay`](apps.md#post-appsapp_idwebhookreplay) |
 
 A replay never sends an app the data of an account that removed its access or was deleted:
 it is skipped as `membership_inactive` or `account_deleted`, with `payload_redacted: true`.
 
 ## Event stream
 
-### `GET /v1/events/stream`
+### `GET /events/stream`
 
 App events, pushed over one long HTTP response as
 [Server-Sent Events](https://html.spec.whatwg.org/multipage/server-sent-events.html), so you don't
@@ -134,7 +134,7 @@ need a public URL to hear about changes. Each event's `data` is exactly the body
 
 | Who | Auth | Gets |
 |---|---|---|
-| an app | `Authorization: Basic base64(app_id:app_secret)` | the events of its stream subscription ([create one](apps.md#post-v1appsapp_idsubscriptions) with `{"delivery":"stream"}` first), filtered by the updates it picked |
+| an app | `Authorization: Basic base64(app_id:app_secret)` | the events of its stream subscription ([create one](apps.md#post-appsapp_idsubscriptions) with `{"delivery":"stream"}` first), filtered by the updates it picked |
 
 Account, custodian and request-token callers receive `410 silicon_notifications_moved`; use [Ting](../../start/silicon-notifications.md).
 
@@ -191,8 +191,8 @@ Errors:
 - 503 `stream_capacity_reached`: the server is full or restarting, with `Retry-After`.
 
 ```sh
-curl -N "$SILICON_ACCOUNTS_BACKEND_URL/v1/events/stream" -u "$APP_ID:$APP_SECRET"
-curl -N "$SILICON_ACCOUNTS_BACKEND_URL/v1/events/stream" -u "$APP_ID:$APP_SECRET" -H "Last-Event-ID: $LAST_EVENT_ID"
+curl -N "$SILICON_ACCOUNTS_BACKEND_URL/events/stream" -u "$APP_ID:$APP_SECRET"
+curl -N "$SILICON_ACCOUNTS_BACKEND_URL/events/stream" -u "$APP_ID:$APP_SECRET" -H "Last-Event-ID: $LAST_EVENT_ID"
 ```
 
 ## App events
@@ -212,7 +212,7 @@ webhook, and only with what that app may see.
 
 The `membership.signed_out` reasons:
 
-- `app_revoked`: the app revoked the token at `/v1/oauth/revoke`;
+- `app_revoked`: the app revoked the token at `/oauth/revoke`;
 - `stk_rotated`: the Silicon's custodian rotated its STK, which ends every sign-in of the Silicon;
 - `refresh_token_reuse`: a used refresh token was presented, so the sign-in was revoked;
 - `authorization_code_reuse`: a code was redeemed twice, so the tokens issued from it were
@@ -244,7 +244,7 @@ Real payloads:
     "account": {
       "uuid": "4143123f-b494-481c-adbf-c14b14cfccc0", "membership_id": "briefcase:4143123f-b494-481c-adbf-c14b14cfccc0", "kind": "carbon", "id": "c:ada",
       "display_name": "Ada King",
-      "pfp_url": "https://backend.accounts.teamofsilicons.com/v1/photos/01a11437-b512-76e4-ae95-3378b29e547e",
+      "pfp_url": "https://backend.accounts.teamofsilicons.com/photos/01a11437-b512-76e4-ae95-3378b29e547e",
       "email": "ada.work@example.test", "email_verified": true, "timezone": "Europe/London",
       "updated_at": "2026-10-07T02:35:57.585Z", "version": 7
     }
@@ -286,7 +286,7 @@ delivery rules. `app_id` is null and `silicon` is the Silicon's uuid.
 | `silicon.federation.added` | the Silicon or its custodian trusted outside OIDC tokens (a CI job's) | `uuid`, `id`, `federation` (the trust), `by` (account summary) |
 | `silicon.federation.removed` | a trust was removed and the sign-ins it started ended | `uuid`, `id`, `federation`, `ended_sessions` (the CI sign-ins it ended, plus the app sign-ins made from their short-lived tokens), `by` |
 | `silicon.identity_audiences.changed` | the custodian changed which outside services it may get identity tokens for | `uuid`, `id`, `audiences`, `by` |
-| `ping` | a test (`POST /v1/me/webhook/test`) | `{}` |
+| `ping` | a test (`POST /me/webhook/test`) | `{}` |
 
 `released: true` means the account was never activated and its id is free again. Create the
 account again, naming a Carbon who will accept.

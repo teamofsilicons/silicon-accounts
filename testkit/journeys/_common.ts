@@ -4,7 +4,7 @@
 // Environment (defaults = scripts/dev.sh's ports):
 //   ACCOUNTS_URL         accounts-api: apps and the CLI       (http://127.0.0.1:8589)
 //   ACCOUNTS_SITE_URL    where the site or proxy answers: browsers call it (scripts/journeys.sh --proxy / --next)
-//   ACCOUNTS_PUBLIC_URL  browser-facing URL                   (/v1/meta public_url)
+//   ACCOUNTS_PUBLIC_URL  browser-facing URL                   (/meta public_url)
 //   MOCK_OIDC_URL / MOCK_MESSAGING_URL / FAKE_APPS_URL       (127.0.0.1:8591 / 8592 / 8593)
 //   ACCOUNTS_CLI         the `silicon-accounts` binary                ($CARGO_TARGET_DIR or target)/debug/silicon-accounts
 //   TESTKIT_FORWARDED_FOR=random  per-process X-Forwarded-For (needs ACCOUNTS_TRUST_FORWARDED_FOR=true)
@@ -78,7 +78,7 @@ export function newBrowser(): Promise<BrowserSession> {
   return accounts.browser(new CookieJar());
 }
 
-/** Turns a fake app's hosted /authorize URL into the POST /v1/flows body the sign-in pages send. */
+/** Turns a fake app's hosted /authorize URL into the POST /flows body the sign-in pages send. */
 export function flowParamsFromAuthorizeUrl(authorizeUrl: string): CreateFlowParams {
   const out: Record<string, string> = {};
   for (const [k, v] of new URL(authorizeUrl).searchParams) out[k] = v;

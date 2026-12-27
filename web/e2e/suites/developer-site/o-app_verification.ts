@@ -111,7 +111,7 @@ export const journey: Journey = {
       results.metric("Make the proof → shown", first.ms, "ms");
       await shot(env, page, "ds-o-01-proof");
       results.check("both tokens are shown once, masked until shown (sap_… and sapr_…), naming the receiver and the scope", /^sap_•+$/.test(first.masked) && /^sap_/.test(first.token) && /^sapr_/.test(first.refresh) && /Commit → remind, scopes notify\.send/.test(first.text) && /This is the only time they are shown/.test(first.text), `${first.masked} ${first.token.slice(0, 8)} ${first.refresh.slice(0, 9)} — ${first.text.slice(0, 160)}`);
-      results.check("…with the receiving app's verify call ready to copy (its own credentials, /v1/proofs/verify)", /curl -u remind:\$APP_SECRET/.test(first.text) && first.text.includes(`${backendAddress(env)}/v1/proofs/verify`), first.text.slice(first.text.indexOf("Verify it"), first.text.indexOf("Verify it") + 160));
+      results.check("…with the receiving app's verify call ready to copy (its own credentials, /proofs/verify)", /curl -u remind:\$APP_SECRET/.test(first.text) && first.text.includes(`${backendAddress(env)}/proofs/verify`), first.text.slice(first.text.indexOf("Verify it"), first.text.indexOf("Verify it") + 160));
 
       const verified = await verifyProof(ctx, "remind", first.token, { direct: true });
       const expiresIn = verified.body.expires_at ? Date.parse(verified.body.expires_at) - Date.now() : NaN;
@@ -126,7 +126,7 @@ export const journey: Journey = {
       results.check("\"I've stored them\" takes both tokens off the page for good", !content.includes(first.token) && !content.includes(first.refresh));
 
       // Refresh, and a used refresh token presented again.
-      const refresh = (token: string) => api<{ proof_token?: string; proof_refresh_token?: string }>(ctx, "/v1/proofs/refresh", { method: "POST", direct: true, headers: { authorization: appBasic(APP) }, json: { proof_refresh_token: token } });
+      const refresh = (token: string) => api<{ proof_token?: string; proof_refresh_token?: string }>(ctx, "/proofs/refresh", { method: "POST", direct: true, headers: { authorization: appBasic(APP) }, json: { proof_refresh_token: token } });
       const renewed = await refresh(first.refresh);
       const renewedOk = renewed.status === 200 && !!renewed.body.proof_token && (await verifyProof(ctx, "remind", renewed.body.proof_token!, { direct: true })).body.valid === true;
       results.check("Commit's server refreshes it: a new proof token remind verifies, and a new refresh token", renewedOk && /^sapr_/.test(renewed.body.proof_refresh_token ?? "") && renewed.body.proof_refresh_token !== first.refresh, `${renewed.status} ${JSON.stringify(renewed.body).slice(0, 120)}`);

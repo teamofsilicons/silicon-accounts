@@ -81,7 +81,7 @@ because every job on the platform can get a token from the same issuer. A trust 
 Over HTTP it is one call, with the custodian's (or the Silicon's) access token:
 
 ```sh
-curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/silicons/si:scout/federations" -H "Authorization: Bearer $TOKEN" \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/silicons/si:scout/federations" -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"issuer":"https://token.actions.githubusercontent.com","conditions":{"repository":"acme/scout","ref":"refs/heads/main"},"name":"deploys"}'
 ```
@@ -168,7 +168,7 @@ The same exchange over HTTP, if you'd rather not install the CLI in the job:
 CI_TOKEN=$(curl -s -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
   "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://accounts.teamofsilicons.com" | jq -r .value)
 
-curl -s -X POST https://backend.accounts.teamofsilicons.com/v1/oauth/token \
+curl -s -X POST https://backend.accounts.teamofsilicons.com/oauth/token \
   -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
   -d subject_token="$CI_TOKEN" \
   -d subject_token_type=urn:ietf:params:oauth:token-type:jwt \
@@ -212,7 +212,7 @@ short-lived token didn't yet record which sign-in minted it, so nothing tells su
 apart from your other sign-ins to the same app, and none can be found after the fact. To end one,
 remove your access to the app (`silicon-accounts apps remove remind`; a later short-lived token
 signs you in again), have your custodian rotate your STK (which ends every sign-in you have, at
-every app), or have the app revoke its refresh token with `POST /v1/oauth/revoke`.
+every app), or have the app revoke its refresh token with `POST /oauth/revoke`.
 
 ## 3. Sign in from GitLab CI
 
@@ -314,7 +314,7 @@ you pass `--ttl` (60 to 3600). Its claims:
 can. `custodian` is your custodian's uuid. Over HTTP:
 
 ```sh
-curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/me/identity-tokens" -H "Authorization: Bearer $TOKEN" \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/me/identity-tokens" -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' -d '{"audience":"sts.amazonaws.com","ttl_seconds":900}'
 ```
 

@@ -12,7 +12,7 @@ use crate::secret::Secret;
 use crate::serde_util::{lenient_opt_string, lenient_string};
 use crate::types::account::{AccountRef, AccountSummary, Me, PhotoInfo};
 
-/// `POST /v1/silicons`: a Silicon creates its own account and names its custodian.
+/// `POST /silicons`: a Silicon creates its own account and names its custodian.
 #[derive(Clone, Default, PartialEq, Serialize)]
 pub struct SiliconSelfCreate {
     /// The wanted id, e.g. `si:scout`.
@@ -99,7 +99,7 @@ pub struct CustodianRequestInfo {
     pub custodian: String,
 }
 
-/// `GET /v1/silicons/requests/{id}`.
+/// `GET /silicons/requests/{id}`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct CustodianRequestStatus {
@@ -166,7 +166,7 @@ pub struct RequestSilicon {
     pub status: String,
 }
 
-/// `POST /v1/me/silicons`: a Carbon creates a Silicon and becomes its custodian.
+/// `POST /me/silicons`: a Carbon creates a Silicon and becomes its custodian.
 #[derive(Clone, Default, PartialEq, Serialize)]
 pub struct CreateSilicon {
     /// The wanted id, e.g. `si:scout`.
@@ -200,7 +200,7 @@ impl fmt::Debug for CreateSilicon {
     }
 }
 
-/// Response of `POST /v1/me/silicons`. `stk` and `webhook_secret` are shown exactly once.
+/// Response of `POST /me/silicons`. `stk` and `webhook_secret` are shown exactly once.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct SiliconCreated {
@@ -315,7 +315,7 @@ impl<'de> Deserialize<'de> for ManagedSilicon {
     }
 }
 
-/// `POST /v1/me/silicons/{uuid}/photo`: the photo a custodian uploaded for its Silicon.
+/// `POST /me/silicons/{uuid}/photo`: the photo a custodian uploaded for its Silicon.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct SiliconPhotoUploaded {
@@ -400,7 +400,7 @@ pub struct CustodianRequest {
     pub expires_at: Option<OffsetDateTime>,
 }
 
-/// One sign-in of a Silicon, as its custodian sees it (`GET /v1/me/silicons/{uuid}/signins`).
+/// One sign-in of a Silicon, as its custodian sees it (`GET /me/silicons/{uuid}/signins`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct SiliconSignin {
@@ -448,7 +448,7 @@ pub struct SigninApp {
     pub name: Option<String>,
 }
 
-/// The apps a Silicon may get short-lived tokens for (`/v1/me/silicons/{uuid}/allowed-apps`).
+/// The apps a Silicon may get short-lived tokens for (`/me/silicons/{uuid}/allowed-apps`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct AllowedApps {
@@ -457,7 +457,7 @@ pub struct AllowedApps {
     pub allowed_apps: Option<Vec<String>>,
 }
 
-/// A registered Silicon key (`/v1/silicons/{id}/keys`). Public material only.
+/// A registered Silicon key (`/silicons/{id}/keys`). Public material only.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct SiliconKeyInfo {
@@ -498,7 +498,7 @@ pub struct SiliconKeyInfo {
     pub revoked_at: Option<String>,
 }
 
-/// A trust relationship (`/v1/silicons/{id}/federations`): outside OIDC tokens from `issuer`,
+/// A trust relationship (`/silicons/{id}/federations`): outside OIDC tokens from `issuer`,
 /// for `audience`, whose claims equal every condition, sign the Silicon in.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -548,7 +548,7 @@ pub struct Federation {
     pub revoked_at: Option<String>,
 }
 
-/// A trust relationship to add (`POST /v1/silicons/{id}/federations`).
+/// A trust relationship to add (`POST /silicons/{id}/federations`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct NewFederation {
     /// An https OIDC issuer with discovery, e.g. `https://token.actions.githubusercontent.com`.
@@ -563,7 +563,7 @@ pub struct NewFederation {
     pub name: Option<String>,
 }
 
-/// An identity provider the service knows by name (`GET /v1/federation/providers`).
+/// An identity provider the service knows by name (`GET /federation/providers`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct FederationProvider {
@@ -597,7 +597,7 @@ pub struct FederationProvider {
 }
 
 /// The identity providers the service knows by name, and what a trust for any other OIDC
-/// issuer needs (`GET /v1/federation/providers`).
+/// issuer needs (`GET /federation/providers`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct FederationProviders {
@@ -611,7 +611,7 @@ pub struct FederationProviders {
 }
 
 /// The outside services a Silicon may get identity tokens for
-/// (`/v1/silicons/{id}/identity-audiences`).
+/// (`/silicons/{id}/identity-audiences`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct IdentityAudiences {
@@ -623,7 +623,7 @@ pub struct IdentityAudiences {
     pub audiences: Vec<String>,
 }
 
-/// An identity token (`POST /v1/me/identity-tokens`): an RS256 OIDC ID token that proves the
+/// An identity token (`POST /me/identity-tokens`): an RS256 OIDC ID token that proves the
 /// Silicon to an outside service, verifiable with the service's JWKS.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]

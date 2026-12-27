@@ -22,11 +22,11 @@ import { chromium, webkit, type Browser, type BrowserContext, type Cookie, type 
 export type Engine = "chromium" | "webkit";
 
 export interface Env {
-  /** The page address: the account site, which forwards /api/v1 and /.well-known to accounts-api (siteAddress). */
+  /** The page address: the account site, which forwards /api and /.well-known to accounts-api (siteAddress). */
   site: string;
   /**
    * The developer site (silicon-developers, http://localhost:<base+5>): a BFF whose Next server signs Carbons in through the
-   * account site's hosted pages (first-party app `developer`) and proxies /api/accounts/* to accounts-api /v1/*.
+   * account site's hosted pages (first-party app `developer`) and proxies /api/accounts/* to accounts-api /*.
    */
   developer: string;
   /** The backend address: accounts-api itself (http://127.0.0.1:<base-1>), for apps, the SDK, the CLI and photos. */
@@ -54,8 +54,17 @@ const trim = (value: string) => value.replace(/\/+$/, "");
 /** The backend address as accounts-api hands it out (discovery, photos): scripts/dev.sh names it on localhost. */
 export const backendAddress = (env: Env): string => env.api.replace("//127.0.0.1:", "//localhost:");
 
-/** `path` on the account site: the API's own paths (/v1/me) are under /api there, except the providers' callbacks. */
-export const siteAddress = (site: string, path: string): string => `${trim(site)}${/^\/v1\/(?!oauth\/callback\/)/.test(path) ? "/api" : ""}${path}`;
+/** `path` on the account site for an API call. */
+export const apiAddress = (site: string, path: string): string => `${trim(site)}${path.startsWith("/api/") ? "" : "/api"}${path}`;
+
+/** `path` on the account site, preserving page and provider callback addresses. */
+export const siteAddress = (site: string, path: string): string => {
+  const pathname = path.split(/[?#]/, 1)[0] ?? path;
+  const page = pathname === "/" || ["/sign-in", "/sign-in-methods", "/apps", "/silicons", "/proofs", "/activity", "/privacy", "/settings", "/device", "/authorize", "/interface-authorize", "/goodbye", "/developer", "/docs"].includes(pathname)
+    || /^\/(?:sign-in|authorize|device|interface-authorize|goodbye|developer|docs)\//.test(pathname);
+  const direct = pathname.startsWith("/api/") || pathname.startsWith("/.well-known/") || pathname.startsWith("/embed/") || pathname.startsWith("/sdk/") || /^\/oauth\/callback\//.test(pathname);
+  return `${trim(site)}${page || direct ? "" : "/api"}${path}`;
+};
 
 /** This directory (web/e2e). */
 export const E2E_DIR = dirname(fileURLToPath(import.meta.url));
@@ -178,7 +187,7 @@ export class Results {
  * And a page transition cut short by a resize (a test switching to a phone's viewport mid-navigation): the browser
  * aborts the view transition and reports it; the page itself is fine.
  */
-export const BENIGN = [/Transition was aborted because of invalid state\. Viewport size changed/, /_rsc=.* due to access control checks/, /Frame load interrupted/, /ResizeObserver loop completed with undelivered notifications/, /status of 404 \(Not Found\) @ \S+\/v1\/apps\/ting\/public$/];
+export const BENIGN = [/Transition was aborted because of invalid state\. Viewport size changed/, /_rsc=.* due to access control checks/, /Frame load interrupted/, /ResizeObserver loop completed with undelivered notifications/, /status of 404 \(Not Found\) @ \S+\/apps\/ting\/public$/];
 
 /* ------------------------------------------------------------------------------------------------------------------ */
 /* Browsers                                                                                                            */
@@ -230,7 +239,7 @@ export async function newContext(browser: Browser, options: ContextOptions = {})
  */
 export async function forwardAs(context: BrowserContext, site: string, ip: string): Promise<void> {
   const { origin } = new URL(site);
-  await context.route(url => url.origin === origin && /^\/(api\/)?v1\//.test(url.pathname), route => route.continue({ headers: { ...route.request().headers(), "x-forwarded-for": ip } }));
+  await context.route(url => url.origin === origin && /^\/api\//.test(url.pathname), route => route.continue({ headers: { ...route.request().headers(), "x-forwarded-for": ip } }));
 }
 
 export async function shot(env: Env, page: Page, name: string, fullPage = false): Promise<void> {
@@ -470,10 +479,10 @@ export interface ApiInit extends Omit<RequestInit, "body"> {
 }
 
 /**
- * Calls Silicon Accounts the way an app or a script would: `path` is "/v1/…" (or "/.well-known/…"), through the site
+ * Calls Silicon Accounts the way an app or a script would: `path` is "/…" (or "/.well-known/…"), through the site
  * unless `direct`, with the journey's own X-Forwarded-For so its per-network limits are its own.
  *
- *   const { status, body } = await api<{ available: boolean }>(ctx, "/v1/ids/available?id=c:ada");
+ *   const { status, body } = await api<{ available: boolean }>(ctx, "/ids/available?id=c:ada");
  */
 export function api<T = unknown>(ctx: { env: Env; ip: string }, path: string, init: ApiInit = {}): Promise<JsonAnswer<T>> {
   const { json: payload, direct, forwardedFor, headers, ...rest } = init;
@@ -481,7 +490,7 @@ export function api<T = unknown>(ctx: { env: Env; ip: string }, path: string, in
   const ip = forwardedFor === undefined ? ctx.ip : forwardedFor;
   if (ip) merged.set("x-forwarded-for", ip);
   if (payload !== undefined && !merged.has("content-type")) merged.set("content-type", "application/json");
-  return json<T>(direct ? `${ctx.env.api}${path}` : siteAddress(ctx.env.site, path), { ...rest, headers: merged, ...(payload !== undefined ? { body: JSON.stringify(payload) } : {}) });
+  return json<T>(direct ? `${ctx.env.api}${path}` : apiAddress(ctx.env.site, path), { ...rest, headers: merged, ...(payload !== undefined ? { body: JSON.stringify(payload) } : {}) });
 }
 
 /** The newest message sequence number in the mock email/SMS server (read before asking for a code). */
@@ -884,7 +893,7 @@ export interface HostedWalk {
   cancelled: boolean;
 }
 
-/** A hosted flow as the server describes it (GET /v1/flows/{id}, the browser's own cookies): the parts helpers read. */
+/** A hosted flow as the server describes it (GET /flows/{id}, the browser's own cookies): the parts helpers read. */
 export interface FlowSeen {
   id: string;
   step: string;
@@ -913,7 +922,7 @@ export async function readFlow(page: Page): Promise<FlowSeen | null> {
   const url = new URL(page.url());
   const match = /^\/authorize\/flow\/([^/?#]+)/.exec(url.pathname);
   if (!match) return null;
-  const response = await page.request.get(`${url.origin}/api/v1/flows/${match[1]}`);
+  const response = await page.request.get(`${url.origin}/api/flows/${match[1]}`);
   if (!response.ok()) return null;
   return ((await response.json()) as { flow: FlowSeen }).flow;
 }
@@ -1155,7 +1164,7 @@ export async function signInOnDeveloper(env: Env, page: Page, email: string | nu
 }
 
 /**
- * Calls the developer site's BFF (`/api/accounts/<path>` → accounts-api `/v1/<path>`) as the browser context signed in
+ * Calls the developer site's BFF (`/api/accounts/<path>` → accounts-api `/<path>`) as the browser context signed in
  * there: its sealed session cookie, and the developer site's Origin on every call (its guard refuses writes from
  * elsewhere). `path` starts with "/", e.g. "/apps/commit/proofs/app-verification".
  */
@@ -1179,12 +1188,12 @@ export async function developerApi<T = unknown>(env: Env, page: Page, path: stri
 /* Proofs                                                                                                              */
 /* ------------------------------------------------------------------------------------------------------------------ */
 
-/** POST /v1/proofs/app-verification and /v1/proofs/user-verification answer this. */
+/** POST /proofs/app-verification and /proofs/user-verification answer this. */
 export interface IssuedProof {
   proof_id: string;
   kind: "app_verification" | "user_verification";
   proof_token: string;
-  /** The issuing app keeps it to get new proof tokens (POST /v1/proofs/refresh). */
+  /** The issuing app keeps it to get new proof tokens (POST /proofs/refresh). */
   proof_refresh_token?: string | null;
   expires_at: string;
   issuing_app: string | { app_id: string; name?: string };
@@ -1203,12 +1212,12 @@ const basic = (appId: string) => `Basic ${Buffer.from(`${appId}:${fakeApp(appId)
 
 /**
  * Issues an app verification proof as the fake app `app` (its own credentials) for exactly one receiving app (UNDERSTANDING.md:
- * "An app verification proof is always for exactly one app"): POST /v1/proofs/app-verification `{receiving_app}` with an Idempotency-Key.
+ * "An app verification proof is always for exactly one app"): POST /proofs/app-verification `{receiving_app}` with an Idempotency-Key.
  * Talking to two apps is two proofs, two calls. Through the site unless `direct`; `ms` is the round trip.
  */
 export async function issueAppVerification(ctx: { env: Env; ip: string }, app: string, receivingApp: string, options: { scopes?: string[]; ttlSeconds?: number; idempotencyKey?: string; direct?: boolean } = {}): Promise<JsonAnswer<IssuedProof> & { ms: number }> {
   const started = performance.now();
-  const answer = await api<IssuedProof>(ctx, "/v1/proofs/app-verification", {
+  const answer = await api<IssuedProof>(ctx, "/proofs/app-verification", {
     method: "POST",
     direct: options.direct,
     headers: { authorization: basic(app), "idempotency-key": options.idempotencyKey ?? `e2e-${Date.now()}-${tag()}` },
@@ -1217,9 +1226,9 @@ export async function issueAppVerification(ctx: { env: Env; ip: string }, app: s
   return { ...answer, ms: performance.now() - started };
 }
 
-/** Verifies a proof token as the fake app `app` (the receiving app checks a proof it was handed): POST /v1/proofs/verify. */
+/** Verifies a proof token as the fake app `app` (the receiving app checks a proof it was handed): POST /proofs/verify. */
 export async function verifyProof(ctx: { env: Env; ip: string }, app: string, proofToken: string, options: { direct?: boolean } = {}): Promise<JsonAnswer<ProofVerification> & { ms: number }> {
   const started = performance.now();
-  const answer = await api<ProofVerification>(ctx, "/v1/proofs/verify", { method: "POST", direct: options.direct, headers: { authorization: basic(app) }, json: { proof_token: proofToken } });
+  const answer = await api<ProofVerification>(ctx, "/proofs/verify", { method: "POST", direct: options.direct, headers: { authorization: basic(app) }, json: { proof_token: proofToken } });
   return { ...answer, ms: performance.now() - started };
 }

@@ -15,7 +15,7 @@
 //!   `&mut conn` (a pooled connection). The few that must persist a failure even when the
 //!   request fails (OTP verification, refresh-token reuse, code consumption, the STK attempt
 //!   gate, idempotency) take `&PgPool` and manage their own transaction.
-//! - Errors are [`ApiError`] (non-OAuth endpoints) or [`OAuthError`] (`/v1/oauth/*`). Every
+//! - Errors are [`ApiError`] (non-OAuth endpoints) or [`OAuthError`] (`/oauth/*`). Every
 //!   message says exactly what was wrong and why; every hint says what to do next.
 //! - Expiries and locks stored in the database (codes, SLTs, device codes, token families, OTP
 //!   challenges and their cooldowns, sign-up sessions, reservations, rate limits) are stamped and
@@ -95,7 +95,7 @@ pub fn is_first_party_app_id(app_id: &str) -> bool {
 
 /// True for the apps whose tokens manage accounts or apps: the first-party apps (and the former
 /// `accounts` id) and Silicon Apps, whose `aud = silicon-apps` tokens act as the owner on
-/// `/v1/apps/*` (see `http::auth`). An Interface may never be granted one of these.
+/// `/apps/*` (see `http::auth`). An Interface may never be granted one of these.
 pub fn is_privileged_app_id(app_id: &str) -> bool {
     is_first_party_app_id(app_id) || app_id == SILICON_APPS_APP_ID || app_id == "accounts"
 }

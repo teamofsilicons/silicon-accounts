@@ -28,16 +28,16 @@ export const journey: Journey = {
   async run(ctx) {
     const { env, results } = ctx;
     const count = async (condition: string) => (await sqlRows<{ n: number }>(env, `select count(*)::int as n from webhook_deliveries where target_kind = 'app' and target_id = '${APP}' and ${condition}`))[0]?.n ?? 0;
-    const replay = (body: unknown) => appCall<ReplayAnswer>(env, APP, "POST", `/v1/apps/${APP}/webhook/replay`, { json: body, idempotencyKey: randomUUID() });
+    const replay = (body: unknown) => appCall<ReplayAnswer>(env, APP, "POST", `/apps/${APP}/webhook/replay`, { json: body, idempotencyKey: randomUUID() });
     const carbon = await newCarbon(ctx, "limits");
-    const set = must(`${APP} sets a webhook at its fake app`, await appCall<{ url: string; secret: string | null }>(env, APP, "PUT", `/v1/apps/${APP}/webhook`, { json: { url: inboxUrl(env, APP) } }), 200).body;
+    const set = must(`${APP} sets a webhook at its fake app`, await appCall<{ url: string; secret: string | null }>(env, APP, "PUT", `/apps/${APP}/webhook`, { json: { url: inboxUrl(env, APP) } }), 200).body;
     // Setting the URL keeps a stored secret (secret null): rotate to know the one in use.
-    const secret = set.secret ?? must(`${APP} rotates its secret`, await appCall<{ secret: string }>(env, APP, "POST", `/v1/apps/${APP}/webhook/rotate-secret`, { idempotencyKey: randomUUID() }), 200).body.secret;
+    const secret = set.secret ?? must(`${APP} rotates its secret`, await appCall<{ secret: string }>(env, APP, "POST", `/apps/${APP}/webhook/rotate-secret`, { idempotencyKey: randomUUID() }), 200).body.secret;
     await setInboxSecret(env, APP, secret);
     try {
       await signIntoApp(ctx, carbon, APP);
       await setFaults(env, APP, 10_000, 500);
-      for (let i = 0; i < N; i++) must(`rename ${i}`, await carbon.visitor.call("PATCH", "/v1/me", { json: { display_name: `WH Limit ${i} ${uid()}` } }), 200);
+      for (let i = 0; i < N; i++) must(`rename ${i}`, await carbon.visitor.call("PATCH", "/me", { json: { display_name: `WH Limit ${i} ${uid()}` } }), 200);
       const stored = await storedEvents(env, { account: carbon.uuid, target: APP, type: "account.updated" });
       results.check(`setup: ${N} account.updated deliveries stored for ${APP}`, stored.length === N, `${stored.length}`);
       await until(async () => (await count("status = 'pending' and attempts >= 1 and (locked_until is null or locked_until <= now())")) === N, 90_000, 500);
@@ -78,7 +78,7 @@ export const journey: Journey = {
       results.check(`all ${N} deliveries are delivered, replayed once each`, delivered === N, `${await count("status = 'delivered'")} delivered`);
     } finally {
       await setFaults(env, APP, 0).catch(() => undefined);
-      const removed = await appCall(env, APP, "DELETE", `/v1/apps/${APP}/webhook`).catch(() => null);
+      const removed = await appCall(env, APP, "DELETE", `/apps/${APP}/webhook`).catch(() => null);
       results.check(`cleanup: ${APP} has no webhook again`, removed?.status === 204, String(removed?.status));
     }
   },

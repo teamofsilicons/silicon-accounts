@@ -39,9 +39,9 @@ import {
 /** Adds a verified phone to a signed-in API browser's account (the account site's Add a phone number). */
 async function addPhoneOnSite(b: Browserish, phone: string): Promise<boolean> {
   const mark = await lastSeq(b.env);
-  const start = await b.post<{ challenge_id?: string }>("/v1/me/phones", { phone });
+  const start = await b.post<{ challenge_id?: string }>("/me/phones", { phone });
   const code = await nextCode(b.env, phone, mark);
-  const done = await b.post("/v1/me/phones/verify", { challenge_id: start.body.challenge_id, code });
+  const done = await b.post("/me/phones/verify", { challenge_id: start.body.challenge_id, code });
   return start.status < 300 && done.status === 200;
 }
 
@@ -99,9 +99,9 @@ const domains: Journey = {
     await signUpVia(m, "spacestation", primary);
     const extra = `mixed.${t}@university.test`;
     const mark = await lastSeq(env);
-    const add = await m.post<{ challenge_id?: string }>("/v1/me/emails", { email: extra });
+    const add = await m.post<{ challenge_id?: string }>("/me/emails", { email: extra });
     const extraCode = await nextCode(env, extra, mark);
-    const added = await m.post("/v1/me/emails/verify", { challenge_id: add.body.challenge_id, code: extraCode });
+    const added = await m.post("/me/emails/verify", { challenge_id: add.body.challenge_id, code: extraCode });
     results.check("a second, university email is added and verified on the account site", added.status === 200, brief(added));
     const ms = await startSignIn(m, "campus-connect");
     const cont = await m.act(ms.flow.id, "continue");
@@ -189,14 +189,14 @@ const domains: Journey = {
         qEnd ? `the flow ended at ${qEnd.step} with ${redirectParams(qEnd).get("code") ? "a code" : qEnd.redirect_to}` : brief(qVerified),
       );
     });
-    const restored = await asApp<{ signin_config?: { methods?: Record<string, boolean>; required_fields?: string[] } }>(env, "campus-connect", "GET", "/v1/apps/campus-connect");
+    const restored = await asApp<{ signin_config?: { methods?: Record<string, boolean>; required_fields?: string[] } }>(env, "campus-connect", "GET", "/apps/campus-connect");
     results.check("(campus-connect's setup is back: no phone, email required)", restored.body.signin_config?.methods?.phone === false && JSON.stringify(restored.body.signin_config?.required_fields) === '["email"]', JSON.stringify(restored.body.signin_config?.methods));
 
     // In the browser: the refusal is said under the field, and nothing is sent.
     const context = await newContext(browser);
     const page = await context.newPage();
     // The refused address is the API's 403 (Chromium logs every 4xx a page's fetch gets as a console error).
-    results.watch(page, "domains", [/status of 403 .*\/v1\/flows\/[\w-]+\/email/]);
+    results.watch(page, "domains", [/status of 403 .*\/flows\/[\w-]+\/email/]);
     await startAtApp(env, page, "campus-connect");
     const field = page.getByRole("textbox", { name: /^(Email or phone|Email)$/ });
     await field.waitFor({ timeout: 30_000 });
@@ -248,11 +248,11 @@ const closedSignup: Journey = {
 
     // An imported Carbon finishes setting up the account the app made for them.
     const imported = `imported.${t}@example.test`;
-    const job = await asApp<{ job?: { id: string } }>(env, "legacy-crm", "POST", "/v1/apps/legacy-crm/imports", { rows: [{ external_id: `crm-${t}`, email: imported, display_name: `Imported Person ${t}`, username: `imported-${t}`, dob: "1980-02-29", timezone: "Europe/London" }], options: {} }, { "idempotency-key": `auth-flows-${t}` });
+    const job = await asApp<{ job?: { id: string } }>(env, "legacy-crm", "POST", "/apps/legacy-crm/imports", { rows: [{ external_id: `crm-${t}`, email: imported, display_name: `Imported Person ${t}`, username: `imported-${t}`, dob: "1980-02-29", timezone: "Europe/London" }], options: {} }, { "idempotency-key": `auth-flows-${t}` });
     let status = "";
     for (let i = 0; i < 75 && job.body.job && status !== "completed" && status !== "failed"; i++) {
       await sleep(200);
-      status = (await asApp<{ job?: { status: string } }>(env, "legacy-crm", "GET", `/v1/apps/legacy-crm/imports/${job.body.job.id}`)).body.job?.status ?? "";
+      status = (await asApp<{ job?: { status: string } }>(env, "legacy-crm", "GET", `/apps/legacy-crm/imports/${job.body.job.id}`)).body.job?.status ?? "";
     }
     results.check("legacy-crm imports a Carbon (job completed)", job.status === 202 && status === "completed", `${job.status} ${status}`);
     const i = new Browserish(env, ctx.ip);
@@ -271,7 +271,7 @@ const closedSignup: Journey = {
     // In the browser: the refusal for a new address, and an imported Carbon's "Finish setup".
     const context = await newContext(browser);
     const page = await context.newPage();
-    results.watch(page, "closed", [/status of 403 .*\/v1\/flows\/[\w-]+\/verify/]);
+    results.watch(page, "closed", [/status of 403 .*\/flows\/[\w-]+\/verify/]);
     await startAtApp(env, page, "legacy-crm");
     const field = page.getByRole("textbox", { name: /^(Email or phone|Email)$/ });
     await field.waitFor({ timeout: 30_000 });
@@ -290,7 +290,7 @@ const closedSignup: Journey = {
     await context.close();
 
     const imported2 = `imported.ui.${t}@example.test`;
-    await asApp(env, "legacy-crm", "POST", "/v1/apps/legacy-crm/imports", { rows: [{ external_id: `crm-ui-${t}`, email: imported2, display_name: `Imported Browser ${t}` }], options: {} }, { "idempotency-key": `auth-flows-ui-${t}` });
+    await asApp(env, "legacy-crm", "POST", "/apps/legacy-crm/imports", { rows: [{ external_id: `crm-ui-${t}`, email: imported2, display_name: `Imported Browser ${t}` }], options: {} }, { "idempotency-key": `auth-flows-ui-${t}` });
     let made = false;
     for (let k = 0; k < 75 && !made; k++) {
       await sleep(200);

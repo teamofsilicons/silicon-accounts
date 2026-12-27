@@ -44,9 +44,9 @@ section('profile and photo');
 await run('profile set', home, ['profile', 'set', '--display-name', 'Journey Carbon', '--timezone', 'Asia/Kolkata', '--dob', '1990-01-02'], (r) => r.code === 0 && r.json?.display_name === 'Journey Carbon' && r.json?.dob === '1990-01-02');
 const png = join(home, 'me.png');
 writeFileSync(png, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
-const photo = await run('profile set --photo', home, ['profile', 'set', '--photo', png], (r) => r.code === 0 && /\/v1\/photos\//.test(r.json?.pfp_url ?? ''));
+const photo = await run('profile set --photo', home, ['profile', 'set', '--photo', png], (r) => r.code === 0 && /\\/photos\//.test(r.json?.pfp_url ?? ''));
 const served = await fetch(await accounts.toServerUrl(String(photo.json?.pfp_url ?? 'http://x/')));
-check(served.status === 200 && served.headers.get('content-type') === 'image/png', `GET /v1/photos/{id} → ${served.status} ${served.headers.get('content-type')}`);
+check(served.status === 200 && served.headers.get('content-type') === 'image/png', `GET /photos/{id} → ${served.status} ${served.headers.get('content-type')}`);
 await run('profile set --reset-photo', home, ['profile', 'set', '--reset-photo'], (r) => r.code === 0 && /\/pfp\/carbon\?id=/.test(r.json?.pfp_url ?? ''));
 
 section('emails');

@@ -1,4 +1,4 @@
-//! `GET /v1/me/history` — one newest-first timeline of everything about the account, merged
+//! `GET /me/history` — one newest-first timeline of everything about the account, merged
 //! from the history tables with keyset pagination:
 //!
 //! | kind | source |
@@ -240,7 +240,7 @@ pub(crate) struct HistoryItem {
     meta: Value,
 }
 
-/// `GET /v1/me/history?kind=signin|id_change|custodian|proof|app_access|security&limit&cursor`
+/// `GET /me/history?kind=signin|id_change|custodian|proof|app_access|security&limit&cursor`
 /// → `{"items":[HistoryItem…],"next_cursor"}`, newest first.
 pub(crate) async fn list(
     State(state): State<AppState>,
@@ -906,7 +906,7 @@ fn other_entry(
                 detail_str(details, "reason").map(|x| format!("Reason: {}", x.replace('_', " "))),
             )
         }
-        // crates/oauth/src/revoke.rs: a first-party sign-in revoked through /v1/oauth/revoke is
+        // crates/oauth/src/revoke.rs: a first-party sign-in revoked through /oauth/revoke is
         // the account signing itself out there; any other app ended its own sign-in.
         "oauth.token_revoked" => match r.app_id.as_deref() {
             Some(accounts_core::FIRST_PARTY_APP_ID) => (

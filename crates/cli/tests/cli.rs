@@ -253,7 +253,7 @@ fn silicon_login_whoami_slt_and_logout() {
         .unwrap();
     assert!(enabled.status.success());
     assert_eq!(stdout_json(&enabled)["enabled"], true);
-    assert_eq!(mock.count("POST", "/v1/me/notifications/ting"), 1);
+    assert_eq!(mock.count("POST", "/me/notifications/ting"), 1);
 
     // The session is stored privately, with the backend it belongs to.
     let session_path = env.saved_file(&mock, "session.json");
@@ -298,7 +298,7 @@ fn silicon_login_whoami_slt_and_logout() {
     assert_eq!(status["id"], "si:scout");
 
     // Already signed in: --app returns a short-lived token directly, without a new login.
-    let logins_before = mock.count("POST", "/v1/silicons/login");
+    let logins_before = mock.count("POST", "/silicons/login");
     let output = env
         .cmd()
         .args(["login", "--app", "remind", "--json"])
@@ -312,7 +312,7 @@ fn silicon_login_whoami_slt_and_logout() {
     let slt = stdout_json(&output);
     assert_eq!(slt["slt"], "slt_test_token");
     assert_eq!(slt["app_id"], "remind");
-    assert_eq!(mock.count("POST", "/v1/silicons/login"), logins_before);
+    assert_eq!(mock.count("POST", "/silicons/login"), logins_before);
     // Human mode prints just the token on stdout, so `$(silicon-accounts login --app remind)` works.
     env.cmd()
         .args(["login", "--app", "remind", "-q"])
@@ -326,7 +326,7 @@ fn silicon_login_whoami_slt_and_logout() {
         .success()
         .stdout(predicate::str::contains("\"signed_out\": true"));
     assert!(!session_path.exists());
-    assert_eq!(mock.count("POST", "/v1/oauth/revoke"), 1);
+    assert_eq!(mock.count("POST", "/oauth/revoke"), 1);
     env.cmd()
         .args(["login", "status", "--json"])
         .assert()
@@ -358,7 +358,7 @@ fn wrong_stk_is_a_precise_auth_error() {
         .code(2)
         .stderr(predicate::str::contains("error: That STK is not valid"))
         .stderr(predicate::str::contains("hint:"));
-    assert_eq!(mock.count("POST", "/v1/silicons/login"), 1);
+    assert_eq!(mock.count("POST", "/silicons/login"), 1);
 }
 
 #[test]
@@ -384,7 +384,7 @@ fn expiring_sessions_refresh_automatically_and_dead_ones_say_so() {
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    assert_eq!(mock.count("POST", "/v1/oauth/token"), 1);
+    assert_eq!(mock.count("POST", "/oauth/token"), 1);
     let stored: Value =
         serde_json::from_slice(&std::fs::read(env.saved_file(&mock, "session.json")).unwrap())
             .unwrap();
@@ -527,7 +527,7 @@ fn a_pkce_verifier_may_start_with_a_hyphen() {
         String::from_utf8_lossy(&output.stderr)
     );
     assert!(stdout_json(&output)["refresh_token"].is_string());
-    let sent = mock.requests("POST", "/v1/oauth/token");
+    let sent = mock.requests("POST", "/oauth/token");
     assert!(
         sent.iter()
             .any(|(_, body)| body.contains(&format!("code_verifier={verifier}"))),
@@ -596,7 +596,7 @@ fn telemetry_is_never_sent_and_its_commands_are_no_ops() {
         .assert()
         .success();
     assert!(mock.telemetry().is_empty());
-    assert!(mock.requests("POST", "/v1/telemetry/events").is_empty());
+    assert!(mock.requests("POST", "/telemetry/events").is_empty());
 
     // The old commands still succeed, change nothing and say so.
     for args in [
@@ -773,7 +773,7 @@ fn app_verification_proofs_are_for_exactly_one_app() {
         json.get("user").is_some_and(Value::is_null),
         "--json keeps the API's \"user\": null: {json}"
     );
-    let sent = mock.requests("POST", "/v1/proofs/app-verification");
+    let sent = mock.requests("POST", "/proofs/app-verification");
     assert_eq!(sent.len(), 1);
     let body: Value = serde_json::from_str(&sent[0].1).unwrap();
     assert_eq!(
@@ -793,7 +793,7 @@ fn app_verification_proofs_are_for_exactly_one_app() {
         .unwrap();
     assert!(aliased.status.success());
     assert_eq!(stdout_json(&aliased)["kind"], "app_verification");
-    assert_eq!(mock.count("POST", "/v1/proofs/app-verification"), 2);
+    assert_eq!(mock.count("POST", "/proofs/app-verification"), 2);
 
     // Several apps: refused before anything is sent, with one command per app as the fix.
     for several in ["remind,waveform", "remind waveform"] {
@@ -815,7 +815,7 @@ fn app_verification_proofs_are_for_exactly_one_app() {
             "{hint}"
         );
     }
-    assert_eq!(mock.count("POST", "/v1/proofs/app-verification"), 2);
+    assert_eq!(mock.count("POST", "/proofs/app-verification"), 2);
 
     env.cmd()
         .args(base)

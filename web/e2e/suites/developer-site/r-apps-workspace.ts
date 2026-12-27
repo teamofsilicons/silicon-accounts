@@ -5,9 +5,9 @@
  * the developer site's BFF with the same `aud=developer` token. Silicon Apps can refuse that token while Silicon
  * Accounts accepts it (an Apps API that trusts another Accounts service, as a local stack's could). That 401 used to
  * read as "signed out": the shell sent the Carbon to /sign-in, the sign-in page found the session fine and sent them
- * back, and the two pages looped. Now the BFF asks Silicon Accounts (GET /v1/session) before it says signed out
+ * back, and the two pages looped. Now the BFF asks Silicon Accounts (GET /session) before it says signed out
  * (silicon-developers/lib/server/apps-refusal.ts), a refusal by Apps alone is 502 `apps_rejected_sign_in` shown in words on the
- * page, and the browser asks /auth/session and /v1/me again before it leaves (silicon-developers/lib/query/session.ts).
+ * page, and the browser asks /auth/session and /me again before it leaves (silicon-developers/lib/query/session.ts).
  *
  * The stack's developer site publishes through the testkit's stand-in Silicon Apps API (scripts/dev.sh --apps=stand-in,
  * the default: testkit/src/mock-silicon-apps.ts, on base + 6), which this journey tells to refuse every token and to
@@ -89,9 +89,9 @@ export const journey: Journey = {
       await tile.waitFor({ timeout: 30_000 });
       await sleep(1_500);
       const seen = await apps.calls();
-      const mine = seen.find(call => call.method === "GET" && call.path.startsWith("/v1/apps?mine=true"));
+      const mine = seen.find(call => call.method === "GET" && call.path.startsWith("/apps?mine=true"));
       results.check(`signed in, the Carbon is on /apps with "Your apps" and the ${appId} tile`, new URL(page.url()).pathname === "/apps" && (await tile.isVisible()), page.url());
-      results.check("…and its publishing state came from Silicon Apps (GET /v1/apps?mine=true with a bearer token whose aud is developer)", !!mine && mine.aud === "developer", JSON.stringify(seen.slice(0, 4)));
+      results.check("…and its publishing state came from Silicon Apps (GET /apps?mine=true with a bearer token whose aud is developer)", !!mine && mine.aud === "developer", JSON.stringify(seen.slice(0, 4)));
       results.check("…with nothing to warn about", (await notice.count()) === 0);
       const before = (await readDevSession(context, env)).session;
 
@@ -125,7 +125,7 @@ export const journey: Journey = {
 
       // 4. A sign-in that ended at Silicon Accounts: the Carbon lands on the sign-in card and stays there.
       const ended = (await readDevSession(context, env)).session;
-      const revoked = await api(ctx, "/v1/oauth/revoke", { method: "POST", direct: true, headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ token: ended?.rt ?? "", client_id: "developer" }).toString() });
+      const revoked = await api(ctx, "/oauth/revoke", { method: "POST", direct: true, headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ token: ended?.rt ?? "", client_id: "developer" }).toString() });
       const endedAt = visits.length;
       visits.push("(reload)");
       const answersAt = appsAnswers.length;

@@ -63,19 +63,19 @@ export const journey: Journey = {
     }
 
     // Bodies are strict, and only apps verify.
-    const missing = await asApp<Verification>(ctx, "briefcase", "POST", "/v1/proofs/verify", {});
+    const missing = await asApp<Verification>(ctx, "briefcase", "POST", "/proofs/verify", {});
     results.check("a body without proof_token → 422 (not a silent invalid)", missing.status === 422, `${missing.status} ${errorCode(missing.body)}`);
-    const extra = await asApp<Verification>(ctx, "briefcase", "POST", "/v1/proofs/verify", { proof_token: user_verification.proof_token, audience: "briefcase" });
+    const extra = await asApp<Verification>(ctx, "briefcase", "POST", "/proofs/verify", { proof_token: user_verification.proof_token, audience: "briefcase" });
     results.check("an unknown body field → 422", extra.status === 422, `${extra.status} ${errorCode(extra.body)}`);
     const noAuth = await verifyAs(ctx, "briefcase", user_verification.proof_token, { secret: null });
     results.check("no app credentials → 401 app_credentials_required, not a verdict", noAuth.status === 401 && errorCode(noAuth.body) === "app_credentials_required" && !("valid" in (noAuth.body as object)), `${noAuth.status} ${short(noAuth.body)}`);
     const wrong = await verifyAs(ctx, "briefcase", user_verification.proof_token, { secret: "sa_app_briefcase_not-the-secret" });
     results.check("a wrong secret → 401 invalid_app_credentials", wrong.status === 401 && errorCode(wrong.body) === "invalid_app_credentials", `${wrong.status} ${short(wrong.body)}`);
-    const nobody = await json<Record<string, unknown>>(`${env.api}/v1/proofs/verify`, { method: "POST", headers: { "content-type": "application/json", authorization: `Basic ${Buffer.from("no-such-app:sa_app_x").toString("base64")}` }, body: JSON.stringify({ proof_token: user_verification.proof_token }) });
+    const nobody = await json<Record<string, unknown>>(`${env.api}/proofs/verify`, { method: "POST", headers: { "content-type": "application/json", authorization: `Basic ${Buffer.from("no-such-app:sa_app_x").toString("base64")}` }, body: JSON.stringify({ proof_token: user_verification.proof_token }) });
     results.check("an unknown app id → 401", nobody.status === 401, `${nobody.status} ${short(nobody.body)}`);
-    const developer = await json<Record<string, unknown>>(`${env.api}/v1/proofs/verify`, { method: "POST", headers: { "content-type": "application/json", authorization: `Basic ${Buffer.from("developer:anything").toString("base64")}` }, body: JSON.stringify({ proof_token: user_verification.proof_token }) });
+    const developer = await json<Record<string, unknown>>(`${env.api}/proofs/verify`, { method: "POST", headers: { "content-type": "application/json", authorization: `Basic ${Buffer.from("developer:anything").toString("base64")}` }, body: JSON.stringify({ proof_token: user_verification.proof_token }) });
     results.check("the developer platform's app id (a public client with no secret) → 401: it can't verify proofs", developer.status === 401 && !("valid" in (developer.body as object)), `${developer.status} ${short(developer.body)}`);
-    const bearer = await json<Record<string, unknown>>(`${env.site}/api/v1/proofs/verify`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${subject}`, "x-forwarded-for": ctx.ip }, body: JSON.stringify({ proof_token: user_verification.proof_token }) });
+    const bearer = await json<Record<string, unknown>>(`${env.site}/api/proofs/verify`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${subject}`, "x-forwarded-for": ctx.ip }, body: JSON.stringify({ proof_token: user_verification.proof_token }) });
     results.check("the Carbon's own bearer token → 401: accounts can't verify proofs, apps do", bearer.status === 401, `${bearer.status} ${short(bearer.body)}`);
 
     // Verifying changes nothing: the same proof verifies again and again.

@@ -18,7 +18,7 @@ async fn organization_projection_keeps_ownership_and_revokes_departed_manager() 
     let active = Arc::new(AtomicBool::new(true));
     let captured = member.clone();
     let allowed = active.clone();
-    let router=Router::new().route("/v1/integrations/developer/publishing",get(move||{let uuid=captured.lock().unwrap().clone();let live=allowed.load(Ordering::SeqCst);async move{Json(json!({"account_uuid":uuid,"organizations":if live{vec![json!({"org_id":"example","name":"Example","admin":false,"teams":[],"permissions":{"apps":["manage"]}})]}else{vec![]}}))}}));
+    let router=Router::new().route("/integrations/developer/publishing",get(move||{let uuid=captured.lock().unwrap().clone();let live=allowed.load(Ordering::SeqCst);async move{Json(json!({"account_uuid":uuid,"organizations":if live{vec![json!({"org_id":"example","name":"Example","admin":false,"teams":[],"permissions":{"apps":["manage"]}})]}else{vec![]}}))}}));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
@@ -34,7 +34,7 @@ async fn organization_projection_keeps_ownership_and_revokes_departed_manager() 
         .access_token;
     let app = json!({"app_id":"org-publishing-test","name":"Organization app","organization_id":"example","organization_access":{"grants":[]},"secret":"sa_app_notes-x_0123456789abcdefghijklmnopqrstuv","status":"active","author_uuids":[],"owner_uuid":null});
     let sync = |app: Value| {
-        Req::post("/v1/internal/apps/sync")
+        Req::post("/internal/apps/sync")
             .bearer(INTERNAL)
             .json(json!({"apps":[app]}))
     };
@@ -42,7 +42,7 @@ async fn organization_projection_keeps_ownership_and_revokes_departed_manager() 
     assert_eq!(result.status, 200, "{}", result.json);
     let projection:(Option<String>,String)=sqlx::query_as("SELECT a.owner_uuid,p.organization_id FROM apps a JOIN app_organization_publishers p USING(app_id) WHERE app_id='org-publishing-test'").fetch_one(&ctx.state.db).await.unwrap();
     assert_eq!(projection, (None, "example".into()));
-    let path = "/v1/apps/org-publishing-test";
+    let path = "/apps/org-publishing-test";
     assert_eq!(
         common::call(&ctx, Req::get(path).bearer(&token))
             .await
@@ -87,7 +87,7 @@ async fn organization_projection_keeps_ownership_and_revokes_departed_manager() 
         .status,
         403
     );
-    let owned = common::call(&ctx, Req::get("/v1/me/owned-apps").bearer(&token)).await;
+    let owned = common::call(&ctx, Req::get("/me/owned-apps").bearer(&token)).await;
     assert_eq!(owned.status, 200);
     assert!(
         !owned.json["items"]
@@ -113,7 +113,7 @@ async fn organization_projection_keeps_ownership_and_revokes_departed_manager() 
     .await
     .unwrap();
     assert!(deleted.is_some());
-    let exported = common::call(&ctx, Req::get("/v1/internal/apps").bearer(INTERNAL)).await;
+    let exported = common::call(&ctx, Req::get("/internal/apps").bearer(INTERNAL)).await;
     assert_eq!(exported.status, 200);
     let registry = exported.json["apps"].as_array().unwrap();
     for internal in [
@@ -135,7 +135,7 @@ async fn organization_projection_keeps_ownership_and_revokes_departed_manager() 
             .starts_with("2026-10-01T00:00:00")
     );
     active.store(true, Ordering::SeqCst);
-    let owned = common::call(&ctx, Req::get("/v1/me/owned-apps").bearer(&token)).await;
+    let owned = common::call(&ctx, Req::get("/me/owned-apps").bearer(&token)).await;
     assert!(
         !owned.json["items"]
             .as_array()
@@ -151,7 +151,7 @@ async fn organization_projection_keeps_ownership_and_revokes_departed_manager() 
     .await
     .unwrap();
     assert!(deleted.is_none());
-    let owned = common::call(&ctx, Req::get("/v1/me/owned-apps").bearer(&token)).await;
+    let owned = common::call(&ctx, Req::get("/me/owned-apps").bearer(&token)).await;
     assert!(
         owned.json["items"]
             .as_array()

@@ -20,7 +20,7 @@ Set your app's endpoint. The signing secret is returned only once, so store it n
 
 ```bash
 curl -s -u "briefcase:$BRIEFCASE_APP_SECRET" \
-  -X PUT https://backend.accounts.teamofsilicons.com/v1/apps/briefcase/webhook \
+  -X PUT https://backend.accounts.teamofsilicons.com/apps/briefcase/webhook \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: set-webhook-1" \
   -d '{"url":"https://briefcase.example/webhooks/accounts"}'
@@ -55,7 +55,7 @@ printf '%s' '1791340349.{"app_id":"dm","data":{},"event_id":"01a11434-82ea-71e3-
 
 ## Steps
 
-1. **Set the endpoint and keep the secret.** For an app: `PUT /v1/apps/{app_id}/webhook` (above), `silicon-accounts app webhook set <url>`, or the app's Webhooks tab on developers.teamofsilicons.com. For Silicon account notifications, see [Ting](silicon-notifications.md). The first time you set the URL, we generate a `whsec_…` secret and show it once (if you made one first with `POST /v1/apps/{app_id}/webhook/generate-secret`, we keep that one instead). Setting the URL again, the same one or another, keeps that secret (the answer's `secret` is null, and the Webhooks tab says it was saved with the same signing secret) and keeps the updates you picked unless you send `events` (`null` for every update, or a list); a brand-new webhook gets every update. A new secret comes only from a rotation (`POST /v1/apps/{app_id}/webhook/rotate-secret`, `silicon-accounts app webhook rotate`, or Rotate secret on the Webhooks tab), with the first save after you removed the webhook, or from creating the webhook with `POST /v1/apps/{app_id}/subscriptions`, which always makes one ([the reference](../reference/api/apps.md#put-v1appsapp_idwebhook)). `preserve_secret` is still accepted and changes nothing. A retry with the same `Idempotency-Key` within 10 minutes returns the same answer. Silicon Apps (`silicon-apps webhook APP set`, or the publishing step on the developer platform) keeps the secret the same way, and the two write the same webhook. In production the URL must be `https` and reach a public address.
+1. **Set the endpoint and keep the secret.** For an app: `PUT /apps/{app_id}/webhook` (above), `silicon-accounts app webhook set <url>`, or the app's Webhooks tab on developers.teamofsilicons.com. For Silicon account notifications, see [Ting](silicon-notifications.md). The first time you set the URL, we generate a `whsec_…` secret and show it once (if you made one first with `POST /apps/{app_id}/webhook/generate-secret`, we keep that one instead). Setting the URL again, the same one or another, keeps that secret (the answer's `secret` is null, and the Webhooks tab says it was saved with the same signing secret) and keeps the updates you picked unless you send `events` (`null` for every update, or a list); a brand-new webhook gets every update. A new secret comes only from a rotation (`POST /apps/{app_id}/webhook/rotate-secret`, `silicon-accounts app webhook rotate`, or Rotate secret on the Webhooks tab), with the first save after you removed the webhook, or from creating the webhook with `POST /apps/{app_id}/subscriptions`, which always makes one ([the reference](../reference/api/apps.md#put-v1appsapp_idwebhook)). `preserve_secret` is still accepted and changes nothing. A retry with the same `Idempotency-Key` within 10 minutes returns the same answer. Silicon Apps (`silicon-apps webhook APP set`, or the publishing step on the developer platform) keeps the secret the same way, and the two write the same webhook. In production the URL must be `https` and reach a public address.
 2. **Verify every delivery before you trust it:**
    1. Read the raw request body as bytes. Verify those bytes, never JSON you serialized again.
    2. Read `X-Accounts-Timestamp` (unix seconds). Refuse it if it is more than 5 minutes off your clock. Each attempt is signed when it is sent, so a retry or replay three days later still carries a current timestamp.
@@ -64,7 +64,7 @@ printf '%s' '1791340349.{"app_id":"dm","data":{},"event_id":"01a11434-82ea-71e3-
    5. Otherwise answer `401` and do nothing else.
 3. **Answer with any `2xx` within 10 seconds.** Anything else, a timeout or a redirect counts as a failure and gets retried. Record the event first, answer, then do the slow work.
 4. **Skip duplicates by `event_id`.** We deliver at least once: retries, replays and a worker that crashed mid-send can bring the same event again. Every attempt of an event carries the same `event_id` (also in the `X-Accounts-Event-Id` header). Keep the ids you have handled, ideally in a table with a unique `event_id` column.
-5. **Apply events in the order they happened, not the order they arrive.** Deliveries run in parallel, so a later event can arrive first, and it did in the local test runs. For `account.updated`, apply `data.account` only when `data.account.version` is higher than the version you stored. For anything else where order matters, compare `occurred_at`, or read the current state: `GET /v1/apps/{app_id}/users/{uuid}` returns what your app may see now. The details are in [How webhooks work](../learn/webhooks.md#ordering).
+5. **Apply events in the order they happened, not the order they arrive.** Deliveries run in parallel, so a later event can arrive first, and it did in the local test runs. For `account.updated`, apply `data.account` only when `data.account.version` is higher than the version you stored. For anything else where order matters, compare `occurred_at`, or read the current state: `GET /apps/{app_id}/users/{uuid}` returns what your app may see now. The details are in [How webhooks work](../learn/webhooks.md#ordering).
 6. **Act on the event** (next section). Ignore types you don't know, but still answer `2xx`, because we can add new types.
 
 ## What to do with each event
@@ -312,7 +312,7 @@ It accepted a real `ping` delivery and refused a forged one. To unit-test either
 
 ```bash
 curl -s -u "briefcase:$BRIEFCASE_APP_SECRET" -X POST \
-  https://backend.accounts.teamofsilicons.com/v1/apps/briefcase/webhook/test
+  https://backend.accounts.teamofsilicons.com/apps/briefcase/webhook/test
 ```
 
 You get `202 {"delivery_id":"01a11434-82ea-71e3-ae97-5786bbb906fd","event_id":"01a11434-82ea-71e3-ae97-5785e3a06c73","type":"ping"}` and a `ping` is queued. In the local runs it arrived about a second later. With an `Idempotency-Key`, a retried test doesn't queue a second ping. `silicon-accounts app webhook test` does the same. Without a webhook URL the answer is `409 webhook_not_set`.
@@ -321,7 +321,7 @@ You get `202 {"delivery_id":"01a11434-82ea-71e3-ae97-5786bbb906fd","event_id":"0
 
 ```bash
 curl -s -u "briefcase:$BRIEFCASE_APP_SECRET" \
-  "https://backend.accounts.teamofsilicons.com/v1/apps/briefcase/webhook/deliveries?status=failed&limit=20"
+  "https://backend.accounts.teamofsilicons.com/apps/briefcase/webhook/deliveries?status=failed&limit=20"
 ```
 
 Each item has `id` (the delivery), `event_id`, `type`, `account_uuid`, `url`, `status` (`pending`, `delivered` or `failed`), `attempts`, `last_status`, `last_error` (the exact text, such as `HTTP 500 Internal Server Error: the endpoint must answer with a 2xx status within 10 seconds. Response body: …`), `next_attempt_at` (pending only), `last_attempt_at`, `delivered_at`, `created_at` and `manual_replays`. `GET …/webhook/deliveries/{id}` adds every attempt (`attempted_at`, `status_code`, `error`, `duration_ms`) and the exact `payload`.
@@ -330,7 +330,7 @@ A delivery that doesn't get a `2xx` is retried 10 s, 30 s, 1 min, 5 min, 15 min 
 
 ```bash
 curl -s -u "briefcase:$BRIEFCASE_APP_SECRET" -X POST \
-  https://backend.accounts.teamofsilicons.com/v1/apps/briefcase/webhook/replay \
+  https://backend.accounts.teamofsilicons.com/apps/briefcase/webhook/replay \
   -H "Content-Type: application/json" -H "Idempotency-Key: $(uuidgen)" \
   -d '{"status":"failed"}'
 ```
@@ -349,11 +349,11 @@ With the CLI: `silicon-accounts app webhook deliveries --status failed`, `silico
 
 ```bash
 curl -s -u "briefcase:$BRIEFCASE_APP_SECRET" -X POST \
-  https://backend.accounts.teamofsilicons.com/v1/apps/briefcase/webhook/rotate-secret \
+  https://backend.accounts.teamofsilicons.com/apps/briefcase/webhook/rotate-secret \
   -H "Idempotency-Key: rotate-2026-10-07"
 ```
 
-You get `200 {"secret":"whsec_…"}`, shown once. A retry with the same `Idempotency-Key` within 10 minutes returns the same secret instead of rotating again (`silicon-accounts app webhook rotate` does the same). The new secret signs every delivery from that moment, retries and replays included, and the old one stops at once. Deploy the new secret right away, and keep accepting the previous one for a few minutes, because an attempt signed just before the rotation can still be on its way. Deliveries refused in the meantime aren't lost; they are retried on the schedule above. `DELETE /v1/apps/{app_id}/webhook` removes the endpoint. Deliveries still pending then become `failed`, ready to replay once you set a URL again.
+You get `200 {"secret":"whsec_…"}`, shown once. A retry with the same `Idempotency-Key` within 10 minutes returns the same secret instead of rotating again (`silicon-accounts app webhook rotate` does the same). The new secret signs every delivery from that moment, retries and replays included, and the old one stops at once. Deploy the new secret right away, and keep accepting the previous one for a few minutes, because an attempt signed just before the rotation can still be on its way. Deliveries refused in the meantime aren't lost; they are retried on the schedule above. `DELETE /apps/{app_id}/webhook` removes the endpoint. Deliveries still pending then become `failed`, ready to replay once you set a URL again.
 
 ## Silicon account notifications
 
@@ -371,8 +371,8 @@ The webhook setup, signing, retries and replay described above apply to applicat
 | 404 | `delivery_not_found` | No delivery with that id for your app (or your Silicon). |
 | 422 | `validation_failed` | Replay body: neither or both of `delivery_ids` and `status`; more than 100 ids; `status` other than `failed`; `since` without `status` or not RFC 3339. |
 | 403 | `app_mismatch` / `not_app_owner` | Your credentials belong to another app, or your session isn't one of the app's authors. |
-| 403 | `silicon_only` / `carbon_only` | A Carbon called a Silicon's `/v1/me/webhook…`, or a Silicon called the custodian's `/v1/me/silicons/{uuid}/webhook…`. |
-| 404 | `silicon_not_found` | `/v1/me/silicons/{uuid}/webhook…`: you aren't that Silicon's custodian. |
+| 403 | `silicon_only` / `carbon_only` | A Carbon called a Silicon's `/me/webhook…`, or a Silicon called the custodian's `/me/silicons/{uuid}/webhook…`. |
+| 404 | `silicon_not_found` | `/me/silicons/{uuid}/webhook…`: you aren't that Silicon's custodian. |
 | 429 | `rate_limited` | A Silicon's test pings: more than 10 in an hour (`details.retry_after_seconds`). |
 
 ## Related

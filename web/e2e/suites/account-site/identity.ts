@@ -15,7 +15,7 @@ function pngHeader(width: number, height: number): Buffer {
 
 const identityCard: Journey = {
   name: "account-site-identity-card",
-  title: "Home and Personal info show the account exactly as /v1/me has it: the welcome, the CarbonID chip (copies it), since when, the Iris photo, no apps section; Personal info's name, CarbonID, date of birth, timezone, both emails (Primary) and no phone; both fit a phone",
+  title: "Home and Personal info show the account exactly as /me has it: the welcome, the CarbonID chip (copies it), since when, the Iris photo, no apps section; Personal info's name, CarbonID, date of birth, timezone, both emails (Primary) and no phone; both fit a phone",
   async run(ctx) {
     const { env, results } = ctx;
     const carbon = await newCarbon(ctx, "acct-card");
@@ -59,7 +59,7 @@ const identityCard: Journey = {
     }
     results.check("Home has no apps section (Connected apps lists them; Anil, 2026-11-12)", (await page.getByRole("region", { name: /^Your (apps|account)$/ }).count()) === 0);
 
-    // Personal info: every detail as /v1/me has it, each row opening its editor.
+    // Personal info: every detail as /me has it, each row opening its editor.
     await page.goto(`${env.site}/personal`);
     const profile = page.getByRole("region", { name: "Profile", exact: true });
     const contact = page.getByRole("region", { name: "Contact", exact: true });
@@ -99,7 +99,7 @@ const profileEdits: Journey = {
     const refusedAtStart = (await inbox(env, "briefcase")).rejected.length;
     const account = await signIntoApp(env, page, "briefcase");
     results.check("setup: signed into Briefcase", account?.uuid === uuid);
-    const apps = (await call<{ items: Array<{ app: { app_id: string }; granted_scopes: string[] }> }>(probe, "/v1/me/apps")).body.items;
+    const apps = (await call<{ items: Array<{ app: { app_id: string }; granted_scopes: string[] }> }>(probe, "/me/apps")).body.items;
     const scopes = apps.find(item => item.app.app_id === "briefcase")?.granted_scopes ?? [];
     results.check("Briefcase was granted profile and email only (timezone is optional and was not switched on)", scopes.includes("profile") && scopes.includes("email") && !scopes.includes("timezone") && !scopes.includes("dob"), scopes.join(" "));
     const me0 = await getMe(probe);
@@ -131,7 +131,7 @@ const profileEdits: Journey = {
     let newName = `Ada Edited ${tag()}`;
     dialog = await openEditor("name", "Name");
     await dialog.getByRole("textbox", { name: "Your name" }).fill(`   ${newName}   `);
-    const patchSent = requestSent(page, "PATCH", "/v1/me");
+    const patchSent = requestSent(page, "PATCH", "/me");
     await page.keyboard.press("Enter");
     const saved = await until(() => getMe(probe), me => me.display_name !== me0.display_name, 10_000);
     results.check("the new name is saved, trimmed", saved.display_name === newName, JSON.stringify(saved.display_name));
@@ -139,27 +139,27 @@ const profileEdits: Journey = {
     const updated = await waitEvent(env, "briefcase", "account.updated", uuid, { after: before });
     results.metric("display name PATCH sent → Briefcase received account.updated", deliveredAfter(updated, await patchSent));
     results.check("Briefcase got account.updated (signed) with changed [display_name] and the new name", !!updated && JSON.stringify(updated.payload.data.changed) === '["display_name"]' && (updated.payload.data.account as { display_name?: string } | undefined)?.display_name === newName, JSON.stringify(updated?.payload.data ?? null).slice(0, 300));
-    const badName = await call(probe, "/v1/me", { method: "PATCH", json: { display_name: "tab\there" } });
+    const badName = await call(probe, "/me", { method: "PATCH", json: { display_name: "tab\there" } });
     results.check("the API refuses control characters in a display name (422 with the field)", badName.status === 422 && codeOf(badName.body) === "validation_failed" && JSON.stringify(badName.body).includes("display_name"), `${badName.status} ${JSON.stringify(badName.body).slice(0, 200)}`);
-    const wrongField = await call(probe, "/v1/me", { method: "PATCH", json: { id: "c:nope" } });
-    results.check("PATCH /v1/me refuses the id and says where it changes (POST /v1/me/id)", wrongField.status === 422 && JSON.stringify(wrongField.body).includes("POST /v1/me/id"), JSON.stringify(wrongField.body).slice(0, 200));
-    const hundred = await call<{ display_name?: string }>(probe, "/v1/me", { method: "PATCH", json: { display_name: "N".repeat(100) } });
+    const wrongField = await call(probe, "/me", { method: "PATCH", json: { id: "c:nope" } });
+    results.check("PATCH /me refuses the id and says where it changes (POST /me/id)", wrongField.status === 422 && JSON.stringify(wrongField.body).includes("POST /me/id"), JSON.stringify(wrongField.body).slice(0, 200));
+    const hundred = await call<{ display_name?: string }>(probe, "/me", { method: "PATCH", json: { display_name: "N".repeat(100) } });
     results.check("exactly 100 characters is a valid display name", hundred.status === 200 && hundred.body.display_name?.length === 100, `${hundred.status} ${hundred.body.display_name?.length}`);
     const unicodeName = `Zoë 李 Ωmega ${tag()}`;
-    const unicode = await call<{ display_name?: string }>(probe, "/v1/me", { method: "PATCH", json: { display_name: unicodeName } });
+    const unicode = await call<{ display_name?: string }>(probe, "/me", { method: "PATCH", json: { display_name: unicodeName } });
     await page.goto(`${env.site}/personal`);
     await rowOf("name").waitFor({ timeout: 30_000 });
     results.check("a name in any script is kept as typed and shown on Personal info", unicode.status === 200 && unicode.body.display_name === unicodeName && (await until(async () => rowText("name"), text => text.includes(unicodeName), 8_000)).includes(unicodeName), `${unicode.status} ${unicode.body.display_name}`);
     newName = unicodeName;
     const markup = `<img src=x onerror="window.__acctPwned=1"> <b>Bold</b> ${tag()}`;
-    const marked = await call<{ display_name?: string }>(probe, "/v1/me", { method: "PATCH", json: { display_name: markup } });
+    const marked = await call<{ display_name?: string }>(probe, "/me", { method: "PATCH", json: { display_name: markup } });
     await page.reload();
     await rowOf("name").waitFor({ timeout: 30_000 });
     await sleep(800);
     const asText = await until(async () => rowText("name"), text => text.includes(markup), 8_000);
     const injected = await page.evaluate(() => ({ pwned: (window as unknown as { __acctPwned?: number }).__acctPwned ?? null, images: document.querySelectorAll('main img[src="x"]').length, bold: Array.from(document.querySelectorAll("main b")).filter(element => element.textContent === "Bold").length }));
     results.check("markup in a name is shown as text, never run or rendered", marked.status === 200 && asText.includes(markup) && injected.pwned === null && injected.images === 0 && injected.bold === 0, `${marked.status} ${JSON.stringify(injected)}`);
-    const restored = await call(probe, "/v1/me", { method: "PATCH", json: { display_name: unicodeName } });
+    const restored = await call(probe, "/me", { method: "PATCH", json: { display_name: unicodeName } });
     results.check("setup: the name is back", restored.status === 200);
 
     // 2. Timezone: the editor's search; Briefcase (no timezone scope) is not told.
@@ -176,7 +176,7 @@ const profileEdits: Journey = {
     await sleep(800);
     await shot(env, page, "acct-profile-01-london");
     results.check("Briefcase is not told about the timezone (it can't see it)", (await queuedEvents(env, "briefcase", uuid, "account.updated", "and payload->'data'->'changed' ? 'timezone'")) === 0);
-    const badZone = await call(probe, "/v1/me", { method: "PATCH", json: { timezone: "Mars/Olympus_Mons" } });
+    const badZone = await call(probe, "/me", { method: "PATCH", json: { timezone: "Mars/Olympus_Mons" } });
     results.check("the API refuses a timezone that is not IANA (422)", badZone.status === 422 && JSON.stringify(badZone.body).includes("timezone"), JSON.stringify(badZone.body).slice(0, 200));
 
     // 3. Date of birth: the year, then the day on the calendar; the API keeps it in the past and after 1900.
@@ -197,7 +197,7 @@ const profileEdits: Journey = {
     results.check("Briefcase is not told about the date of birth (it can't see it)", (await queuedEvents(env, "briefcase", uuid, "account.updated", "and payload->'data'->'changed' ? 'dob'")) === 0);
     const tomorrow = new Date(Date.now() + 36 * 3600_000).toISOString().slice(0, 10);
     for (const [dob, why] of [[tomorrow, "in the future"], ["1899-12-31", "before 1900"], ["2001-02-29", "not a date"], ["15/10/1990", "not YYYY-MM-DD"]] as const) {
-      const answer = await call(probe, "/v1/me", { method: "PATCH", json: { dob } });
+      const answer = await call(probe, "/me", { method: "PATCH", json: { dob } });
       results.check(`the API refuses a date of birth ${why} (422)`, answer.status === 422 && JSON.stringify(answer.body).includes("dob"), `${dob}: ${answer.status} ${JSON.stringify(answer.body).slice(0, 160)}`);
     }
     results.check("the refusals changed nothing", (await getMe(probe)).dob === `1990-${month}-15`);
@@ -205,7 +205,7 @@ const profileEdits: Journey = {
     // 4. The photo, in the Photo dialog's upload: client-side refusals first (no request leaves), then a real PNG.
     const uploads: string[] = [];
     page.on("request", request => {
-      if (request.url().endsWith("/v1/me/photo") && request.method() === "POST") uploads.push(request.url());
+      if (request.url().endsWith("/me/photo") && request.method() === "POST") uploads.push(request.url());
     });
     dialog = await openEditor("photo", "Photo");
     const fileInput = dialog.locator('input[type="file"]');
@@ -220,14 +220,14 @@ const profileEdits: Journey = {
     const png = solidPng(96, 96, [31, 95, 184]);
     const beforePhoto = (await inbox(env, "briefcase")).last_seq;
     dialog = await openEditor("photo", "Photo");
-    const answered = page.waitForResponse(response => response.url().endsWith("/v1/me/photo") && response.request().method() === "POST", { timeout: 20_000 });
+    const answered = page.waitForResponse(response => response.url().endsWith("/me/photo") && response.request().method() === "POST", { timeout: 20_000 });
     const uploadStarted = Date.now();
     await dialog.locator('input[type="file"]').setInputFiles({ name: "portrait.png", mimeType: "image/png", buffer: png });
     const upload = await answered;
     results.metric("photo upload (96×96 PNG)", Date.now() - uploadStarted);
     results.check("the PNG uploads (201)", upload.status() === 201, String(upload.status()));
     const withPhoto = await until(() => getMe(probe), me => me.pfp_url !== me0.pfp_url, 10_000);
-    results.check("the account's photo is now served by the API's own address (/v1/photos/…)", withPhoto.pfp_url.startsWith(`${backendAddress(env)}/v1/photos/`), withPhoto.pfp_url);
+    results.check("the account's photo is now served by the API's own address (/photos/…)", withPhoto.pfp_url.startsWith(`${backendAddress(env)}/photos/`), withPhoto.pfp_url);
     await page.goto(`${env.site}/personal`);
     const shown = await until(async () => rowOf("photo").locator("img").first().getAttribute("src").catch(() => null), src => src === withPhoto.pfp_url, 10_000);
     results.check("Personal info shows the new photo", shown === withPhoto.pfp_url, String(shown));
@@ -240,19 +240,19 @@ const profileEdits: Journey = {
     await shot(env, page, "acct-profile-03-photo");
 
     // The server's own checks (direct calls, as any client could make them).
-    const mismatch = await call(probe, "/v1/me/photo", { method: "POST", bytes: jpegHeader(), contentType: "image/png" });
+    const mismatch = await call(probe, "/me/photo", { method: "POST", bytes: jpegHeader(), contentType: "image/png" });
     results.check("the API refuses JPEG bytes declared as PNG (422 photo_type_mismatch)", mismatch.status === 422 && codeOf(mismatch.body) === "photo_type_mismatch", `${mismatch.status} ${codeOf(mismatch.body)}`);
-    const textType = await call(probe, "/v1/me/photo", { method: "POST", bytes: Buffer.from("hello"), contentType: "text/plain" });
+    const textType = await call(probe, "/me/photo", { method: "POST", bytes: Buffer.from("hello"), contentType: "text/plain" });
     results.check("the API refuses a text/plain upload (415)", textType.status === 415 && codeOf(textType.body) === "unsupported_media_type", `${textType.status} ${codeOf(textType.body)}`);
-    const empty = await call(probe, "/v1/me/photo", { method: "POST", bytes: Buffer.alloc(0), contentType: "image/png" });
+    const empty = await call(probe, "/me/photo", { method: "POST", bytes: Buffer.alloc(0), contentType: "image/png" });
     results.check("the API refuses an empty upload (422 empty_photo)", empty.status === 422 && codeOf(empty.body) === "empty_photo", `${empty.status} ${codeOf(empty.body)}`);
     // 2 MB + 1 byte, twenty times through the site (the public origin every client uses), and once straight at
     // accounts-api: each must be the API's 413 with its precise message, never a bare 500.
-    const tries = await oversizedUploads(probe, "/v1/me/photo", solidPng(1, 1, [0, 0, 0]), 2 * 1024 * 1024 + 1, 20, "image/png");
+    const tries = await oversizedUploads(probe, "/me/photo", solidPng(1, 1, [0, 0, 0]), 2 * 1024 * 1024 + 1, 20, "image/png");
     const statuses = tries.map(entry => entry.status);
     const bare = tries.filter(entry => entry.status !== 413);
     results.metric("oversized photo uploads through the site answered other than 413", bare.length, "of 20");
-    const direct = await fetch(`${env.api}/v1/me/photo`, { method: "POST", headers: { "content-type": "image/png", origin: env.site }, body: huge });
+    const direct = await fetch(`${env.api}/me/photo`, { method: "POST", headers: { "content-type": "image/png", origin: env.site }, body: huge });
     const directBody = (await direct.json().catch(() => null)) as { error?: { code?: string } } | null;
     results.check("straight at accounts-api, 2 MB + 1 byte is refused with 413 payload_too_large", direct.status === 413 && directBody?.error?.code === "payload_too_large", `${direct.status} ${JSON.stringify(directBody).slice(0, 160)}`);
     results.check("through the site, every 2 MB + 1 byte upload gets the API's 413 (20 tries)", bare.length === 0 && tries.every(entry => /payload_too_large|photo_too_large/.test(entry.text)), `statuses ${statuses.join(",")}; first other answer: ${bare[0] ? `${bare[0].status} ${JSON.stringify(bare[0].text)}` : "none"}`);
@@ -261,22 +261,22 @@ const profileEdits: Journey = {
     const cookie = (await carbon.context.cookies(env.site)).map(entry => `${entry.name}=${entry.value}`).join("; ");
     const asking = { "content-type": "image/png", cookie, origin: env.site, "x-forwarded-for": carbon.ip };
     const askedSite: Array<{ status: number; text: string; continued: boolean; ms: number }> = [];
-    for (let i = 0; i < 5; i++) askedSite.push(await expectContinuePost(`${env.site}/api/v1/me/photo`, huge, asking));
-    const askedApi = await expectContinuePost(`${env.api}/v1/me/photo`, huge, asking);
+    for (let i = 0; i < 5; i++) askedSite.push(await expectContinuePost(`${env.site}/api/me/photo`, huge, asking));
+    const askedApi = await expectContinuePost(`${env.api}/me/photo`, huge, asking);
     results.check("a client sending Expect: 100-continue with 2 MB + 1 byte gets the 413 too, through the site (5 tries) and straight at accounts-api", askedSite.every(entry => entry.status === 413 && /payload_too_large/.test(entry.text)) && askedApi.status === 413 && /payload_too_large/.test(askedApi.text), `site ${askedSite.map(entry => `${entry.status}${entry.continued ? "+100" : ""}`).join(",")}; direct ${askedApi.status} (100 Continue sent: ${askedApi.continued}, ${askedApi.ms} ms) ${askedApi.status === 413 ? "" : askedApi.text}`);
     // The 64 KB limit of every other write, through the site.
-    const bigJson = await oversizedUploads(probe, "/v1/me", Buffer.from('{"display_name":"'), 64 * 1024 + 1, 10, "application/json", { method: "PATCH", fill: 0x78 });
-    results.check("through the site, a JSON body over 64 KB (PATCH /v1/me) gets the API's 413 every time (10 tries)", bigJson.every(entry => entry.status === 413 && /payload_too_large/.test(entry.text)), `statuses ${bigJson.map(entry => entry.status).join(",")}; ${bigJson.find(entry => entry.status !== 413)?.text ?? ""}`);
+    const bigJson = await oversizedUploads(probe, "/me", Buffer.from('{"display_name":"'), 64 * 1024 + 1, 10, "application/json", { method: "PATCH", fill: 0x78 });
+    results.check("through the site, a JSON body over 64 KB (PATCH /me) gets the API's 413 every time (10 tries)", bigJson.every(entry => entry.status === 413 && /payload_too_large/.test(entry.text)), `statuses ${bigJson.map(entry => entry.status).join(",")}; ${bigJson.find(entry => entry.status !== 413)?.text ?? ""}`);
     results.check("…and the refused bodies changed nothing", (await getMe(probe)).display_name === newName);
-    const giant = await call(probe, "/v1/me/photo", { method: "POST", bytes: pngHeader(9000, 9000), contentType: "image/png" });
+    const giant = await call(probe, "/me/photo", { method: "POST", bytes: pngHeader(9000, 9000), contentType: "image/png" });
     results.check("the API refuses a PNG of 9000×9000 pixels (dimensions capped)", giant.status === 422, `${giant.status} ${codeOf(giant.body)}`);
-    const httpUrl = await call(probe, "/v1/me", { method: "PATCH", json: { pfp_url: "http://example.com/a.png" } });
+    const httpUrl = await call(probe, "/me", { method: "PATCH", json: { pfp_url: "http://example.com/a.png" } });
     results.check("a photo link must be https (422)", httpUrl.status === 422 && JSON.stringify(httpUrl.body).includes("pfp_url"), `${httpUrl.status}`);
     results.check("the refusals left the uploaded photo in place", (await getMe(probe)).pfp_url === withPhoto.pfp_url);
 
     // Back to the default photo: Personal info's photo dialog has no remove (the avatar takes its place), so through the
-    // API the site uses (DELETE /v1/me/photo).
-    const removedPhoto = await call(probe, "/v1/me/photo", { method: "DELETE" });
+    // API the site uses (DELETE /me/photo).
+    const removedPhoto = await call(probe, "/me/photo", { method: "DELETE" });
     const reset = await until(() => getMe(probe), me => me.pfp_url !== withPhoto.pfp_url, 10_000);
     results.check("removing the photo puts the Iris default back", removedPhoto.status === 200 && reset.pfp_url === `${env.iris}/pfp/carbon?id=${uuid}`, `${removedPhoto.status} ${reset.pfp_url}`);
     const gone = await json(withPhoto.pfp_url);
@@ -317,7 +317,7 @@ const profileEdits: Journey = {
     const formatsSeen: string[] = [];
     let formatsOk = true;
     for (const [type, bytes] of samples) {
-      const up = await call(probe, "/v1/me/photo", { method: "POST", bytes, contentType: type });
+      const up = await call(probe, "/me/photo", { method: "POST", bytes, contentType: type });
       const url = (await getMe(probe)).pfp_url;
       const served = await fetch(url);
       const back = Buffer.from(await served.arrayBuffer());
@@ -326,13 +326,13 @@ const profileEdits: Journey = {
       formatsSeen.push(`${type} ${bytes.length} B: ${up.status} ${up.status === 201 ? "" : codeOf(up.body)} → ${served.status} ${served.headers.get("content-type")} ${back.equals(bytes) ? "same bytes" : "other bytes"}`);
     }
     results.check(`a JPEG${drawn["image/webp"] ? ", a WebP" : ""} and a GIF upload too, each served as itself, byte for byte`, formatsOk && samples.length >= 2 && gifDecodes === "1x1", `${formatsSeen.join(" | ")}; the GIF decodes in the browser as ${gifDecodes}`);
-    const cleared = await call(probe, "/v1/me/photo", { method: "DELETE" });
-    results.check("DELETE /v1/me/photo puts the Iris default back", cleared.status < 300 && (await getMe(probe)).pfp_url === `${env.iris}/pfp/carbon?id=${uuid}`, String(cleared.status));
+    const cleared = await call(probe, "/me/photo", { method: "DELETE" });
+    results.check("DELETE /me/photo puts the Iris default back", cleared.status < 300 && (await getMe(probe)).pfp_url === `${env.iris}/pfp/carbon?id=${uuid}`, String(cleared.status));
 
     results.check("Briefcase refused no delivery (every webhook carried a valid signature)", (await inbox(env, "briefcase")).rejected.length === refusedAtStart, `${(await inbox(env, "briefcase")).rejected.length - refusedAtStart} refused`);
 
-    // What /v1/me/history recorded (the Security kind).
-    const security = (await call<{ items: Array<{ title: string; detail: string | null }> }>(probe, "/v1/me/history?kind=security&limit=50")).body.items;
+    // What /me/history recorded (the Security kind).
+    const security = (await call<{ items: Array<{ title: string; detail: string | null }> }>(probe, "/me/history?kind=security&limit=50")).body.items;
     const titles = security.map(item => `${item.title} — ${item.detail ?? ""}`);
     results.check("history: the profile updates with the fields that changed", titles.some(text => text.startsWith("Profile updated") && text.includes("display name")) && titles.some(text => text.includes("timezone")) && titles.some(text => text.includes("date of birth")), titles.join(" | ").slice(0, 400));
     results.check("history: the photo uploaded and removed", titles.some(text => text.startsWith("Profile photo uploaded")) && titles.some(text => text.startsWith("Profile photo removed")));

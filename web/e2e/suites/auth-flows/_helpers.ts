@@ -7,7 +7,7 @@
  * code, optional details unticked until the Carbon ticks them) → review (when the app's flow has one) → complete. The
  * v1 `requirements` and `consent` steps are gone, and so is `login_hint` (an app never hands us an email or phone).
  *
- * - `Browserish`: a cookie-jar HTTP client that plays a browser at the site's /v1 (sa_flow, sa_session and sa_signup
+ * - `Browserish`: a cookie-jar HTTP client that plays a browser at the site's /api (sa_flow, sa_session and sa_signup
  *   cookies, the site's Origin on POSTs, its own X-Forwarded-For), so the deep cases (limits, lockouts, time travel,
  *   PKCE, token reuse…) run as fast API journeys next to the real-browser ones.
  * - flow drivers: start an app's sign-in (`startSignIn`, with intent, method, prompt…), send and type a code, and
@@ -242,7 +242,7 @@ export interface CallOptions {
 }
 
 /**
- * A browser at the site's /v1: its cookies, the site's Origin on mutations (the CSRF guard wants it), and its own
+ * A browser at the site's /api: its cookies, the site's Origin on mutations (the CSRF guard wants it), and its own
  * client address (X-Forwarded-For through the site, so its per-network limits are its own).
  */
 export class Browserish {
@@ -298,15 +298,15 @@ export class Browserish {
 
   createFlow(params: Record<string, string | undefined>): Promise<FlowReply> {
     const clean = Object.fromEntries(Object.entries(params).filter(([, v]) => v !== undefined));
-    return this.post<{ flow: FlowView } & ApiErrorBody>("/v1/flows", clean);
+    return this.post<{ flow: FlowView } & ApiErrorBody>("/flows", clean);
   }
 
   flow(id: string): Promise<FlowReply> {
-    return this.get<{ flow: FlowView } & ApiErrorBody>(`/v1/flows/${id}`);
+    return this.get<{ flow: FlowView } & ApiErrorBody>(`/flows/${id}`);
   }
 
   act(id: string, action: string, payload?: unknown): Promise<FlowReply> {
-    return this.post<{ flow: FlowView } & ApiErrorBody>(`/v1/flows/${id}/${action}`, payload);
+    return this.post<{ flow: FlowView } & ApiErrorBody>(`/flows/${id}/${action}`, payload);
   }
 
   /** POST …/details/add: a code to add a missing email or phone of the page on screen. */
@@ -333,7 +333,7 @@ export class Browserish {
   }
 
   async session(): Promise<{ account: { uuid: string; id: string; display_name: string } } | null> {
-    const reply = await this.get<{ account: { uuid: string; id: string; display_name: string } }>("/v1/session");
+    const reply = await this.get<{ account: { uuid: string; id: string; display_name: string } }>("/session");
     return reply.status === 200 ? reply.body : null;
   }
 }
@@ -392,7 +392,7 @@ export interface Started {
   redirectUri: string;
 }
 
-/** POST /v1/flows the way /authorize does, with a fresh state, PKCE S256 and nonce (unless told otherwise). */
+/** POST /flows the way /authorize does, with a fresh state, PKCE S256 and nonce (unless told otherwise). */
 export async function startSignIn(b: Browserish, appId: string, options: StartOptions = {}): Promise<Started> {
   const state = options.state ?? randomState();
   const pkce = options.pkce === "none" ? null : pkcePair(options.pkce ?? "S256");
@@ -527,7 +527,7 @@ export function redirectParams(flow: Pick<FlowView, "redirect_to"> | null | unde
  */
 export async function signUpVia(b: Browserish, appId: string, email: string, options: StartOptions & DriveOptions = {}): Promise<{ started: Started; flow: FlowView; code: string; signupPrefill: FlowView["signup"] }> {
   const started = await startSignIn(b, appId, options);
-  if (started.reply.status !== 201) throw new Error(`POST /v1/flows for ${appId}: ${brief(started.reply)}`);
+  if (started.reply.status !== 201) throw new Error(`POST /flows for ${appId}: ${brief(started.reply)}`);
   const sent = await sendCode(b, started.flow.id, { email });
   if (!sent.code) throw new Error(`no sign-in code reached ${email}: ${brief(sent.reply)}`);
   const verified = await b.act(started.flow.id, "verify", { code: sent.code });
@@ -542,7 +542,7 @@ export async function signUpVia(b: Browserish, appId: string, email: string, opt
 /** Signs the browser in again through `appId` (continue as, or a code when told), and returns the finished flow. */
 export async function signInAgain(b: Browserish, appId: string, options: StartOptions & DriveOptions = {}): Promise<{ started: Started; flow: FlowView; code: string | null }> {
   const started = await startSignIn(b, appId, options);
-  if (started.reply.status !== 201) throw new Error(`POST /v1/flows for ${appId}: ${brief(started.reply)}`);
+  if (started.reply.status !== 201) throw new Error(`POST /flows for ${appId}: ${brief(started.reply)}`);
   const flow = await drive(b, started.flow, options);
   return { started, flow, code: redirectParams(flow).get("code") };
 }
@@ -596,23 +596,23 @@ export async function appForm<T = unknown>(env: Env, appId: string, path: string
 }
 
 export const exchangeCode = (env: Env, appId: string, code: string, redirectUri: string, verifier: string | null, options: AppCallOptions = {}) =>
-  appForm<Tokens & ApiErrorBody>(env, appId, "/v1/oauth/token", { grant_type: "authorization_code", code, redirect_uri: redirectUri, ...(verifier ? { code_verifier: verifier } : {}) }, options);
+  appForm<Tokens & ApiErrorBody>(env, appId, "/oauth/token", { grant_type: "authorization_code", code, redirect_uri: redirectUri, ...(verifier ? { code_verifier: verifier } : {}) }, options);
 
 export const refresh = (env: Env, appId: string, refreshToken: string, extra: Record<string, string> = {}, options: AppCallOptions = {}) =>
-  appForm<Tokens & ApiErrorBody>(env, appId, "/v1/oauth/token", { grant_type: "refresh_token", refresh_token: refreshToken, ...extra }, options);
+  appForm<Tokens & ApiErrorBody>(env, appId, "/oauth/token", { grant_type: "refresh_token", refresh_token: refreshToken, ...extra }, options);
 
-export const introspect = (env: Env, appId: string, token: string, options: AppCallOptions = {}) => appForm<Record<string, unknown> & ApiErrorBody>(env, appId, "/v1/oauth/introspect", { token }, options);
+export const introspect = (env: Env, appId: string, token: string, options: AppCallOptions = {}) => appForm<Record<string, unknown> & ApiErrorBody>(env, appId, "/oauth/introspect", { token }, options);
 
-export const revoke = (env: Env, appId: string, token: string, options: AppCallOptions = {}) => appForm<{ revoked?: boolean; message?: string } & ApiErrorBody>(env, appId, "/v1/oauth/revoke", { token }, options);
+export const revoke = (env: Env, appId: string, token: string, options: AppCallOptions = {}) => appForm<{ revoked?: boolean; message?: string } & ApiErrorBody>(env, appId, "/oauth/revoke", { token }, options);
 
 export async function userinfo(env: Env, accessToken: string): Promise<Reply<Record<string, unknown> & ApiErrorBody>> {
   const started = performance.now();
-  const response = await fetch(`${env.site}/api/v1/userinfo`, { headers: { authorization: `Bearer ${accessToken}`, accept: "application/json" } });
+  const response = await fetch(`${env.site}/api/userinfo`, { headers: { authorization: `Bearer ${accessToken}`, accept: "application/json" } });
   const text = await response.text();
   return { status: response.status, body: parseBody(text) as Record<string, unknown> & ApiErrorBody, headers: response.headers, location: null, ms: performance.now() - started, text };
 }
 
-/** A JSON call to accounts-api /v1 as the fake app (HTTP Basic with its fixed secret), through the site. */
+/** A JSON call to accounts-api root paths as the fake app (HTTP Basic with its fixed secret), through the site. */
 export async function asApp<T = unknown>(env: Env, appId: string, method: string, path: string, payload?: unknown, headers: Record<string, string> = {}): Promise<Reply<T>> {
   const started = performance.now();
   const response = await fetch(siteAddress(env.site, path), {
@@ -629,9 +629,9 @@ export async function asApp<T = unknown>(env: Env, appId: string, method: string
   return { status: response.status, body: parseBody(text) as T, headers: response.headers, location: null, ms: performance.now() - started, text };
 }
 
-/** PATCH /v1/apps/{app}/signin-config as the app itself (deep merge; arrays replace), with an Idempotency-Key. */
+/** PATCH /apps/{app}/signin-config as the app itself (deep merge; arrays replace), with an Idempotency-Key. */
 export const patchSigninConfig = (env: Env, appId: string, patch: Record<string, unknown>) =>
-  asApp<Record<string, unknown> & ApiErrorBody>(env, appId, "PATCH", `/v1/apps/${appId}/signin-config`, patch, { "idempotency-key": `auth-flows-${Date.now()}-${rand()}` });
+  asApp<Record<string, unknown> & ApiErrorBody>(env, appId, "PATCH", `/apps/${appId}/signin-config`, patch, { "idempotency-key": `auth-flows-${Date.now()}-${rand()}` });
 
 /**
  * Runs `body` with a temporary change of an app's sign-in setup, and always puts it back with `restore` (journeys of
@@ -707,7 +707,7 @@ export async function deliverAnswer(b: Browserish, outcome: ProviderOutcome): Pr
 
 /** Starts the provider leg of a flow at the API and plays the browser at the mock provider and back. */
 export async function providerLeg(b: Browserish, flowId: string, provider: "google" | "apple", select: { email?: string; name?: string; error?: string }) {
-  const go = await b.post<{ authorize_url?: string } & ApiErrorBody>(`/v1/flows/${flowId}/oauth/${provider}`);
+  const go = await b.post<{ authorize_url?: string } & ApiErrorBody>(`/flows/${flowId}/oauth/${provider}`);
   const authorizeUrl = go.body?.authorize_url ?? "";
   const outcome = authorizeUrl ? await providerAuthorize(authorizeUrl, select) : null;
   const delivered = outcome && outcome.kind !== "chooser" && outcome.kind !== "error" ? await deliverAnswer(b, outcome) : null;

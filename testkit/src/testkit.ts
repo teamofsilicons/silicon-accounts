@@ -26,7 +26,7 @@ export interface TestkitOptions {
   siliconAppsPort?: number;
   /** Silicon Accounts for the fake apps' server-to-server calls (default $ACCOUNTS_URL or http://127.0.0.1:8589). */
   accountsUrl?: string;
-  /** Silicon Accounts as browsers see it (default $ACCOUNTS_PUBLIC_URL, else discovered via /v1/meta). */
+  /** Silicon Accounts as browsers see it (default $ACCOUNTS_PUBLIC_URL, else discovered via /meta). */
   accountsPublicUrl?: string;
   credentials?: DevCredentials;
   apps?: SiliconAppsApp[];

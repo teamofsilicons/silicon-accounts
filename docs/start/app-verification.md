@@ -18,7 +18,7 @@ Use App verification when your app calls another app as itself. Say `commit` tel
 
 ```bash
 curl -s -u "commit:$COMMIT_APP_SECRET" \
-  -X POST https://backend.accounts.teamofsilicons.com/v1/proofs/app-verification \
+  -X POST https://backend.accounts.teamofsilicons.com/proofs/app-verification \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: app_verification-remind-1" \
   -d '{"receiving_app":"remind","scopes":["notify"],"access_ttl_seconds":300}'
@@ -65,7 +65,7 @@ Asking for several apps at once is refused, so a proof can never be replayed fro
   "error": {
     "code": "app_verification_single_app",
     "message": "An App verification is for exactly one app; ask for one proof per app.",
-    "hint": "Send {\"receiving_app\": \"remind\"} to POST /v1/proofs/app-verification instead of \"audiences\", and call it once for every app that should verify a proof from you; each app verifies its own proof.",
+    "hint": "Send {\"receiving_app\": \"remind\"} to POST /proofs/app-verification instead of \"audiences\", and call it once for every app that should verify a proof from you; each app verifies its own proof.",
     "details": { "field": "audiences", "apps": ["remind", "waveform"] }
   }
 }
@@ -80,7 +80,7 @@ Don't stretch App verification to act for accounts by putting an account id in y
 
 ## 1. Issue the proof
 
-With your app's credentials: `POST /v1/proofs/app-verification`.
+With your app's credentials: `POST /proofs/app-verification`.
 
 | field | required | rules |
 |---|---|---|
@@ -95,14 +95,14 @@ The answer has the same fields as a User verification proof, with `user: null`. 
 **As one of the app's authors.** Every app has an App verification page on [developers.teamofsilicons.com](https://developers.teamofsilicons.com) (`/apps/<app_id>/app-verification`) where its owner makes, sees and revokes App verification proofs, one app at a time. Behind it is the owner endpoint. It takes the owner's session instead of the app secret, with the same body and the same answer:
 
 ```bash
-curl -s -X POST https://backend.accounts.teamofsilicons.com/v1/apps/commit/proofs/app-verification \
+curl -s -X POST https://backend.accounts.teamofsilicons.com/apps/commit/proofs/app-verification \
   -H "Authorization: Bearer $AUTHOR_ACCESS_TOKEN" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: app_verification-page-1" \
   -d '{"receiving_app":"remind","scopes":["notify"]}'
 ```
 
-`$AUTHOR_ACCESS_TOKEN` belongs to the author's Silicon Accounts session and has the audience `silicon-accounts`. You get it through code login (`POST /v1/cli/login/start`, then `POST /v1/cli/login/verify`) or the device flow.
+`$AUTHOR_ACCESS_TOKEN` belongs to the author's Silicon Accounts session and has the audience `silicon-accounts`. You get it through code login (`POST /cli/login/start`, then `POST /cli/login/verify`) or the device flow.
 
 The CLI does this for you. Sign in as an author with `silicon-accounts login`, then run `silicon-accounts app --app-id commit proof app-verification …` without an app secret ([example below](#with-the-cli)). On the developer portal, the App verification page uses your developer session, whose audience is `developer`. A Carbon who isn't one of the app's authors gets `403 not_app_owner`.
 
@@ -116,19 +116,19 @@ Expand a record to see when it was issued, every token refresh and its revocatio
 
 Proof and refresh token values are shown only once, when they are generated. The history keeps the records after the credentials expire or are removed, but it never brings back raw secrets. Every list and history request checks that you still manage the app, and receiving a proof doesn't give the receiving app access to the issuing app's history.
 
-The App verification tab of each app lives at `/apps/<app_id>/app-verification` and links to this central history with that app already selected. API integrations use `GET /v1/me/app-verifications` and `GET /v1/apps/{app_id}/proofs/{proof_id}/history` ([reference](../reference/api/proofs.md)). Proofs are issued with `/v1/proofs/app-verification` and `/v1/proofs/user-verification`. The JSON kinds are `app_verification` and `user_verification`.
+The App verification tab of each app lives at `/apps/<app_id>/app-verification` and links to this central history with that app already selected. API integrations use `GET /me/app-verifications` and `GET /apps/{app_id}/proofs/{proof_id}/history` ([reference](../reference/api/proofs.md)). Proofs are issued with `/proofs/app-verification` and `/proofs/user-verification`. The JSON kinds are `app_verification` and `user_verification`.
 
 ## 2. Send the token with each call
 
-Send `proof_token` to the one app it is for, for example as `Authorization: Proof sap_…`, and keep using it until shortly before `expires_at`. The receiving app verifies it with [`POST /v1/proofs/verify`](verify-a-proof.md) and checks `kind: "app_verification"`, `issuing_app.app_id` and `scopes`.
+Send `proof_token` to the one app it is for, for example as `Authorization: Proof sap_…`, and keep using it until shortly before `expires_at`. The receiving app verifies it with [`POST /proofs/verify`](verify-a-proof.md) and checks `kind: "app_verification"`, `issuing_app.app_id` and `scopes`.
 
 ## 3. Refresh, revoke, list
 
 These work exactly as for User verification proofs, with your app's credentials:
 
-- `POST /v1/proofs/refresh` `{"proof_refresh_token": "sapr_…"}` gives you a new proof token and a new refresh token. Never present the used refresh token again, because that revokes the proof. Without `access_ttl_seconds`, the new token gets the proof's own lifetime. In a local test, refreshing a 60-second proof gave another 60-second token, which verified, while the expired first token answered `{"valid": false, "expires_at": null}`. See [Refresh before the proof token expires](user-verification.md#3-refresh-before-the-proof-token-expires).
-- `POST /v1/proofs/revoke` with one of `proof_id`, `proof_token` or `proof_refresh_token` returns `204`. An author can use `DELETE /v1/apps/{app_id}/proofs/{proof_id}` from their session.
-- `GET /v1/apps/{app_id}/proofs?kind=app_verification` lists them, newest first:
+- `POST /proofs/refresh` `{"proof_refresh_token": "sapr_…"}` gives you a new proof token and a new refresh token. Never present the used refresh token again, because that revokes the proof. Without `access_ttl_seconds`, the new token gets the proof's own lifetime. In a local test, refreshing a 60-second proof gave another 60-second token, which verified, while the expired first token answered `{"valid": false, "expires_at": null}`. See [Refresh before the proof token expires](user-verification.md#3-refresh-before-the-proof-token-expires).
+- `POST /proofs/revoke` with one of `proof_id`, `proof_token` or `proof_refresh_token` returns `204`. An author can use `DELETE /apps/{app_id}/proofs/{proof_id}` from their session.
+- `GET /apps/{app_id}/proofs?kind=app_verification` lists them, newest first:
 
 ```json
 {
@@ -203,7 +203,7 @@ App verification proof 01a1165d-… for waveform
 remind: accepted, from commit until 2026-10-07 12:41:09.361 +00:00:00
 ```
 
-`issue_app_verification` calls `POST /v1/proofs/app-verification` with app credentials, and refuses a `receiving_app` that names several apps before sending anything. When the client acts as the app's owner (`client.with_token(owner_token).app("commit")`), it calls the owner endpoint instead. `refresh_proof` and `revoke_proof` work as shown in [the User verification example](user-verification.md#in-rust).
+`issue_app_verification` calls `POST /proofs/app-verification` with app credentials, and refuses a `receiving_app` that names several apps before sending anything. When the client acts as the app's owner (`client.with_token(owner_token).app("commit")`), it calls the owner endpoint instead. `refresh_proof` and `revoke_proof` work as shown in [the User verification example](user-verification.md#in-rust).
 
 ## With the CLI
 

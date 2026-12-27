@@ -64,8 +64,8 @@ export const journey: Journey = {
     results.check("refreshing it → 410 proof_expired with details.expires_at", lateRefresh.status === 410 && errorCode(lateRefresh.body) === "proof_expired" && typeof lateRefresh.body.error?.details?.expires_at === "string", `${lateRefresh.status} ${short(lateRefresh.body.error)}`);
     const listedB = await appListing(ctx, "dm", b.proof_id);
     results.check("dm's listing reports it expired (not revoked, no revoke reason)", listedB?.status === "expired" && listedB.revoke_reason === null && listedB.revoked_at === null, short(listedB));
-    const mineB = (await carbon.session.call<{ items: MyProofItem[] }>("GET", "/v1/me/proofs?limit=200")).body.items?.find(item => item.proof_id === b.proof_id);
-    results.check("the Carbon's /v1/me/proofs reports it expired", mineB?.status === "expired", short(mineB));
+    const mineB = (await carbon.session.call<{ items: MyProofItem[] }>("GET", "/me/proofs?limit=200")).body.items?.find(item => item.proof_id === b.proof_id);
+    results.check("the Carbon's /me/proofs reports it expired", mineB?.status === "expired", short(mineB));
     const stillTokenAfterRefresh = await row(env, `select count(*) from proof_tokens where family_id = '${b.proof_id}' and used_at is not null`);
     results.check("the refused refresh did not consume the refresh token", stillTokenAfterRefresh?.[0] === "0", short(stillTokenAfterRefresh));
 

@@ -24,7 +24,7 @@ async fn interface_broker_requires_cells_service_and_current_exact_binding() {
         .bind(ctx.state.keys.pepper.hash("test-secret"))
         .bind(json!({"cell_id":"one","callback_url":callback,"generation":1}))
         .execute(&ctx.db.pool).await.unwrap();
-    let path = "/v1/internal/cells/interfaces/potato/authorize";
+    let path = "/internal/cells/interfaces/potato/authorize";
     let input = json!({"cell_id":"one","callback_url":callback,"generation":1,"origin":"https://app.example","redirect_uri":redirect});
     let wrong = ctx
         .call(
@@ -175,8 +175,8 @@ async fn cells_delegation_requires_authors_and_keeps_sessions_bound_to_one_cell(
         .await;
     let cell = Uuid::new_v4();
     let other = Uuid::new_v4();
-    let path = format!("/v1/internal/cells/links/{cell}/{}", app.app_id);
-    let other_path = format!("/v1/internal/cells/links/{other}/{}", app.app_id);
+    let path = format!("/internal/cells/links/{cell}/{}", app.app_id);
+    let other_path = format!("/internal/cells/links/{other}/{}", app.app_id);
     let callback = "https://notes.cells.example/auth/callback";
     let link_body = json!({"actor_token":author.access_token,"callback_uri":callback});
     let wrong_service = ctx
@@ -395,7 +395,7 @@ async fn cells_delegation_requires_authors_and_keeps_sessions_bound_to_one_cell(
     let ordinary_active = ctx
         .call(
             router(),
-            Req::post("/v1/oauth/introspect")
+            Req::post("/oauth/introspect")
                 .basic(&app.app_id, &app_secret)
                 .form(&[("token", &ordinary.access_token)]),
         )
@@ -416,7 +416,7 @@ async fn cells_custom_callbacks_are_fenced_and_never_replace_the_permanent_callb
         .bind(ctx.state.keys.pepper.hash(&secret)).execute(&ctx.db.pool).await.expect("fixture service");
     let author = ctx.tokens_for(&owner, "developer", &[Scope::Profile]).await;
     let cell = Uuid::new_v4();
-    let path = format!("/v1/internal/cells/links/{cell}/{}", app.app_id);
+    let path = format!("/internal/cells/links/{cell}/{}", app.app_id);
     let update = format!("{path}/callback");
     let base = "https://permanent.cells.example/auth/callback";
     let custom = "https://data.example/auth/callback";
@@ -636,7 +636,7 @@ async fn cells_revoke_never_reports_a_sign_out_that_failed() {
         .call(
             router(),
             Req::post(&format!(
-                "/v1/internal/cells/links/{}/{}/revoke",
+                "/internal/cells/links/{}/{}/revoke",
                 Uuid::new_v4(),
                 app.app_id
             ))

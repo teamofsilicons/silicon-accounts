@@ -11,16 +11,16 @@ apps' own business.
 
 ## How it works
 
-1. App A asks for a proof (`POST /v1/proofs/user-verification` with the account's access token, or
-   `POST /v1/proofs/app-verification`) and names the one app that will receive it. `src/input.rs` checks the request,
+1. App A asks for a proof (`POST /proofs/user-verification` with the account's access token, or
+   `POST /proofs/app-verification`) and names the one app that will receive it. `src/input.rs` checks the request,
    `src/subject.rs` checks the account's sign-in, `src/issue.rs` makes the proof.
 2. App A sends the proof token to app B with its call.
-3. App B asks `POST /v1/proofs/verify`. `src/store.rs` checks everything live with one query: the token, the proof, both
+3. App B asks `POST /proofs/verify`. `src/store.rs` checks everything live with one query: the token, the proof, both
    apps and, for a User verification, the account's sign-in.
-4. App A gets a new token from `POST /v1/proofs/refresh` (`src/refresh.rs`) or ends the proof with
-   `POST /v1/proofs/revoke`.
+4. App A gets a new token from `POST /proofs/refresh` (`src/refresh.rs`) or ends the proof with
+   `POST /proofs/revoke`.
 
-The other routes list and end proofs for an app (`/v1/apps/{app_id}/proofs…`) and for an account (`GET /v1/me/proofs`),
+The other routes list and end proofs for an app (`/apps/{app_id}/proofs…`) and for an account (`GET /me/proofs`),
 and show the history of App verifications (`src/portal.rs`). The table below has them all;
 [crates/server/openapi.json](../server/openapi.json) has every field.
 
@@ -80,17 +80,17 @@ stored.
 
 | route | auth | success |
 |---|---|---|
-| `POST /v1/proofs/user-verification` | app (IDEMPOTENT) | 201 issued proof |
-| `POST /v1/proofs/app-verification` | app (IDEMPOTENT) | 201 issued proof |
-| `POST /v1/proofs/refresh` | the issuing app (optional `Idempotency-Key`) | 200 issued proof (same `proof_id`) |
-| `POST /v1/proofs/verify` | the verifying app | 200 valid / exactly `{"valid":false,"expires_at":null}` |
-| `POST /v1/proofs/revoke` | the issuing app | 204 (`{"proof_id"}` or `{"proof_token"}` or `{"proof_refresh_token"}`) |
-| `GET /v1/apps/{app_id}/proofs` | app or owner | 200 page (`?kind=user_verification\|app_verification&status=active\|revoked\|expired&limit&cursor`) |
-| `POST /v1/apps/{app_id}/proofs/app-verification` | app or owner (IDEMPOTENT; the owner's session, CLI token or developer platform token) | 201 issued proof (the app's App verification page on developers.teamofsilicons.com) |
-| `DELETE /v1/apps/{app_id}/proofs/{proof_id}` | app or owner | 204 |
-| `GET /v1/me/proofs` | session (Carbon or Silicon) | 200 page of User verifications about me (`?status&limit&cursor`) |
-| `DELETE /v1/me/proofs/{proof_id}` | session | 204 |
-| `GET /v1/me/app-verifications`, `GET /v1/apps/{app_id}/proofs/{proof_id}/history` | account site or developer platform session | see Central App verification history below |
+| `POST /proofs/user-verification` | app (IDEMPOTENT) | 201 issued proof |
+| `POST /proofs/app-verification` | app (IDEMPOTENT) | 201 issued proof |
+| `POST /proofs/refresh` | the issuing app (optional `Idempotency-Key`) | 200 issued proof (same `proof_id`) |
+| `POST /proofs/verify` | the verifying app | 200 valid / exactly `{"valid":false,"expires_at":null}` |
+| `POST /proofs/revoke` | the issuing app | 204 (`{"proof_id"}` or `{"proof_token"}` or `{"proof_refresh_token"}`) |
+| `GET /apps/{app_id}/proofs` | app or owner | 200 page (`?kind=user_verification\|app_verification&status=active\|revoked\|expired&limit&cursor`) |
+| `POST /apps/{app_id}/proofs/app-verification` | app or owner (IDEMPOTENT; the owner's session, CLI token or developer platform token) | 201 issued proof (the app's App verification page on developers.teamofsilicons.com) |
+| `DELETE /apps/{app_id}/proofs/{proof_id}` | app or owner | 204 |
+| `GET /me/proofs` | session (Carbon or Silicon) | 200 page of User verifications about me (`?status&limit&cursor`) |
+| `DELETE /me/proofs/{proof_id}` | session | 204 |
+| `GET /me/app-verifications`, `GET /apps/{app_id}/proofs/{proof_id}/history` | account site or developer platform session | see Central App verification history below |
 
 App verification request body: `{"receiving_app": "remind", "scopes"?, "access_ttl_seconds"?}`.
 
@@ -161,7 +161,7 @@ about User verification grants, live:
 | 410 | `proof_revoked` | refresh of a revoked proof, or of a User verification whose grant ended (`details.reason`, `details.revoked_at`); a revoked sign-in wins over reuse detection (the proof had already ended) |
 | 410 | `proof_expired` | refresh past the proof's lifetime or its sign-in's expiry |
 | 400 | `invalid_proof_id` | not a UUID. Only short id-shaped values are repeated in the message; a token (alone or wrapped, `Bearer sap_…`, `Proof sap_…`), a JWT or an STK is described, never echoed |
-| 404 | `proof_not_found` | no such proof for this app / account (another app's proof id looks unknown; an app verification id at `/v1/me/proofs`); revoke by a token the sweep already deleted (the message says so; revoke by `proof_id` instead) |
+| 404 | `proof_not_found` | no such proof for this app / account (another app's proof id looks unknown; an app verification id at `/me/proofs`); revoke by a token the sweep already deleted (the message says so; revoke by `proof_id` instead) |
 | 422 | `validation_failed` | body rules (`details.fields`: `scopes[3]`, `access_ttl_seconds`, `receiving_app`, …) |
 | 422 | `app_verification_single_app` | an app verification body named `audiences`: one proof per app (`details.apps` lists the valid app ids it named; the hint names the endpoint called) |
 | 409 | `idempotency_key_reused` | same `Idempotency-Key`, different body |
@@ -182,7 +182,7 @@ system`) with a `proof.revoked` entry (`actor_kind = system`, `details`: `kind`,
 `app_revoked` / `stk_rotated` / `refresh_token_reuse` / `user_signed_out`). A later revoke of
 such a proof (by the app, its owner or the account) is a no-op that stores this first end, and
 a used refresh token presented after the sign-in was revoked gets `proof_revoked`
-(`sign_in_revoked`), not a second revocation. The account's history (`GET /v1/me/history`,
+(`sign_in_revoked`), not a second revocation. The account's history (`GET /me/history`,
 account crate) reads revocations from `proof_families`, so it shows every one of them.
 
 ### Verification cost
@@ -229,8 +229,8 @@ The signed-in developer's `/app-verification` portal uses two first-party read e
 
 | route | filters | result |
 |---|---|---|
-| `GET /v1/me/app-verifications` | `app_id`, `status=active|revoked|expired`, `limit`, `cursor` | all retained App verification (`kind: app_verification`) families issued by apps the account currently manages |
-| `GET /v1/apps/{app_id}/proofs/{proof_id}/history` | `limit`, `cursor` | retained issuance, refresh and revocation events of that App verification |
+| `GET /me/app-verifications` | `app_id`, `status=active|revoked|expired`, `limit`, `cursor` | all retained App verification (`kind: app_verification`) families issued by apps the account currently manages |
+| `GET /apps/{app_id}/proofs/{proof_id}/history` | `limit`, `cursor` | retained issuance, refresh and revocation events of that App verification |
 
 Both return `{items, next_cursor}`, newest first with stable timestamp/ID keyset pagination;
 `limit` defaults to 50 and clamps to 1–200. Both send `Cache-Control: no-store`.

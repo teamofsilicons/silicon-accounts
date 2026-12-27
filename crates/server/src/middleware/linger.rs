@@ -4,7 +4,7 @@
 //! over the route's limit ([`super::limits`]), a 401 for an upload without a session, a 413 for a
 //! stream past the limit, a rate limit. If the server then closes the connection while the client
 //! is still uploading, the client's TCP stack gets a reset: the client sees EPIPE / ECONNRESET
-//! instead of the answer, and a proxy in front of the API (the account site's /v1 rewrite)
+//! instead of the answer, and a proxy in front of the API (the account site's /api rewrite)
 //! answers a bare 500 of its own. hyper closes such a connection after the answer: it reads only
 //! what is already buffered. So this layer reads the rest of the body and throws it away:
 //!

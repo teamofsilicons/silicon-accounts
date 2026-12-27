@@ -17,7 +17,7 @@ Create a fresh random `state`, an S256 PKCE verifier and its challenge. Bind the
 
 ## Start the flow
 
-Send `POST /v1/verified-interface-auth/start` as JSON:
+Send `POST /verified-interface-auth/start` as JSON:
 
 ```json
 {
@@ -34,7 +34,7 @@ Send `POST /v1/verified-interface-auth/start` as JSON:
 
 ## Collect and verify a contact
 
-Send each action to `POST /v1/verified-interface-auth/action`, with the same backend authentication:
+Send each action to `POST /verified-interface-auth/action`, with the same backend authentication:
 
 ```json
 {
@@ -69,7 +69,7 @@ The existing Accounts limits and verification rules apply. If a network interrup
 
 The Interface's own details grant is separate from each app's details grant. Approved Interface details appear on the token response's `account` object; they do not expand any app token's scope. A changed Interface policy or a removed verified contact requires sign-in again on refresh.
 
-A decision returns `redirect_to`. Redirect the visitor there; denial returns `error=access_denied` with the original state. On approval, check the state at the registered callback and exchange its code at `POST /v1/interface-auth/token` using the original verifier and a durable `Idempotency-Key`. Save the returned Interface refresh token and per-app access tokens securely, then remove the code and state from the browser address bar. A refresh uses the same token endpoint with `grant_type: "refresh_token"`; save a new operation key before each refresh and reuse that key after an uncertain response.
+A decision returns `redirect_to`. Redirect the visitor there; denial returns `error=access_denied` with the original state. On approval, check the state at the registered callback and exchange its code at `POST /interface-auth/token` using the original verifier and a durable `Idempotency-Key`. Save the returned Interface refresh token and per-app access tokens securely, then remove the code and state from the browser address bar. A refresh uses the same token endpoint with `grant_type: "refresh_token"`; save a new operation key before each refresh and reuse that key after an uncertain response.
 
 If an app needs an email or phone the account has not verified, Accounts returns `required_detail_missing`. The hosted Interface flow links the Carbon to account contact setup and then back to sign-in. A custom UI should offer the same path and restart review after the detail is added. If the Interface or an app's requirements change during review, start again.
 

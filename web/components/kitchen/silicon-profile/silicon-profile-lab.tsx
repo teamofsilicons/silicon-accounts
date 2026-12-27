@@ -15,8 +15,8 @@
  * A and B as on the cards, in its sky in C.
  *
  * What the API gives for each part: the photo, name, id, timezone and created_at are the Silicon's own fields; "last
- * active" is its newest successful sign-in (GET /v1/me/silicons/{uuid}/signins) or app sign-in; the apps are
- * GET /v1/me/silicons/{uuid}/apps; Sign Out is DELETE /v1/me/silicons/{uuid}/apps/{app_id}.
+ * active" is its newest successful sign-in (GET /me/silicons/{uuid}/signins) or app sign-in; the apps are
+ * GET /me/silicons/{uuid}/apps; Sign Out is DELETE /me/silicons/{uuid}/apps/{app_id}.
  */
 import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { Clock, HeartHandshake } from "lucide-react";

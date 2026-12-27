@@ -1,13 +1,13 @@
 /**
  * The public pages' footer (server-rendered), one quiet line as on Silicon Writings and Silicon Apps: the copyright in
  * the pixel face and a few links (the developer site's docs and its guide to adding Silicon Accounts, by the address
- * GET /v1/meta names; what a Silicon can read here; the store, the service status and the code, MIT).
+ * GET /meta names; what a Silicon can read here; the store, the service status and the code, MIT).
  */
 import { LINKS } from "@/lib/site";
 import styles from "./site.module.css";
 
 export interface SiteFooterProps {
-  /** The developer site (GET /v1/meta `developer_url`). */
+  /** The developer site (GET /meta `developer_url`). */
   developerUrl: string;
 }
 

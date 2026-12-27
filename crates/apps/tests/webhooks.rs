@@ -25,7 +25,7 @@ async fn stored_secret(ctx: &TestContext, app_id: &str) -> Option<String> {
 async fn set_rotate_test_and_remove_the_webhook() {
     let ctx = TestContext::new().await;
     let a = owned_app(&ctx, "wh").await;
-    let base = format!("/v1/apps/{}/webhook", a.app_id);
+    let base = format!("/apps/{}/webhook", a.app_id);
 
     let r = call(
         &ctx,
@@ -78,7 +78,7 @@ async fn set_rotate_test_and_remove_the_webhook() {
     );
     let details = call(
         &ctx,
-        Req::get(&format!("/v1/apps/{}", a.app_id)).basic(&a.app_id, &a.secret),
+        Req::get(&format!("/apps/{}", a.app_id)).basic(&a.app_id, &a.secret),
     )
     .await;
     assert_eq!(
@@ -226,7 +226,7 @@ async fn set_rotate_test_and_remove_the_webhook() {
     assert_eq!(r.json["items"][0]["next_attempt_at"], Value::Null);
     let details = call(
         &ctx,
-        Req::get(&format!("/v1/apps/{}", a.app_id)).basic(&a.app_id, &a.secret),
+        Req::get(&format!("/apps/{}", a.app_id)).basic(&a.app_id, &a.secret),
     )
     .await;
     assert_eq!(
@@ -269,7 +269,7 @@ async fn set_rotate_test_and_remove_the_webhook() {
 async fn a_generated_secret_is_kept_when_the_url_is_set() {
     let ctx = TestContext::new().await;
     let a = owned_app(&ctx, "whg").await;
-    let base = format!("/v1/apps/{}/webhook", a.app_id);
+    let base = format!("/apps/{}/webhook", a.app_id);
     let r = call(
         &ctx,
         Req::post(&format!("{base}/generate-secret")).basic(&a.app_id, &a.secret),
@@ -297,7 +297,7 @@ async fn a_generated_secret_is_kept_when_the_url_is_set() {
 async fn set_and_test_accept_an_idempotency_key() {
     let ctx = TestContext::new().await;
     let a = owned_app(&ctx, "whk").await;
-    let base = format!("/v1/apps/{}/webhook", a.app_id);
+    let base = format!("/apps/{}/webhook", a.app_id);
     let set = |key: &str, url: &str| {
         Req::put(&base)
             .session(&ctx.state.settings, &a.cookie)
@@ -367,7 +367,7 @@ async fn production_refuses_private_webhook_urls() {
     ] {
         let r = call(
             &ctx,
-            Req::put(&format!("/v1/apps/{}/webhook", a.app_id))
+            Req::put(&format!("/apps/{}/webhook", a.app_id))
                 .basic(&a.app_id, &a.secret)
                 .json(json!({"url": url})),
         )
@@ -376,7 +376,7 @@ async fn production_refuses_private_webhook_urls() {
     }
     let r = call(
         &ctx,
-        Req::put(&format!("/v1/apps/{}/webhook", a.app_id))
+        Req::put(&format!("/apps/{}/webhook", a.app_id))
             .basic(&a.app_id, &a.secret)
             .json(json!({"url": "https://hooks.example.com/x"})),
     )
@@ -460,7 +460,7 @@ async fn deliveries_detail_and_replay_respect_membership() {
     finish(&ctx, removed_notice.delivery_id, "failed", 7).await;
     // ping stays pending.
 
-    let base = format!("/v1/apps/{}/webhook", a.app_id);
+    let base = format!("/apps/{}/webhook", a.app_id);
     let r = call(
         &ctx,
         Req::get(&format!("{base}/deliveries?status=failed")).basic(&a.app_id, &a.secret),
@@ -714,7 +714,7 @@ async fn bulk_replay_reaches_live_members_past_withheld_deliveries() {
     drop(conn);
 
     let replay = || {
-        Req::post(&format!("/v1/apps/{}/webhook/replay", a.app_id))
+        Req::post(&format!("/apps/{}/webhook/replay", a.app_id))
             .basic(&a.app_id, &a.secret)
             .json(json!({"status": "failed"}))
     };
@@ -764,7 +764,7 @@ async fn bulk_replay_pages_through_more_than_a_hundred() {
     }
     drop(conn);
     let replay = || {
-        Req::post(&format!("/v1/apps/{}/webhook/replay", a.app_id))
+        Req::post(&format!("/apps/{}/webhook/replay", a.app_id))
             .basic(&a.app_id, &a.secret)
             .json(json!({"status": "failed"}))
     };
@@ -820,7 +820,7 @@ async fn deleted_accounts_get_no_data_replayed_or_shown() {
 
     let r = call(
         &ctx,
-        Req::post(&format!("/v1/apps/{}/webhook/replay", a.app_id))
+        Req::post(&format!("/apps/{}/webhook/replay", a.app_id))
             .basic(&a.app_id, &a.secret)
             .json(json!({"delivery_ids": [update.delivery_id, deleted_delivery]})),
     )
@@ -840,7 +840,7 @@ async fn deleted_accounts_get_no_data_replayed_or_shown() {
     let r = call(
         &ctx,
         Req::get(&format!(
-            "/v1/apps/{}/webhook/deliveries/{}",
+            "/apps/{}/webhook/deliveries/{}",
             a.app_id, update.delivery_id
         ))
         .basic(&a.app_id, &a.secret),
@@ -856,7 +856,7 @@ async fn deleted_accounts_get_no_data_replayed_or_shown() {
 
     let r = call(
         &ctx,
-        Req::post(&format!("/v1/apps/{}/webhook/replay", a.app_id))
+        Req::post(&format!("/apps/{}/webhook/replay", a.app_id))
             .basic(&a.app_id, &a.secret)
             .json(json!({"status": "failed"})),
     )

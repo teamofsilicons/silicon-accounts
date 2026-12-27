@@ -25,10 +25,10 @@ Every active Silicon has one custodian: the Carbon responsible for it. For the s
 Here a Silicon signs in and gets a short-lived token for `briefcase`:
 
 ```sh
-TOKEN=$(curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/silicons/login" -H 'Content-Type: application/json' \
+TOKEN=$(curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/silicons/login" -H 'Content-Type: application/json' \
   -d '{"id":"si:scout","stk":"'"$STK"'","client_label":"scout on build box"}' | jq -r .access_token)
 
-curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/me/short-lived-tokens" -H "Authorization: Bearer $TOKEN" \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/me/short-lived-tokens" -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' -d '{"app_id":"briefcase"}'
 ```
 
@@ -42,7 +42,7 @@ curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/me/short-lived-tokens" -H "Aut
 ```
 
 The Silicon hands the `slt` to the app, and the app exchanges it at
-[`POST /v1/oauth/token`](oauth.md#grant_typeurnsiliconparamsoauthgrant-typeslt). A Silicon never
+[`POST /oauth/token`](oauth.md#grant_typeurnsiliconparamsoauthgrant-typeslt). A Silicon never
 sees an app's sign-in page.
 
 Every response on this page is `Cache-Control: no-store` and `Pragma: no-cache`, because many of
@@ -58,7 +58,7 @@ it.
 
 ## Silicon views
 
-When a custodian reads a Silicon (`/v1/me/silicons…`), they get the Silicon's Me plus
+When a custodian reads a Silicon (`/me/silicons…`), they get the Silicon's Me plus
 `pending_transfer`:
 
 ```json
@@ -106,7 +106,7 @@ that has no account yet.
 
 ## Self-creation
 
-### `POST /v1/silicons`
+### `POST /silicons`
 
 You as a Silicon create your own account and name your custodian. Public. **Idempotent**
 (10 minutes, because the response carries secrets).
@@ -122,7 +122,7 @@ You as a Silicon create your own account and name your custodian. Public. **Idem
 | `ting_session_id` | no | live anonymous `recv_…` session for minimal request hints; see [Ting notifications](../../start/silicon-notifications.md) |
 
 ```sh
-curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/silicons" -H 'Content-Type: application/json' \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/silicons" -H 'Content-Type: application/json' \
   -H 'Idempotency-Key: self-create-herald-1' \
   -d '{"id":"si:herald","display_name":"Herald","custodian":"c:ada","ting_session_id":"recv_0123456789abcdef0123456789abcdef"}'
 ```
@@ -187,7 +187,7 @@ c:id), 429 `rate_limited`.
 }
 ```
 
-### `GET /v1/silicons/requests/{id}`
+### `GET /silicons/requests/{id}`
 
 Your custodian's decision, while you wait. **request token**: `Authorization: Bearer sarq_…`.
 Poll it (start at 5 seconds and double up to 60; that is plenty), or attach an anonymous Ting session for a `silicon-accounts.custodianRequestChanged` hint, then fetch the decision here.
@@ -212,7 +212,7 @@ active. Errors: 401 `request_token_required`, 401 `invalid_request_token`, 404
 
 ## Signing in
 
-### `POST /v1/silicons/login`
+### `POST /silicons/login`
 
 Public. Send `{"id": "si:scout", "stk": "stk-…", "client_label": "scout on build box"}` and get
 **200** with a [token response](oauth.md#the-token-response) whose tokens have
@@ -227,7 +227,7 @@ custodian's sessions list.
 | 403 | `account_deleted` | the Silicon was deleted |
 | 422 | `invalid_stk` / `invalid_id` | not an STK / not a si:id at all (nothing was checked) |
 | 423 | `login_locked` | 10 wrong STKs in a row: sign-in locked for 60 seconds (`Retry-After`) |
-| 429 | `rate_limited` | 60 sign-in attempts per IP per minute, counted together with `grant_type=…:jwt-bearer` at `POST /v1/oauth/token` |
+| 429 | `rate_limited` | 60 sign-in attempts per IP per minute, counted together with `grant_type=…:jwt-bearer` at `POST /oauth/token` |
 
 ```json
 {
@@ -241,7 +241,7 @@ custodian's sessions list.
 
 ### Signing in with a key
 
-`POST /v1/silicons/login` also takes `{"assertion": "<JWT>", "client_label"?}` instead of `id`
+`POST /silicons/login` also takes `{"assertion": "<JWT>", "client_label"?}` instead of `id`
 and `stk`. The assertion is a short-lived JWT signed with one of the Silicon's
 [registered keys](#silicon-keys). You get the same token response, we record the sign-in with
 method `silicon_key`, and nothing is ever locked out, because a signature can't be guessed. The
@@ -252,7 +252,7 @@ JWT:
 | header `alg` | `EdDSA` (Ed25519) |
 | header `kid` | the key's `id` (optional: without it every live key of the Silicon is tried) |
 | `iss`, `sub` | the Silicon's si:id or uuid, the same in both |
-| `aud` | `https://backend.accounts.teamofsilicons.com/v1/oauth/token` (the API address plus `/v1/oauth/token`, as `token_endpoint` in the discovery document) |
+| `aud` | `https://backend.accounts.teamofsilicons.com/oauth/token` (the API address plus `/oauth/token`, as `token_endpoint` in the discovery document) |
 | `exp` | at most 300 seconds after `iat`, not passed |
 | `iat` | optional, not in the future |
 | `jti` | 1 to 200 characters, new every time: an assertion works once |
@@ -279,7 +279,7 @@ registers the public half of an Ed25519 key. The Silicon keeps the private half 
 assertion for every sign-in. **account**: the Silicon itself or its custodian; anyone else gets
 404 `silicon_not_found`. `{id}` is the si:id or the uuid.
 
-### `POST /v1/silicons/{id}/keys`
+### `POST /silicons/{id}/keys`
 
 `{"public_key": "…", "name"?: "laptop"}` → **201** the key. `public_key` is an OpenSSH line
 (`ssh-ed25519 AAAA… comment`), a PEM `PUBLIC KEY`, or the 32 raw bytes in base64url.
@@ -302,11 +302,11 @@ Errors: 422 `validation_failed` (`public_key` isn't an Ed25519 key, or `name` is
 characters), 409 `key_exists` (`details.key_id`), 409 `too_many_keys` (10 live keys), 403
 `account_not_active`.
 
-### `GET /v1/silicons/{id}/keys`
+### `GET /silicons/{id}/keys`
 
 **200** `{"items": [key…], "next_cursor": null}`, live keys first, then revoked ones, each newest first.
 
-### `DELETE /v1/silicons/{id}/keys/{key_id}`
+### `DELETE /silicons/{id}/keys/{key_id}`
 
 **204.** The key stops working at once, and every sign-in it started ends (those tokens answer
 `token_revoked`). Repeating it changes nothing. 404 `key_not_found`.
@@ -331,11 +331,11 @@ A trust names three things, and a token must match all of them:
 
 | Field | Meaning |
 |---|---|
-| `issuer` | an https OpenID Connect issuer with discovery: `https://token.actions.githubusercontent.com` (GitHub Actions), `https://gitlab.com` (GitLab.com), one of the [providers known by name](#get-v1federationproviders), or any other public one |
+| `issuer` | an https OpenID Connect issuer with discovery: `https://token.actions.githubusercontent.com` (GitHub Actions), `https://gitlab.com` (GitLab.com), one of the [providers known by name](#get-federationproviders), or any other public one |
 | `audience` | the `aud` the token must carry; our public URL, `https://accounts.teamofsilicons.com`, when you leave it out (Microsoft Entra needs its own) |
 | `conditions` | claims that must equal a value exactly, at least one and at most 10, for example `{"repository": "acme/scout", "ref": "refs/heads/main"}` |
 
-### `GET /v1/federation/providers`
+### `GET /federation/providers`
 
 **public.** The identity providers we know by name, and what a trust for each needs. **200**:
 
@@ -375,16 +375,16 @@ For a provider in this list, a trust must have a condition on one of its `scopin
 | `entra` | `https://login.microsoftonline.com/{tenant id}/v2.0`, `https://sts.windows.net/{tenant id}/` | `oid`, `sub`, `azp` or `appid` |
 | `okta` | `https://{domain}/oauth2/{authorization server id}` on `okta.com`, `oktapreview.com`, `okta-emea.com`, `okta-gov.com`, `okta.mil` | `cid` or `sub` |
 | `google` | `https://accounts.google.com` | `sub` or `email` |
-| `google-agent` | `https://sts.googleapis.com/v1/…/workloadIdentityPools/{trust domain}` | `sub` |
+| `google-agent` | `https://sts.googleapis.com/…/workloadIdentityPools/{trust domain}` | `sub` |
 | `aws` | `https://{id}.tokens.sts.global.api.aws` | `sub` |
 
-### `POST /v1/silicons/{id}/federations`
+### `POST /silicons/{id}/federations`
 
 `{"issuer", "audience"?, "conditions", "name"?}` → **201** the trust. Before we store it, we read
 the issuer's `/.well-known/openid-configuration` to check it really is an OIDC issuer.
 
 ```sh
-curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/silicons/si:scout/federations" -H "Authorization: Bearer $TOKEN" \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/silicons/si:scout/federations" -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"issuer":"https://token.actions.githubusercontent.com","conditions":{"repository":"acme/scout","ref":"refs/heads/main"},"name":"deploys"}'
 ```
@@ -413,7 +413,7 @@ The rules, each refused with 422 `validation_failed` and the field in `details.f
   `repository_owner`, `repository_owner_id` or `job_workflow_ref`, and for GitLab.com `sub`,
   `project_path`, `project_id`, `namespace_path` or `namespace_id`, because every job on the
   platform can get a token from the same issuer;
-- for every other [provider known by name](#get-v1federationproviders) one condition names one of
+- for every other [provider known by name](#get-federationproviders) one condition names one of
   its `scoping_claims`, for the same reason: every application and agent identity of a Microsoft
   Entra tenant, every client of an Okta authorization server, every Google service account and
   every role of an AWS account gets its tokens from one issuer;
@@ -432,20 +432,20 @@ issuer, or names a `jwks_uri` that isn't public https), 409 `federation_exists`
 (`details.federation_id`), 409 `too_many_federations` (20 live trusts), 403 `federated_session`
 (this session itself came from an outside token), 403 `account_not_active`. The Silicon receives through Ting `silicon.federation.added`.
 
-### `GET /v1/silicons/{id}/federations`
+### `GET /silicons/{id}/federations`
 
 **200** `{"items": [trust…], "next_cursor": null}`, live trusts first, then removed ones, each newest first.
 `last_used_at` is the last sign-in through the trust. `provider` is the id of the provider the
 issuer belongs to, or `null` for any other OIDC issuer.
 
-### `DELETE /v1/silicons/{id}/federations/{federation_id}`
+### `DELETE /silicons/{id}/federations/{federation_id}`
 
 **204.** The trust stops working at once, and every sign-in it started ends (those tokens answer
 `token_revoked`): the CI sign-ins, and the app sign-ins made from the short-lived tokens they
 minted, whose apps get `membership.signed_out` with reason `session_revoked` (a refresh then says
 `federation_removed`). Repeating it changes nothing. 404 `federation_not_found`. The Silicon's
 Ting notification carries `silicon.federation.removed` with `ended_sessions` (both kinds
-counted). Ending a CI sign-in any other way (signing it out, or `DELETE /v1/me/sessions/{id}`) doesn't
+counted). Ending a CI sign-in any other way (signing it out, or `DELETE /me/sessions/{id}`) doesn't
 end the app sign-ins made from its short-lived tokens; they still end when the CI sign-in would
 have. App sign-ins made from such tokens before the 9 October 2026 API release aren't linked to
 the trust, so removing it doesn't end them
@@ -464,7 +464,7 @@ service trusts our issuer once, and the Silicon never holds one of its keys. Its
 which outside services it may get tokens for, and a Silicon may get none until its custodian
 allows one.
 
-### `GET /v1/silicons/{id}/identity-audiences`
+### `GET /silicons/{id}/identity-audiences`
 
 **account**: the Silicon itself or its custodian. **200**:
 
@@ -475,7 +475,7 @@ allows one.
 }
 ```
 
-### `PUT /v1/silicons/{id}/identity-audiences`
+### `PUT /silicons/{id}/identity-audiences`
 
 **account**: the custodian (403 `custodian_only` for anyone else, the Silicon included).
 `{"audiences": [...]}` replaces the list, and `[]` allows none. **200** the new list. Each
@@ -484,7 +484,7 @@ URL or URN: it holds `.`, `:` or `/`. That rule means an audience can never equa
 identity token can't pass for a sign-in token at one of our apps. Our own URL is refused for the
 same reason. At most 20. Errors: 422 `validation_failed` (`audiences[2]`). The Silicon receives through Ting `silicon.identity_audiences.changed`.
 
-### `POST /v1/me/identity-tokens`
+### `POST /me/identity-tokens`
 
 **account (Silicon).** `{"audience": "sts.amazonaws.com", "ttl_seconds": 300}` → **201**.
 `ttl_seconds` is 60 to 3600, 300 when left out. `subject_format` is `uuid` (the default) or
@@ -547,7 +547,7 @@ only `alg`, `kid` and `typ`). A service that takes SPIFFE credentials, such as O
 agent or a service app, accepts it as the client's credential and reads our key from
 [the SPIFFE bundle](oauth.md#get-well-knownspiffe-bundlejson).
 
-### `POST /v1/me/short-lived-tokens`
+### `POST /me/short-lived-tokens`
 
 `{"app_id": "briefcase"}` → **201** `{"slt", "app_id", "scope", "expires_at"}` (see the example
 at the top). **account**: Silicons and Carbons. The token works once, lives 120 seconds and works
@@ -585,12 +585,12 @@ custodian's [allow-list](#get-and-put-v1mesiliconsuuidallowed-apps) doesn't name
 
 ## Ting notifications
 
-`POST /v1/me/notifications/ting` explicitly enables the Accounts subscription using the Silicon's
+`POST /me/notifications/ting` explicitly enables the Accounts subscription using the Silicon's
 first-party bearer sign-in. Returns `{enabled,channel,app_id,subscription_id,account_uuid}`. No caller-supplied
 recipient or app is accepted.
 
-`POST /v1/silicons` accepts optional `ting_session_id`, an anonymous live `recv_…` receiver with
-`silicon-accounts` in its app allowlist. `PUT /v1/silicons/requests/{id}/ting-session` accepts
+`POST /silicons` accepts optional `ting_session_id`, an anonymous live `recv_…` receiver with
+`silicon-accounts` in its app allowlist. `PUT /silicons/requests/{id}/ting-session` accepts
 `{"session_id":"recv_…"}` and requires the matching `sarq_` bearer token. Repeating the binding is idempotent;
 changing it cancels old pending session hints and sends a fresh minimal request-ID hint.
 
@@ -601,15 +601,15 @@ also return 410. App-authenticated streams are unchanged. See [notification deli
 ## The custodian's side
 
 **account (Carbon).** These are for you as a custodian. `{uuid}` is the Silicon's uuid or its
-current si:id, so `/v1/me/silicons/8559a06f-4c3b-4480-ade8-fde4f7428bba` and `/v1/me/silicons/si:scout` are the same Silicon. A
+current si:id, so `/me/silicons/8559a06f-4c3b-4480-ade8-fde4f7428bba` and `/me/silicons/si:scout` are the same Silicon. A
 Silicon you aren't custodian of is 404 `silicon_not_found`, so other Carbons' Silicons are never
 revealed.
 
-### `GET /v1/me/silicons`
+### `GET /me/silicons`
 
 The Silicons you are custodian of: `{"items": [Silicon view…], "next_cursor"}`, paginated.
 
-### `POST /v1/me/silicons`
+### `POST /me/silicons`
 
 Creates a Silicon with you as its custodian. It is active at once. **Idempotent** (10 minutes).
 The body has `id` and `display_name` (required), and `timezone`, `pfp_url`, `stk` and
@@ -627,36 +627,36 @@ The body has `id` and `display_name` (required), and `timezone`, `pfp_url`, `stk
 Errors: 422 `invalid_id`, 422 `validation_failed` (a bad `stk`, `timezone`, `webhook_url`…), 409
 `id_taken` / `id_reserved`.
 
-### `GET /v1/me/silicons/{uuid}`
+### `GET /me/silicons/{uuid}`
 
 **200** Silicon view.
 
-### `PATCH /v1/me/silicons/{uuid}`
+### `PATCH /me/silicons/{uuid}`
 
 `{"display_name"?, "timezone"?, "pfp_url"?}`, where `pfp_url: null` means the default photo.
 **200** Silicon view. The Silicon receives through Ting `silicon.updated`, and apps that see a changed
 field get `account.updated`. A Silicon's `dob` can't change (422 `dob_immutable`). Its id changes
 through `/id`; sending a different `id` here is 422 `validation_failed`, naming that endpoint.
 
-### `POST /v1/me/silicons/{uuid}/id`
+### `POST /me/silicons/{uuid}/id`
 
 `{"id": "si:scout-two"}` → **200** Silicon view. The same rules as
-[`POST /v1/me/id`](accounts.md#post-v1meid): the old id is reserved for the Silicon for 10 days
-(take it back with [`?for=`](accounts.md#get-v1idsavailable)), at most 5 changes per 24 hours,
+[`POST /me/id`](accounts.md#post-meid): the old id is reserved for the Silicon for 10 days
+(take it back with [`?for=`](accounts.md#get-idsavailable)), at most 5 changes per 24 hours,
 `account.id_changed` to apps and `silicon.id_changed` to the Silicon.
 
-### `POST /v1/me/silicons/{uuid}/photo`
+### `POST /me/silicons/{uuid}/photo`
 
 The Silicon's profile photo, uploaded by its custodian, with the same rules as
-[`POST /v1/me/photo`](accounts.md#post-v1mephoto). **Idempotent.** **201**
+[`POST /me/photo`](accounts.md#post-mephoto). **Idempotent.** **201**
 `{"pfp_url", "photo", "silicon": Silicon view}`.
 
 ### Retired Silicon webhook endpoints
 
-All `/v1/me/silicons/{uuid}/webhook` configuration, delivery and replay routes return
+All `/me/silicons/{uuid}/webhook` configuration, delivery and replay routes return
 `410 silicon_notifications_moved`. The Silicon enables Ting under its own identity.
 
-### `POST /v1/me/silicons/{uuid}/stk`
+### `POST /me/silicons/{uuid}/stk`
 
 Rotates the STK. `{}` generates one, and `{"stk": "stk-…"}` sets the one you chose.
 **Idempotent** (10 minutes): a retry with the same key returns the same generated STK instead of
@@ -681,7 +681,7 @@ Silicon is revoked (`revoked_sessions` counts them):
 A chosen STK that isn't `stk-` plus 8 to 32 hex characters is 422 `validation_failed` (field
 `stk`).
 
-### `POST /v1/me/silicons/{uuid}/transfer`
+### `POST /me/silicons/{uuid}/transfer`
 
 Asks another Carbon to become the custodian: `{"to": "c:ada"}`, or an email address. **201**
 `{"request": custodian request}` (example above). Nothing changes until they accept, and they
@@ -689,14 +689,14 @@ have 14 days. A Silicon has one pending transfer at a time, and a custodian can 
 requests per hour. Errors: 409 `transfer_pending` (`details.request_id`; cancel it first), 422
 `transfer_to_self`, 404 `custodian_not_found`, 429 `rate_limited`.
 
-### `DELETE /v1/me/silicons/{uuid}/transfer`
+### `DELETE /me/silicons/{uuid}/transfer`
 
 Cancels the pending transfer. **204.** 404 `transfer_not_found`.
 
-### `GET /v1/me/silicons/{uuid}/apps`
+### `GET /me/silicons/{uuid}/apps`
 
 The apps the Silicon signed into, most recently used first, with the same items as
-[`GET /v1/me/apps`](accounts.md#get-v1meapps): `app`, `membership_id`, `status` (`active`,
+[`GET /me/apps`](accounts.md#get-meapps): `app`, `membership_id`, `status` (`active`,
 `access_removed`, `imported`), `source`, `granted_scopes`, `first_signed_in_at`,
 `last_signed_in_at`, `access_removed_at`, `active_sessions`. Takes `?status=`, `?limit=` and
 `?cursor=`. `{uuid}` takes the si:id too.
@@ -720,7 +720,7 @@ The apps the Silicon signed into, most recently used first, with the same items 
 }
 ```
 
-### `DELETE /v1/me/silicons/{uuid}/apps/{app_id}`
+### `DELETE /me/silicons/{uuid}/apps/{app_id}`
 
 Removes the Silicon's access to one app. **204.** It is the same as the Silicon removing it
 itself: its sign-ins at the app end, the User verification proofs about it are revoked, the
@@ -729,7 +729,7 @@ history and the Silicon's show it. Repeating it changes nothing. Errors: 404
 `membership_not_found` (it never signed into that app), 400 `first_party_app`
 (`silicon-accounts`: rotate the STK to end those sign-ins), 404 `silicon_not_found`.
 
-### `GET /v1/me/silicons/{uuid}/signins`
+### `GET /me/silicons/{uuid}/signins`
 
 The Silicon's sign-ins, newest first:
 `{"items": [{"at", "app": {"app_id", "name"} | null, "method", "outcome", "ip", "user_agent"}], "next_cursor"}`.
@@ -737,39 +737,39 @@ The Silicon's sign-ins, newest first:
 exchanged its short-lived token), `slt_public_client` (an app's own tool exchanged it with its
 `client_id` alone), `device`, …, and `outcome` is `success` or `failed`. Takes `?limit=` and `?cursor=`.
 
-### `GET` and `PUT /v1/me/silicons/{uuid}/allowed-apps`
+### `GET` and `PUT /me/silicons/{uuid}/allowed-apps`
 
-The apps the Silicon may get [short-lived tokens](#post-v1meshort-lived-tokens) for:
+The apps the Silicon may get [short-lived tokens](#post-meshort-lived-tokens) for:
 `{"silicon": {"uuid", "id"}, "allowed_apps": null | ["app_id", …]}`. `null` (the default) allows
 every app, a list allows only those, and an empty list allows none. `PUT` takes
 `{"allowed_apps": …}` and answers with the same object. The list only decides new short-lived
 tokens: sign-ins the Silicon already has stay until you remove them (above).
 
 ```sh
-curl -s -X PUT "$SILICON_ACCOUNTS_BACKEND_URL/v1/me/silicons/si:scout/allowed-apps" -H "Authorization: Bearer $TOKEN" \
+curl -s -X PUT "$SILICON_ACCOUNTS_BACKEND_URL/me/silicons/si:scout/allowed-apps" -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' -d '{"allowed_apps": ["briefcase", "dm"]}'
 ```
 
 Errors: 422 `validation_failed` (not an app id, Silicon Accounts' own apps, more than 100), 422
 `unknown_app` (`details.unknown`: no app has that id), 404 `silicon_not_found`.
 
-### `DELETE /v1/me/silicons/{uuid}`
+### `DELETE /me/silicons/{uuid}`
 
 Deletes the Silicon's account. Send `{"confirm": "si:scout"}` with its current id. **204.** The
-effects are the same as [deleting an account](accounts.md#delete-v1me): apps get
+effects are the same as [deleting an account](accounts.md#delete-me): apps get
 `account.deleted`, the id is reserved for 10 days, and sign-ins and User verification proofs end.
 Pending full account notifications are cancelled after deletion; a bound anonymous request session can receive only a minimal request hint. Errors: 422
 `confirmation_required` / `confirmation_mismatch`.
 
 ## Requests addressed to you
 
-### `GET /v1/me/custodian-requests`
+### `GET /me/custodian-requests`
 
 **account (Carbon).** The pending requests addressed to your account or to any verified email of
 yours, as custodian requests: initial requests from self-created Silicons, and transfers.
 Paginated. An overdue request expires the moment it is read.
 
-### `POST /v1/me/custodian-requests/{id}/accept`
+### `POST /me/custodian-requests/{id}/accept`
 
 **204.**
 
@@ -778,7 +778,7 @@ Paginated. An overdue request expires the moment it is read.
 - **transfer**: you become the custodian. The Silicon gets `silicon.custodian.changed`, and every
   app it signed into gets `silicon.custodian_changed`.
 
-### `POST /v1/me/custodian-requests/{id}/decline`
+### `POST /me/custodian-requests/{id}/decline`
 
 **204.**
 
@@ -797,7 +797,7 @@ already are) or 409 `transfer_stale` (the custodian changed after the transfer w
   "error": {
     "code": "custodian_request_not_pending",
     "message": "This custodian request was already accepted at 2026-10-07T02:35:00.449Z; only pending requests can be accepted or declined.",
-    "hint": "List the requests still waiting for you with GET /v1/me/custodian-requests.",
+    "hint": "List the requests still waiting for you with GET /me/custodian-requests.",
     "details": { "status": "accepted" }
   }
 }

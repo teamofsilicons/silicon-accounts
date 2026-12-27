@@ -346,7 +346,7 @@ export interface FlowView {
   app: { app_id: string; name?: string };
 }
 
-/** Where a client talks to Silicon Accounts: `url` + `/v1/…` receives the requests, `origin` is the public origin (Origin header). */
+/** Where a client talks to Silicon Accounts: `url` + `/…` receives the requests, `origin` is the public origin (Origin header). */
 export interface Target {
   env: Env;
   url: string;
@@ -354,7 +354,7 @@ export interface Target {
   ip: string;
 }
 
-/** The stack's site (the page address, which forwards /api/v1 to accounts-api) as the journey's own client address. */
+/** The stack's site (the page address, which forwards /api to accounts-api) as the journey's own client address. */
 export const viaSite = (ctx: Pick<Ctx, "env" | "ip">): Target => ({ env: ctx.env, url: `${ctx.env.site}/api`, origin: ctx.env.site, ip: ctx.ip });
 
 export interface FlowStart {
@@ -374,11 +374,11 @@ export interface FlowStart {
 export const flowOf = (reply: Reply) => (reply.body as { flow?: FlowView } | null)?.flow ?? null;
 
 export function startFlow(target: Target, jar: Jar, start: FlowStart): Promise<Reply<{ flow: FlowView }>> {
-  return call<{ flow: FlowView }>(`${target.url}/v1/flows`, { json: { timezone: "UTC", ...start }, jar, origin: target.origin, ip: target.ip });
+  return call<{ flow: FlowView }>(`${target.url}/flows`, { json: { timezone: "UTC", ...start }, jar, origin: target.origin, ip: target.ip });
 }
 
 export function flowStep(target: Target, jar: Jar, flowId: string, step: string, json: unknown = {}): Promise<Reply<{ flow: FlowView }>> {
-  return call<{ flow: FlowView }>(`${target.url}/v1/flows/${encodeURIComponent(flowId)}/${step}`, { json, jar, origin: target.origin, ip: target.ip });
+  return call<{ flow: FlowView }>(`${target.url}/flows/${encodeURIComponent(flowId)}/${step}`, { json, jar, origin: target.origin, ip: target.ip });
 }
 
 /** The default redirect URI of an app on this target: the site's /sign-in (accounts), the developer site's callback, a fake app's callback. */
@@ -460,17 +460,17 @@ export async function signInWithEmail(target: Target, options: { email?: string;
   const { verifier, challenge } = pkcePair();
   const state = `st-${tag()}`;
   const created = await startFlow(target, jar, { app_id: appId, redirect_uri: redirect, state, code_challenge: challenge, code_challenge_method: "S256", ...(options.scope ? { scope: options.scope } : {}), prompt: "login", ...options.extra });
-  let flow = flowOf(created) ?? fail(`POST /v1/flows for ${appId}`, created);
+  let flow = flowOf(created) ?? fail(`POST /flows for ${appId}`, created);
   const after = await lastSeq(env);
   const sent = await flowStep(target, jar, flow.id, "email", { email });
-  if (sent.status !== 200) fail(`POST /v1/flows/{id}/email for ${email}`, sent);
+  if (sent.status !== 200) fail(`POST /flows/{id}/email for ${email}`, sent);
   const code = await codeFor(env, email.toLowerCase(), after);
   const verified = await flowStep(target, jar, flow.id, "verify", { code });
-  flow = flowOf(verified) ?? fail(`POST /v1/flows/{id}/verify for ${email}`, verified);
+  flow = flowOf(verified) ?? fail(`POST /flows/{id}/verify for ${email}`, verified);
   flow = await advance(target, jar, flow, { share: options.share, continueAs: false });
   if (flow.step !== "complete") throw new Error(`the flow for ${email} did not complete (at ${flow.step}${flow.error ? `, ${flow.error.code}` : ""})`);
-  const session = await call<{ account?: { uuid: string; id: string } }>(`${target.url}/v1/session`, { jar, ip: target.ip });
-  if (session.status !== 200 || !session.body.account) fail(`GET /v1/session after signing in ${email}`, session);
+  const session = await call<{ account?: { uuid: string; id: string } }>(`${target.url}/session`, { jar, ip: target.ip });
+  if (session.status !== 200 || !session.body.account) fail(`GET /session after signing in ${email}`, session);
   const back = flow.redirect_to ? new URL(flow.redirect_to) : null;
   return { jar, email, uuid: session.body.account.uuid, id: session.body.account.id, code, flow, authCode: back?.searchParams.get("code") ?? null, verifier, state, redirect };
 }
@@ -480,16 +480,16 @@ export async function signInWithPhone(target: Target, options: { phone: string; 
   const env = target.env;
   const jar = options.jar ?? new Jar();
   const created = await startFlow(target, jar, { app_id: "silicon-accounts", redirect_uri: redirectFor(target, "silicon-accounts"), state: `ph-${tag()}`, prompt: "login" });
-  let flow = flowOf(created) ?? fail("POST /v1/flows for a phone sign-in", created);
+  let flow = flowOf(created) ?? fail("POST /flows for a phone sign-in", created);
   const after = await lastSeq(env);
   const sent = await flowStep(target, jar, flow.id, "phone", { phone: options.phone });
-  if (sent.status !== 200) fail(`POST /v1/flows/{id}/phone for ${options.phone}`, sent);
+  if (sent.status !== 200) fail(`POST /flows/{id}/phone for ${options.phone}`, sent);
   const code = await codeFor(env, options.phone, after);
   flow = flowOf(await flowStep(target, jar, flow.id, "verify", { code })) ?? fail("verifying the phone code", sent);
   flow = await advance(target, jar, flow, { continueAs: false });
   if (flow.step !== "complete") throw new Error(`the phone sign-in for ${options.phone} ended at ${flow.step} (${flow.error?.code ?? ""})`);
-  const session = await call<{ account?: { uuid: string; id: string } }>(`${target.url}/v1/session`, { jar, ip: target.ip });
-  if (session.status !== 200 || !session.body.account) fail(`GET /v1/session after the phone sign-in of ${options.phone}`, session);
+  const session = await call<{ account?: { uuid: string; id: string } }>(`${target.url}/session`, { jar, ip: target.ip });
+  if (session.status !== 200 || !session.body.account) fail(`GET /session after the phone sign-in of ${options.phone}`, session);
   return { jar, uuid: session.body.account.uuid, id: session.body.account.id, code, phone: options.phone };
 }
 
@@ -499,7 +499,7 @@ export async function continueInto(target: Target, jar: Jar, appId: string, opti
   const { verifier, challenge } = pkcePair();
   const state = `st-${tag()}`;
   const created = await startFlow(target, jar, { app_id: appId, redirect_uri: redirect, state, code_challenge: challenge, code_challenge_method: "S256", ...(options.scope ? { scope: options.scope } : {}), ...options.extra });
-  let flow = flowOf(created) ?? fail(`POST /v1/flows for ${appId}`, created);
+  let flow = flowOf(created) ?? fail(`POST /flows for ${appId}`, created);
   flow = await advance(target, jar, flow, { share: options.share });
   const code = flow.redirect_to ? new URL(flow.redirect_to).searchParams.get("code") : null;
   if (!code) throw new Error(`continuing into ${appId} ended without a code (${flow.step}, ${flow.redirect_to}${flow.error ? `, ${flow.error.code}` : ""})`);
@@ -518,14 +518,14 @@ export interface TokenResponse {
 
 export type TokenReply = Reply<TokenResponse & { error?: string; error_description?: string }>;
 
-/** POST /v1/oauth/token as `appId` (its fixed fake-app secret unless `credentials` say otherwise). */
+/** POST /oauth/token as `appId` (its fixed fake-app secret unless `credentials` say otherwise). */
 export function token(target: Target, form: Record<string, string>, credentials: [string, string]): Promise<TokenReply> {
-  return call(`${target.url}/v1/oauth/token`, { form, basic: credentials, ip: target.ip });
+  return call(`${target.url}/oauth/token`, { form, basic: credentials, ip: target.ip });
 }
 
-/** POST /v1/oauth/token as a public first-party client (`client_id` in the body, no secret). */
+/** POST /oauth/token as a public first-party client (`client_id` in the body, no secret). */
 export function publicToken(target: Target, clientId: "silicon-accounts" | "developer", form: Record<string, string>): Promise<TokenReply> {
-  return call(`${target.url}/v1/oauth/token`, { form: { client_id: clientId, ...form }, ip: target.ip });
+  return call(`${target.url}/oauth/token`, { form: { client_id: clientId, ...form }, ip: target.ip });
 }
 
 /** Signs a fresh Carbon into `appId` and exchanges the code: the app's tokens for that Carbon. */
@@ -551,12 +551,12 @@ export async function developerTokens(target: Target, jar: Jar): Promise<TokenRe
 
 /**
  * First-party tokens (aud=silicon-accounts) for the jar's signed-in Carbon, as the CLI gets them without a code: the device
- * flow (POST /v1/device/authorize), approved from the browser session, then polled by the public client `silicon-accounts`.
+ * flow (POST /device/authorize), approved from the browser session, then polled by the public client `silicon-accounts`.
  */
 export async function deviceTokens(target: Target, jar: Jar, label = "security suite"): Promise<TokenResponse> {
-  const device = await call<{ device_code?: string; user_code?: string }>(`${target.url}/v1/device/authorize`, { json: { client_label: label }, ip: target.ip });
-  if (device.status !== 200 || !device.body.device_code || !device.body.user_code) fail("POST /v1/device/authorize", device);
-  const approved = await call(`${target.url}/v1/device/${encodeURIComponent(device.body.user_code)}/approve`, { method: "POST", body: "", jar, origin: target.origin, ip: target.ip });
+  const device = await call<{ device_code?: string; user_code?: string }>(`${target.url}/device/authorize`, { json: { client_label: label }, ip: target.ip });
+  if (device.status !== 200 || !device.body.device_code || !device.body.user_code) fail("POST /device/authorize", device);
+  const approved = await call(`${target.url}/device/${encodeURIComponent(device.body.user_code)}/approve`, { method: "POST", body: "", jar, origin: target.origin, ip: target.ip });
   if (approved.status !== 204 && approved.status !== 200) fail("approving the device code", approved);
   const polled = await publicToken(target, "silicon-accounts", { grant_type: "urn:ietf:params:oauth:grant-type:device_code", device_code: device.body.device_code });
   if (polled.status !== 200) fail("polling the approved device code", polled);
@@ -566,20 +566,20 @@ export async function deviceTokens(target: Target, jar: Jar, label = "security s
 /** Creates a Silicon for the signed-in Carbon of `jar` (cookie + Origin) and returns its id, uuid and STK. */
 export async function createSilicon(target: Target, jar: Jar, label = "sec"): Promise<{ id: string; uuid: string; stk: string }> {
   const id = `si:${label}-${tag()}${tag()}`.slice(0, 33);
-  const created = await call<{ silicon?: { uuid: string; id: string }; stk?: string | null }>(`${target.url}/v1/me/silicons`, {
+  const created = await call<{ silicon?: { uuid: string; id: string }; stk?: string | null }>(`${target.url}/me/silicons`, {
     json: { id, display_name: `Security ${label}` },
     jar,
     origin: target.origin,
     ip: target.ip,
     headers: { "idempotency-key": `sec-${tag()}${tag()}` },
   });
-  if (created.status !== 201 || !created.body.silicon || !created.body.stk) fail(`POST /v1/me/silicons ${id}`, created);
+  if (created.status !== 201 || !created.body.silicon || !created.body.stk) fail(`POST /me/silicons ${id}`, created);
   return { id: created.body.silicon.id, uuid: created.body.silicon.uuid, stk: created.body.stk };
 }
 
 /** Silicon sign-in (si:id + STK) → a first-party token response, or the refusal. */
 export function siliconLogin(target: Target, id: string, stk: string, ip = target.ip): Promise<Reply<TokenResponse>> {
-  return call<TokenResponse>(`${target.url}/v1/silicons/login`, { json: { id, stk }, ip });
+  return call<TokenResponse>(`${target.url}/silicons/login`, { json: { id, stk }, ip });
 }
 
 /* ------------------------------------------------------------------------------------------------------------------ */
@@ -621,7 +621,7 @@ export async function developerSignIn(target: Target, accountJar: Jar, options: 
   const authorize = new URL(location, env.developer);
   const params = Object.fromEntries(authorize.searchParams) as Record<string, string>;
   const created = await startFlow(target, accountJar, { ...params, app_id: params.app_id ?? "developer", redirect_uri: params.redirect_uri ?? "" });
-  let flow = flowOf(created) ?? fail("POST /v1/flows for the developer app", created);
+  let flow = flowOf(created) ?? fail("POST /flows for the developer app", created);
   flow = await advance(target, accountJar, flow);
   if (flow.step !== "complete" || !flow.redirect_to) throw new Error(`the developer app's hosted sign-in ended at ${flow.step} (${flow.error?.code ?? ""})`);
   const callback = await call(flow.redirect_to, { jar: devJar, ip: target.ip });

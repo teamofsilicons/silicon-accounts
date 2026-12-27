@@ -3,7 +3,7 @@
  * providers import it before any query runs), it tells the service not to record anything this browser does:
  *  - the API client sends `X-Accounts-Telemetry: off` on every call (setApiHeader, merged, never replacing others);
  *  - a first-party cookie `sa_telemetry=off` (Path=/, SameSite=Lax, 400 days) goes with every request the browser
- *    makes on its own, which a header cannot reach: image loads (/v1/photos/…) and the hosted sign-in pages.
+ *    makes on its own, which a header cannot reach: image loads (/photos/…) and the hosted sign-in pages.
  * There is no setting: it is always off. (The silicon-accounts CLI has its own switch.)
  */
 import { setApiHeader } from "./api/http";

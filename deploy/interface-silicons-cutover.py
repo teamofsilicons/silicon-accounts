@@ -76,16 +76,16 @@ def new_behaviour():
     # The interface Silicon routes exist (401 without a token, where the old API answered 404), on the API and
     # through the account site's proxy.
     for base in ('http://127.0.0.1:8589', 'http://127.0.0.1:8590'):
-        status, body = get(base + '/v1/interface-accounts/me/silicons')
+        status, body = get(base + '/interface-accounts/me/silicons')
         assert status == 401 and json.loads(body)['error']['code'] == 'access_token_required', (base, status,
                                                                                                 body[:300])
     # Discovery lists them.
-    status, body = get('http://127.0.0.1:8589/v1/capabilities')
+    status, body = get('http://127.0.0.1:8589/capabilities')
     endpoints = json.loads(body)['capabilities']['interface_account_management']['endpoints']
-    assert status == 200 and 'POST /v1/interface-accounts/me/silicons' in endpoints, ('capabilities', endpoints)
+    assert status == 200 and 'POST /interface-accounts/me/silicons' in endpoints, ('capabilities', endpoints)
 
 
-HEALTH = ('http://127.0.0.1:8589/readyz', 'http://127.0.0.1:8590/v1/meta', 'http://127.0.0.1:8590/',
+HEALTH = ('http://127.0.0.1:8589/readyz', 'http://127.0.0.1:8590/meta', 'http://127.0.0.1:8590/',
           'http://127.0.0.1:8600/auth/session')
 UNITS = ('accounts-api', 'accounts-web')
 PREFLIGHT_PORT = 18590
@@ -148,7 +148,7 @@ run('systemd-run', '--unit', unit, '--collect', '--quiet', '--property=User=acco
     '/usr/bin/env', 'PORT=' + str(PREFLIGHT_PORT), 'HOSTNAME=127.0.0.1',
     str(release / 'node/bin/node'), str(release / 'web/server.js'))
 try:
-    for path in ('/v1/meta', '/'):
+    for path in ('/meta', '/'):
         healthy('http://127.0.0.1:%d%s' % (PREFLIGHT_PORT, path))
 finally:
     subprocess.run(['systemctl', 'stop', unit], check=False)

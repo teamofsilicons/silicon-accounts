@@ -1,4 +1,4 @@
-//! `GET /v1/dev/outbox`: the messages this service recorded (local delivery mode stores them
+//! `GET /dev/outbox`: the messages this service recorded (local delivery mode stores them
 //! instead of sending), newest first, with the 6-digit code parsed out of verification-code
 //! messages so tests and local development can sign in without a mailbox. With
 //! ACCOUNTS_DELIVERY=providers a code message's stored subject and bodies show the code as
@@ -66,7 +66,7 @@ pub struct OutboxItem {
     pub code: Option<String>,
 }
 
-/// `GET /v1/dev/outbox` → `{"items":[…],"next_cursor":null}`.
+/// `GET /dev/outbox` → `{"items":[…],"next_cursor":null}`.
 pub async fn outbox(
     State(state): State<AppState>,
     Query(q): Query<OutboxQuery>,
@@ -74,7 +74,7 @@ pub async fn outbox(
     if state.settings.environment.is_production() {
         return Err(route_not_found(
             &Method::GET,
-            "/v1/dev/outbox",
+            "/dev/outbox",
             &state.settings.docs_url,
         ));
     }

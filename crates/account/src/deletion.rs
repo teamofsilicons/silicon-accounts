@@ -1,4 +1,4 @@
-//! `DELETE /v1/me` — a Carbon deletes its own account.
+//! `DELETE /me` — a Carbon deletes its own account.
 //!
 //! The account is archived first (core's `accounts::archive_account`), in one transaction:
 //! refused while the Carbon is custodian of any Silicon that isn't deleted (409
@@ -14,7 +14,7 @@
 //! `account.deleted` to every app the account had a live membership with (memberships stay as
 //! the apps' history).
 //!
-//! A second `DELETE /v1/me` that was already in flight (a double click, a client retry) waits for
+//! A second `DELETE /me` that was already in flight (a double click, a client retry) waits for
 //! the first one's row lock, finds the account archived and answers 204 without doing anything,
 //! so the email goes out once.
 //!
@@ -46,7 +46,7 @@ pub(crate) struct DeleteBody {
     confirm: Option<String>,
 }
 
-/// `DELETE /v1/me` `{"confirm":"c:saket"}` → 204 (see the module docs).
+/// `DELETE /me` `{"confirm":"c:saket"}` → 204 (see the module docs).
 pub(crate) async fn delete_me(
     State(state): State<AppState>,
     me: AccountAuth,
@@ -85,7 +85,7 @@ pub(crate) async fn delete_me(
             ),
         )
         .hint(format!(
-            "Ask {custodian} to delete it with DELETE /v1/me/silicons/{} (or `silicon-accounts silicon delete {}`).",
+            "Ask {custodian} to delete it with DELETE /me/silicons/{} (or `silicon-accounts silicon delete {}`).",
             me.uuid(),
             me.account.id()
         )));
@@ -138,7 +138,7 @@ pub(crate) async fn delete_me(
         locked.status,
         AccountStatus::Archived | AccountStatus::Deleted
     ) {
-        // Another DELETE /v1/me (a double click, a retry) finished while this one waited for
+        // Another DELETE /me (a double click, a retry) finished while this one waited for
         // the lock. The account is archived and was emailed once; there is nothing to do.
         tx.commit().await?;
         return Ok(response);

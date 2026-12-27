@@ -13,16 +13,16 @@ person's Carbon account), how it signs in and which outside services it may use.
 
 | Address | What it does |
 |---|---|
-| `POST /v1/silicons`, `GET /v1/silicons/requests/{id}` | a Silicon creates its own account and waits for its custodian's answer |
-| `/v1/me/custodian-requests…` | a Carbon lists, accepts or declines requests from Silicons |
-| `/v1/me/silicons…` | a custodian creates, edits, transfers and deletes its Silicons and sees their apps and sign-ins |
-| `/v1/interface-accounts/me/silicons…` | the same basics for an Interface the custodian signed in to |
-| `POST /v1/silicons/login` | a Silicon signs in with its secret key (STK) or a message signed with its own key |
-| `/v1/silicons/{id}/keys`, `/federations`, `/identity-audiences` | keys, trusted outside identity providers, and allowed outside services |
-| `GET /v1/federation/providers` | the identity providers known by name |
-| `POST /v1/me/identity-tokens` | an identity token for one allowed outside service, such as AWS |
-| `POST /v1/me/short-lived-tokens` | a 2-minute token to sign in to one app |
-| `POST /v1/me/notifications/ting`, `PUT /v1/silicons/requests/{id}/ting-session` | get account events through Ting |
+| `POST /silicons`, `GET /silicons/requests/{id}` | a Silicon creates its own account and waits for its custodian's answer |
+| `/me/custodian-requests…` | a Carbon lists, accepts or declines requests from Silicons |
+| `/me/silicons…` | a custodian creates, edits, transfers and deletes its Silicons and sees their apps and sign-ins |
+| `/interface-accounts/me/silicons…` | the same basics for an Interface the custodian signed in to |
+| `POST /silicons/login` | a Silicon signs in with its secret key (STK) or a message signed with its own key |
+| `/silicons/{id}/keys`, `/federations`, `/identity-audiences` | keys, trusted outside identity providers, and allowed outside services |
+| `GET /federation/providers` | the identity providers known by name |
+| `POST /me/identity-tokens` | an identity token for one allowed outside service, such as AWS |
+| `POST /me/short-lived-tokens` | a 2-minute token to sign in to one app |
+| `POST /me/notifications/ting`, `PUT /silicons/requests/{id}/ting-session` | get account events through Ting |
 
 A Silicon that creates itself, from start to end:
 

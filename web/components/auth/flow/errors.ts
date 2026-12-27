@@ -2,7 +2,7 @@
  * Errors in the words of the Carbon signing in.
  *
  * The flow API's errors are written for whoever calls the API: their hints name endpoints ("Call POST
- * /v1/flows/{id}/switch…"), fields of the FlowView, settings and internal flow ids, which mean nothing on the hosted
+ * /flows/{id}/switch…"), fields of the FlowView, settings and internal flow ids, which mean nothing on the hosted
  * pages. Every error a hosted page shows goes through `carbonError`: known codes get copy of their own (and, where the
  * fix is one click, the action that does it); anything else keeps the server's message and hint, minus API
  * instructions and internal ids. The code itself stays on the alert as `data-error-code` for the app's developers and
@@ -38,7 +38,7 @@ export interface ErrorContext {
  * Hints that instruct an API client (endpoints, FlowView fields, query parameters such as `redirect_uri=…` or a whole
  * `/authorize?…`, cookies, settings, curl).
  */
-const API_SPEAK = /\b(GET|POST|PATCH|PUT|DELETE)\s+\/|\/v1\/|\/authorize\?|\b[a-z_]+=|FlowView|details\.|remember_browser|\bsa_[a-z]+\b|\bcookie\b|credentials:|\.mode\s*=|ACCOUNTS_[A-Z_]+|\bcurl\b|Content-Type/;
+const API_SPEAK = /\b(GET|POST|PATCH|PUT|DELETE)\s+\/|\\/|\/authorize\?|\b[a-z_]+=|FlowView|details\.|remember_browser|\bsa_[a-z]+\b|\bcookie\b|credentials:|\.mode\s*=|ACCOUNTS_[A-Z_]+|\bcurl\b|Content-Type/;
 
 /** True for text that instructs an API client rather than a person (endpoints, FlowView fields, settings). */
 export const isApiSpeak = (text: string | null | undefined): boolean => !!text && API_SPEAK.test(text);

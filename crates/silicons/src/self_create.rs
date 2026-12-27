@@ -1,10 +1,10 @@
 //! A Silicon creates its own account:
 //!
-//! - `POST /v1/silicons` (public, IDEMPOTENT): the account starts `pending_custodian`; the named
+//! - `POST /silicons` (public, IDEMPOTENT): the account starts `pending_custodian`; the named
 //!   Carbon (c:id, or an email that may not have an account yet) gets an email and has 14 days to
 //!   accept. The response carries the STK (when generated), the request and its `sarq_` polling
 //!   token — each shown exactly once.
-//! - `GET /v1/silicons/requests/{id}` (`Authorization: Bearer sarq_…`): the request's status, so
+//! - `GET /silicons/requests/{id}` (`Authorization: Bearer sarq_…`): the request's status, so
 //!   a Silicon (or `silicon-accounts silicon create --wait`) can wait for the custodian's decision.
 //!
 //! Limits, per network (client IP):
@@ -52,7 +52,7 @@ pub const SELF_CREATE_ATTEMPTS_PER_IP: Limit = Limit::new(60, 3600);
 /// What the self-create request asks of the named Carbon (used in error messages).
 const NAMED_FOR: &str = "be named as a Silicon's custodian";
 
-/// `POST /v1/silicons` body.
+/// `POST /silicons` body.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct SelfCreateBody {
@@ -82,7 +82,7 @@ pub fn idempotency_fingerprint<T: Serialize>(body: &T, pepper: &Pepper) -> Value
     v
 }
 
-/// `POST /v1/silicons`.
+/// `POST /silicons`.
 pub async fn create(
     State(state): State<AppState>,
     meta: ClientMeta,
@@ -92,7 +92,7 @@ pub async fn create(
     let scope = idempotency::scope(
         &format!("ip:{}", meta.ip_or_unknown()),
         "POST",
-        "/v1/silicons",
+        "/silicons",
     );
     let fingerprint = idempotency_fingerprint(&body, &state.keys.pepper);
     // Secret-bearing: core stores the response sealed with the keyring (10-minute replay).
@@ -158,7 +158,7 @@ async fn self_create(
     )
     .await
     .map_err(|e| {
-        e.hint("Every attempt counts here, failed ones included. Check the id first with GET /v1/ids/available?id=si:<handle> and the custodian's c:id, then retry after details.retry_after_seconds.")
+        e.hint("Every attempt counts here, failed ones included. Check the id first with GET /ids/available?id=si:<handle> and the custodian's c:id, then retry after details.retry_after_seconds.")
     })?;
     // Cheap checks first, so refused requests never cost an Argon2 hash.
     let bucket = rate_limit::bucket("silicon_self_create:ip", meta.ip_or_unknown());
@@ -346,7 +346,7 @@ pub(crate) fn request_token(headers: &HeaderMap) -> ApiResult<String> {
             "request_token_required",
             "Reading a custodian request needs its request token: send Authorization: Bearer sarq_….",
         )
-        .hint("The token is the request_token returned by POST /v1/silicons (the CLI keeps it in ~/.accounts/requests/<id>.json).")
+        .hint("The token is the request_token returned by POST /silicons (the CLI keeps it in ~/.accounts/requests/<id>.json).")
     };
     let raw = headers
         .get(AUTHORIZATION)
@@ -367,12 +367,12 @@ pub(crate) fn request_token(headers: &HeaderMap) -> ApiResult<String> {
                 "The bearer token must be the custodian request token (it starts with sarq_), but this is {what}."
             ),
         )
-        .hint("Use the request_token returned by POST /v1/silicons together with its request id."));
+        .hint("Use the request_token returned by POST /silicons together with its request id."));
     }
     Ok(token.to_string())
 }
 
-/// `GET /v1/silicons/requests/{id}`.
+/// `GET /silicons/requests/{id}`.
 pub async fn request_status(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -387,7 +387,7 @@ pub async fn request_status(
                 raw_id.trim()
             ),
         )
-        .hint("Use the request id and the request_token from the same POST /v1/silicons response.")
+        .hint("Use the request id and the request_token from the same POST /silicons response.")
     };
     let id = crate::common::parse_request_id(&raw_id).ok_or_else(not_found)?;
     let mut conn = state.db.acquire().await?;

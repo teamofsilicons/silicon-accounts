@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 async fn list(ctx: &TestContext, app_id: &str, secret: &str, query: &str) -> Value {
     let r = call(
         ctx,
-        Req::get(&format!("/v1/apps/{app_id}/users?{query}")).basic(app_id, secret),
+        Req::get(&format!("/apps/{app_id}/users?{query}")).basic(app_id, secret),
     )
     .await;
     assert_eq!(r.status, 200, "{query}: {}", r.json);
@@ -205,7 +205,7 @@ async fn user_base_shows_only_what_the_app_may_see() {
     );
     let r = call(
         &ctx,
-        Req::get(&format!("/v1/apps/{}/users?status=gone", a.app_id)).basic(&a.app_id, &a.secret),
+        Req::get(&format!("/apps/{}/users?status=gone", a.app_id)).basic(&a.app_id, &a.secret),
     )
     .await;
     assert_eq!(r.status, 400);
@@ -314,7 +314,7 @@ async fn user_detail_has_the_last_twenty_signins_at_this_app() {
     }
     let r = call(
         &ctx,
-        Req::get(&format!("/v1/apps/{}/users/{}", a.app_id, c.uuid)).basic(&a.app_id, &a.secret),
+        Req::get(&format!("/apps/{}/users/{}", a.app_id, c.uuid)).basic(&a.app_id, &a.secret),
     )
     .await;
     assert_eq!(r.status, 200, "{}", r.json);
@@ -331,7 +331,7 @@ async fn user_detail_has_the_last_twenty_signins_at_this_app() {
     let stranger = ctx.carbon().await;
     let r = call(
         &ctx,
-        Req::get(&format!("/v1/apps/{}/users/{}", a.app_id, stranger.uuid))
+        Req::get(&format!("/apps/{}/users/{}", a.app_id, stranger.uuid))
             .basic(&a.app_id, &a.secret),
     )
     .await;
@@ -339,14 +339,14 @@ async fn user_detail_has_the_last_twenty_signins_at_this_app() {
     assert_eq!(r.error_code(), Some("user_not_found"));
     let r = call(
         &ctx,
-        Req::get(&format!("/v1/apps/{}/users/{}", a.app_id, c.uuid))
+        Req::get(&format!("/apps/{}/users/{}", a.app_id, c.uuid))
             .basic(&other.app_id, &other.secret),
     )
     .await;
     assert_eq!(r.error_code(), Some("app_mismatch"));
     let r = call(
         &ctx,
-        Req::get(&format!("/v1/apps/{}/users/{}", a.app_id, c.uuid))
+        Req::get(&format!("/apps/{}/users/{}", a.app_id, c.uuid))
             .session(&ctx.state.settings, &a.cookie),
     )
     .await;
@@ -431,7 +431,7 @@ async fn deleted_accounts_are_history_without_data() {
     );
     let r = call(
         &ctx,
-        Req::get(&format!("/v1/apps/{}/users/{}", a.app_id, gone.uuid)).basic(&a.app_id, &a.secret),
+        Req::get(&format!("/apps/{}/users/{}", a.app_id, gone.uuid)).basic(&a.app_id, &a.secret),
     )
     .await;
     assert_eq!(r.status, 200);
@@ -440,7 +440,7 @@ async fn deleted_accounts_are_history_without_data() {
 
     let r = call(
         &ctx,
-        Req::get(&format!("/v1/apps/{}", a.app_id)).basic(&a.app_id, &a.secret),
+        Req::get(&format!("/apps/{}", a.app_id)).basic(&a.app_id, &a.secret),
     )
     .await;
     assert_eq!(
@@ -449,7 +449,7 @@ async fn deleted_accounts_are_history_without_data() {
     );
     let r = call(
         &ctx,
-        Req::get("/v1/me/owned-apps").session(&ctx.state.settings, &a.cookie),
+        Req::get("/me/owned-apps").session(&ctx.state.settings, &a.cookie),
     )
     .await;
     assert_eq!(r.json["items"][0]["users"], 1, "{}", r.json);
@@ -518,7 +518,7 @@ async fn access_removed_members_show_nothing_about_the_account() {
         async move {
             let r = call(
                 ctx,
-                Req::get(&format!("/v1/apps/{app_id}/users/{uuid}")).basic(&app_id, &secret),
+                Req::get(&format!("/apps/{app_id}/users/{uuid}")).basic(&app_id, &secret),
             )
             .await;
             assert_eq!(r.status, 200, "{}", r.json);

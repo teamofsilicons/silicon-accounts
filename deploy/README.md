@@ -99,11 +99,11 @@ accounts.teamofsilicons.com. The site's own server passes these on to this host 
 
 | On accounts.teamofsilicons.com | On this host | Why |
 | --- | --- | --- |
-| `/api/v1/*` | `/v1/*` | every call a page makes |
-| `/v1/oauth/callback/google`, `/apple` | the same | the addresses registered with Google and Apple |
+| `/api/*` | `/*` | every call a page makes |
+| `/oauth/callback/google`, `/apple` | the same | the addresses registered with Google and Apple |
 | `/.well-known/*`, except `security.txt` | the same | OpenID Connect looks for these at the issuer |
 
-Any other `/v1/*` there is a 404 that names this host. Vercel limits a request body to 4.5 MB; the largest a page sends
+Any other `/*` there is a 404 that names this host. Vercel limits a request body to 4.5 MB; the largest a page sends
 is a 2 MB photo. [Caddyfile](Caddyfile) is this host's whole routing, exactly as it runs;
 `python3 -m unittest discover -s deploy` checks it with stand-ins.
 
@@ -157,9 +157,9 @@ This releases the API. The front ends release themselves (above).
    `ACCOUNTS_TELEMETRY_ENABLED` and `ACCOUNTS_TELEMETRY_TABLE_KEY` out of
    `/etc/accounts/api.env` (printing their names) if the secret still holds them;
    remove them from the secret.
-5. Verify `https://backend.accounts.teamofsilicons.com/readyz` and `/v1/meta` (`backend_url`, `public_url`),
+5. Verify `https://backend.accounts.teamofsilicons.com/readyz` and `/meta` (`backend_url`, `public_url`),
    discovery on both addresses, developer authentication redirect and real provider flows. Provider console callbacks must include
-   `https://accounts.teamofsilicons.com/v1/oauth/callback/google` and `/apple`.
+   `https://accounts.teamofsilicons.com/oauth/callback/google` and `/apple`.
    A redirect reaching a provider is not proof of a completed sign-in.
 
 ### Moving the pages to Vercel
@@ -172,7 +172,7 @@ python3 deploy/package.py --while-dns-moves
 ```
 
 It installs [Caddyfile.move](Caddyfile.move) instead: backend.accounts as in `Caddyfile`, and accounts as before the
-move, with the pages' `/api/v1/*` calls sent straight to the API. Through Vercel those calls would arrive without the
+move, with the pages' `/api/*` calls sent straight to the API. Through Vercel those calls would arrive without the
 sign-in cookies' values, and every visitor would share this host's address.
 
 Release the API this way first, then the site, then move the DNS record. A day after the record moved, install
@@ -402,7 +402,7 @@ Receipt: [verification-web-pr30-2026-11-28.json](verification-web-pr30-2026-11-2
 ### Interfaces manage their users' Silicons (PR 32) — 2026-12-05
 
 Release `accounts-interface-silicons-c5e8bdc` (source `c5e8bdc`, main) lets an interface create and manage its user's
-Silicons under `/v1/interface-accounts/me/silicons` with the account management app's token, when the user turns on the
+Silicons under `/interface-accounts/me/silicons` with the account management app's token, when the user turns on the
 optional scope `silicons.manage` on the consent screen (teamofsilicons/silicon-accounts#32). It is an API and web overlay
 on `accounts-web-pr30-782b373` ([interface-silicons-cutover.py](interface-silicons-cutover.py)): `bin/accounts-api` and
 `web/` replaced, every other file compared equal to the baseline, `/etc/accounts` and the `accounts-*` units hash-checked,
@@ -420,7 +420,7 @@ Rollback: point `current` at `previous-release` (`accounts-web-pr30-782b373`) an
 Release `accounts-identity-providers-cf11110` (source `cf11110`, main; binaries built from `bab5156`, which differs only in
 the cutover script) lets a Silicon sign in with a token from Microsoft Entra, Okta, Google Cloud or AWS, and lets other
 services accept a Silicon's identity token (teamofsilicons/silicon-accounts#33). New public answers:
-`GET /v1/federation/providers`, `/.well-known/spiffe-bundle.json` and `/.well-known/oauth-authorization-server`. It is an
+`GET /federation/providers`, `/.well-known/spiffe-bundle.json` and `/.well-known/oauth-authorization-server`. It is an
 API and developer-site overlay on `accounts-interface-silicons-c5e8bdc`
 ([identity-providers-cutover.py](identity-providers-cutover.py)): `bin/accounts-api` and `developer/` replaced (the docs
 live there; the account site redirects `/docs` and was not rebuilt), every other file compared equal to the baseline,
@@ -440,7 +440,7 @@ command `40a3ad51-5906-478d-a7f2-fda2e8bea64d`. Receipt:
 ### A directory app lists its users' Silicons (PR 34) — 2026-12-10
 
 Release `accounts-app-silicons-a727fc5` (source `a727fc5`, main; the binary was built from `1244900`, whose tree is the
-same) adds `GET /v1/accounts/{uuid}/silicons`: an app in `ACCOUNTS_PROFILE_DIRECTORY_APP_IDS` lists the Silicons of one
+same) adds `GET /accounts/{uuid}/silicons`: an app in `ACCOUNTS_PROFILE_DIRECTORY_APP_IDS` lists the Silicons of one
 of its own active users, each as its lookup answers (teamofsilicons/silicon-accounts#34). Any other app gets 403
 `directory_app_only`. It is an API-only overlay on `accounts-identity-providers-cf11110`
 ([app-silicons-cutover.py](app-silicons-cutover.py)): `bin/accounts-api` replaced, every other file compared equal to

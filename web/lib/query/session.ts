@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The browser session of the account site: who is signed in (GET /v1/session), the full Me view shared by every
+ * The browser session of the account site: who is signed in (GET /session), the full Me view shared by every
  * account page, the service meta, signing out, and the first-party sign-in round trip
  * (/sign-in?return_to=… → /authorize?app_id=silicon-accounts → back to /sign-in?code&state, which restores the saved path;
  * components/auth/sign-in.tsx). A code or error counts as a return only when this browser saved its state.
@@ -22,13 +22,13 @@ export type SessionStatus = "loading" | "signed_in" | "signed_out" | "error";
 export const FIRST_PARTY_APP_ID = "silicon-accounts";
 const RETURN_PREFIX = "silicon-accounts:return:";
 
-/** `GET /v1/meta` (cached for the tab's life; the values only change with a deploy). */
+/** `GET /meta` (cached for the tab's life; the values only change with a deploy). */
 export function useMeta() {
   return useQuery({ queryKey: queryKeys.meta, queryFn: ({ signal }) => api.meta.get(signal), staleTime: Infinity });
 }
 
 /**
- * The developer site (GET /v1/meta `developer_url`), where apps' sign-in is set up: the production address until the
+ * The developer site (GET /meta `developer_url`), where apps' sign-in is set up: the production address until the
  * meta answers or when it names none.
  */
 export function useDeveloperUrl(): string {
@@ -60,7 +60,7 @@ export function useMe(options: { enabled?: boolean } = {}) {
   });
 }
 
-/** Replaces the cached Me view with one the server just returned (PATCH /v1/me and friends answer Me). */
+/** Replaces the cached Me view with one the server just returned (PATCH /me and friends answer Me). */
 export function setMe(client: QueryClient, me: Me): void {
   client.setQueryData(queryKeys.me.view, me);
   // The session summary shows the name, id and photo too.

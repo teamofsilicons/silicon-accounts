@@ -77,7 +77,7 @@ async fn new_carbons_sign_up_with_everything_prefilled() {
     let r = b
         .call(
             &ctx,
-            Req::get(&format!("/v1/flows/{id}"))
+            Req::get(&format!("/flows/{id}"))
                 .header("cloudfront-viewer-time-zone", "asia/kolkata"),
         )
         .await;
@@ -90,7 +90,7 @@ async fn new_carbons_sign_up_with_everything_prefilled() {
 
     // Accept the prefill as-is.
     let r = b
-        .post(&ctx, &format!("/v1/flows/{id}/signup"), json!({}))
+        .post(&ctx, &format!("/flows/{id}/signup"), json!({}))
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
     let f = &r.json["flow"];
@@ -147,7 +147,7 @@ async fn sign_up_details_are_validated_and_ids_suggested() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/signup"),
+            &format!("/flows/{id}/signup"),
             json!({"display_name": "  ", "id": "c:no spaces", "timezone": "Mars/Base", "dob": "2999-01-01", "pfp_url": "http://insecure.test/me.png"}),
         )
         .await;
@@ -161,7 +161,7 @@ async fn sign_up_details_are_validated_and_ids_suggested() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/signup"),
+            &format!("/flows/{id}/signup"),
             json!({"id": "c:admin"}),
         )
         .await;
@@ -174,7 +174,7 @@ async fn sign_up_details_are_validated_and_ids_suggested() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/signup"),
+            &format!("/flows/{id}/signup"),
             json!({"id": "si:scout"}),
         )
         .await;
@@ -188,7 +188,7 @@ async fn sign_up_details_are_validated_and_ids_suggested() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/signup"),
+            &format!("/flows/{id}/signup"),
             json!({"id": "c:SAKET"}),
         )
         .await;
@@ -202,7 +202,7 @@ async fn sign_up_details_are_validated_and_ids_suggested() {
 
     // A bare handle works; a chosen https photo is kept.
     let r = b
-        .post(&ctx, &format!("/v1/flows/{id}/signup"), json!({"id": "saket-2", "display_name": "Saket", "pfp_url": "https://cdn.example.test/me.png", "dob": "2001-02-03"}))
+        .post(&ctx, &format!("/flows/{id}/signup"), json!({"id": "saket-2", "display_name": "Saket", "pfp_url": "https://cdn.example.test/me.png", "dob": "2001-02-03"}))
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
     let summary = &r.json["flow"]["signed_in_as"];
@@ -221,7 +221,7 @@ async fn sign_up_sessions_last_48_hours_and_belong_to_their_browser() {
     let mut stolen = b.clone();
     stolen.cookies.remove("sa_signup");
     let r = stolen
-        .post(&ctx, &format!("/v1/flows/{id}/signup"), json!({}))
+        .post(&ctx, &format!("/flows/{id}/signup"), json!({}))
         .await;
     assert_eq!(r.status, 403);
     assert_eq!(r.error_code(), Some("signup_not_bound"));
@@ -230,11 +230,11 @@ async fn sign_up_sessions_last_48_hours_and_belong_to_their_browser() {
         .await;
     let mut other_tab = b.clone();
     let r = b
-        .post(&ctx, &format!("/v1/flows/{id}/signup"), json!({}))
+        .post(&ctx, &format!("/flows/{id}/signup"), json!({}))
         .await;
     assert_eq!(r.status, 410);
     assert_eq!(r.error_code(), Some("signup_expired"));
-    let r = b.get(&ctx, &format!("/v1/flows/{id}")).await;
+    let r = b.get(&ctx, &format!("/flows/{id}")).await;
     assert_eq!(r.json["flow"]["step"], "choose_method");
     assert_eq!(r.json["flow"]["error"]["code"], "signup_expired");
 
@@ -242,7 +242,7 @@ async fn sign_up_sessions_last_48_hours_and_belong_to_their_browser() {
     let (id2, _) = to_signup(&ctx, &mut other_tab, &app.app_id, &random_email("cookie2")).await;
     ctx.exec("update signup_sessions set expires_at = now() - interval '1 second'")
         .await;
-    let r = other_tab.get(&ctx, &format!("/v1/flows/{id2}")).await;
+    let r = other_tab.get(&ctx, &format!("/flows/{id2}")).await;
     assert_eq!(r.json["flow"]["step"], "choose_method", "{}", r.json);
     assert_eq!(r.json["flow"]["error"]["code"], "signup_expired");
     assert_eq!(r.json["flow"]["signup"], Value::Null);
@@ -271,7 +271,7 @@ async fn a_new_flow_resumes_a_verified_sign_up_in_the_same_browser() {
     assert_eq!(f["step"], "signup", "{f}");
     assert_eq!(f["signup"]["email"], email.as_str());
     let r = b
-        .post(&ctx, &format!("/v1/flows/{}/signup", id_of(&f)), json!({}))
+        .post(&ctx, &format!("/flows/{}/signup", id_of(&f)), json!({}))
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
     // Used: it doesn't resume again.
@@ -319,7 +319,7 @@ async fn the_first_party_app_completes_with_automatic_registration_without_conse
         "the account is registered with Silicon Accounts at creation"
     );
     // The browser is signed in for the site.
-    let r = b.get(&ctx, "/v1/session").await;
+    let r = b.get(&ctx, "/session").await;
     assert_eq!(r.status, 200);
     assert_eq!(r.json["account"]["uuid"], uuid);
 }
@@ -372,7 +372,7 @@ async fn imported_accounts_finish_setup_with_their_imported_data() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/signup"),
+            &format!("/flows/{id}/signup"),
             json!({"id": "c:imported-new", "display_name": "Imported Carbon"}),
         )
         .await;
@@ -454,7 +454,7 @@ async fn imported_accounts_can_finish_in_apps_that_take_no_new_accounts() {
         f["signup"]
     );
     let r = b
-        .post(&ctx, &format!("/v1/flows/{id}/signup"), json!({}))
+        .post(&ctx, &format!("/flows/{id}/signup"), json!({}))
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
 }
@@ -515,7 +515,7 @@ async fn finishing_an_import_in_another_app_names_the_app_that_imported_it() {
         .await
         .expect("second import");
     }
-    let r = b.get(&ctx, &format!("/v1/flows/{id}")).await;
+    let r = b.get(&ctx, &format!("/flows/{id}")).await;
     assert_eq!(r.status, 200, "{}", r.json);
     assert_eq!(
         r.json["flow"]["signup"]["imported_by"], crm_named,
@@ -524,7 +524,7 @@ async fn finishing_an_import_in_another_app_names_the_app_that_imported_it() {
     );
 
     let r = b
-        .post(&ctx, &format!("/v1/flows/{id}/signup"), json!({}))
+        .post(&ctx, &format!("/flows/{id}/signup"), json!({}))
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
     assert_eq!(
@@ -552,7 +552,7 @@ async fn finishing_an_import_drops_the_addresses_nobody_proved() {
     let (id, f) = to_signup(&ctx, &mut a, &app.app_id, &attacker).await;
     assert_eq!(f["signup"]["finishing_import"], true);
     let r = a
-        .post(&ctx, &format!("/v1/flows/{id}/signup"), json!({}))
+        .post(&ctx, &format!("/flows/{id}/signup"), json!({}))
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
     assert_eq!(r.json["flow"]["signed_in_as"]["uuid"], uuid.as_str());
@@ -586,7 +586,7 @@ async fn finishing_an_import_drops_the_addresses_nobody_proved() {
     assert_eq!(f["signup"]["email"], victim.as_str());
     assert!(v.cookie("sa_session").is_none());
     let r = v
-        .post(&ctx, &format!("/v1/flows/{vid}/signup"), json!({}))
+        .post(&ctx, &format!("/flows/{vid}/signup"), json!({}))
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
     let new_uuid = r.json["flow"]["signed_in_as"]["uuid"]
@@ -624,7 +624,7 @@ async fn an_unproven_address_on_an_account_is_not_a_way_in() {
     .await;
     assert_eq!(removed, 1);
     let r = b
-        .post(&ctx, &format!("/v1/flows/{id}/signup"), json!({}))
+        .post(&ctx, &format!("/flows/{id}/signup"), json!({}))
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
     assert_ne!(r.json["flow"]["signed_in_as"]["uuid"], holder.uuid.as_str());
@@ -648,13 +648,13 @@ async fn a_second_claimer_never_sees_or_reaches_the_finished_account() {
     let r = b1
         .post(
             &ctx,
-            &format!("/v1/flows/{id1}/signup"),
+            &format!("/flows/{id1}/signup"),
             json!({"display_name": "Person One", "dob": "1990-05-05", "timezone": "Asia/Kolkata", "id": "c:person-one-x"}),
         )
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
     // The second sees an ordinary sign-up: nothing of the finished account.
-    let r = b2.get(&ctx, &format!("/v1/flows/{id2}")).await;
+    let r = b2.get(&ctx, &format!("/flows/{id2}")).await;
     let s = &r.json["flow"]["signup"];
     assert_eq!(r.json["flow"]["step"], "signup", "{}", r.json);
     assert_eq!(s["finishing_import"], false);
@@ -665,7 +665,7 @@ async fn a_second_claimer_never_sees_or_reaches_the_finished_account() {
     assert_eq!(s["email"], two.as_str());
     // ...and finishing it creates their own account with their proven address.
     let r = b2
-        .post(&ctx, &format!("/v1/flows/{id2}/signup"), json!({}))
+        .post(&ctx, &format!("/flows/{id2}/signup"), json!({}))
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
     let second = r.json["flow"]["signed_in_as"]["uuid"]
@@ -696,7 +696,7 @@ async fn a_claim_that_lost_the_race_becomes_an_ordinary_sign_up() {
     let mut b1 = Browser::new(&ctx);
     let (id1, _) = to_signup(&ctx, &mut b1, &open.app_id, &one).await;
     let r = b1
-        .post(&ctx, &format!("/v1/flows/{id1}/signup"), json!({}))
+        .post(&ctx, &format!("/flows/{id1}/signup"), json!({}))
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
     // A sign-up written concurrently with the finish can still name the account: it must
@@ -707,7 +707,7 @@ async fn a_claim_that_lost_the_race_becomes_an_ordinary_sign_up() {
         .execute(&ctx.state.db)
         .await
         .expect("stale claim");
-    let r = b2.get(&ctx, &format!("/v1/flows/{id2}")).await;
+    let r = b2.get(&ctx, &format!("/flows/{id2}")).await;
     assert_eq!(r.json["flow"]["signup"]["finishing_import"], false);
     assert_ne!(
         r.json["flow"]["signup"]["id"],
@@ -716,7 +716,7 @@ async fn a_claim_that_lost_the_race_becomes_an_ordinary_sign_up() {
     // The app that takes no new accounts can't take this one either, and says why without
     // pointing at the finished account.
     let r = b2
-        .post(&ctx, &format!("/v1/flows/{id2}/signup"), json!({}))
+        .post(&ctx, &format!("/flows/{id2}/signup"), json!({}))
         .await;
     assert_eq!(r.status, 403, "{}", r.json);
     assert_eq!(r.error_code(), Some("signup_not_allowed"));
@@ -729,7 +729,7 @@ async fn a_claim_that_lost_the_race_becomes_an_ordinary_sign_up() {
     .await
     .expect("session");
     assert_eq!(claim, None, "the stale claim was dropped");
-    let r = b2.get(&ctx, &format!("/v1/flows/{id2}")).await;
+    let r = b2.get(&ctx, &format!("/flows/{id2}")).await;
     assert_eq!(r.json["flow"]["step"], "choose_method");
     assert_eq!(r.json["flow"]["error"]["code"], "signup_not_allowed");
 }
@@ -748,7 +748,7 @@ fn png(width: u32, height: u32) -> Vec<u8> {
 
 fn photo_upload(flow_id: &str, body: Vec<u8>) -> Req {
     let mut req =
-        Req::post(&format!("/v1/flows/{flow_id}/signup/photo")).header("content-type", "image/png");
+        Req::post(&format!("/flows/{flow_id}/signup/photo")).header("content-type", "image/png");
     req.body = body;
     req
 }
@@ -779,7 +779,7 @@ async fn not_you_at_the_sign_up_step_ends_that_sign_up() {
     let old_cookie = b.cookie("sa_signup").expect("sign-up cookie").to_string();
 
     let r = b
-        .post(&ctx, &format!("/v1/flows/{id}/switch"), json!({}))
+        .post(&ctx, &format!("/flows/{id}/switch"), json!({}))
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
     assert_eq!(r.json["flow"]["step"], "choose_method");
@@ -816,13 +816,13 @@ async fn not_you_in_a_stale_tab_leaves_the_newer_sign_up_alone() {
     assert_eq!(f["step"], "signup", "{f}");
     let fresh = id_of(&f);
     let r = b
-        .post(&ctx, &format!("/v1/flows/{fresh}/switch"), json!({}))
+        .post(&ctx, &format!("/flows/{fresh}/switch"), json!({}))
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
     let r = email_and_verify(&ctx, &mut b, &fresh, &random_email("fresh")).await;
     assert_eq!(r.json["flow"]["step"], "signup", "{}", r.json);
     let r = b
-        .post(&ctx, &format!("/v1/flows/{stale}/switch"), json!({}))
+        .post(&ctx, &format!("/flows/{stale}/switch"), json!({}))
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
     assert!(
@@ -830,7 +830,7 @@ async fn not_you_in_a_stale_tab_leaves_the_newer_sign_up_alone() {
         "the newer sign-up's cookie stays"
     );
     let r = b
-        .post(&ctx, &format!("/v1/flows/{fresh}/signup"), json!({}))
+        .post(&ctx, &format!("/flows/{fresh}/signup"), json!({}))
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
 }
@@ -847,13 +847,13 @@ async fn the_sign_up_page_uploads_the_photo_before_the_account_exists() {
     assert_eq!(r.headers["cache-control"], "no-store");
     let first = r.json["pfp_url"].as_str().expect("pfp_url").to_string();
     assert!(
-        first.starts_with(&format!("{}/v1/photos/", ctx.state.settings.backend_url)),
+        first.starts_with(&format!("{}/photos/", ctx.state.settings.backend_url)),
         "{first}"
     );
     assert_eq!(r.json["photo"]["width"], 128);
     assert_eq!(photo_row(&ctx, &first).await, Some((None, true)));
     // It is the sign-up's photo now (a reload shows it).
-    let r = b.get(&ctx, &format!("/v1/flows/{id}")).await;
+    let r = b.get(&ctx, &format!("/flows/{id}")).await;
     assert_eq!(r.json["flow"]["signup"]["pfp_url"], first.as_str());
 
     // A new upload replaces it.
@@ -868,7 +868,7 @@ async fn the_sign_up_page_uploads_the_photo_before_the_account_exists() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/signup"),
+            &format!("/flows/{id}/signup"),
             json!({"pfp_url": first}),
         )
         .await;
@@ -889,7 +889,7 @@ async fn the_sign_up_page_uploads_the_photo_before_the_account_exists() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/signup"),
+            &format!("/flows/{id}/signup"),
             json!({"pfp_url": theirs}),
         )
         .await;
@@ -903,7 +903,7 @@ async fn the_sign_up_page_uploads_the_photo_before_the_account_exists() {
     let r = b
         .call(
             &ctx,
-            Req::post(&format!("/v1/flows/{id}/signup/photo"))
+            Req::post(&format!("/flows/{id}/signup/photo"))
                 .header("content-type", "image/svg+xml"),
         )
         .await;
@@ -911,7 +911,7 @@ async fn the_sign_up_page_uploads_the_photo_before_the_account_exists() {
 
     // Accepting the prefill keeps the upload: it becomes the new account's own photo.
     let r = b
-        .post(&ctx, &format!("/v1/flows/{id}/signup"), json!({}))
+        .post(&ctx, &format!("/flows/{id}/signup"), json!({}))
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
     let uuid = r.json["flow"]["signed_in_as"]["uuid"]
@@ -939,7 +939,7 @@ async fn sign_up_photos_go_when_the_sign_up_ends_without_them() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/signup"),
+            &format!("/flows/{id}/signup"),
             json!({"pfp_url": null}),
         )
         .await;
@@ -991,10 +991,10 @@ async fn finishing_an_import_keeps_the_photo_chosen_at_sign_up() {
     assert_eq!(r.status, 201, "{}", r.json);
     let url = r.json["pfp_url"].as_str().expect("pfp_url").to_string();
     // The upload replaces the imported photo as the prefill, and is kept on finishing.
-    let r = b.get(&ctx, &format!("/v1/flows/{id}")).await;
+    let r = b.get(&ctx, &format!("/flows/{id}")).await;
     assert_eq!(r.json["flow"]["signup"]["pfp_url"], url.as_str());
     let r = b
-        .post(&ctx, &format!("/v1/flows/{id}/signup"), json!({}))
+        .post(&ctx, &format!("/flows/{id}/signup"), json!({}))
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
     assert_eq!(

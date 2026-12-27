@@ -54,16 +54,16 @@ export interface AppDetails {
 
 type CallCtx = { env: Env; ip: string };
 
-/** GET /v1/apps/{app_id} with the app's own credentials: its sign-in setup and config_version. */
+/** GET /apps/{app_id} with the app's own credentials: its sign-in setup and config_version. */
 export async function appDetails(ctx: CallCtx, appId: string): Promise<AppDetails> {
-  const answer = await api<AppDetails>(ctx, `/v1/apps/${appId}`, { direct: true, headers: { authorization: basicAuth(appId) } });
-  if (answer.status !== 200 || !answer.body?.signin_config) throw new Error(`GET /v1/apps/${appId} answered ${answer.status}: ${JSON.stringify(answer.body).slice(0, 300)}`);
+  const answer = await api<AppDetails>(ctx, `/apps/${appId}`, { direct: true, headers: { authorization: basicAuth(appId) } });
+  if (answer.status !== 200 || !answer.body?.signin_config) throw new Error(`GET /apps/${appId} answered ${answer.status}: ${JSON.stringify(answer.body).slice(0, 300)}`);
   return answer.body;
 }
 
-/** PATCH /v1/apps/{app_id}/signin-config with the app's own credentials (objects merge, arrays and scalars replace). */
+/** PATCH /apps/{app_id}/signin-config with the app's own credentials (objects merge, arrays and scalars replace). */
 export function patchConfig(ctx: CallCtx, appId: string, patch: Record<string, unknown>): Promise<JsonAnswer<AppDetails>> {
-  return api<AppDetails>(ctx, `/v1/apps/${appId}/signin-config`, {
+  return api<AppDetails>(ctx, `/apps/${appId}/signin-config`, {
     method: "PATCH",
     direct: true,
     headers: { authorization: basicAuth(appId), "idempotency-key": `v2f-${Date.now()}-${tag()}` },
@@ -78,7 +78,7 @@ export function patchConfig(ctx: CallCtx, appId: string, patch: Record<string, u
 export async function withConfig<T>(ctx: CallCtx, appId: string, patch: Record<string, unknown>, body: () => Promise<T>): Promise<T> {
   const before = (await appDetails(ctx, appId)).signin_config;
   const applied = await patchConfig(ctx, appId, patch);
-  if (applied.status !== 200) throw new Error(`PATCH /v1/apps/${appId}/signin-config ${JSON.stringify(patch).slice(0, 200)} answered ${applied.status}: ${JSON.stringify(applied.body).slice(0, 400)}`);
+  if (applied.status !== 200) throw new Error(`PATCH /apps/${appId}/signin-config ${JSON.stringify(patch).slice(0, 200)} answered ${applied.status}: ${JSON.stringify(applied.body).slice(0, 400)}`);
   try {
     return await body();
   } finally {
@@ -113,11 +113,11 @@ export type FlowAnswer = JsonAnswer<{ flow?: FlowSeen & Record<string, unknown>;
 
 /**
  * Calls the hosted flow's API with the browser's own cookies (the flow's binding cookie and the session), the way the
- * hosted page does: `GET /v1/flows/{id}` for "" and POST `path` with `body` otherwise (with the site's Origin, which the
+ * hosted page does: `GET /flows/{id}` for "" and POST `path` with `body` otherwise (with the site's Origin, which the
  * API's CSRF guard wants).
  */
 export async function flowApi(env: Env, page: Page, id: string, path: string, body?: unknown, ip?: string): Promise<FlowAnswer> {
-  const url = `${env.site}/api/v1/flows/${id}${path}`;
+  const url = `${env.site}/api/flows/${id}${path}`;
   const headers: Record<string, string> = { origin: env.site, ...(ip ? { "x-forwarded-for": ip } : {}) };
   const response =
     path === ""
@@ -319,7 +319,7 @@ export async function typeCode(page: Page, code: string): Promise<void> {
 }
 
 /** The response errors the browser logs when the hosted page gets the refusals a journey asks for. */
-export const refusal = (status: number, path: string) => new RegExp(`status of ${status} \\([^)]*\\) @ https?://[^ ]+/v1/flows/[^/ ]+/${path.replace(/\//g, "\\/")}`);
+export const refusal = (status: number, path: string) => new RegExp(`status of ${status} \\([^)]*\\) @ https?://[^ ]+/flows/[^/ ]+/${path.replace(/\//g, "\\/")}`);
 
 /** The last code the mock email/SMS server got for `to` after the last sendOnPage (or `after`). */
 export const codeSentTo = (env: Env, to: string, after = sentAfter) => codeFor(env, to, after);

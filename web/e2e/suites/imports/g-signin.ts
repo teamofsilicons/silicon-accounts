@@ -90,8 +90,8 @@ export const journeys: Journey[] = [
       const imported = await importOne(ctx, crm, row);
       const uuid = imported.account_uuid ?? "";
       results.check("the import creates c:fin_<tag> (unclaimed)", imported.outcome === "created" && imported.id === `c:fin_${t}` && !!uuid, describeRow(imported));
-      const statsBefore = (await appCall<{ stats?: { imported_unclaimed?: number } }>(ctx, crm, "/v1/apps/legacy-crm")).body.stats;
-      const userBefore = await appCall<AppUser>(ctx, crm, `/v1/apps/legacy-crm/users/${uuid}`);
+      const statsBefore = (await appCall<{ stats?: { imported_unclaimed?: number } }>(ctx, crm, "/apps/legacy-crm")).body.stats;
+      const userBefore = await appCall<AppUser>(ctx, crm, `/apps/legacy-crm/users/${uuid}`);
       results.check(
         "before signing in, legacy-crm's user base has them as imported, with no sign-in, showing what legacy-crm itself supplied (email, phone, dob, timezone)",
         userBefore.status === 200 && userBefore.body.status === "imported" && (userBefore.body.history ?? []).length === 0 && userBefore.body.email === email && userBefore.body.phone === row.phone && userBefore.body.dob === "1991-03-14" && userBefore.body.timezone === "Europe/Paris",
@@ -137,14 +137,14 @@ export const journeys: Journey[] = [
       results.check("the account is active, its email verified, the import's details kept", finished?.status === "active" && finished.emails.length === 1 && finished.emails[0]!.email === email && finished.emails[0]!.verified && finished.display_name === "Fin Ward" && finished.dob === "1991-03-14" && finished.timezone === "Europe/Paris" && finished.handle === `c:fin_${t}`, JSON.stringify(finished).slice(0, 400));
       results.check("the phone the import listed is not on the account (nobody proved it)", finished?.phones.length === 0, JSON.stringify(finished?.phones));
       results.check("the membership is active now (source stays import, external id kept)", finished?.membership?.status === "active" && finished.membership.source === "import" && finished.membership.external_id === `fin-${t}`, JSON.stringify(finished?.membership).slice(0, 300));
-      const userAfter = await appCall<AppUser>(ctx, crm, `/v1/apps/legacy-crm/users/${uuid}`);
+      const userAfter = await appCall<AppUser>(ctx, crm, `/apps/legacy-crm/users/${uuid}`);
       results.check("legacy-crm's user base shows them active with one sign-in", userAfter.body.status === "active" && (userAfter.body.history ?? []).length === 1 && userAfter.body.email === email, JSON.stringify(userAfter.body).slice(0, 300));
       results.check(
         "…and from now on only what the Carbon shared (UNDERSTANDING.md: the details they've shared with it): granted profile + email; the imported phone, dob and timezone are no longer shown",
         JSON.stringify([...(userAfter.body.granted_scopes ?? [])].sort()) === JSON.stringify(["email", "profile"]) && !userAfter.body.phone && !userAfter.body.dob && !userAfter.body.timezone,
         JSON.stringify({ scopes: userAfter.body.granted_scopes, phone: userAfter.body.phone, dob: userAfter.body.dob, timezone: userAfter.body.timezone }),
       );
-      const statsAfter = (await appCall<{ stats?: { imported_unclaimed?: number } }>(ctx, crm, "/v1/apps/legacy-crm")).body.stats;
+      const statsAfter = (await appCall<{ stats?: { imported_unclaimed?: number } }>(ctx, crm, "/apps/legacy-crm")).body.stats;
       results.check("one fewer imported-and-unclaimed user in the app's stats", (statsBefore?.imported_unclaimed ?? 0) - (statsAfter?.imported_unclaimed ?? 0) === 1, `${statsBefore?.imported_unclaimed} → ${statsAfter?.imported_unclaimed}`);
 
       // Imports afterwards: matched, never demoted to imported, and the account untouched.
@@ -155,7 +155,7 @@ export const journeys: Journey[] = [
 
       // The Carbon removes legacy-crm's access on the account site; an import never brings it back.
       await page.goto(`${env.site}/apps`);
-      const removed = await page.evaluate(async () => (await fetch("/api/v1/me/apps/legacy-crm", { method: "DELETE" })).status);
+      const removed = await page.evaluate(async () => (await fetch("/api/me/apps/legacy-crm", { method: "DELETE" })).status);
       const [afterRemoval] = await rowsOf<{ status: string }>(env, `select status from memberships where app_id = 'legacy-crm' and account_uuid = ${lit(uuid)}`);
       results.check("the Carbon removes legacy-crm's access", [200, 204].includes(removed) && afterRemoval?.status === "access_removed", `${removed} → ${afterRemoval?.status}`);
       const third = await importOne(ctx, crm, row);
@@ -230,7 +230,7 @@ export const journeys: Journey[] = [
       results.check("one active account: the phone it proved and the email it added, both verified; the membership active", finished?.status === "active" && finished.phones.length === 1 && finished.phones[0]!.phone === phone && finished.phones[0]!.verified && finished.emails.length === 1 && finished.emails[0]!.email === email && finished.emails[0]!.verified && finished.membership?.status === "active", JSON.stringify(finished).slice(0, 500));
       const duplicates = await psql(env, `select count(*) from account_phones where phone = ${lit(phone)}`);
       results.check("no second account was made for that phone", duplicates === "1", `${duplicates} rows`);
-      const user = await appCall<AppUser>(ctx, crm, `/v1/apps/legacy-crm/users/${uuid}`);
+      const user = await appCall<AppUser>(ctx, crm, `/apps/legacy-crm/users/${uuid}`);
       results.check("legacy-crm's user base: active, the email and phone shared, no dob or timezone", user.body.status === "active" && user.body.email === email && user.body.phone === phone && !user.body.dob && !user.body.timezone, JSON.stringify(user.body).slice(0, 300));
       await context.close();
     },

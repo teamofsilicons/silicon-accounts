@@ -77,11 +77,11 @@ export const journey: Journey = {
     const days = Number(until[0]?.[0]) / 86_400;
     results.check("…for 10 days", days > 9.99 && days <= 10, `${days.toFixed(4)} days`);
     const stranger = await signUpCarbon(env, "squatter");
-    const squat = await asCarbon<Json>(env, stranger, "POST", "/v1/me/silicons", { id: oldId, display_name: "Squatter" });
+    const squat = await asCarbon<Json>(env, stranger, "POST", "/me/silicons", { id: oldId, display_name: "Squatter" });
     results.check("another Carbon can't create a Silicon with it (409 id_reserved, with reserved_until)", squat.status === 409 && str(obj(obj(squat.body).error).code) === "id_reserved" && !!obj(obj(obj(squat.body).error).details).reserved_until, `${squat.status} ${short(squat.body)}`);
     const selfSquat = await selfCreate(ctx, { id: oldId, display_name: "Squatter", custodian: stranger.id });
     results.check("…nor can a Silicon creating its own account", selfSquat.status === 409 && str(obj(selfSquat.body.error).code) === "id_reserved", `${selfSquat.status}`);
-    const forMe = await asCarbon<Json>(env, carbon, "GET", `/v1/ids/available?id=${encodeURIComponent(oldId)}&for=${encodeURIComponent(newId)}`);
+    const forMe = await asCarbon<Json>(env, carbon, "GET", `/ids/available?id=${encodeURIComponent(oldId)}&for=${encodeURIComponent(newId)}`);
     results.check("asked for the Silicon by its custodian, the old id is reclaimable", obj(forMe.body).reclaimable === true, short(forMe.body));
 
     // 3. Signing in follows the new id; lookups by uuid give the current id.
@@ -93,7 +93,7 @@ export const journey: Journey = {
     results.check("a CLI session from before the change stays signed in and reports the new id", status.code === 0 && status.json?.id === newId, said(status));
     const lookup = await accounts(env, ["lookup", uuid, "--json"], { home: homeC });
     results.check("`silicon-accounts lookup <uuid>` gives the current id", lookup.code === 0 && lookup.json?.id === newId, said(lookup));
-    const appLookup = await asApp(ctx, "remind", "GET", `/v1/accounts/${uuid}`);
+    const appLookup = await asApp(ctx, "remind", "GET", `/accounts/${uuid}`);
     results.check("an app looking the uuid up gets the current id", appLookup.status === 200 && appLookup.body.id === newId, `${appLookup.status} ${short(appLookup.body)}`);
     const oldLookup = await accounts(env, ["lookup", oldId, "--json"], { home: homeC });
     results.check("the old id no longer resolves (exit 4)", oldLookup.code === 4, said(oldLookup));
@@ -110,7 +110,7 @@ export const journey: Journey = {
     const heldNew = await idAvailable(ctx, newId);
     await sql(env, `update handle_reservations set reserved_until = now() - interval '1 second' where handle = '${newId}'`);
     const freeNew = await idAvailable(ctx, newId);
-    const takenNow = await asCarbon<Json>(env, stranger, "POST", "/v1/me/silicons", { id: newId, display_name: "Newcomer" });
+    const takenNow = await asCarbon<Json>(env, stranger, "POST", "/me/silicons", { id: newId, display_name: "Newcomer" });
     results.check("ten days after a change the released id is anyone's (time travel): reserved → available → taken by another Carbon", heldNew.reason === "reserved" && freeNew.available === true && takenNow.status === 201, `${short(heldNew.reason)} → ${short(freeNew.available)} → ${takenNow.status}`);
     const history = await accounts(env, ["history", "--kind", "id_change", "--json"], { home: homeS });
     const changes = ((history.json?.items ?? []) as Json[]).map(item => `${str(obj(item.meta).old_id)}→${str(obj(item.meta).new_id)}`);

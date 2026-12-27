@@ -297,7 +297,7 @@ async function signIn(options?: SignInOptions): Promise<void> {
 
 /** What the app's callback page needs to finish a sign-in this SDK started. */
 export interface CallbackResult {
-  /** Exchange it on the app's server: POST /v1/oauth/token with grant_type=authorization_code. */
+  /** Exchange it on the app's server: POST /oauth/token with grant_type=authorization_code. */
   code: string;
   state: string;
   /** The PKCE verifier the SDK created (send it as code_verifier), or null when the app made its own. */
@@ -429,13 +429,13 @@ async function readJson<T>(url: string): Promise<JsonRead<T>> {
   return read;
 }
 
-/** GET /v1/apps/{app_id}/public (CORS *), once per app and page. */
+/** GET /apps/{app_id}/public (CORS *), once per app and page. */
 function loadApp(appId: string): Promise<PublicApp> {
   let pending = configs.get(appId);
   if (!pending) {
     pending = (async () => {
       const address = await backend();
-      const read = await readJson<PublicApp & { error?: { code?: string; message?: string; hint?: string } }>(`${address}/v1/apps/${encodeURIComponent(appId)}/public`);
+      const read = await readJson<PublicApp & { error?: { code?: string; message?: string; hint?: string } }>(`${address}/apps/${encodeURIComponent(appId)}/public`);
       if (read.cut) {
         throw read.status === null
           ? unreachable(address)
@@ -837,7 +837,7 @@ function interfaceClearCallback(state: string): void { sessionStorage.removeItem
 async function interfacePost<T>(path: string, body: object, operationKey?: string): Promise<T> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (operationKey) headers["Idempotency-Key"] = operationKey;
-  const response = await fetch(`${await backend()}/v1/interface-auth/${path}`, { method: "POST", headers, body: JSON.stringify(body), credentials: "omit", cache: "no-store" });
+  const response = await fetch(`${await backend()}/interface-auth/${path}`, { method: "POST", headers, body: JSON.stringify(body), credentials: "omit", cache: "no-store" });
   const value = await response.json().catch(() => null) as { error?: { code?: string; message?: string } } | null;
   if (!response.ok) throw sdkError(value?.error?.code ?? `http_${response.status}`, value?.error?.message ?? "the Interface request failed.");
   return value as T;

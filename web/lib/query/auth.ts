@@ -13,7 +13,7 @@ import type { ApiError } from "../api/errors";
 import type { FlowCreate, FlowView } from "../api/types";
 import { queryKeys } from "./keys";
 
-/** `POST /v1/flows`: creates the flow (sets its cookie) and seeds the cache. */
+/** `POST /flows`: creates the flow (sets its cookie) and seeds the cache. */
 export function useCreateFlow() {
   const client = useQueryClient();
   return useMutation<FlowView, ApiError, FlowCreate>({
@@ -56,7 +56,7 @@ export function useRefreshFlow(id: string) {
   return () => client.invalidateQueries({ queryKey: queryKeys.flow(id) });
 }
 
-/** `GET /v1/device/{user_code}` for the approval page (Carbon session). */
+/** `GET /device/{user_code}` for the approval page (Carbon session). */
 export function useDeviceRequest(userCode: string | null) {
   return useQuery({ queryKey: queryKeys.device(userCode ?? ""), queryFn: () => api.device.get(userCode ?? ""), enabled: !!userCode, retry: false, refetchOnWindowFocus: false });
 }

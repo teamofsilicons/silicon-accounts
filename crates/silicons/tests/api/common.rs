@@ -21,9 +21,9 @@ pub async fn token(ctx: &TestContext, account: &Account) -> String {
     ctx.first_party_tokens(account).await.access_token
 }
 
-/// `POST /v1/silicons` with a body.
+/// `POST /silicons` with a body.
 pub async fn self_create(ctx: &TestContext, body: Value) -> Resp {
-    call(ctx, Req::post("/v1/silicons").json(body)).await
+    call(ctx, Req::post("/silicons").json(body)).await
 }
 
 /// A unique si:id.
@@ -158,7 +158,7 @@ pub async fn make_overdue(ctx: &TestContext, request_id: &str) {
 pub async fn accept(ctx: &TestContext, carbon_token: &str, request_id: &str) -> Resp {
     call(
         ctx,
-        Req::post(&format!("/v1/me/custodian-requests/{request_id}/accept")).bearer(carbon_token),
+        Req::post(&format!("/me/custodian-requests/{request_id}/accept")).bearer(carbon_token),
     )
     .await
 }
@@ -167,7 +167,7 @@ pub async fn accept(ctx: &TestContext, carbon_token: &str, request_id: &str) -> 
 pub async fn decline(ctx: &TestContext, carbon_token: &str, request_id: &str) -> Resp {
     call(
         ctx,
-        Req::post(&format!("/v1/me/custodian-requests/{request_id}/decline")).bearer(carbon_token),
+        Req::post(&format!("/me/custodian-requests/{request_id}/decline")).bearer(carbon_token),
     )
     .await
 }
@@ -176,12 +176,12 @@ pub async fn decline(ctx: &TestContext, carbon_token: &str, request_id: &str) ->
 pub async fn login(ctx: &TestContext, id: &str, stk: &str) -> Resp {
     call(
         ctx,
-        Req::post("/v1/silicons/login").json(json!({"id": id, "stk": stk})),
+        Req::post("/silicons/login").json(json!({"id": id, "stk": stk})),
     )
     .await
 }
 
-/// Creates a Silicon through `POST /v1/me/silicons` as `carbon_token`; returns the 201 body.
+/// Creates a Silicon through `POST /me/silicons` as `carbon_token`; returns the 201 body.
 pub async fn custodian_created(ctx: &TestContext, carbon_token: &str, extra: Value) -> Value {
     let mut body = json!({"id": silicon_id("helper"), "display_name": "Helper"});
     if let (Some(b), Some(e)) = (body.as_object_mut(), extra.as_object()) {
@@ -191,7 +191,7 @@ pub async fn custodian_created(ctx: &TestContext, carbon_token: &str, extra: Val
     }
     let r = call(
         ctx,
-        Req::post("/v1/me/silicons").bearer(carbon_token).json(body),
+        Req::post("/me/silicons").bearer(carbon_token).json(body),
     )
     .await;
     assert_eq!(r.status, 201, "custodian create failed: {}", r.json);
@@ -239,7 +239,7 @@ pub async fn wait_for_lock_waiters(ctx: &TestContext, n: i64) {
     panic!("expected {n} sessions waiting on a lock");
 }
 
-/// Step one of the account crate's `DELETE /v1/me`, with the same locks in the same order: the
+/// Step one of the account crate's `DELETE /me`, with the same locks in the same order: the
 /// pending custodian requests addressed to the Carbon's uuid, then the Carbon's own row (both
 /// `for update`). The returned transaction holds them; finish with [`finish_account_deletion`].
 pub async fn begin_account_deletion(
@@ -260,7 +260,7 @@ pub async fn begin_account_deletion(
     tx
 }
 
-/// Step two of `DELETE /v1/me`: refuse while the Carbon is custodian of a Silicon (what the
+/// Step two of `DELETE /me`: refuse while the Carbon is custodian of a Silicon (what the
 /// endpoint answers with 409 `custodian_of_silicons`), else delete the account and commit.
 pub async fn finish_account_deletion(
     mut tx: sqlx::Transaction<'static, sqlx::Postgres>,
@@ -286,7 +286,7 @@ pub async fn finish_account_deletion(
     Ok(())
 }
 
-/// Both steps of `DELETE /v1/me` (see [`begin_account_deletion`]), from a spawned task.
+/// Both steps of `DELETE /me` (see [`begin_account_deletion`]), from a spawned task.
 pub fn spawn_account_deletion(
     ctx: &TestContext,
     carbon_uuid: &str,

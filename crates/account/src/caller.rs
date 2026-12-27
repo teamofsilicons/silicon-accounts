@@ -1,4 +1,4 @@
-//! "App or session" authentication for the account lookups (`GET /v1/accounts/…`): apps send
+//! "App or session" authentication for the account lookups (`GET /accounts/…`): apps send
 //! their credentials (`Authorization: Basic`), Carbons and Silicons their session cookie or a
 //! first-party Bearer access token.
 

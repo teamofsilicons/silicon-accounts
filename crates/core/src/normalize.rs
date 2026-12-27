@@ -414,7 +414,7 @@ pub fn validate_https_url(input: &str) -> Result<Url, String> {
 }
 
 /// Validates a profile photo URL: an https URL, or a photo served by this service written
-/// exactly as `POST /v1/me/photo` returns it (`{BACKEND_URL}/v1/photos/{photo_id}`, see
+/// exactly as `POST /me/photo` returns it (`{BACKEND_URL}/photos/{photo_id}`, see
 /// [`crate::pfp::photo_ref`]; the same photo at its old address becomes that form). Whether such a photo may be used by an account (its own upload,
 /// or its custodian's) is checked against the database by `repo::photos::check_usable`.
 pub fn validate_pfp_url(settings: &Settings, input: &str) -> Result<String, String> {
@@ -823,7 +823,7 @@ mod tests {
         );
         let e = validate_pfp_url(&settings, &format!("{photo}?v=2")).expect_err("inexact");
         assert!(e.contains(&photo), "{e}");
-        assert!(validate_pfp_url(&settings, "http://localhost:8590/v1/photos/0190").is_err());
+        assert!(validate_pfp_url(&settings, "http://localhost:8590/photos/0190").is_err());
         // The address photos had before the API got its own: the same photo, at its new address.
         let old = photo.replace(&settings.backend_url, &settings.public_url);
         assert_ne!(old, photo);

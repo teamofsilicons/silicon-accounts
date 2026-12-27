@@ -21,7 +21,7 @@ pub struct ProofUser {
     pub membership_id: String,
 }
 
-/// A freshly issued or refreshed proof (`POST /v1/proofs/user-verification|app_verification|refresh`). `Debug` never
+/// A freshly issued or refreshed proof (`POST /proofs/user-verification|app_verification|refresh`). `Debug` never
 /// prints the tokens.
 ///
 /// There is deliberately no relative `expires_in`: an `Idempotency-Key` retry replays the
@@ -126,7 +126,7 @@ pub fn invalid_proof() -> Value {
     json!({ "valid": false, "expires_at": null })
 }
 
-/// One proof in `GET /v1/apps/{app_id}/proofs`.
+/// One proof in `GET /apps/{app_id}/proofs`.
 #[derive(Debug, Clone, Serialize)]
 pub struct AppProofItem {
     pub proof_id: Uuid,
@@ -156,7 +156,7 @@ pub struct AppProofItem {
     pub revoke_reason: Option<String>,
 }
 
-/// One User verification proof in `GET /v1/me/proofs`.
+/// One User verification proof in `GET /me/proofs`.
 #[derive(Debug, Clone, Serialize)]
 pub struct MyProofItem {
     pub proof_id: Uuid,

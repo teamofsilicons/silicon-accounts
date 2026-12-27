@@ -24,7 +24,7 @@
 #   scripts/dev.sh --web=MODE    what serves the public origin:
 #       auto      (default) next when web/package.json depends on "next", else none (with a warning)
 #       next      the Next.js site: `pnpm -C web dev` (or build + start with --prod)
-#       proxy     scripts/dev-proxy.mjs: passes on what the site passes on (/api/v1/*, /.well-known/*),
+#       proxy     scripts/dev-proxy.mjs: passes on what the site passes on (/api/*, /.well-known/*),
 #                 serves no pages (proves the API behind a proxy without building the site)
 #       external  nothing; you run the site yourself:
 #                 PORT=8590 SILICON_ACCOUNTS_BACKEND_URL=http://localhost:8589 pnpm -C web dev
@@ -58,7 +58,7 @@
 #   MOCK_OIDC_PORT [8591]   MOCK_MESSAGING_PORT [8592]   FAKE_APPS_PORT [8593]   MOCK_IRIS_PORT [8594]
 #   DEVELOPER_PORT [8600 on the default stack, else ACCOUNTS_PORT+5] (the developer platform)
 #   SILICON_DEVELOPERS_URL [http://localhost:$DEVELOPER_PORT]   the developer platform's public URL (accounts-api's
-#                redirect rule for the `developer` app, GET /v1/meta developer_url, and the developer site's own origin)
+#                redirect rule for the `developer` app, GET /meta developer_url, and the developer site's own origin)
 #   ACCOUNTS_DEVELOPER_DIR [../silicon-developers]   the developer platform's checkout
 #   DEVELOPER_NEXT_DIST_DIR [like NEXT_DIST_DIR]   the developer platform's build directory inside its directory
 #   APPS_API_PORT [ACCOUNTS_PORT+6]   the Silicon Apps API's port (the stand-in, or the real one with --apps=on)
@@ -240,7 +240,7 @@ public_port="$(node -e 'const u = new URL(process.argv[1]); process.stdout.write
 EXTRA_ORIGINS="${ACCOUNTS_EXTRA_ALLOWED_ORIGINS-http://127.0.0.1:$public_port}"
 TRUST_FORWARDED_FOR="${ACCOUNTS_TRUST_FORWARDED_FOR:-true}"
 API_URL="http://127.0.0.1:$API_PORT"
-# The backend's own address, as Accounts hands it out (photos, discovery, /v1/meta backend_url).
+# The backend's own address, as Accounts hands it out (photos, discovery, /meta backend_url).
 BACKEND_URL="${SILICON_ACCOUNTS_BACKEND_URL:-http://localhost:$API_PORT}"
 BACKEND_URL="${BACKEND_URL%/}"
 # Lets the site tell accounts-api which visitor it calls for. Every local stack makes its own.
@@ -251,7 +251,7 @@ DB_URL="postgres://postgres@127.0.0.1:$PGPORT/$DB"
 IRIS_URL="${ACCOUNTS_IRIS_BASE_URL:-http://127.0.0.1:$MOCK_IRIS_PORT}"
 IRIS_URL="${IRIS_URL%/}"
 # The developer platform's public URL: accounts-api only lets the `developer` app's sign-ins return to
-# {DEVELOPER_URL}/auth/callback, and reports it as GET /v1/meta developer_url (the account site's /developer redirect).
+# {DEVELOPER_URL}/auth/callback, and reports it as GET /meta developer_url (the account site's /developer redirect).
 DEVELOPER_URL="${SILICON_DEVELOPERS_URL:-http://localhost:$DEVELOPER_PORT}"
 DEVELOPER_URL="${DEVELOPER_URL%/}"
 DEVELOPER_FRONT_URL="http://127.0.0.1:$DEVELOPER_PORT"
@@ -610,13 +610,13 @@ case "$WEB_MODE" in
       fi
       FRONT_PID="$LAST_PID"
       FRONT_NAME=web
-      wait_ready web "$FRONT_URL/api/v1/meta" "$FRONT_PID" 120
+      wait_ready web "$FRONT_URL/api/meta" "$FRONT_PID" 120
     else
       say "starting the site (next dev, build directory $(rel "$WEB_DIR")/$DIST_DIR) on $FRONT_URL"
       launch web env "${web_env[@]}" pnpm -C "$WEB_DIR" dev
       FRONT_PID="$LAST_PID"
       FRONT_NAME=web
-      wait_ready web "$FRONT_URL/api/v1/meta" "$FRONT_PID" 180
+      wait_ready web "$FRONT_URL/api/meta" "$FRONT_PID" 180
       restore_next_env
     fi
     ;;
@@ -625,7 +625,7 @@ case "$WEB_MODE" in
     launch proxy node "$ROOT/scripts/dev-proxy.mjs" --port "$ACCOUNTS_PORT" --target "$API_URL"
     FRONT_PID="$LAST_PID"
     FRONT_NAME=proxy
-    wait_ready proxy "$FRONT_URL/api/v1/meta" "$FRONT_PID" 30
+    wait_ready proxy "$FRONT_URL/api/meta" "$FRONT_PID" 30
     ;;
 esac
 
@@ -646,7 +646,7 @@ if [ "$APPS_MODE" = on ]; then
     APPS_ACCOUNTS_SERVICE_TOKEN="$APPS_INTERNAL_TOKEN" APPS_IMPORT_ACCOUNTS=0 APPS_TELEMETRY_ENABLED=false \
     "$APPS_SERVER_BIN"
   APPS_PID="$LAST_PID"
-  wait_http apps "$SILICON_APPS_BACKEND_URL/v1/apps" "$APPS_PID" 60
+  wait_http apps "$SILICON_APPS_BACKEND_URL/apps" "$APPS_PID" 60
 fi
 
 # --- 8. the developer platform --------------------------------------------------------------------
@@ -730,7 +730,7 @@ Silicon Accounts dev stack is up
   public URL (site)    $site_line
   developer platform   $developer_line
   Silicon Apps API     $apps_line
-  accounts-api         $BACKEND_URL   (where programs call; readiness: /readyz, dev outbox: /v1/dev/outbox)
+  accounts-api         $BACKEND_URL   (where programs call; readiness: /readyz, dev outbox: /dev/outbox)
   fake apps            http://127.0.0.1:$FAKE_APPS_PORT/
   mock Google/Apple    http://127.0.0.1:$MOCK_OIDC_PORT   (/_requests, /_identities)
   mock email/SMS       http://127.0.0.1:$MOCK_MESSAGING_PORT/_messages

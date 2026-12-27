@@ -1,7 +1,7 @@
 //! The app's user base (app or owner):
 //!
-//! - `GET /v1/apps/{app_id}/users?limit&cursor&q&status&kind&source`
-//! - `GET /v1/apps/{app_id}/users/{uuid}` (+ the last 20 sign-ins at this app)
+//! - `GET /apps/{app_id}/users?limit&cursor&q&status&kind&source`
+//! - `GET /apps/{app_id}/users/{uuid}` (+ the last 20 sign-ins at this app)
 //!
 //! Contact fields follow what the app may see: for an `active` membership the account's primary
 //! email/phone, dob and timezone only within the granted scopes (Silicons never have email or
@@ -14,7 +14,7 @@
 //! lost access to an account no longer sees its data): `display_name: "Access removed"`, the
 //! default photo, no email, phone, dob or timezone, whatever the account changes afterwards. What
 //! stays is who it is about (uuid, membership id, and the current `id`, which any uuid resolves
-//! to through `GET /v1/accounts/{uuid}`), the app's own records (external_id, source, the scopes
+//! to through `GET /accounts/{uuid}`), the app's own records (external_id, source, the scopes
 //! it had been granted, its sign-ins and dates) and the account's status. Search finds them by
 //! uuid, id, external_id or the app's own imported values, never by name. Signing in to the app
 //! again makes the membership `active`, and everything it grants is shown again.
@@ -46,8 +46,8 @@ use crate::util::{from_micros, like_contains, micros, parse_choice};
 
 pub(crate) fn router() -> Router<AppState> {
     Router::new()
-        .route("/v1/apps/{app_id}/users", get(list_users))
-        .route("/v1/apps/{app_id}/users/{uuid}", get(get_user))
+        .route("/apps/{app_id}/users", get(list_users))
+        .route("/apps/{app_id}/users/{uuid}", get(get_user))
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -192,7 +192,7 @@ impl UserRow {
                 uuid: self.account_uuid,
                 kind: self.kind,
                 // A deleted account has no id any more. One that removed the app's access keeps
-                // its public id: any uuid resolves to its current id (GET /v1/accounts/{uuid}).
+                // its public id: any uuid resolves to its current id (GET /accounts/{uuid}).
                 id: match status {
                     UserStatus::Deleted => None,
                     _ => self.handle,
@@ -382,7 +382,7 @@ async fn get_user(
                     uuid.trim()
                 ),
             )
-            .hint("uuids are case-sensitive; list the user base with GET /v1/apps/{app_id}/users to find the right one.")
+            .hint("uuids are case-sensitive; list the user base with GET /apps/{app_id}/users to find the right one.")
         })?;
     let history = sqlx::query_as::<_, SigninRow>(
         "select at, method, outcome from signin_history where account_uuid = $1 and app_id = $2 \

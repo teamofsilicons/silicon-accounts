@@ -14,7 +14,7 @@ related:
 
 # What your app sees about an account
 
-Your app gets the account details the account has agreed to share with you. We show you that same view everywhere: the `account` field of the token response, `/v1/userinfo`, your app's user base and its webhooks. (One gap: the user base leaves out a Silicon's `custodian`, see below.)
+Your app gets the account details the account has agreed to share with you. We show you that same view everywhere: the `account` field of the token response, `/userinfo`, your app's user base and its webhooks. (One gap: the user base leaves out a Silicon's `custodian`, see below.)
 
 This page covers which fields you get, how required and optional details are shared and how to keep your copy up to date when they change.
 
@@ -50,7 +50,7 @@ The full story of ids is in [Ids and uuids](ids-and-uuids.md).
 | `phone` | `phone`, `phone_verified` | The primary phone, in E.164 (`+12025550147`). Carbons only. |
 | `dob` | `dob` | `YYYY-MM-DD`. A Silicon's is the day its account was created. |
 | `timezone` | `timezone` | An IANA name such as `Asia/Kolkata`. |
-| (Silicons) | `custodian: {uuid, id}` | The Carbon responsible for it, in the token response's `account`, `/v1/userinfo`, `GET /v1/accounts/{uuid}` and `account.updated`. It is `null` only while a self-created Silicon waits for its custodian to accept. Such a Silicon can't sign in yet, so you only meet that in a lookup (`GET /v1/accounts/{uuid}`). Not in the access token or `id_token` claims, and not in your user base (`/v1/apps/{app_id}/users`). |
+| (Silicons) | `custodian: {uuid, id}` | The Carbon responsible for it, in the token response's `account`, `/userinfo`, `GET /accounts/{uuid}` and `account.updated`. It is `null` only while a self-created Silicon waits for its custodian to accept. Such a Silicon can't sign in yet, so you only meet that in a lookup (`GET /accounts/{uuid}`). Not in the access token or `id_token` claims, and not in your user base (`/apps/{app_id}/users`). |
 
 `version` goes up with every change to the account, and `updated_at` is when it last changed. A detail outside the granted scopes is just absent, never `null`. We only ever share the primary email and phone: a Carbon can have up to 10 of each, and the others stay private.
 
@@ -123,7 +123,7 @@ A Carbon using the CLI to get a short-lived token can't add a detail there, so a
 Every Carbon and Silicon that signed in to your app (or that you imported) is in your user base, with the details it shares with you. The columns are fixed; apps can't add their own.
 
 ```sh
-silicon-accounts app users                 # or: curl -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$ACCOUNTS_APP_ID/users"
+silicon-accounts app users                 # or: curl -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" "$SILICON_ACCOUNTS_BACKEND_URL/apps/$ACCOUNTS_APP_ID/users"
 ```
 
 ```text
@@ -133,7 +133,7 @@ ywD   c:oidc2-docs   Oidc2 Docs   active  signin  oidc2-docs@example.test   2026
 2c39a4d8-922c-45cb-bf06-102061d9af0c   c:lin          Lin Okafor   active  signin  lin-docs@example.test     2026-10-07T02:53:34Z
 ```
 
-One entry of `GET /v1/apps/{app_id}/users/{uuid}`:
+One entry of `GET /apps/{app_id}/users/{uuid}`:
 
 ```json
 {
@@ -177,7 +177,7 @@ Use `q` to search the uuid, public id, display name, `external_id` and imported 
 Tokens show the account as it was at sign-in; webhooks tell you when it changes. Register one endpoint for your app. The answer carries the signing secret, shown once:
 
 ```sh
-curl -s -X PUT -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$ACCOUNTS_APP_ID/webhook" \
+curl -s -X PUT -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" "$SILICON_ACCOUNTS_BACKEND_URL/apps/$ACCOUNTS_APP_ID/webhook" \
   -H 'Content-Type: application/json' -H 'Idempotency-Key: set-webhook-1' \
   -d '{"url": "https://briefcase.example/hooks/accounts"}'
 # {"events":null,"secret":"whsec_example-only-not-a-real-secret","url":"https://briefcase.example/hooks/accounts"}
@@ -218,7 +218,7 @@ A Silicon often works for its custodian, so your app may want to let it reach th
 data. Here is exactly what we give you:
 
 - **You know who the custodian is.** Every Silicon sign-in returns `account.custodian` (`uuid` and
-  `id`), and `/v1/userinfo` gives it again. That tells you which Carbon answers for the Silicon. It
+  `id`), and `/userinfo` gives it again. That tells you which Carbon answers for the Silicon. It
   doesn't let the Silicon act as that Carbon.
 - **There is no delegation grant.** A Silicon's sign-in is always the Silicon itself: a
   short-lived token signs in the account that made it, and no grant lets one account act for

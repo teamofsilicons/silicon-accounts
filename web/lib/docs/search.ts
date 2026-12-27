@@ -4,7 +4,7 @@
  *
  * Every word of the query must appear in the record (its page title, its heading or its text). Matches in titles and
  * headings rank above matches in text, whole words above parts of words, the exact phrase above scattered words, and
- * a page's own record above its sections when they tie. Words keep their punctuation, so `si:id`, `/v1/oauth/token`
+ * a page's own record above its sections when they tie. Words keep their punctuation, so `si:id`, `/oauth/token`
  * and `invalid_grant` match as typed.
  */
 
@@ -48,7 +48,7 @@ export function prepareIndex(records: SearchRecord[]): PreparedRecord[] {
   return records.map(record => ({ ...record, title: record.t.toLowerCase(), heading: (record.h ?? "").toLowerCase(), text: record.x.toLowerCase(), code: (record.c ?? "").toLowerCase() }));
 }
 
-/** Splits a query into lowercase words; surrounding punctuation goes, inner punctuation (si:id, /v1/me) stays. */
+/** Splits a query into lowercase words; surrounding punctuation goes, inner punctuation (si:id, /me) stays. */
 export function queryTerms(query: string): string[] {
   return [...new Set(query.toLowerCase().split(/\s+/).map(term => term.replace(/^[^\p{L}\p{N}/._:-]+|[^\p{L}\p{N}_/]+$/gu, "")).filter(Boolean))];
 }

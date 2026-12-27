@@ -18,7 +18,7 @@
 //! Most handlers just call [`run`]:
 //!
 //! ```ignore
-//! let scope = idempotency::scope(&format!("account:{}", me.uuid()), "POST", "/v1/me/silicons");
+//! let scope = idempotency::scope(&format!("account:{}", me.uuid()), "POST", "/me/silicons");
 //! idempotency::run(&state, key.as_deref(), &scope, &body, true, || async {
 //!     // ... do the work ...
 //!     Ok((StatusCode::CREATED, json!({ "silicon": view, "stk": stk })))
@@ -52,7 +52,7 @@ const SEALED: &str = "$sealed";
 /// secrets in clear, so it gets 409 `idempotency_result_unavailable`.
 const UNAVAILABLE: &str = "$unavailable";
 
-/// The scope string: `"{caller} {METHOD} {route}"`, e.g. `"app:briefcase POST /v1/proofs/user-verification"`.
+/// The scope string: `"{caller} {METHOD} {route}"`, e.g. `"app:briefcase POST /proofs/user-verification"`.
 /// For public endpoints use the client IP as caller (`"ip:1.2.3.4"`).
 pub fn scope(caller: &str, method: &str, route: &str) -> String {
     format!("{caller} {method} {route}")
@@ -302,18 +302,18 @@ mod tests {
     fn sealed_responses_hide_secrets_and_open_only_for_their_key() {
         let k = keyring();
         let body = json!({"stk": "stk-0123456789ab", "request_token": "sarq_x", "webhook_secret": "whsec_y"});
-        let stored = seal(&k, "ip:1.2.3.4 POST /v1/silicons", "key-1", &body).expect("seal");
+        let stored = seal(&k, "ip:1.2.3.4 POST /silicons", "key-1", &body).expect("seal");
         let text = stored.to_string();
         for secret in ["stk-", "sarq_", "whsec_", "0123456789ab"] {
             assert!(!text.contains(secret), "{secret} leaked into {text}");
         }
         assert_eq!(
-            unseal(&k, "ip:1.2.3.4 POST /v1/silicons", "key-1", &stored).expect("open"),
+            unseal(&k, "ip:1.2.3.4 POST /silicons", "key-1", &stored).expect("open"),
             body
         );
         // Bound to its scope and key: moved to another row it doesn't open.
         let moved =
-            unseal(&k, "ip:1.2.3.4 POST /v1/silicons", "key-2", &stored).expect_err("bound");
+            unseal(&k, "ip:1.2.3.4 POST /silicons", "key-2", &stored).expect_err("bound");
         assert_eq!(moved.code, "idempotency_result_unavailable");
         let tampered = json!({"$sealed": "AAAA"});
         assert_eq!(

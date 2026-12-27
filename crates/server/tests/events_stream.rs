@@ -1,4 +1,4 @@
-//! `GET /v1/events/stream` through the whole router: apps (stream subscriptions), Silicons,
+//! `GET /events/stream` through the whole router: apps (stream subscriptions), Silicons,
 //! custodians and waiting Silicons; resume, filters, limits and every way a stream ends.
 
 use std::time::Duration;
@@ -149,7 +149,7 @@ async fn an_app_streams_its_subscription_and_resumes() {
     )
     .await;
     let carbon_token = token(&ctx, &carbon).await;
-    let stream_req = || Req::get("/v1/events/stream").basic(&app.app_id, &secret);
+    let stream_req = || Req::get("/events/stream").basic(&app.app_id, &secret);
 
     // No stream subscription yet.
     let s = open(router(&ctx, &hub), stream_req()).await;
@@ -164,7 +164,7 @@ async fn an_app_streams_its_subscription_and_resumes() {
 
     let r = send(
         &ctx,
-        Req::post(&format!("/v1/apps/{}/subscriptions", app.app_id))
+        Req::post(&format!("/apps/{}/subscriptions", app.app_id))
             .basic(&app.app_id, &secret)
             .json(json!({"delivery": "stream", "updates": ["id_change", "display_name_change"]})),
     )
@@ -185,7 +185,7 @@ async fn an_app_streams_its_subscription_and_resumes() {
     // A display name change arrives with the webhook body.
     let r = send(
         &ctx,
-        Req::patch("/v1/me")
+        Req::patch("/me")
             .bearer(&carbon_token)
             .json(json!({"display_name": "Ada Streamed"})),
     )
@@ -203,7 +203,7 @@ async fn an_app_streams_its_subscription_and_resumes() {
     // A timezone change is not picked, an id change is: the next event is the id change.
     let r = send(
         &ctx,
-        Req::patch("/v1/me")
+        Req::patch("/me")
             .bearer(&carbon_token)
             .json(json!({"timezone": "Europe/London"})),
     )
@@ -212,7 +212,7 @@ async fn an_app_streams_its_subscription_and_resumes() {
     let new_id = format!("c:streamed-{}", accounts_core::test_support::rand_suffix());
     let r = send(
         &ctx,
-        Req::post("/v1/me/id")
+        Req::post("/me/id")
             .bearer(&carbon_token)
             .json(json!({"id": new_id})),
     )
@@ -226,7 +226,7 @@ async fn an_app_streams_its_subscription_and_resumes() {
     let r = send(
         &ctx,
         Req::post(&format!(
-            "/v1/apps/{}/subscriptions/{sub_id}/test",
+            "/apps/{}/subscriptions/{sub_id}/test",
             app.app_id
         ))
         .basic(&app.app_id, &secret),
@@ -250,7 +250,7 @@ async fn an_app_streams_its_subscription_and_resumes() {
     let mut filtered = open(
         router(&ctx, &hub),
         Req::get(&format!(
-            "/v1/events/stream?after={}&types=ping",
+            "/events/stream?after={}&types=ping",
             first.id.as_deref().expect("id")
         ))
         .basic(&app.app_id, &secret),
@@ -271,7 +271,7 @@ async fn an_app_streams_its_subscription_and_resumes() {
     ] {
         let s = open(
             router(&ctx, &hub),
-            Req::get(&format!("/v1/events/stream{query}")).basic(&app.app_id, &secret),
+            Req::get(&format!("/events/stream{query}")).basic(&app.app_id, &secret),
         )
         .await;
         assert_eq!(s.status, 400, "{query}");
@@ -281,7 +281,7 @@ async fn an_app_streams_its_subscription_and_resumes() {
     // Deleting the subscription ends its streams.
     let r = send(
         &ctx,
-        Req::delete(&format!("/v1/apps/{}/subscriptions/{sub_id}", app.app_id))
+        Req::delete(&format!("/apps/{}/subscriptions/{sub_id}", app.app_id))
             .basic(&app.app_id, &secret),
     )
     .await;
@@ -318,14 +318,14 @@ async fn a_stream_goes_on_after_the_database_moved() {
     let (app, secret) = ctx.app("mover").await;
     let r = send(
         &ctx,
-        Req::post(&format!("/v1/apps/{}/subscriptions", app.app_id))
+        Req::post(&format!("/apps/{}/subscriptions", app.app_id))
             .basic(&app.app_id, &secret)
             .json(json!({"delivery": "stream"})),
     )
     .await;
     assert_eq!(r.status, 201, "{}", r.json);
     let path = format!(
-        "/v1/apps/{}/subscriptions/{}/test",
+        "/apps/{}/subscriptions/{}/test",
         app.app_id,
         r.json["id"].as_str().expect("id")
     );
@@ -337,7 +337,7 @@ async fn a_stream_goes_on_after_the_database_moved() {
     let stream_after = |id: &str| {
         open(
             router(&ctx, &hub),
-            Req::get("/v1/events/stream")
+            Req::get("/events/stream")
                 .basic(&app.app_id, &secret)
                 .header("last-event-id", id),
         )
@@ -375,7 +375,7 @@ async fn a_stream_goes_on_after_the_database_moved() {
     // A stream that starts without a position gets only what is new.
     let mut fresh = open(
         router(&ctx, &hub),
-        Req::get("/v1/events/stream").basic(&app.app_id, &secret),
+        Req::get("/events/stream").basic(&app.app_id, &secret),
     )
     .await;
     sent.push(ping().await);
@@ -403,7 +403,7 @@ async fn accounts_and_pending_requests_use_ting_instead_of_accounts_streams() {
     let (silicon, _) = ctx.silicon(&carbon.uuid).await;
     let created = send(
         &ctx,
-        Req::post("/v1/silicons").json(
+        Req::post("/silicons").json(
             json!({"id": "si:pending-ting","display_name":"Pending","custodian":carbon.handle}),
         ),
     )
@@ -411,10 +411,10 @@ async fn accounts_and_pending_requests_use_ting_instead_of_accounts_streams() {
     assert_eq!(created.status, 201, "{}", created.json);
     let cookie = ctx.browser_session(&carbon).await;
     for request in [
-        Req::get("/v1/events/stream").bearer(&token(&ctx, &silicon).await),
-        Req::get("/v1/events/stream").bearer(&token(&ctx, &carbon).await),
-        Req::get("/v1/events/stream").bearer(created.json["request_token"].as_str().unwrap()),
-        Req::get("/v1/events/stream").session(&ctx.state.settings, &cookie),
+        Req::get("/events/stream").bearer(&token(&ctx, &silicon).await),
+        Req::get("/events/stream").bearer(&token(&ctx, &carbon).await),
+        Req::get("/events/stream").bearer(created.json["request_token"].as_str().unwrap()),
+        Req::get("/events/stream").session(&ctx.state.settings, &cookie),
     ] {
         let r = open(router(&ctx, &hub), request).await;
         assert_eq!(r.status, 410);
@@ -424,7 +424,7 @@ async fn accounts_and_pending_requests_use_ting_instead_of_accounts_streams() {
         );
     }
     assert_eq!(hub.open_streams(), 0);
-    let unauth = open(router(&ctx, &hub), Req::get("/v1/events/stream")).await;
+    let unauth = open(router(&ctx, &hub), Req::get("/events/stream")).await;
     assert_eq!(unauth.status, 401);
 }
 
@@ -434,7 +434,7 @@ async fn streams_are_limited_and_end_cleanly() {
     let (app, secret) = ctx.app("limited").await;
     let subscription = send(
         &ctx,
-        Req::post(&format!("/v1/apps/{}/subscriptions", app.app_id))
+        Req::post(&format!("/apps/{}/subscriptions", app.app_id))
             .basic(&app.app_id, &secret)
             .json(json!({"delivery":"stream","updates":["id_change"]})),
     )
@@ -447,7 +447,7 @@ async fn streams_are_limited_and_end_cleanly() {
     for _ in 0..5 {
         let s = open(
             router(&ctx, &hub),
-            Req::get("/v1/events/stream").basic(&app.app_id, &secret),
+            Req::get("/events/stream").basic(&app.app_id, &secret),
         )
         .await;
         assert_eq!(s.status, 200);
@@ -455,7 +455,7 @@ async fn streams_are_limited_and_end_cleanly() {
     }
     let s = open(
         router(&ctx, &hub),
-        Req::get("/v1/events/stream").basic(&app.app_id, &secret),
+        Req::get("/events/stream").basic(&app.app_id, &secret),
     )
     .await;
     assert_eq!(s.status, 429);
@@ -473,7 +473,7 @@ async fn streams_are_limited_and_end_cleanly() {
     }
     let s = open(
         router(&ctx, &hub),
-        Req::get("/v1/events/stream").basic(&app.app_id, &secret),
+        Req::get("/events/stream").basic(&app.app_id, &secret),
     )
     .await;
     assert_eq!(s.status, 503);
@@ -486,7 +486,7 @@ async fn streams_are_limited_and_end_cleanly() {
     });
     let mut s = open(
         router(&ctx, &short),
-        Req::get("/v1/events/stream").basic(&app.app_id, &secret),
+        Req::get("/events/stream").basic(&app.app_id, &secret),
     )
     .await;
     let mut heartbeats = 0;
@@ -509,7 +509,7 @@ async fn an_app_stream_outlives_a_database_outage() {
     let (app, secret) = ctx.app("outage").await;
     let subscription = send(
         &ctx,
-        Req::post(&format!("/v1/apps/{}/subscriptions", app.app_id))
+        Req::post(&format!("/apps/{}/subscriptions", app.app_id))
             .basic(&app.app_id, &secret)
             .json(json!({"delivery":"stream","updates":["id_change"]})),
     )
@@ -521,7 +521,7 @@ async fn an_app_stream_outlives_a_database_outage() {
     });
     let mut s = open(
         router(&ctx, &hub),
-        Req::get("/v1/events/stream").basic(&app.app_id, &secret),
+        Req::get("/events/stream").basic(&app.app_id, &secret),
     )
     .await;
     assert_eq!(s.status, 200);

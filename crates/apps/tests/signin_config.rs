@@ -1,4 +1,4 @@
-//! PATCH /v1/apps/{app_id}/signin-config and its history.
+//! PATCH /apps/{app_id}/signin-config and its history.
 
 mod common;
 
@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 const P8: &str = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgGdfFP1jFA4pzuhrh\nu9NNiwVnz8fs9N558N3uNB5RWF2hRANCAAT0i9TKV75AItnA5uq9Jwj+RT0uZEkx\nSLO0NtZA5x+rWTG+GkKWDp5R/fNlUSV/zza5ndQDaXpXC9EC9sofkPjd\n-----END PRIVATE KEY-----\n";
 
 fn patch(app_id: &str, secret: &str, body: Value) -> Req {
-    Req::patch(&format!("/v1/apps/{app_id}/signin-config"))
+    Req::patch(&format!("/apps/{app_id}/signin-config"))
         .basic(app_id, secret)
         .json(body)
 }
@@ -85,7 +85,7 @@ async fn patch_deep_merges_replaces_arrays_and_records_history() {
     // The owner can patch too; history records who.
     let r = call(
         &ctx,
-        Req::patch(&format!("/v1/apps/{}/signin-config", a.app_id))
+        Req::patch(&format!("/apps/{}/signin-config", a.app_id))
             .session(&ctx.state.settings, &a.cookie)
             .json(json!({"copy": {"title": "Welcome back"}})),
     )
@@ -95,7 +95,7 @@ async fn patch_deep_merges_replaces_arrays_and_records_history() {
 
     let r = call(
         &ctx,
-        Req::get(&format!("/v1/apps/{}/signin-config/history", a.app_id))
+        Req::get(&format!("/apps/{}/signin-config/history", a.app_id))
             .basic(&a.app_id, &a.secret),
     )
     .await;
@@ -132,7 +132,7 @@ async fn patch_deep_merges_replaces_arrays_and_records_history() {
     let r = call(
         &ctx,
         Req::get(&format!(
-            "/v1/apps/{}/signin-config/history?limit=1",
+            "/apps/{}/signin-config/history?limit=1",
             a.app_id
         ))
         .basic(&a.app_id, &a.secret),
@@ -142,7 +142,7 @@ async fn patch_deep_merges_replaces_arrays_and_records_history() {
     let r = call(
         &ctx,
         Req::get(&format!(
-            "/v1/apps/{}/signin-config/history?limit=5&cursor={cursor}",
+            "/apps/{}/signin-config/history?limit=5&cursor={cursor}",
             a.app_id
         ))
         .basic(&a.app_id, &a.secret),
@@ -254,7 +254,7 @@ async fn validation_errors_name_the_field() {
     let r = call(
         &ctx,
         common::raw(
-            Req::patch(&format!("/v1/apps/{}/signin-config", a.app_id)).basic(&a.app_id, &a.secret),
+            Req::patch(&format!("/apps/{}/signin-config", a.app_id)).basic(&a.app_id, &a.secret),
             "application/json",
             "{nope",
         ),
@@ -265,7 +265,7 @@ async fn validation_errors_name_the_field() {
     // Nothing was stored by any failed attempt.
     let r = call(
         &ctx,
-        Req::get(&format!("/v1/apps/{}", a.app_id)).basic(&a.app_id, &a.secret),
+        Req::get(&format!("/apps/{}", a.app_id)).basic(&a.app_id, &a.secret),
     )
     .await;
     assert_eq!(r.json["config_version"], 1);
@@ -303,7 +303,7 @@ async fn expected_version_guards_against_lost_updates() {
     assert_eq!(
         r.json["error"]["hint"],
         format!(
-            "GET /v1/apps/{} for the current config and config_version, re-apply your change, and send it again.",
+            "GET /apps/{} for the current config and config_version, re-apply your change, and send it again.",
             a.app_id
         ),
         "{}",
@@ -347,7 +347,7 @@ async fn byo_secrets_are_encrypted_masked_and_never_in_history() {
         r.json["signin_config"]["google"]["client_id"],
         "1-x.apps.googleusercontent.com"
     );
-    let methods = call(&ctx, Req::get(&format!("/v1/apps/{}/public", a.app_id)))
+    let methods = call(&ctx, Req::get(&format!("/apps/{}/public", a.app_id)))
         .await
         .json["methods"]
         .clone();
@@ -389,7 +389,7 @@ async fn byo_secrets_are_encrypted_masked_and_never_in_history() {
     // History shows that the secrets changed, never their values.
     let r = call(
         &ctx,
-        Req::get(&format!("/v1/apps/{}/signin-config/history", a.app_id))
+        Req::get(&format!("/apps/{}/signin-config/history", a.app_id))
             .basic(&a.app_id, &a.secret),
     )
     .await;
@@ -410,7 +410,7 @@ async fn byo_secrets_are_encrypted_masked_and_never_in_history() {
     // A GET body echoed back (with the read-only *_set masks) is accepted; nothing changes.
     let details = call(
         &ctx,
-        Req::get(&format!("/v1/apps/{}", a.app_id)).basic(&a.app_id, &a.secret),
+        Req::get(&format!("/apps/{}", a.app_id)).basic(&a.app_id, &a.secret),
     )
     .await
     .json;
@@ -488,7 +488,7 @@ async fn idempotency_and_auth_rules() {
     // Another Carbon can't change it; a cookie without the site Origin is refused (CSRF).
     let r = call(
         &ctx,
-        Req::patch(&format!("/v1/apps/{}/signin-config", a.app_id))
+        Req::patch(&format!("/apps/{}/signin-config", a.app_id))
             .session(&ctx.state.settings, &other.cookie)
             .json(json!({"branding": {"radius": 1}})),
     )
@@ -496,7 +496,7 @@ async fn idempotency_and_auth_rules() {
     assert_eq!(r.error_code(), Some("not_app_owner"));
     let r = call(
         &ctx,
-        Req::patch(&format!("/v1/apps/{}/signin-config", a.app_id))
+        Req::patch(&format!("/apps/{}/signin-config", a.app_id))
             .header("cookie", &format!("sa_session={}", a.cookie))
             .header("origin", "https://evil.example")
             .json(json!({"branding": {"radius": 1}})),
@@ -506,7 +506,7 @@ async fn idempotency_and_auth_rules() {
     assert_eq!(r.error_code(), Some("origin_not_allowed"));
     let r = call(
         &ctx,
-        Req::patch(&format!("/v1/apps/{}/signin-config", a.app_id))
+        Req::patch(&format!("/apps/{}/signin-config", a.app_id))
             .basic(&other.app_id, &other.secret)
             .json(json!({"branding": {"radius": 1}})),
     )
@@ -566,7 +566,7 @@ async fn flows_are_part_of_the_signin_setup() {
     let r = call(
         &ctx,
         Req::get(&format!(
-            "/v1/apps/{}/signin-config/history?limit=1",
+            "/apps/{}/signin-config/history?limit=1",
             a.app_id
         ))
         .basic(&a.app_id, &a.secret),
@@ -634,7 +634,7 @@ async fn flows_are_part_of_the_signin_setup() {
     assert_eq!(r.json["signin_config"]["flow"], serde_json::Value::Null);
 
     // The public config carries the new copy for the embed and the opening page.
-    let r = call(&ctx, Req::get(&format!("/v1/apps/{}/public", a.app_id))).await;
+    let r = call(&ctx, Req::get(&format!("/apps/{}/public", a.app_id))).await;
     assert_eq!(r.status, 200, "{}", r.json);
     assert_eq!(r.json["copy"]["signup_title"], "Create your account");
 }

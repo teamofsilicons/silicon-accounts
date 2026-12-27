@@ -29,7 +29,7 @@ const REGISTRATIONS_PER_ACCOUNT: rate_limit::Limit = rate_limit::Limit {
     window_seconds: 3600,
 };
 
-/// `GET /v1/me/passkeys` → `{"items":[{"id","name","backed_up","created_at","last_used_at"}],
+/// `GET /me/passkeys` → `{"items":[{"id","name","backed_up","created_at","last_used_at"}],
 /// "next_cursor":null}`, oldest first.
 pub(crate) async fn list(State(state): State<AppState>, me: CarbonAuth) -> ApiResult<Json<Value>> {
     let mut conn = state.db.acquire().await?;
@@ -63,7 +63,7 @@ async fn require_recent_session(conn: &mut PgConnection, me: &CarbonAuth) -> Api
     Ok(())
 }
 
-/// `POST /v1/me/passkeys/options` (Carbon, account site session, recent sign-in) → the
+/// `POST /me/passkeys/options` (Carbon, account site session, recent sign-in) → the
 /// `PublicKeyCredentialCreationOptionsJSON` to pass to `navigator.credentials.create()`. Opens a
 /// registration for five minutes; a newer one replaces it.
 pub(crate) async fn options(
@@ -89,7 +89,7 @@ pub(crate) async fn options(
                 passkeys::MAX_PER_ACCOUNT
             ),
         )
-        .hint("Remove a passkey you no longer use with DELETE /v1/me/passkeys/{id}."));
+        .hint("Remove a passkey you no longer use with DELETE /me/passkeys/{id}."));
     }
     let primary_email: Option<String> = sqlx::query_scalar(
         "select email from account_emails where account_uuid = $1 and is_primary",
@@ -153,7 +153,7 @@ fn credential_refused(error: webauthn::WebauthnError) -> ApiError {
     .hint("Try again from Add a Passkey; if it keeps failing, use another device or password manager.")
 }
 
-/// `POST /v1/me/passkeys` with `{"credential": <PublicKeyCredential.toJSON()>, "name"?}` →
+/// `POST /me/passkeys` with `{"credential": <PublicKeyCredential.toJSON()>, "name"?}` →
 /// 201 with the passkey. Finishes the registration opened by `/options`.
 pub(crate) async fn add(
     State(state): State<AppState>,
@@ -204,7 +204,7 @@ fn passkey_id(raw: &str) -> ApiResult<Uuid> {
             "passkey_not_found",
             format!("No passkey '{}' is on your account.", clip(raw.trim(), 40)),
         )
-        .hint("List your passkeys with GET /v1/me/passkeys.")
+        .hint("List your passkeys with GET /me/passkeys.")
     })
 }
 
@@ -214,7 +214,7 @@ pub(crate) struct RenameBody {
     name: String,
 }
 
-/// `PATCH /v1/me/passkeys/{id}` with `{"name"}` → the passkey.
+/// `PATCH /me/passkeys/{id}` with `{"name"}` → the passkey.
 pub(crate) async fn rename(
     State(state): State<AppState>,
     me: CarbonAuth,
@@ -239,7 +239,7 @@ pub(crate) async fn rename(
     Ok(Json(serde_json::to_value(PasskeyView::from(&row))?))
 }
 
-/// `DELETE /v1/me/passkeys/{id}` → 204. Refused (409 `last_sign_in_method`) when it is the only
+/// `DELETE /me/passkeys/{id}` → 204. Refused (409 `last_sign_in_method`) when it is the only
 /// way left to sign in to the account.
 pub(crate) async fn remove(
     State(state): State<AppState>,
@@ -270,7 +270,7 @@ pub(crate) async fn remove(
                 me.account.display_id()
             ),
         )
-        .hint("Add an email (POST /v1/me/emails) or a phone number (POST /v1/me/phones) first, then remove it."));
+        .hint("Add an email (POST /me/emails) or a phone number (POST /me/phones) first, then remove it."));
     }
     passkeys::remove(&mut tx, me.uuid(), id).await?;
     audit_self(

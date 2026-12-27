@@ -60,14 +60,14 @@ export const journey: Journey = {
 
     // The single-app rule, with commit's own credentials against the API.
     const issued = await issueAppVerification(ctx, "commit", "remind", { scopes: ["notifications.send"] });
-    results.check("POST /v1/proofs/app-verification {receiving_app: remind} issues a proof for remind alone", (issued.status === 201 || issued.status === 200) && issued.body.kind === "app_verification" && appIdOf(issued.body.receiving_app) === "remind" && typeof issued.body.proof_token === "string", `${issued.status} ${JSON.stringify(issued.body).slice(0, 200)}`);
+    results.check("POST /proofs/app-verification {receiving_app: remind} issues a proof for remind alone", (issued.status === 201 || issued.status === 200) && issued.body.kind === "app_verification" && appIdOf(issued.body.receiving_app) === "remind" && typeof issued.body.proof_token === "string", `${issued.status} ${JSON.stringify(issued.body).slice(0, 200)}`);
     add("app_verification issue (commit, through the site)", issued.ms);
     const byRemind = await verifyProof(ctx, "remind", issued.body.proof_token ?? "");
     results.check("remind verifies it: valid, issued by commit, for remind, with an expiry", byRemind.body.valid === true && appIdOf(byRemind.body.issuing_app) === "commit" && appIdOf(byRemind.body.receiving_app) === "remind" && typeof byRemind.body.expires_at === "string", JSON.stringify(byRemind.body).slice(0, 240));
     add("app_verification verify (remind, through the site)", byRemind.ms);
     const byWaveform = await verifyProof(ctx, "waveform", issued.body.proof_token ?? "");
     results.check("waveform (not its receiving app) is told exactly {valid:false, expires_at:null}", byWaveform.status === 200 && byWaveform.body.valid === false && byWaveform.body.expires_at === null && Object.keys(byWaveform.body).length === 2, JSON.stringify(byWaveform.body));
-    const several = await api<{ error?: { code?: string; message?: string; hint?: string } }>(ctx, "/v1/proofs/app-verification", {
+    const several = await api<{ error?: { code?: string; message?: string; hint?: string } }>(ctx, "/proofs/app-verification", {
       method: "POST",
       headers: { authorization: `Basic ${Buffer.from(`commit:${fakeApp("commit").secret}`).toString("base64")}`, "idempotency-key": `e2e-several-${Date.now()}` },
       json: { audiences: ["remind", "waveform"] },
@@ -111,7 +111,7 @@ export const journey: Journey = {
     await page.getByRole("button", { name: /^Stop DM acting in Briefcase/ }).first().click();
     await page.getByRole("dialog").getByRole("button", { name: "Stop", exact: true }).click({ timeout: 10_000 });
     await sleep(1500);
-    const proofs = (await (await page.request.get(`${env.site}/api/v1/me/proofs?limit=200`)).json()) as { items: Array<{ proof_id: string; status: string }> };
+    const proofs = (await (await page.request.get(`${env.site}/api/me/proofs?limit=200`)).json()) as { items: Array<{ proof_id: string; status: string }> };
     const mine = proofs.items.find(item => item.proof_id === proofId);
     results.check("the revoke on /proofs reached the proof", mine?.status === "revoked", String(mine?.status));
     const after = await postJson<{ verification?: unknown }>(`${env.apps}/briefcase/api/verify-proof`, { proof_token: token });

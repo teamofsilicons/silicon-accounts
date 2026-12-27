@@ -43,18 +43,18 @@ export const journey: Journey = {
     const carbon = await signUpCarbon(env, "deliveries");
     const sid = `si:deliveries-${t}`;
     const stk = `stk-de11${t.replace(/[^0-9a-f]/g, "0")}00000000`.slice(0, 16);
-    const made = await asCarbon<Json>(env, carbon, "POST", "/v1/me/silicons", { id: sid, display_name: `Deliveries ${t}`, stk });
+    const made = await asCarbon<Json>(env, carbon, "POST", "/me/silicons", { id: sid, display_name: `Deliveries ${t}`, stk });
     const uuid = str(obj(made.body.silicon).uuid);
     const signedIn = await siliconLogin(ctx, sid, stk);
     const token = str(signedIn.body.access_token);
-    const own = <T = Json>(method: string, path: string, body?: unknown) => withToken<T>(ctx, token, method, `/v1/me/webhook${path}`, body);
-    const custodian = <T = Json>(method: string, path: string, body?: unknown) => asCarbon<T>(env, carbon, method, `/v1/me/silicons/${uuid}/webhook${path}`, body);
+    const own = <T = Json>(method: string, path: string, body?: unknown) => withToken<T>(ctx, token, method, `/me/webhook${path}`, body);
+    const custodian = <T = Json>(method: string, path: string, body?: unknown) => asCarbon<T>(env, carbon, method, `/me/silicons/${uuid}/webhook${path}`, body);
     const keyA = `scli-dlv-a-${t}`;
     const keyB = `scli-dlv-b-${t}`;
     const set = await own("PUT", "", { url: sinkUrl(env, keyA) });
     await setSinkSecret(env, keyA, str(set.body.webhook_secret));
     results.check("setup: the custodian creates the Silicon, it signs in and sets its own webhook", made.status === 201 && signedIn.status === 200 && set.status === 200 && str(set.body.webhook_secret).startsWith("whsec_"), `${made.status} ${signedIn.status} ${set.status}`);
-    const rename = (name: string) => asCarbon<Json>(env, carbon, "PATCH", `/v1/me/silicons/${uuid}`, { display_name: name });
+    const rename = (name: string) => asCarbon<Json>(env, carbon, "PATCH", `/me/silicons/${uuid}`, { display_name: name });
     const named = (name: string) => (event: InboxEvent) => obj(dataOf(event).silicon).display_name === name;
 
     // 1. A delivered event, as the Silicon and as its custodian see it.
@@ -64,7 +64,7 @@ export const journey: Journey = {
     const listed = await own("GET", "/deliveries");
     const d1 = itemsOf(listed.body).find(item => item.event_id === e1?.event_id);
     results.check(
-      "GET /v1/me/webhook/deliveries (the Silicon): that event's delivery, delivered (200), with its URL and the event's type",
+      "GET /me/webhook/deliveries (the Silicon): that event's delivery, delivered (200), with its URL and the event's type",
       listed.status === 200 && !!d1 && d1.id === e1?.delivery_id && d1.type === "silicon.updated" && d1.status === "delivered" && d1.last_status === 200 && d1.url === sinkUrl(env, keyA) && d1.account_uuid === uuid && d1.next_attempt_at === null && !!d1.delivered_at && d1.manual_replays === 0,
       short(d1 ?? listed.body),
     );
@@ -72,23 +72,23 @@ export const journey: Journey = {
     const shown = await own("GET", `/deliveries/${d1Id}`);
     const attempts1 = (Array.isArray(shown.body.attempts) ? shown.body.attempts : []) as Json[];
     results.check(
-      "GET /v1/me/webhook/deliveries/{id}: its attempts, and the exact body that was signed (what the endpoint received)",
+      "GET /me/webhook/deliveries/{id}: its attempts, and the exact body that was signed (what the endpoint received)",
       shown.status === 200 && attempts1.length === Number(shown.body.attempt_count) && attempts1.at(-1)?.status_code === 200 && canonical(shown.body.payload) === canonical(e1?.payload) && shown.body.payload_redacted === false,
       short({ attempt_count: shown.body.attempt_count, attempts: attempts1, same_body: canonical(shown.body.payload) === canonical(e1?.payload) }),
     );
     const listedForCustodian = await custodian("GET", "/deliveries");
     const shownForCustodian = await custodian("GET", `/deliveries/${d1Id}`);
     results.check(
-      "its custodian sees the same (GET /v1/me/silicons/{uuid}/webhook/deliveries[/{id}])",
+      "its custodian sees the same (GET /me/silicons/{uuid}/webhook/deliveries[/{id}])",
       listedForCustodian.status === 200 && canonical(itemsOf(listedForCustodian.body)) === canonical(itemsOf(listed.body)) && canonical(shownForCustodian.body) === canonical(shown.body),
       `${listedForCustodian.status} ${shownForCustodian.status}`,
     );
     const stranger = await signUpCarbon(env, "deliveries-stranger");
-    const foreignList = await asCarbon<Json>(env, stranger, "GET", `/v1/me/silicons/${uuid}/webhook/deliveries`);
-    const foreignReplay = await asCarbon<Json>(env, stranger, "POST", `/v1/me/silicons/${uuid}/webhook/replay`, { status: "failed" });
+    const foreignList = await asCarbon<Json>(env, stranger, "GET", `/me/silicons/${uuid}/webhook/deliveries`);
+    const foreignReplay = await asCarbon<Json>(env, stranger, "POST", `/me/silicons/${uuid}/webhook/replay`, { status: "failed" });
     results.check("another Carbon gets 404 silicon_not_found (list and replay)", foreignList.status === 404 && codeOf(foreignList) === "silicon_not_found" && foreignReplay.status === 404 && codeOf(foreignReplay) === "silicon_not_found", `${said(foreignList)} | ${foreignReplay.status}`);
-    const carbonOwn = await asCarbon<Json>(env, carbon, "GET", "/v1/me/webhook/deliveries");
-    results.check("a Carbon has no webhook of its own: /v1/me/webhook/deliveries is for Silicons (403 silicon_only)", carbonOwn.status === 403 && codeOf(carbonOwn) === "silicon_only", said(carbonOwn));
+    const carbonOwn = await asCarbon<Json>(env, carbon, "GET", "/me/webhook/deliveries");
+    results.check("a Carbon has no webhook of its own: /me/webhook/deliveries is for Silicons (403 silicon_only)", carbonOwn.status === 403 && codeOf(carbonOwn) === "silicon_only", said(carbonOwn));
     const onlyDelivered = await own("GET", "/deliveries?status=delivered");
     const onlyFailed = await own("GET", "/deliveries?status=failed");
     const badStatus = await own("GET", "/deliveries?status=lost");
@@ -146,7 +146,7 @@ export const journey: Journey = {
     await sinkFault(env, keyA, 0);
     const replayKey = `scli-replay-${t}`;
     const replay = () =>
-      json<Json>(`${env.site}/api/v1/me/webhook/replay`, {
+      json<Json>(`${env.site}/api/me/webhook/replay`, {
         method: "POST",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json", "idempotency-key": replayKey, "x-forwarded-for": ctx.ip },
         body: JSON.stringify({ status: "failed" }),
@@ -154,7 +154,7 @@ export const journey: Journey = {
     const replayedAt = Date.now();
     const r1 = await replay();
     results.check(
-      "POST /v1/me/webhook/replay {status: failed}: the failed event is re-queued; the failed test ping is not (not_replayable 1); none remain; it goes to the current URL",
+      "POST /me/webhook/replay {status: failed}: the failed event is re-queued; the failed test ping is not (not_replayable 1); none remain; it goes to the current URL",
       r1.status === 200 && canonical(ids(r1.body.replayed)) === canonical([failing[0]]) && skippedOf(r1).length === 0 && r1.body.remaining === 0 && r1.body.not_replayable === 1 && r1.body.url === sinkUrl(env, keyA),
       said(r1),
     );
@@ -220,7 +220,7 @@ export const journey: Journey = {
     const custodianReplayAt = Date.now();
     const byCustodian = await custodian("POST", "/replay", { delivery_ids: [str(failed3?.id), nobody] });
     results.check(
-      "POST /v1/me/silicons/{uuid}/webhook/replay by id: re-queued; an id that is none of the Silicon's is skipped (not_found); the webhook's current URL",
+      "POST /me/silicons/{uuid}/webhook/replay by id: re-queued; an id that is none of the Silicon's is skipped (not_found); the webhook's current URL",
       byCustodian.status === 200 && canonical(ids(byCustodian.body.replayed)) === canonical([str(failed3?.id)]) && skippedOf(byCustodian)[0]?.reason === "not_found" && skippedOf(byCustodian)[0]?.delivery_id === nobody && byCustodian.body.url === sinkUrl(env, keyB),
       said(byCustodian),
     );
@@ -261,14 +261,14 @@ export const journey: Journey = {
     const noHookCustodian = await custodian("POST", "/replay", { status: "failed" });
     results.check(
       "with no webhook a replay has nowhere to go: 409 webhook_not_set, each caller pointed at its own way to set one",
-      removed.status < 300 && noHook.status === 409 && codeOf(noHook) === "webhook_not_set" && str(errOf(noHook.body).hint).includes("PUT /v1/me/webhook") && noHookCustodian.status === 409 && str(errOf(noHookCustodian.body).hint).includes(`/v1/me/silicons/${uuid}/webhook`),
+      removed.status < 300 && noHook.status === 409 && codeOf(noHook) === "webhook_not_set" && str(errOf(noHook.body).hint).includes("PUT /me/webhook") && noHookCustodian.status === 409 && str(errOf(noHookCustodian.body).hint).includes(`/me/silicons/${uuid}/webhook`),
       `${said(noHook)} | ${said(noHookCustodian)}`,
     );
     results.check("…and its deliveries stay listed", itemsOf((await own("GET", "/deliveries")).body).length >= 4);
 
     // 6. Where the replays show.
-    const siliconHistory = itemsOf((await withToken(ctx, token, "GET", "/v1/me/history?limit=100")).body);
-    const custodianHistory = itemsOf((await asCarbon<Json>(env, carbon, "GET", "/v1/me/history?limit=100")).body);
+    const siliconHistory = itemsOf((await withToken(ctx, token, "GET", "/me/history?limit=100")).body);
+    const custodianHistory = itemsOf((await asCarbon<Json>(env, carbon, "GET", "/me/history?limit=100")).body);
     const replays = (entries: Json[]) => entries.filter(entry => /replay/i.test(str(entry.title)) && str(entry.title).includes(sid));
     results.check(
       "each replay is in the Silicon's history, and the custodian's own in the custodian's",

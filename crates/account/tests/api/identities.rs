@@ -1,4 +1,4 @@
-//! `GET /v1/me/identities`, `DELETE /v1/me/identities/{provider}/{subject}`.
+//! `GET /me/identities`, `DELETE /me/identities/{provider}/{subject}`.
 
 use accounts_core::models::Provider;
 use accounts_core::repo::identities;
@@ -34,7 +34,7 @@ async fn list_and_disconnect_identities() {
     drop(conn);
     let tok = token(&ctx, &carbon).await;
 
-    let r = call(&ctx, Req::get("/v1/me/identities").bearer(&tok)).await;
+    let r = call(&ctx, Req::get("/me/identities").bearer(&tok)).await;
     assert_status(&r, 200);
     let items = r.json["items"].as_array().expect("items");
     assert_eq!(items.len(), 2);
@@ -45,19 +45,19 @@ async fn list_and_disconnect_identities() {
 
     let r = call(
         &ctx,
-        Req::delete("/v1/me/identities/Google/1170000001").bearer(&tok),
+        Req::delete("/me/identities/Google/1170000001").bearer(&tok),
     )
     .await;
     assert_status(&r, 204);
     let r = call(
         &ctx,
-        Req::delete("/v1/me/identities/google/1170000001").bearer(&tok),
+        Req::delete("/me/identities/google/1170000001").bearer(&tok),
     )
     .await;
     assert_error(&r, 404, "identity_not_found");
-    let r = call(&ctx, Req::delete("/v1/me/identities/github/1").bearer(&tok)).await;
+    let r = call(&ctx, Req::delete("/me/identities/github/1").bearer(&tok)).await;
     assert_error(&r, 400, "invalid_provider");
-    let r = call(&ctx, Req::get("/v1/me/identities").bearer(&tok)).await;
+    let r = call(&ctx, Req::get("/me/identities").bearer(&tok)).await;
     assert_eq!(r.json["items"].as_array().map(Vec::len), Some(1));
     assert_eq!(r.json["items"][0]["subject"], "001234.abcd.5678");
 
@@ -65,7 +65,7 @@ async fn list_and_disconnect_identities() {
     let other = ctx.carbon().await;
     let r = call(
         &ctx,
-        Req::delete("/v1/me/identities/apple/001234.abcd.5678").bearer(&token(&ctx, &other).await),
+        Req::delete("/me/identities/apple/001234.abcd.5678").bearer(&token(&ctx, &other).await),
     )
     .await;
     assert_error(&r, 404, "identity_not_found");
@@ -99,20 +99,20 @@ async fn the_last_way_to_sign_in_stays() {
     .expect("link");
     let r = call(
         &ctx,
-        Req::delete("/v1/me/identities/google/only-way").bearer(&token(&ctx, &carbon).await),
+        Req::delete("/me/identities/google/only-way").bearer(&token(&ctx, &carbon).await),
     )
     .await;
     assert_error(&r, 409, "last_sign_in_method");
     assert!(
         r.json["error"]["hint"]
             .as_str()
-            .is_some_and(|h| h.contains("POST /v1/me/emails"))
+            .is_some_and(|h| h.contains("POST /me/emails"))
     );
 
     let (silicon, _) = ctx.silicon(&carbon.uuid).await;
     let r = call(
         &ctx,
-        Req::get("/v1/me/identities").bearer(&token(&ctx, &silicon).await),
+        Req::get("/me/identities").bearer(&token(&ctx, &silicon).await),
     )
     .await;
     assert_error(&r, 403, "carbon_only");

@@ -58,7 +58,7 @@ export const journey: Journey = {
     results.check("commit's owner is signed in to the developer site (its BFF answers GET /me as c:saket)", me.status === 200 && me.body.id === "c:saket", `${me.status} ${short(me.body)}`);
     const ownerUuid = me.body.uuid ?? "";
 
-    // One proof for one app, through the BFF (the App verification page's POST /v1/apps/commit/proofs/app-verification).
+    // One proof for one app, through the BFF (the App verification page's POST /apps/commit/proofs/app-verification).
     const key = randomUUID();
     const made = await developerApi<IssuedProof>(env, page, "/apps/commit/proofs/app-verification", { json: { receiving_app: "remind", scopes: [scope], access_ttl_seconds: 600 }, headers: { "idempotency-key": key } });
     results.check("the owner makes Commit an app verification proof for remind through the developer site → 201: kind app_verification, issuing commit, receiving_app remind, user null", made.status === 201 && made.body.kind === "app_verification" && made.body.issuing_app === "commit" && namesOnly(made.body, "remind") && made.body.user === null && made.body.proof_token?.startsWith("sap_") === true, `${made.status} ${short(made.body)}`);
@@ -69,14 +69,14 @@ export const journey: Journey = {
     const [[stored] = []] = await sql(env, `select count(*) from proof_families where '${scope}' = any(scopes)`);
     results.check("the same request again with its Idempotency-Key (forwarded by the BFF) is the same proof, not a second one", again.status === 201 && again.body.proof_id === made.body.proof_id && again.body.proof_token === made.body.proof_token && stored === "1", `${again.status} ${short(again.body.proof_id)}; stored ${stored}`);
     const idemScope = await row(env, `select scope from idempotency_keys where key = '${key}'`);
-    results.check("…kept under the owner's own key space (account:<uuid> POST /v1/apps/commit/proofs/app-verification), apart from the app's", idemScope?.[0] === `account:${ownerUuid} POST /v1/apps/commit/proofs/app-verification`, short(idemScope));
+    results.check("…kept under the owner's own key space (account:<uuid> POST /apps/commit/proofs/app-verification), apart from the app's", idemScope?.[0] === `account:${ownerUuid} POST /apps/commit/proofs/app-verification`, short(idemScope));
 
     // Several apps at once: refused, nothing made.
     const several = await developerApi<ApiErrorBody>(env, page, "/apps/commit/proofs/app-verification", { json: { audiences: ["remind", "waveform"], scopes: [`${scope}.several`] }, headers: { "idempotency-key": randomUUID() } });
     const [[severalStored] = []] = await sql(env, `select count(*) from proof_families where '${scope}.several' = any(scopes)`);
     results.check(
-      "a proof for remind and waveform at once through the developer site → 422 app_verification_single_app, the hint naming receiving_app and POST /v1/apps/commit/proofs/app-verification; nothing made",
-      several.status === 422 && several.body.error?.code === "app_verification_single_app" && /receiving_app/.test(several.body.error.hint ?? "") && (several.body.error.hint ?? "").includes("POST /v1/apps/commit/proofs/app-verification") && severalStored === "0",
+      "a proof for remind and waveform at once through the developer site → 422 app_verification_single_app, the hint naming receiving_app and POST /apps/commit/proofs/app-verification; nothing made",
+      several.status === 422 && several.body.error?.code === "app_verification_single_app" && /receiving_app/.test(several.body.error.hint ?? "") && (several.body.error.hint ?? "").includes("POST /apps/commit/proofs/app-verification") && severalStored === "0",
       `${several.status} ${short(several.body, 400)}; stored ${severalStored}`,
     );
     const second = await developerApi<IssuedProof>(env, page, "/apps/commit/proofs/app-verification", { json: { receiving_app: "waveform", scopes: [scope] }, headers: { "idempotency-key": randomUUID() } });
@@ -111,14 +111,14 @@ export const journey: Journey = {
     for (const cookie of accountCookies) ownerSession.jar.set(cookie.name, cookie.value);
     const ownerTokens = await developerSignIn(ctx, { session: ownerSession });
     results.check("the owner's developer-platform sign-in (PKCE, no secret, Continue as) gives an access token for the audience developer", audienceOf(ownerTokens.access_token) === "developer", audienceOf(ownerTokens.access_token));
-    const ownerList = await asBearer<{ items?: AppProofItem[] }>(ctx, ownerTokens.access_token, "GET", "/v1/apps/commit/proofs?kind=app_verification&limit=5");
+    const ownerList = await asBearer<{ items?: AppProofItem[] }>(ctx, ownerTokens.access_token, "GET", "/apps/commit/proofs?kind=app_verification&limit=5");
     results.check("…which lists Commit's proofs (an owner route)", ownerList.status === 200 && Array.isArray(ownerList.body.items), `${ownerList.status} ${short(ownerList.body, 200)}`);
-    const ownerIssue = await asBearer<IssuedProof>(ctx, ownerTokens.access_token, "POST", "/v1/apps/commit/proofs/app-verification", { receiving_app: "remind", scopes: [`${scope}.token`] }, { key: randomUUID() });
+    const ownerIssue = await asBearer<IssuedProof>(ctx, ownerTokens.access_token, "POST", "/apps/commit/proofs/app-verification", { receiving_app: "remind", scopes: [`${scope}.token`] }, { key: randomUUID() });
     results.check("…and makes Commit a proof for one app (201, receiving_app remind)", ownerIssue.status === 201 && namesOnly(ownerIssue.body, "remind"), `${ownerIssue.status} ${short(ownerIssue.body.receiving_app ?? ownerIssue.body)}`);
-    const ownerVerify = await asBearer<ApiErrorBody>(ctx, ownerTokens.access_token, "POST", "/v1/proofs/verify", { proof_token: ownerIssue.body.proof_token });
+    const ownerVerify = await asBearer<ApiErrorBody>(ctx, ownerTokens.access_token, "POST", "/proofs/verify", { proof_token: ownerIssue.body.proof_token });
     results.check("…but can't verify a proof (only apps verify, with their credentials) → 401, no verdict", ownerVerify.status === 401 && !("valid" in (ownerVerify.body as object)), `${ownerVerify.status} ${short(ownerVerify.body)}`);
-    const ownerAppVerification = await asBearer<ApiErrorBody>(ctx, ownerTokens.access_token, "POST", "/v1/proofs/app-verification", { receiving_app: "remind" }, { key: randomUUID() });
-    results.check("…nor issue on the apps' own endpoint POST /v1/proofs/app-verification (app credentials only) → 401", ownerAppVerification.status === 401, `${ownerAppVerification.status} ${short(ownerAppVerification.body)}`);
+    const ownerAppVerification = await asBearer<ApiErrorBody>(ctx, ownerTokens.access_token, "POST", "/proofs/app-verification", { receiving_app: "remind" }, { key: randomUUID() });
+    results.check("…nor issue on the apps' own endpoint POST /proofs/app-verification (app credentials only) → 401", ownerAppVerification.status === 401, `${ownerAppVerification.status} ${short(ownerAppVerification.body)}`);
 
     // A Carbon who owns no app: signed into dm (so it has User verification proofs of its own), then into the developer platform.
     const stranger = await signInToApp(ctx, "dm", { email: newEmail("dev-stranger") });
@@ -126,23 +126,23 @@ export const journey: Journey = {
     const theirProof = (await issueUserVerification(ctx, "dm", strangerSubject, { receiving_app: "briefcase", scopes: ["pp.dev-stranger"] })).body;
     const strangerTokens = await developerSignIn(ctx, { session: stranger.session });
     results.check("another Carbon's developer-platform token (Continue as) has the audience developer", audienceOf(strangerTokens.access_token) === "developer", audienceOf(strangerTokens.access_token));
-    const strangerMe = await asBearer<{ id?: string }>(ctx, strangerTokens.access_token, "GET", "/v1/me");
-    results.check("…GET /v1/me works with it (an identity read on the developer audience's list)", strangerMe.status === 200 && strangerMe.body.id === stranger.id, `${strangerMe.status} ${short(strangerMe.body)}`);
-    const strangerList = await asBearer<ApiErrorBody>(ctx, strangerTokens.access_token, "GET", "/v1/apps/commit/proofs");
-    const strangerMake = await asBearer<ApiErrorBody>(ctx, strangerTokens.access_token, "POST", "/v1/apps/commit/proofs/app-verification", { receiving_app: "remind" }, { key: randomUUID() });
-    const strangerRevoke = await asBearer<ApiErrorBody>(ctx, strangerTokens.access_token, "DELETE", `/v1/apps/commit/proofs/${second.body.proof_id}`);
+    const strangerMe = await asBearer<{ id?: string }>(ctx, strangerTokens.access_token, "GET", "/me");
+    results.check("…GET /me works with it (an identity read on the developer audience's list)", strangerMe.status === 200 && strangerMe.body.id === stranger.id, `${strangerMe.status} ${short(strangerMe.body)}`);
+    const strangerList = await asBearer<ApiErrorBody>(ctx, strangerTokens.access_token, "GET", "/apps/commit/proofs");
+    const strangerMake = await asBearer<ApiErrorBody>(ctx, strangerTokens.access_token, "POST", "/apps/commit/proofs/app-verification", { receiving_app: "remind" }, { key: randomUUID() });
+    const strangerRevoke = await asBearer<ApiErrorBody>(ctx, strangerTokens.access_token, "DELETE", `/apps/commit/proofs/${second.body.proof_id}`);
     results.check(
       "…but it is not Commit's owner: listing, making and revoking Commit's proofs → 403 not_app_owner, and waveform's proof still verifies",
       [strangerList, strangerMake, strangerRevoke].every(answer => answer.status === 403 && errorCode(answer.body) === "not_app_owner") && (await verifyAs(ctx, "waveform", second.body.proof_token)).body.valid === true,
       [strangerList, strangerMake, strangerRevoke].map(answer => `${answer.status} ${errorCode(answer.body)}`).join(", "),
     );
-    const myProofs = await asBearer<ApiErrorBody>(ctx, strangerTokens.access_token, "GET", "/v1/me/proofs");
-    results.check("a developer-platform token can't read the Carbon's own User verification proofs: GET /v1/me/proofs → 401 token_wrong_audience (details.aud developer)", myProofs.status === 401 && errorCode(myProofs.body) === "token_wrong_audience" && myProofs.body.error.details?.aud === "developer", `${myProofs.status} ${short(myProofs.body)}`);
-    const revokeMine = await asBearer<ApiErrorBody>(ctx, strangerTokens.access_token, "DELETE", `/v1/me/proofs/${theirProof.proof_id}`);
+    const myProofs = await asBearer<ApiErrorBody>(ctx, strangerTokens.access_token, "GET", "/me/proofs");
+    results.check("a developer-platform token can't read the Carbon's own User verification proofs: GET /me/proofs → 401 token_wrong_audience (details.aud developer)", myProofs.status === 401 && errorCode(myProofs.body) === "token_wrong_audience" && myProofs.body.error.details?.aud === "developer", `${myProofs.status} ${short(myProofs.body)}`);
+    const revokeMine = await asBearer<ApiErrorBody>(ctx, strangerTokens.access_token, "DELETE", `/me/proofs/${theirProof.proof_id}`);
     const stillValid = await verifyAs(ctx, "briefcase", theirProof.proof_token);
-    results.check("…nor revoke one: DELETE /v1/me/proofs/{id} → 401 token_wrong_audience, and Briefcase still verifies the proof", revokeMine.status === 401 && errorCode(revokeMine.body) === "token_wrong_audience" && stillValid.body.valid === true, `${revokeMine.status} ${short(revokeMine.body)}; ${short(stillValid.body)}`);
-    const siteList = await stranger.session.call<{ items?: MyProofItem[] }>("GET", "/v1/me/proofs?limit=50");
-    const siteRevoke = await stranger.session.call<ApiErrorBody | null>("DELETE", `/v1/me/proofs/${theirProof.proof_id}`);
+    results.check("…nor revoke one: DELETE /me/proofs/{id} → 401 token_wrong_audience, and Briefcase still verifies the proof", revokeMine.status === 401 && errorCode(revokeMine.body) === "token_wrong_audience" && stillValid.body.valid === true, `${revokeMine.status} ${short(revokeMine.body)}; ${short(stillValid.body)}`);
+    const siteList = await stranger.session.call<{ items?: MyProofItem[] }>("GET", "/me/proofs?limit=50");
+    const siteRevoke = await stranger.session.call<ApiErrorBody | null>("DELETE", `/me/proofs/${theirProof.proof_id}`);
     results.check("the account site's own session lists it and revokes it (204), and then it is exactly invalid", siteList.status === 200 && !!siteList.body.items?.some(item => item.proof_id === theirProof.proof_id) && siteRevoke.status === 204 && isExactlyInvalid((await verifyAs(ctx, "briefcase", theirProof.proof_token)).body), `${siteList.status} ${siteRevoke.status}`);
 
     // The developer site's pages showed commit's owner (a seeded account): nothing they loaded may come from outside the

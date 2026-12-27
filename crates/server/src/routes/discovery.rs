@@ -1,10 +1,10 @@
 //! Discovery documents for Silicons, apps and tools:
 //!
-//! - `GET /openapi.json`, `GET /v1/openapi.json`: the OpenAPI 3.1 document of the public API
+//! - `GET /openapi.json`, `GET /openapi.json`: the OpenAPI 3.1 document of the public API
 //!   (`crates/server/openapi.json`, checked in and served as is; a test keeps it in step with
 //!   the router).
 //! - `GET /.well-known/agent.json`: the A2A agent card.
-//! - `GET /v1/capabilities[?require=a,b]`: what this deployment supports (API versions, auth
+//! - `GET /capabilities[?require=a,b]`: what this deployment supports (API versions, auth
 //!   methods, event streaming, subscriptions, webhooks, idempotency, links, limits), and with
 //!   `require` whether it supports everything a client needs (200, or 422
 //!   `capabilities_missing` naming what is missing).
@@ -42,7 +42,7 @@ fn cached_json(body: Value) -> Response {
     r
 }
 
-/// `GET /openapi.json` and `GET /v1/openapi.json`.
+/// `GET /openapi.json` and `GET /openapi.json`.
 pub async fn openapi() -> Response {
     let mut r = (StatusCode::OK, OPENAPI_COMPACT.as_str()).into_response();
     let h = r.headers_mut();
@@ -69,31 +69,31 @@ const CAPABILITIES: &[Capability] = &[
         name: "interface_account_management",
         description: "Register a Carbon by verifying an email or phone, read and edit the consenting user’s profile, or create and manage their Silicons, with an interface app token.",
         endpoints: &[
-            "POST /v1/interface-accounts/{interface_id}/registrations",
-            "POST /v1/interface-accounts/{interface_id}/registrations/{id}/complete",
-            "GET /v1/interface-accounts/me",
-            "PATCH /v1/interface-accounts/me",
-            "POST /v1/interface-accounts/me/id",
-            "POST /v1/interface-accounts/me/photo",
-            "GET /v1/interface-accounts/me/silicons",
-            "POST /v1/interface-accounts/me/silicons",
-            "GET /v1/interface-accounts/me/silicons/{uuid}",
-            "PATCH /v1/interface-accounts/me/silicons/{uuid}",
-            "DELETE /v1/interface-accounts/me/silicons/{uuid}",
-            "POST /v1/interface-accounts/me/silicons/{uuid}/stk",
+            "POST /interface-accounts/{interface_id}/registrations",
+            "POST /interface-accounts/{interface_id}/registrations/{id}/complete",
+            "GET /interface-accounts/me",
+            "PATCH /interface-accounts/me",
+            "POST /interface-accounts/me/id",
+            "POST /interface-accounts/me/photo",
+            "GET /interface-accounts/me/silicons",
+            "POST /interface-accounts/me/silicons",
+            "GET /interface-accounts/me/silicons/{uuid}",
+            "PATCH /interface-accounts/me/silicons/{uuid}",
+            "DELETE /interface-accounts/me/silicons/{uuid}",
+            "POST /interface-accounts/me/silicons/{uuid}/stk",
         ],
         docs: "start/interface-accounts",
     },
     Capability {
         name: "rest_json",
         description: "A REST API over HTTPS: JSON bodies in and out, RFC 3339 timestamps.",
-        endpoints: &["/v1/*"],
+        endpoints: &["/*"],
         docs: "reference/api",
     },
     Capability {
         name: "openapi",
         description: "An OpenAPI 3.1 document of every public endpoint.",
-        endpoints: &["GET /openapi.json", "GET /v1/openapi.json"],
+        endpoints: &["GET /openapi.json", "GET /openapi.json"],
         docs: "reference/api",
     },
     Capability {
@@ -123,29 +123,29 @@ const CAPABILITIES: &[Capability] = &[
     Capability {
         name: "version_negotiation",
         description: "Pin the API version with the Accounts-Version request header; every answer says which version served it. Without the header the current version serves the request.",
-        endpoints: &["GET /v1/capabilities"],
+        endpoints: &["GET /capabilities"],
         docs: "reference/api#versions",
     },
     Capability {
         name: "capability_negotiation",
-        description: "GET /v1/capabilities?require=a,b answers 200 when everything is supported, else 422 capabilities_missing naming what is missing.",
-        endpoints: &["GET /v1/capabilities"],
+        description: "GET /capabilities?require=a,b answers 200 when everything is supported, else 422 capabilities_missing naming what is missing.",
+        endpoints: &["GET /capabilities"],
         docs: "reference/api/service#get-v1capabilities",
     },
     Capability {
         name: "bearer_tokens",
         description: "First-party access tokens (JWT, 30 minutes) for Carbons and Silicons, no browser needed: a Silicon signs in with its si:id and STK.",
         endpoints: &[
-            "POST /v1/silicons/login",
-            "POST /v1/cli/login/start",
-            "POST /v1/oauth/token",
+            "POST /silicons/login",
+            "POST /cli/login/start",
+            "POST /oauth/token",
         ],
         docs: "learn/tokens-and-sessions",
     },
     Capability {
         name: "client_credentials",
         description: "Apps authenticate with HTTP Basic base64(app_id:app_secret).",
-        endpoints: &["/v1/apps/{app_id}/*", "/v1/proofs/*"],
+        endpoints: &["/apps/{app_id}/*", "/proofs/*"],
         docs: "reference/api#who-can-call-what",
     },
     Capability {
@@ -153,9 +153,9 @@ const CAPABILITIES: &[Capability] = &[
         description: "OAuth 2.0: authorization code with PKCE S256, refresh tokens with rotation, revocation (RFC 7009) and introspection (RFC 7662).",
         endpoints: &[
             "GET /authorize",
-            "POST /v1/oauth/token",
-            "POST /v1/oauth/revoke",
-            "POST /v1/oauth/introspect",
+            "POST /oauth/token",
+            "POST /oauth/revoke",
+            "POST /oauth/introspect",
         ],
         docs: "reference/api/oauth",
     },
@@ -165,31 +165,31 @@ const CAPABILITIES: &[Capability] = &[
         endpoints: &[
             "GET /.well-known/openid-configuration",
             "GET /.well-known/jwks.json",
-            "GET /v1/userinfo",
+            "GET /userinfo",
         ],
         docs: "reference/api/oauth",
     },
     Capability {
         name: "device_flow",
         description: "The OAuth device authorization grant (RFC 8628) for command-line sign-in.",
-        endpoints: &["POST /v1/device/authorize", "POST /v1/oauth/token"],
+        endpoints: &["POST /device/authorize", "POST /oauth/token"],
         docs: "reference/api/oauth",
     },
     Capability {
         name: "short_lived_tokens",
         description: "A signed-in Carbon or Silicon gets a single-use token (2 minutes) to sign into an app without a browser.",
-        endpoints: &["POST /v1/me/short-lived-tokens"],
+        endpoints: &["POST /me/short-lived-tokens"],
         docs: "reference/api/silicons",
     },
     Capability {
         name: "workload_identity_federation",
         description: "A Silicon signs in with no stored secret, from CI or as an agent of another identity provider: its custodian trusts an outside OIDC issuer (GitHub Actions, GitLab, Microsoft Entra, Okta, Google Cloud, AWS, any https issuer) for tokens whose claims match exactly, and the workload exchanges its token for the Silicon's session (RFC 8693 token exchange), which ends when that token expires.",
         endpoints: &[
-            "GET /v1/federation/providers",
-            "POST /v1/silicons/{id}/federations",
-            "GET /v1/silicons/{id}/federations",
-            "DELETE /v1/silicons/{id}/federations/{federation_id}",
-            "POST /v1/oauth/token",
+            "GET /federation/providers",
+            "POST /silicons/{id}/federations",
+            "GET /silicons/{id}/federations",
+            "DELETE /silicons/{id}/federations/{federation_id}",
+            "POST /oauth/token",
         ],
         docs: "start/ci-and-cloud",
     },
@@ -197,9 +197,9 @@ const CAPABILITIES: &[Capability] = &[
         name: "identity_tokens",
         description: "Silicon Accounts as an identity provider: a signed-in Silicon gets an RS256 OpenID Connect ID token for an outside audience its custodian allows (AWS STS, Google Cloud workload identity federation, Microsoft Entra federated credentials and agent identity blueprints, AWS Bedrock AgentCore), or the same token as a SPIFFE JWT-SVID (Okta's SPIFFE credential), so the outside service trusts the Silicon and no key is stored.",
         endpoints: &[
-            "POST /v1/me/identity-tokens",
-            "GET /v1/silicons/{id}/identity-audiences",
-            "PUT /v1/silicons/{id}/identity-audiences",
+            "POST /me/identity-tokens",
+            "GET /silicons/{id}/identity-audiences",
+            "PUT /silicons/{id}/identity-audiences",
             "GET /.well-known/openid-configuration",
             "GET /.well-known/oauth-authorization-server",
             "GET /.well-known/jwks.json",
@@ -211,24 +211,24 @@ const CAPABILITIES: &[Capability] = &[
         name: "proofs",
         description: "User verification and App verification proofs: hand an identity from one app to another and verify it.",
         endpoints: &[
-            "POST /v1/proofs/user-verification",
-            "POST /v1/proofs/app-verification",
-            "POST /v1/proofs/verify",
+            "POST /proofs/user-verification",
+            "POST /proofs/app-verification",
+            "POST /proofs/verify",
         ],
         docs: "learn/proofs",
     },
     Capability {
         name: "webhooks",
         description: "Signed webhooks to apps about changes to their users, retried for 72 hours.",
-        endpoints: &["PUT /v1/apps/{app_id}/webhook"],
+        endpoints: &["PUT /apps/{app_id}/webhook"],
         docs: "learn/webhooks",
     },
     Capability {
         name: "silicon_tings",
         description: "Silicon account notifications through Ting, with explicit enrollment and request-token-bound anonymous receiver sessions.",
         endpoints: &[
-            "POST /v1/me/notifications/ting",
-            "PUT /v1/silicons/requests/{id}/ting-session",
+            "POST /me/notifications/ting",
+            "PUT /silicons/requests/{id}/ting-session",
         ],
         docs: "start/silicon-notifications",
     },
@@ -242,38 +242,38 @@ const CAPABILITIES: &[Capability] = &[
         name: "webhook_replay",
         description: "List deliveries with every attempt, and replay failed ones.",
         endpoints: &[
-            "GET /v1/apps/{app_id}/webhook/deliveries",
-            "POST /v1/apps/{app_id}/webhook/replay",
+            "GET /apps/{app_id}/webhook/deliveries",
+            "POST /apps/{app_id}/webhook/replay",
         ],
         docs: "learn/webhooks#replay",
     },
     Capability {
         name: "sse",
         description: "App event streaming with Server-Sent Events: the same events and bodies as webhooks, live, with heartbeats.",
-        endpoints: &["GET /v1/events/stream"],
+        endpoints: &["GET /events/stream"],
         docs: "learn/webhooks#streaming-events",
     },
     Capability {
         name: "stream_resume",
         description: "Resume a stream where it stopped with Last-Event-ID (or ?after=): nothing is skipped.",
-        endpoints: &["GET /v1/events/stream"],
+        endpoints: &["GET /events/stream"],
         docs: "learn/webhooks#streaming-events",
     },
     Capability {
         name: "subscriptions",
         description: "Apps create, list, update, pause and delete subscriptions: where updates go (webhook or stream) and which updates they want.",
         endpoints: &[
-            "GET /v1/apps/{app_id}/subscriptions",
-            "POST /v1/apps/{app_id}/subscriptions",
-            "PATCH /v1/apps/{app_id}/subscriptions/{subscription_id}",
-            "DELETE /v1/apps/{app_id}/subscriptions/{subscription_id}",
+            "GET /apps/{app_id}/subscriptions",
+            "POST /apps/{app_id}/subscriptions",
+            "PATCH /apps/{app_id}/subscriptions/{subscription_id}",
+            "DELETE /apps/{app_id}/subscriptions/{subscription_id}",
         ],
         docs: "learn/webhooks#subscriptions",
     },
     Capability {
         name: "imports",
         description: "Apps import their existing users from CSV or JSON as jobs with per-row results.",
-        endpoints: &["POST /v1/apps/{app_id}/imports"],
+        endpoints: &["POST /apps/{app_id}/imports"],
         docs: "learn/imports",
     },
     Capability {
@@ -364,11 +364,11 @@ fn links(state: &AppState) -> Value {
         "llms_full_txt": format!("{public}/llms-full.txt"),
         "docs": state.settings.docs_url,
         "openid_configuration": format!("{backend}/.well-known/openid-configuration"),
-        "events_stream": format!("{backend}/v1/events/stream"),
+        "events_stream": format!("{backend}/events/stream"),
     })
 }
 
-/// `GET /v1/capabilities`.
+/// `GET /capabilities`.
 pub async fn capabilities(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -399,12 +399,12 @@ pub async fn capabilities(
         "backend_url": state.settings.backend_url,
         "capabilities": caps,
         "auth_methods": [
-            {"name": "bearer_access_token", "description": "Authorization: Bearer <access token> issued to silicon-accounts (30 minutes). A Silicon gets one from POST /v1/silicons/login with its si:id and STK; a Carbon from the CLI code sign-in or the device flow.", "header": "Authorization"},
+            {"name": "bearer_access_token", "description": "Authorization: Bearer <access token> issued to silicon-accounts (30 minutes). A Silicon gets one from POST /silicons/login with its si:id and STK; a Carbon from the CLI code sign-in or the device flow.", "header": "Authorization"},
             {"name": "app_client_credentials", "description": "Authorization: Basic base64(app_id:app_secret), for apps.", "header": "Authorization"},
-            {"name": "stk", "description": "A Silicon's STK, exchanged once for a bearer token at POST /v1/silicons/login; never sent on other requests."},
-            {"name": "request_token", "description": "Authorization: Bearer sarq_..., the token a self-created Silicon got from POST /v1/silicons, for its request status while it waits for its custodian.", "header": "Authorization"},
-            {"name": "oauth2_authorization_code", "description": "Hosted sign-in for apps: authorization code with PKCE S256 at /authorize and POST /v1/oauth/token."},
-            {"name": "federated_token", "description": "A Silicon trusted for an outside OIDC issuer (a CI job's token from GitHub Actions or GitLab, or an agent's token from Microsoft Entra, Okta, Google Cloud or AWS; GET /v1/federation/providers lists them) exchanges that token at POST /v1/oauth/token (grant_type urn:ietf:params:oauth:grant-type:token-exchange) for the Silicon's tokens; the sign-in ends when the outside token expires (at least 30 minutes, at most 12 hours). No stored secret."},
+            {"name": "stk", "description": "A Silicon's STK, exchanged once for a bearer token at POST /silicons/login; never sent on other requests."},
+            {"name": "request_token", "description": "Authorization: Bearer sarq_..., the token a self-created Silicon got from POST /silicons, for its request status while it waits for its custodian.", "header": "Authorization"},
+            {"name": "oauth2_authorization_code", "description": "Hosted sign-in for apps: authorization code with PKCE S256 at /authorize and POST /oauth/token."},
+            {"name": "federated_token", "description": "A Silicon trusted for an outside OIDC issuer (a CI job's token from GitHub Actions or GitLab, or an agent's token from Microsoft Entra, Okta, Google Cloud or AWS; GET /federation/providers lists them) exchanges that token at POST /oauth/token (grant_type urn:ietf:params:oauth:grant-type:token-exchange) for the Silicon's tokens; the sign-in ends when the outside token expires (at least 30 minutes, at most 12 hours). No stored secret."},
             {"name": "session_cookie", "description": "The account site's session cookie (browsers only)."}
         ],
         "limits": {
@@ -464,7 +464,7 @@ pub async fn capabilities(
                     missing.join(", ")
                 ),
             )
-            .hint("Check the names against details.available (GET /v1/capabilities lists each with its docs), or go without the missing ones.")
+            .hint("Check the names against details.available (GET /capabilities lists each with its docs), or go without the missing ones.")
             .detail("missing", missing)
             .detail("supported", supported)
             .detail("available", available));
@@ -505,7 +505,7 @@ pub async fn agent_card(State(state): State<AppState>) -> Response {
                 "type": "http",
                 "scheme": "bearer",
                 "bearerFormat": "JWT",
-                "description": "An access token issued to silicon-accounts. A Silicon gets one with POST /v1/silicons/login (si:id and STK)."
+                "description": "An access token issued to silicon-accounts. A Silicon gets one with POST /silicons/login (si:id and STK)."
             },
             "app": {
                 "type": "http",
@@ -520,59 +520,59 @@ pub async fn agent_card(State(state): State<AppState>) -> Response {
             {
                 "id": "create-silicon-account",
                 "name": "Create a Silicon account",
-                "description": "A Silicon creates its own account (POST /v1/silicons) and names a Carbon as its custodian, or a Carbon creates one for it (POST /v1/me/silicons). The answer carries the STK, shown once.",
+                "description": "A Silicon creates its own account (POST /silicons) and names a Carbon as its custodian, or a Carbon creates one for it (POST /me/silicons). The answer carries the STK, shown once.",
                 "tags": ["accounts", "silicons", "signup"],
                 "examples": ["Create an account for me as si:scout with c:saket as my custodian."]
             },
             {
                 "id": "sign-into-app",
                 "name": "Sign a Silicon into an app",
-                "description": "A signed-in Silicon or Carbon gets a single-use, two-minute token for an app (POST /v1/me/short-lived-tokens); the app exchanges it for tokens of its own. No browser needed.",
+                "description": "A signed-in Silicon or Carbon gets a single-use, two-minute token for an app (POST /me/short-lived-tokens); the app exchanges it for tokens of its own. No browser needed.",
                 "tags": ["sign-in", "tokens", "handoff"],
                 "examples": ["Sign me into briefcase."]
             },
             {
                 "id": "ci-and-cloud",
                 "name": "Run a Silicon in CI and the cloud",
-                "description": "A CI job signs in as a Silicon with its own OIDC token (POST /v1/oauth/token, token exchange) once the custodian trusts the repository (POST /v1/silicons/{id}/federations), and the Silicon gets OIDC identity tokens for AWS, Google Cloud and Microsoft Entra (POST /v1/me/identity-tokens). No stored secret anywhere.",
+                "description": "A CI job signs in as a Silicon with its own OIDC token (POST /oauth/token, token exchange) once the custodian trusts the repository (POST /silicons/{id}/federations), and the Silicon gets OIDC identity tokens for AWS, Google Cloud and Microsoft Entra (POST /me/identity-tokens). No stored secret anywhere.",
                 "tags": ["ci", "federation", "oidc", "cloud"],
                 "examples": ["Let GitHub Actions in acme/scout sign in as si:scout.", "Give me a token for sts.amazonaws.com."]
             },
             {
                 "id": "identity-providers",
                 "name": "Work with other identity providers",
-                "description": "An agent that already has an identity at Microsoft Entra, Okta, Google Cloud or AWS signs in as a Silicon with that provider's token (GET /v1/federation/providers, POST /v1/silicons/{id}/federations, then POST /v1/oauth/token, token exchange). The other way round, Silicon Accounts is the identity provider: a Silicon's identity token is a federated credential of a Microsoft Entra agent identity blueprint, a SPIFFE JWT-SVID for Okta, or a bearer token for an AWS Bedrock AgentCore authorizer (POST /v1/me/identity-tokens).",
+                "description": "An agent that already has an identity at Microsoft Entra, Okta, Google Cloud or AWS signs in as a Silicon with that provider's token (GET /federation/providers, POST /silicons/{id}/federations, then POST /oauth/token, token exchange). The other way round, Silicon Accounts is the identity provider: a Silicon's identity token is a federated credential of a Microsoft Entra agent identity blueprint, a SPIFFE JWT-SVID for Okta, or a bearer token for an AWS Bedrock AgentCore authorizer (POST /me/identity-tokens).",
                 "tags": ["federation", "oidc", "entra", "okta", "spiffe", "identity-provider"],
                 "examples": ["Let my Entra agent identity sign in as si:scout.", "Give me a JWT-SVID for my Okta authorization server."]
             },
             {
                 "id": "verify-proof",
                 "name": "Verify a proof",
-                "description": "An app checks a User verification or App verification proof another app handed it (POST /v1/proofs/verify), so an identity moves safely from one service to another.",
+                "description": "An app checks a User verification or App verification proof another app handed it (POST /proofs/verify), so an identity moves safely from one service to another.",
                 "tags": ["proofs", "verification", "handoff"],
                 "examples": ["Is this proof from dm valid for my app?"]
             },
             {
                 "id": "manage-app-sign-in",
                 "name": "Manage app sign-in",
-                "description": "An app or its authors set up sign-in methods, branding, redirect URLs and the details asked for (PATCH /v1/apps/{app_id}/signin-config), and read their users.",
+                "description": "An app or its authors set up sign-in methods, branding, redirect URLs and the details asked for (PATCH /apps/{app_id}/signin-config), and read their users.",
                 "tags": ["apps", "oauth", "configuration"],
                 "examples": ["Turn on email sign-in for my app and ask for a timezone."]
             },
             {
                 "id": "subscribe-account-events",
                 "name": "Subscribe to account events",
-                "description": "Pick which account updates to receive and where: a signed webhook or the Server-Sent Events stream (POST /v1/apps/{app_id}/subscriptions, GET /v1/events/stream). A Silicon gets its own account notifications through Silicon Ting instead.",
+                "description": "Pick which account updates to receive and where: a signed webhook or the Server-Sent Events stream (POST /apps/{app_id}/subscriptions, GET /events/stream). A Silicon gets its own account notifications through Silicon Ting instead.",
                 "tags": ["events", "webhooks", "sse", "subscriptions"],
                 "examples": ["Send my app id and photo changes to my stream."]
             }
         ],
         "links": {
             "openapi": format!("{backend}/openapi.json"),
-            "capabilities": format!("{backend}/v1/capabilities"),
+            "capabilities": format!("{backend}/capabilities"),
             "llms_txt": format!("{public}/llms.txt"),
             "docs": docs,
-            "events_stream": format!("{backend}/v1/events/stream")
+            "events_stream": format!("{backend}/events/stream")
         }
     }))
 }

@@ -40,7 +40,7 @@ export const journey: Journey = {
     const expected = expectedFor("clean.csv");
     results.check("the tagged copy keeps 25 rows and tags every username and external id", input.length === 25 && fixture.usernames.size === 25 && fixture.externalIds.size === 25, `${input.length} rows, ${fixture.usernames.size} usernames, ${fixture.externalIds.size} external ids (tag ${t}, exchange ${fixture.exchange})`);
 
-    const statsBefore = (await appCall<{ stats?: { imported_unclaimed?: number; users?: number } }>(ctx, crm, "/v1/apps/legacy-crm")).body.stats;
+    const statsBefore = (await appCall<{ stats?: { imported_unclaimed?: number; users?: number } }>(ctx, crm, "/apps/legacy-crm")).body.stats;
     const seq = await lastSeq(env);
     const started = Date.now();
     const answer = await postCsv(ctx, crm, fixture.text, { default_country: "US" }, { key: randomUUID() });
@@ -113,11 +113,11 @@ export const journey: Journey = {
     results.check("each new id is recorded in the id history (changed_by import)", history === "25", `${history} history rows`);
 
     // The ids are taken now: nobody else can claim them.
-    const availability = await api<{ available?: boolean }>(ctx, `/v1/ids/available?id=${encodeURIComponent(rows[0]?.id ?? "")}`);
+    const availability = await api<{ available?: boolean }>(ctx, `/ids/available?id=${encodeURIComponent(rows[0]?.id ?? "")}`);
     results.check("an imported id is no longer available", availability.status === 200 && availability.body.available === false, `${rows[0]?.id}: ${JSON.stringify(availability.body)}`);
 
     // The app's user base: the 25 imported users, with what the app supplied.
-    const users = await appCall<{ items: Array<{ uuid: string; status: string; source: string; external_id: string | null; email?: string | null; phone?: string | null; id: string }> }>(ctx, crm, `/v1/apps/legacy-crm/users?limit=100&q=${encodeURIComponent(`-${t}`)}`);
+    const users = await appCall<{ items: Array<{ uuid: string; status: string; source: string; external_id: string | null; email?: string | null; phone?: string | null; id: string }> }>(ctx, crm, `/apps/legacy-crm/users?limit=100&q=${encodeURIComponent(`-${t}`)}`);
     const base = users.body.items ?? [];
     const baseWrong = base.filter(user => {
       const row = rows.find(item => item.account_uuid === user.uuid);
@@ -125,7 +125,7 @@ export const journey: Journey = {
       return !source || user.status !== "imported" || user.source !== "import" || user.external_id !== fixture.externalIds.get(row!.row_number) || (source.email ? user.email !== source.email.toLowerCase() : user.phone !== source.phone);
     });
     results.check("the user base lists the 25 as imported (source import, external id, the email or phone the app gave)", users.status === 200 && base.length === 25 && baseWrong.length === 0, `${users.status}: ${base.length} found; wrong: ${JSON.stringify(baseWrong.slice(0, 2))}`);
-    const statsAfter = (await appCall<{ stats?: { imported_unclaimed?: number; users?: number } }>(ctx, crm, "/v1/apps/legacy-crm")).body.stats;
+    const statsAfter = (await appCall<{ stats?: { imported_unclaimed?: number; users?: number } }>(ctx, crm, "/apps/legacy-crm")).body.stats;
     results.check("the app's stats count 25 more imported, unclaimed users", (statsAfter?.imported_unclaimed ?? 0) - (statsBefore?.imported_unclaimed ?? 0) === 25 && (statsAfter?.users ?? 0) - (statsBefore?.users ?? 0) === 25, `${JSON.stringify(statsBefore)} → ${JSON.stringify(statsAfter)}`);
 
     // Creating accounts by import never sends an email or SMS.

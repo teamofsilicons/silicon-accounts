@@ -1,11 +1,11 @@
 /**
  * A Playwright-side mock of the Silicon Accounts API for screenshots and page work without the Rust server.
  * `mockApi(page, options)` answers the API's paths inside the browser from the fixtures, wherever they are called: on
- * the site (/api/v1/*, /.well-known/*) and on the backend's own address (/v1/*, for the SDK). Routes name the API's
- * paths (/v1/me); add or override them per screen with `routes`. Unknown routes answer 404 with an API error body, like
+ * the site (/api/*, /.well-known/*) and on the backend's own address (/*, for the SDK). Routes name the API's
+ * paths (/me); add or override them per screen with `routes`. Unknown routes answer 404 with an API error body, like
  * the server.
  *
- *   await mockApi(page, { as: "carbon", routes: [["GET /v1/me/apps", () => ({ json: { items: [], next_cursor: null } })]] });
+ *   await mockApi(page, { as: "carbon", routes: [["GET /me/apps", () => ({ json: { items: [], next_cursor: null } })]] });
  *
  * Requests the Next server makes itself (proxy.ts reading an app's allowed origins for the embed's frame-ancestors)
  * never reach the browser, so they go to the real SILICON_ACCOUNTS_BACKEND_URL; scripts/screens.ts handles that for the style
@@ -32,7 +32,7 @@ export interface MockReply {
 }
 
 export type MockHandler = (request: MockRequest) => MockReply | null | undefined | Promise<MockReply | null | undefined>;
-/** `["GET /v1/apps/:appId", handler]`; later entries win over earlier ones and over the defaults. */
+/** `["GET /apps/:appId", handler]`; later entries win over earlier ones and over the defaults. */
 export type MockRoute = [string, MockHandler];
 
 export interface MockOptions {
@@ -62,46 +62,46 @@ export function defaultRoutes(signedIn: boolean): MockRoute[] {
     ["GET /healthz", () => ({ text: "ok" })],
     ["GET /readyz", () => ({ json: { database: "ok" } })],
     // The SDK learns the API's address here (CORS *, like the server).
-    ["GET /.well-known/openid-configuration", () => ({ json: { issuer: data.meta.public_url, token_endpoint: `${data.meta.backend_url}/v1/oauth/token` }, headers: { "access-control-allow-origin": "*" } })],
-    ["GET /v1/meta", () => ({ json: data.meta })],
-    ["GET /v1/session", auth(() => ({ json: data.session }))],
-    ["GET /v1/session/accounts", auth(() => ({ json: { accounts: [{ ...data.carbonSummary, org: null, is_main: true }] } }))],
-    ["POST /v1/session/signout", () => ({ status: 204 })],
-    ["GET /v1/me", auth(() => ({ json: data.carbon }))],
-    ["PATCH /v1/me", auth(() => ({ json: data.carbon }))],
-    ["GET /v1/me/emails", auth(() => ({ json: data.carbon.emails }))],
-    ["GET /v1/me/phones", auth(() => ({ json: data.carbon.phones }))],
-    ["GET /v1/me/identities", auth(() => ({ json: data.carbon.identities }))],
-    ["GET /v1/me/apps", auth(() => ({ json: data.page(data.myApps) }))],
-    ["GET /v1/me/sessions", auth(() => ({ json: data.page(data.sessions) }))],
-    ["GET /v1/me/history", auth(() => ({ json: data.page(data.history) }))],
-    ["GET /v1/me/proofs", auth(() => ({ json: data.page(data.proofs) }))],
-    ["GET /v1/me/interface-sessions", auth(() => ({ json: { sessions: [] } }))],
-    ["GET /v1/me/silicons", auth(() => ({ json: data.page(data.silicons) }))],
-    ["GET /v1/me/custodian-requests", auth(() => ({ json: data.page(data.custodianRequests) }))],
-    ["GET /v1/me/owned-apps", auth(() => ({ json: data.page(data.ownedApps()) }))],
-    ["GET /v1/ids/available", ({ query }) => {
+    ["GET /.well-known/openid-configuration", () => ({ json: { issuer: data.meta.public_url, token_endpoint: `${data.meta.backend_url}/oauth/token` }, headers: { "access-control-allow-origin": "*" } })],
+    ["GET /meta", () => ({ json: data.meta })],
+    ["GET /session", auth(() => ({ json: data.session }))],
+    ["GET /session/accounts", auth(() => ({ json: { accounts: [{ ...data.carbonSummary, org: null, is_main: true }] } }))],
+    ["POST /session/signout", () => ({ status: 204 })],
+    ["GET /me", auth(() => ({ json: data.carbon }))],
+    ["PATCH /me", auth(() => ({ json: data.carbon }))],
+    ["GET /me/emails", auth(() => ({ json: data.carbon.emails }))],
+    ["GET /me/phones", auth(() => ({ json: data.carbon.phones }))],
+    ["GET /me/identities", auth(() => ({ json: data.carbon.identities }))],
+    ["GET /me/apps", auth(() => ({ json: data.page(data.myApps) }))],
+    ["GET /me/sessions", auth(() => ({ json: data.page(data.sessions) }))],
+    ["GET /me/history", auth(() => ({ json: data.page(data.history) }))],
+    ["GET /me/proofs", auth(() => ({ json: data.page(data.proofs) }))],
+    ["GET /me/interface-sessions", auth(() => ({ json: { sessions: [] } }))],
+    ["GET /me/silicons", auth(() => ({ json: data.page(data.silicons) }))],
+    ["GET /me/custodian-requests", auth(() => ({ json: data.page(data.custodianRequests) }))],
+    ["GET /me/owned-apps", auth(() => ({ json: data.page(data.ownedApps()) }))],
+    ["GET /ids/available", ({ query }) => {
       const id = query.get("id") ?? "";
       const taken = ["c:saket", "c:shubham", "si:scout"].includes(id.toLowerCase());
       return { json: { id, available: !taken, reason: taken ? "taken" : null, message: taken ? `${id} is taken.` : `${id} is available.`, reclaimable: false, suggestions: taken ? [`${id}-2`, `${id}-dev`] : [] } };
     }],
-    ["GET /v1/apps/:appId/public", ({ params }) => {
+    ["GET /apps/:appId/public", ({ params }) => {
       // Like the server: CORS * on success and on errors, so the SDK on an app's page can read either.
       const app = data.appPublic(params.appId ?? "");
       const reply = app ? { json: app } : apiError(404, "app_not_found", `No app with app_id '${params.appId}' exists.`, "Check the app_id; apps are created in Silicon Apps.");
       return { ...reply, headers: { ...reply.headers, "access-control-allow-origin": "*" } };
     }],
-    ["GET /v1/apps/:appId", ({ params }) => {
+    ["GET /apps/:appId", ({ params }) => {
       if (!signedIn) return apiError(401, "unauthenticated", "This request needs a signed-in Carbon or Silicon, and this browser has no session.", "Sign in at /sign-in, then try again.");
       const detail = data.appDetail(params.appId ?? "");
       return detail ? { json: detail } : apiError(404, "app_not_found", `No app with app_id '${params.appId}' exists.`, "Check the app_id.");
     }],
-    ["GET /v1/apps/:appId/users", auth(() => ({ json: data.page(data.appUsers) }))],
-    ["GET /v1/apps/:appId/imports", auth(() => ({ json: data.page([data.importJob]) }))],
-    ["GET /v1/apps/:appId/webhook/deliveries", auth(() => ({ json: data.page(data.deliveries) }))],
-    ["GET /v1/apps/:appId/proofs", auth(() => ({ json: data.page([]) }))],
-    ["GET /v1/apps/:appId/signin-config/history", auth(() => ({ json: data.page([]) }))],
-    ["GET /v1/flows/:id", ({ params }) => {
+    ["GET /apps/:appId/users", auth(() => ({ json: data.page(data.appUsers) }))],
+    ["GET /apps/:appId/imports", auth(() => ({ json: data.page([data.importJob]) }))],
+    ["GET /apps/:appId/webhook/deliveries", auth(() => ({ json: data.page(data.deliveries) }))],
+    ["GET /apps/:appId/proofs", auth(() => ({ json: data.page([]) }))],
+    ["GET /apps/:appId/signin-config/history", auth(() => ({ json: data.page([]) }))],
+    ["GET /flows/:id", ({ params }) => {
       const [, appId = "briefcase"] = /^flow_(.+)$/.exec(params.id ?? "") ?? [];
       const flow = data.flowView(appId);
       return flow ? { json: { flow } } : apiError(404, "flow_not_found", "This sign-in has ended or never existed.", "Start again from the app.");
@@ -117,7 +117,7 @@ export async function mockApi(page: Page, options: MockOptions = {}): Promise<vo
   const handle = async (route: Route) => {
     const request = route.request();
     const url = new URL(request.url());
-    const path = url.pathname.replace(/^\/api(?=\/v1\/)/, "");
+    const path = url.pathname.replace(/^\/api(?=\/)/, "");
     let body: unknown = null;
     try {
       body = request.postDataJSON();

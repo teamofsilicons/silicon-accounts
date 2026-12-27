@@ -103,7 +103,7 @@ finished after another node claimed the message again is `claim_lost` (not recor
 
 ### Notifications to Ting (`tings`)
 
-Each send is `POST {SILICON_TING_BACKEND_URL}/v1/tings` with an App verification proof that lives 5 minutes,
+Each send is `POST {SILICON_TING_BACKEND_URL}/tings` with an App verification proof that lives 5 minutes,
 made for that one call. A failed send is tried again after 20 s, doubling up to about 43 minutes. Ting
 remembers a message's key for 14 days, so an unclear send is given up after 13 days (`failed`)
 rather than sent twice. A row bound to one connection is `cancelled` when that connection ends; it

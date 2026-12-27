@@ -1,5 +1,5 @@
-//! App verification proofs (always for exactly one app): `POST /v1/proofs/app-verification` and the app's App verification page
-//! `POST /v1/apps/{app_id}/proofs/app-verification`.
+//! App verification proofs (always for exactly one app): `POST /proofs/app-verification` and the app's App verification page
+//! `POST /apps/{app_id}/proofs/app-verification`.
 
 use accounts_core::test_support::Req;
 use serde_json::json;
@@ -126,7 +126,7 @@ async fn app_verification_requests_are_validated() {
         assert!(
             r.json["error"]["hint"]
                 .as_str()
-                .is_some_and(|h| h.contains("POST /v1/proofs/app-verification")
+                .is_some_and(|h| h.contains("POST /proofs/app-verification")
                     && h.contains("receiving_app")),
             "{}",
             r.json
@@ -195,7 +195,7 @@ async fn the_app_verification_page_works_for_the_app_and_its_owner() {
     let owner = w.ctx.carbon().await;
     let stranger = w.ctx.carbon().await;
     let (commit, commit_secret) = w.ctx.app_owned("commit", Some(&owner.uuid)).await;
-    let path = format!("/v1/apps/{}/proofs/app-verification", commit.app_id);
+    let path = format!("/apps/{}/proofs/app-verification", commit.app_id);
     let body = json!({"receiving_app": w.briefcase.app_id, "scopes": ["ping"]});
 
     // The owner, with the account site's session cookie.
@@ -264,7 +264,7 @@ async fn the_app_verification_page_works_for_the_app_and_its_owner() {
     );
     // The developer platform token can't act for the owner outside the app's routes.
     let r = w
-        .call(Req::get("/v1/me/proofs").bearer(&dev.access_token))
+        .call(Req::get("/me/proofs").bearer(&dev.access_token))
         .await;
     assert_eq!(r.status, 401, "{}", r.json);
     assert_eq!(r.error_code(), Some("token_wrong_audience"));
@@ -366,7 +366,7 @@ async fn the_app_verification_page_works_for_the_app_and_its_owner() {
     // Unknown app.
     let r = w
         .call(
-            Req::post("/v1/apps/no-such-app/proofs/app-verification")
+            Req::post("/apps/no-such-app/proofs/app-verification")
                 .session(&w.ctx.state.settings, &cookie)
                 .json(body),
         )

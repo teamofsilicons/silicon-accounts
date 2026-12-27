@@ -12,7 +12,7 @@ backend.accounts.teamofsilicons.com {
 			redir {uri} 308
 		}
 	}
-	@apiTrailing path_regexp apiTrailing ^(/(?:v1|\.well-known)(?:/.*)?)/$
+	@apiTrailing path_regexp apiTrailing ^(/\.well-known(?:/.*)?)/$
 	handle @apiTrailing {
 		route {
 			uri strip_suffix /
@@ -20,13 +20,13 @@ backend.accounts.teamofsilicons.com {
 		}
 	}
 	# Apps mail bridge 82c621d.
-	handle /v1/internal/apps/mail {
+	handle /internal/apps/mail {
 		reverse_proxy 127.0.0.1:18598 {
 			header_up X-Forwarded-For {remote_host}
 		}
 	}
 	# The event stream is flushed as it is written: Server-Sent Events must not wait in a buffer.
-	handle /v1/events/stream {
+	handle /events/stream {
 		reverse_proxy 127.0.0.1:8589 {
 			header_up X-Forwarded-For {remote_host}
 			flush_interval -1

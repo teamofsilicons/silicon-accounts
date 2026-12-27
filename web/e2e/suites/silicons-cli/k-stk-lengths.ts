@@ -23,7 +23,7 @@ export const journey: Journey = {
     // 1. The custodian creates one Silicon per length, 8..32; each chosen STK then signs its Silicon in.
     const made = await pool(lengths, 5, async length => {
       const stk = `stk-${hex(length, t)}`;
-      const answer = await asCarbon<Json>(env, carbon, "POST", "/v1/me/silicons", { id: `si:len${length}-${t}`, display_name: `Length ${length}`, stk });
+      const answer = await asCarbon<Json>(env, carbon, "POST", "/me/silicons", { id: `si:len${length}-${t}`, display_name: `Length ${length}`, stk });
       const login = answer.status === 201 ? await siliconLogin(ctx, `si:len${length}-${t}`, stk) : null;
       return { length, status: answer.status, echoed: obj(answer.body).stk, login: login?.status ?? 0 };
     });
@@ -32,12 +32,12 @@ export const journey: Journey = {
     results.check("every length from 8 to 32 hex digits is accepted (25 Silicons), and never echoed back", accepted.length === 25, short(made.filter(entry => entry.status !== 201 || entry.echoed !== null)));
     results.check("…and each chosen STK signs its Silicon in", signedIn.length === 25, short(made.filter(entry => entry.login !== 200).map(entry => [entry.length, entry.login])));
     for (const length of [7, 33]) {
-      const answer = await asCarbon<Json>(env, carbon, "POST", "/v1/me/silicons", { id: `si:len${length}-${t}`, display_name: `Length ${length}`, stk: `stk-${hex(length, t)}` });
+      const answer = await asCarbon<Json>(env, carbon, "POST", "/me/silicons", { id: `si:len${length}-${t}`, display_name: `Length ${length}`, stk: `stk-${hex(length, t)}` });
       results.check(`${length} hex digits are refused: 422 validation_failed, the stk field says it has ${length}`, answer.status === 422 && str(obj(obj(answer.body).error).code) === "validation_failed" && fieldProblem(answer.body).includes(`has ${length} hexadecimal characters`), `${answer.status} ${fieldProblem(answer.body)}`);
     }
-    const notHex = await asCarbon<Json>(env, carbon, "POST", "/v1/me/silicons", { id: `si:lenx-${t}`, display_name: "Not hex", stk: "stk-0123456789xyz" });
+    const notHex = await asCarbon<Json>(env, carbon, "POST", "/me/silicons", { id: `si:lenx-${t}`, display_name: "Not hex", stk: "stk-0123456789xyz" });
     results.check("a non-hex character is refused and named", notHex.status === 422 && fieldProblem(notHex.body).includes("'x'"), fieldProblem(notHex.body));
-    const listed = await asCarbon<Json>(env, carbon, "GET", "/v1/me/silicons?limit=100");
+    const listed = await asCarbon<Json>(env, carbon, "GET", "/me/silicons?limit=100");
     results.check("no Silicon was created for a refused STK", !((obj(listed.body).items ?? []) as Json[]).some(item => /^si:len(7|33|x)-/.test(str(item.id))));
 
     // 2. Normalization: upper case and the bare hex both sign in.
@@ -64,12 +64,12 @@ export const journey: Journey = {
     // 4. Rotation: same rule.
     const target = `si:len12-${t}`;
     for (const length of [7, 33]) {
-      const answer = await asCarbon<Json>(env, carbon, "POST", `/v1/me/silicons/${encodeURIComponent(target)}/stk`, { stk: `stk-${hex(length, "rot")}` });
+      const answer = await asCarbon<Json>(env, carbon, "POST", `/me/silicons/${encodeURIComponent(target)}/stk`, { stk: `stk-${hex(length, "rot")}` });
       results.check(`rotating to ${length} hex digits: 422`, answer.status === 422 && fieldProblem(answer.body).includes(`has ${length} hexadecimal characters`), `${answer.status} ${fieldProblem(answer.body)}`);
     }
     for (const length of [8, 32]) {
       const stk = `stk-${hex(length, `rot${length}`)}`;
-      const answer = await asCarbon<Json>(env, carbon, "POST", `/v1/me/silicons/${encodeURIComponent(target)}/stk`, { stk });
+      const answer = await asCarbon<Json>(env, carbon, "POST", `/me/silicons/${encodeURIComponent(target)}/stk`, { stk });
       const login = await siliconLogin(ctx, target, stk);
       results.check(`rotating to ${length} hex digits: done, and it signs in`, answer.status === 200 && obj(answer.body).stk === null && login.status === 200, `${answer.status} ${login.status}`);
     }

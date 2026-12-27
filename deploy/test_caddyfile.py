@@ -74,21 +74,21 @@ class RoutingTests(Running, unittest.TestCase):
                                                 {'127.0.0.1:8589': 'api', '127.0.0.1:18598': 'mail'})
 
     def test_every_path_is_the_api(self):
-        for path in ['/v1', '/v1/session', '/v1/events/stream', '/v1/oauth/callback/google', '/openapi.json', '/readyz', '/healthz',
+        for path in ['/', '/session', '/events/stream', '/oauth/callback/google', '/openapi.json', '/readyz', '/healthz',
                      '/.well-known/jwks.json', '/.well-known/openid-configuration', '/', '/sign-in', '/sdk/v1.js']:
             _, body = self.get(path)
             self.assertEqual(body, f'api {path}|{COOKIES}|Bearer SECRET4|127.0.0.1|203.0.113.7|SECRET5', path)
 
     def test_mail_goes_to_the_bridge(self):
-        self.assertTrue(self.get('/v1/internal/apps/mail')[1].startswith('mail /v1/internal/apps/mail|'))
+        self.assertTrue(self.get('/internal/apps/mail')[1].startswith('mail /internal/apps/mail|'))
 
     def test_no_page_address_is_answered_here(self):
         self.assertNotIn('vercel', SOURCE.split('\n{\n', 1)[1])
         self.assertNotRegex(SOURCE, r'(?m)^accounts\.teamofsilicons\.com')
 
     def test_repeated_and_trailing_slashes_redirect(self):
-        for path, to in [('/v1/meta/', '/v1/meta'), ('/v1/meta/?a=1&b=2', '/v1/meta?a=1&b=2'), ('/v1/', '/v1'), ('/v1/events/stream/', '/v1/events/stream'),
-                         ('/.well-known/openid-configuration/', '/.well-known/openid-configuration'), ('//v1/meta', '/v1/meta'), ('//sign-in?x=//y', '/sign-in?x=//y')]:
+        for path, to in [('/meta/', '/meta'), ('/meta/?a=1&b=2', '/meta?a=1&b=2'), ('/', '/'), ('/events/stream/', '/events/stream'),
+                         ('/.well-known/openid-configuration/', '/.well-known/openid-configuration'), ('//meta', '/meta'), ('//sign-in?x=//y', '/sign-in?x=//y')]:
             response, _ = self.get(path)
             self.assertEqual((response.status, response.getheader('Location')), (308, to), path)
 
@@ -102,8 +102,8 @@ class MovingTests(Running, unittest.TestCase):
                                                 {'127.0.0.1:8589': 'api', '127.0.0.1:18598': 'mail', 'https://silicon-accounts-web.vercel.app': 'site'})
 
     def test_the_pages_calls_reach_the_api_whole(self):
-        for path, there in [('/api/v1/session', '/v1/session'), ('/api/v1/auth/start?x=1', '/v1/auth/start?x=1'), ('/v1/me', '/v1/me'),
-                            ('/v1/oauth/callback/apple', '/v1/oauth/callback/apple'), ('/.well-known/openid-configuration', '/.well-known/openid-configuration')]:
+        for path, there in [('/api/session', '/session'), ('/api/auth/start?x=1', '/auth/start?x=1'), ('/api/me', '/me'),
+                            ('/api/oauth/callback/apple', '/oauth/callback/apple'), ('/.well-known/openid-configuration', '/.well-known/openid-configuration')]:
             self.assertTrue(self.get(path)[1].startswith(f'api {there}|{COOKIES}|Bearer SECRET4|127.0.0.1|'), path)
 
     def test_pages_come_from_the_site_without_cookie_values(self):

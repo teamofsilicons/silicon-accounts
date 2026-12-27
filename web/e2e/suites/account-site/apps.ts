@@ -68,7 +68,7 @@ const apps: Journey = {
     results.check("Briefcase received the email and no timezone; Commit received both", briefcase.account?.email === carbon.email && briefcase.account?.timezone === undefined && commit.account?.email === carbon.email && typeof commit.account?.timezone === "string", `briefcase ${JSON.stringify({ email: briefcase.account?.email, timezone: briefcase.account?.timezone })}; commit ${JSON.stringify({ email: commit.account?.email, timezone: commit.account?.timezone })}`);
     const me = await getMe(probe);
 
-    const list = async () => (await call<{ items: MyApp[] }>(probe, "/v1/me/apps")).body.items;
+    const list = async () => (await call<{ items: MyApp[] }>(probe, "/me/apps")).body.items;
     const started = Date.now();
     await page.goto(`${env.site}/apps`);
     const withAccess = yourApps(page);
@@ -99,7 +99,7 @@ const apps: Journey = {
     const briefcaseRow = await userBaseRow(ctx, "briefcase", uuid);
     results.check("the apps' user bases agree: Commit sees the email and the timezone, Briefcase the email only", commitRow.row?.email === carbon.email && commitRow.row?.timezone === me.timezone && briefcaseRow.row?.email === carbon.email && !briefcaseRow.row?.timezone, `commit ${commitRow.status} ${JSON.stringify({ email: commitRow.row?.email, timezone: commitRow.row?.timezone })}; briefcase ${briefcaseRow.status} ${JSON.stringify({ email: briefcaseRow.row?.email, timezone: briefcaseRow.row?.timezone })}`);
     const beforeZone = { commit: (await inbox(env, "commit")).last_seq };
-    const zoned = await call(probe, "/v1/me", { method: "PATCH", json: { timezone: "America/Sao_Paulo" } });
+    const zoned = await call(probe, "/me", { method: "PATCH", json: { timezone: "America/Sao_Paulo" } });
     const zoneEvent = await waitEvent(env, "commit", "account.updated", uuid, { after: beforeZone.commit });
     const zoneData = zoneEvent?.payload.data as { changed?: string[]; account?: { timezone?: string } } | undefined;
     results.check("a timezone change tells Commit (account.updated, changed [timezone], the new zone) and nothing goes to Briefcase", zoned.status === 200 && JSON.stringify(zoneData?.changed) === '["timezone"]' && zoneData?.account?.timezone === "America/Sao_Paulo" && (await queuedEvents(env, "briefcase", uuid, "account.updated", "and payload->'data'->'changed' ? 'timezone'")) === 0, `${zoned.status} ${JSON.stringify(zoneData ?? null).slice(0, 200)}`);
@@ -107,12 +107,12 @@ const apps: Journey = {
     await page.getByRole("heading", { name: "What it can see about you" }).waitFor({ timeout: 30_000 });
     const shownZone = await until(async () => textOf(page).catch(() => ""), text => text.includes(timezoneLabel("America/Sao_Paulo")), 10_000);
     results.check("…and Commit's page shows the new timezone", shownZone.includes(timezoneLabel("America/Sao_Paulo")), shownZone.slice(0, 300));
-    const zoneBack = await call(probe, "/v1/me", { method: "PATCH", json: { timezone: me.timezone } });
+    const zoneBack = await call(probe, "/me", { method: "PATCH", json: { timezone: me.timezone } });
     results.check("setup: the timezone is back", zoneBack.status === 200);
 
     // Remove Briefcase's access.
     const before = (await inbox(env, "briefcase")).last_seq;
-    const removeSent = requestSent(page, "DELETE", "/v1/me/apps/briefcase");
+    const removeSent = requestSent(page, "DELETE", "/me/apps/briefcase");
     await removeOnPage(page, env.site, "briefcase");
     const event = await waitEvent(env, "briefcase", "membership.access_removed", uuid, { after: before });
     results.metric("remove-access DELETE sent → Briefcase received membership.access_removed", deliveredAfter(event, await removeSent));
@@ -120,7 +120,7 @@ const apps: Journey = {
     const refresh = await appRefresh(env, "briefcase", uuid);
     results.check("Briefcase's refresh token no longer works (invalid_grant)", refresh.status === 400 && refresh.error === "invalid_grant", JSON.stringify(refresh));
     const info = await appUserinfo(env, "briefcase", uuid);
-    results.check("Briefcase's access token no longer works on /v1/userinfo (401)", info.status === 401, String(info.status));
+    results.check("Briefcase's access token no longer works on /userinfo (401)", info.status === 401, String(info.status));
     // The app's own user base keeps the membership as history, without any of the Carbon's data.
     const removedRow = await userBaseRow(ctx, "briefcase", uuid);
     results.check(
@@ -128,20 +128,20 @@ const apps: Journey = {
       removedRow.status === 200 && removedRow.row?.status === "access_removed" && removedRow.row.display_name === "Access removed" && !removedRow.row.email && !removedRow.row.phone && !removedRow.row.dob && !removedRow.row.timezone && removedRow.row.membership_id === `briefcase:${uuid}`,
       `${removedRow.status} ${JSON.stringify({ status: removedRow.row?.status, display_name: removedRow.row?.display_name, email: removedRow.row?.email, phone: removedRow.row?.phone, dob: removedRow.row?.dob, timezone: removedRow.row?.timezone, membership_id: removedRow.row?.membership_id })}`,
     );
-    const byName = await api<{ items?: Array<{ uuid: string }> }>(ctx, `/v1/apps/briefcase/users?q=${encodeURIComponent(me.display_name)}`, { headers: { authorization: appAuth("briefcase") } });
-    const byEmail = await api<{ items?: Array<{ uuid: string }> }>(ctx, `/v1/apps/briefcase/users?q=${encodeURIComponent(carbon.email)}`, { headers: { authorization: appAuth("briefcase") } });
+    const byName = await api<{ items?: Array<{ uuid: string }> }>(ctx, `/apps/briefcase/users?q=${encodeURIComponent(me.display_name)}`, { headers: { authorization: appAuth("briefcase") } });
+    const byEmail = await api<{ items?: Array<{ uuid: string }> }>(ctx, `/apps/briefcase/users?q=${encodeURIComponent(carbon.email)}`, { headers: { authorization: appAuth("briefcase") } });
     results.check("…and its search can't find the Carbon by name or email any more", byName.status === 200 && byEmail.status === 200 && !(byName.body.items ?? []).some(item => item.uuid === uuid) && !(byEmail.body.items ?? []).some(item => item.uuid === uuid), `by name ${byName.status} ${(byName.body.items ?? []).length} rows; by email ${byEmail.status} ${(byEmail.body.items ?? []).length} rows`);
     // The uuid always resolves to the current id (UNDERSTANDING.md "Identifiers"). The lookup answers the account's
     // public identity (docs/reference/api/accounts.md: id, display name, photo), which every app may read whether or
     // not the Carbon signed into it; the detail records what Briefcase still reads there.
-    const lookup = await api<{ id?: string; display_name?: string; pfp_url?: string }>(ctx, `/v1/accounts/${uuid}`, { headers: { authorization: appAuth("briefcase") } });
+    const lookup = await api<{ id?: string; display_name?: string; pfp_url?: string }>(ctx, `/accounts/${uuid}`, { headers: { authorization: appAuth("briefcase") } });
     results.check("Briefcase's lookup of the uuid still resolves the current id", lookup.status === 200 && lookup.body.id === me.id, `${lookup.status} ${JSON.stringify({ id: lookup.body.id, display_name: lookup.body.display_name, pfp_url: lookup.body.pfp_url })}`);
     const commitRefresh = await appRefresh(env, "commit", uuid);
     results.check("Commit's sign-in is untouched (its refresh works)", commitRefresh.status === 200, JSON.stringify(commitRefresh));
     const items = await list();
     const b = items.find(item => item.app.app_id === "briefcase");
     const c = items.find(item => item.app.app_id === "commit");
-    results.check("/v1/me/apps: Briefcase access_removed (with when, no sessions), Commit active", b?.status === "access_removed" && !!b.access_removed_at && b.active_sessions === 0 && c?.status === "active", JSON.stringify({ b: b && { status: b.status, at: b.access_removed_at, sessions: b.active_sessions }, c: c?.status }));
+    results.check("/me/apps: Briefcase access_removed (with when, no sessions), Commit active", b?.status === "access_removed" && !!b.access_removed_at && b.active_sessions === 0 && c?.status === "active", JSON.stringify({ b: b && { status: b.status, at: b.access_removed_at, sessions: b.active_sessions }, c: c?.status }));
 
     // The page: removing goes back to /apps, where Briefcase has left the list for "Access removed".
     await page.waitForURL(url => url.pathname === "/apps", { timeout: 15_000 });
@@ -158,11 +158,11 @@ const apps: Journey = {
     // It hears nothing more: an id change and a name change reach Commit, not Briefcase; its user base stays blank.
     const beforeCommit = (await inbox(env, "commit")).last_seq;
     const newId = `${me.id}-x`;
-    const changed = await call(probe, "/v1/me/id", { method: "POST", json: { id: newId } });
+    const changed = await call(probe, "/me/id", { method: "POST", json: { id: newId } });
     const toCommit = await waitEvent(env, "commit", "account.id_changed", uuid, { after: beforeCommit });
     results.check("after the removal an id change reaches Commit", changed.status === 200 && !!toCommit, `${changed.status}`);
     const updatesBefore = await queuedEvents(env, "briefcase", uuid, "account.updated");
-    const renamed = await call(probe, "/v1/me", { method: "PATCH", json: { display_name: `Renamed After ${uuid}` } });
+    const renamed = await call(probe, "/me", { method: "PATCH", json: { display_name: `Renamed After ${uuid}` } });
     await waitEvent(env, "commit", "account.updated", uuid, { after: beforeCommit });
     const updatesAfter = await queuedEvents(env, "briefcase", uuid, "account.updated");
     results.check("…and nothing is queued for Briefcase (no id change, no profile update)", renamed.status === 200 && (await queuedEvents(env, "briefcase", uuid, "account.id_changed")) === 0 && updatesAfter === updatesBefore, `id changes ${await queuedEvents(env, "briefcase", uuid, "account.id_changed")}, profile updates ${updatesBefore} → ${updatesAfter}`);
@@ -170,13 +170,13 @@ const apps: Journey = {
     results.check("…and Briefcase's user base still shows no name for the Carbon after it changed", stillBlank.row?.display_name === "Access removed" && !stillBlank.row.email, JSON.stringify({ display_name: stillBlank.row?.display_name, email: stillBlank.row?.email }));
 
     // Removing again changes nothing; the site itself, the developer platform and unknown apps are refused.
-    const again = await call(probe, "/v1/me/apps/briefcase", { method: "DELETE" });
+    const again = await call(probe, "/me/apps/briefcase", { method: "DELETE" });
     results.check("removing it again answers 204 and tells Briefcase nothing more", again.status === 204 && (await queuedEvents(env, "briefcase", uuid, "membership.access_removed")) === 1, `${again.status}`);
-    const self = await call(probe, "/v1/me/apps/silicon-accounts", { method: "DELETE" });
+    const self = await call(probe, "/me/apps/silicon-accounts", { method: "DELETE" });
     results.check("Silicon Accounts itself can't lose access (400 first_party_app)", self.status === 400 && codeOf(self.body) === "first_party_app", `${self.status} ${codeOf(self.body)}`);
-    const unknown = await call(probe, "/v1/me/apps/no-such-app", { method: "DELETE" });
+    const unknown = await call(probe, "/me/apps/no-such-app", { method: "DELETE" });
     results.check("an app never signed into is refused (404 membership_not_found)", unknown.status === 404 && codeOf(unknown.body) === "membership_not_found", `${unknown.status} ${codeOf(unknown.body)}`);
-    const neverSigned = await call(probe, "/v1/me/apps/waveform", { method: "DELETE" });
+    const neverSigned = await call(probe, "/me/apps/waveform", { method: "DELETE" });
     results.check("…so is a real app this Carbon never signed into", neverSigned.status === 404 && codeOf(neverSigned.body) === "membership_not_found", `${neverSigned.status} ${codeOf(neverSigned.body)}`);
 
     // Signing in again asks to share again (nothing is granted after a removal), and gives the access back.
@@ -198,11 +198,11 @@ const apps: Journey = {
     // An app that imported the Carbon (Legacy CRM's import of its old records matched the email) is listed too: it
     // holds data about the Carbon, so its access can be removed like any other's.
     const crm = appName("legacy-crm");
-    const imported = await api<{ job?: { id: string } }>(ctx, "/v1/apps/legacy-crm/imports", { method: "POST", json: { rows: [{ email: carbon.email, external_id: `crm-${uuid}`, display_name: "Imported Name" }], options: {} }, headers: { authorization: appAuth("legacy-crm"), "idempotency-key": `acct-apps-${uuid}` } });
-    const job = await until(async () => (await api<{ job?: { status: string; counts?: Record<string, number> } }>(ctx, `/v1/apps/legacy-crm/imports/${imported.body.job?.id}`, { headers: { authorization: appAuth("legacy-crm") } })).body.job, value => value?.status === "completed" || value?.status === "failed", 20_000, 300);
+    const imported = await api<{ job?: { id: string } }>(ctx, "/apps/legacy-crm/imports", { method: "POST", json: { rows: [{ email: carbon.email, external_id: `crm-${uuid}`, display_name: "Imported Name" }], options: {} }, headers: { authorization: appAuth("legacy-crm"), "idempotency-key": `acct-apps-${uuid}` } });
+    const job = await until(async () => (await api<{ job?: { status: string; counts?: Record<string, number> } }>(ctx, `/apps/legacy-crm/imports/${imported.body.job?.id}`, { headers: { authorization: appAuth("legacy-crm") } })).body.job, value => value?.status === "completed" || value?.status === "failed", 20_000, 300);
     results.check("setup: Legacy CRM's import matched the Carbon's email", imported.status === 202 && job?.status === "completed" && job.counts?.matched === 1, `${imported.status} ${JSON.stringify(job)}`);
     const crmItem = (await list()).find(item => item.app.app_id === "legacy-crm");
-    results.check("/v1/me/apps lists Legacy CRM as imported (never signed in)", crmItem?.status === "imported" && crmItem.last_signed_in_at === null, JSON.stringify(crmItem && { status: crmItem.status, last: crmItem.last_signed_in_at }));
+    results.check("/me/apps lists Legacy CRM as imported (never signed in)", crmItem?.status === "imported" && crmItem.last_signed_in_at === null, JSON.stringify(crmItem && { status: crmItem.status, last: crmItem.last_signed_in_at }));
     await page.reload();
     await withAccess.waitFor({ timeout: 30_000 });
     await sleep(800);
@@ -222,7 +222,7 @@ const apps: Journey = {
 
     const refused = (await inbox(env, "briefcase")).rejected.length + (await inbox(env, "commit")).rejected.length - refusedAtStart;
     results.check("no webhook delivery was refused by the apps' signature checks", refused === 0, String(refused));
-    const titles = (await call<{ items: Array<{ title: string }> }>(probe, "/v1/me/history?kind=app_access&limit=50")).body.items.map(item => item.title);
+    const titles = (await call<{ items: Array<{ title: string }> }>(probe, "/me/history?kind=app_access&limit=50")).body.items.map(item => item.title);
     results.check("history: started using each app, the import, and the removals", titles.includes("Removed Briefcase's access") && titles.includes("Started using Briefcase") && titles.includes("Started using Commit") && titles.includes(`${crm} imported your account from its existing records`) && titles.includes(`Removed ${crm}'s access`), titles.join(" | "));
     await carbon.context.close();
   },

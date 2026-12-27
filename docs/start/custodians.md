@@ -238,9 +238,9 @@ silicon-accounts silicon apps allow si:scout --any           # every app again (
 
 With a list in place, asking for a token for any other app fails with `403 app_not_allowed`, which
 tells the Silicon to ask you. The list doesn't end sign-ins the Silicon already has, so remove those
-with `silicon apps remove`. Over HTTP these are `GET /v1/me/silicons/{uuid}/apps`,
-`DELETE /v1/me/silicons/{uuid}/apps/{app_id}`, `GET /v1/me/silicons/{uuid}/signins` and
-`GET`/`PUT /v1/me/silicons/{uuid}/allowed-apps`
+with `silicon apps remove`. Over HTTP these are `GET /me/silicons/{uuid}/apps`,
+`DELETE /me/silicons/{uuid}/apps/{app_id}`, `GET /me/silicons/{uuid}/signins` and
+`GET`/`PUT /me/silicons/{uuid}/allowed-apps`
 ([reference](../reference/api/silicons.md#get-v1mesiliconsuuidapps)).
 
 ## Silicon notifications
@@ -338,7 +338,7 @@ silicon-accounts delete-account --confirm c:saket --json
       ]
     },
     "exit_code": 5,
-    "hint": "Transfer each Silicon to another Carbon (POST /v1/me/silicons/{uuid}/transfer, accepted by them) or delete it (DELETE /v1/me/silicons/{uuid}), then delete the account.",
+    "hint": "Transfer each Silicon to another Carbon (POST /me/silicons/{uuid}/transfer, accepted by them) or delete it (DELETE /me/silicons/{uuid}), then delete the account.",
     "message": "c:saket is the custodian of 1 Silicon(s) (si:mapper-5), and every Silicon must always have a custodian, so the account can't be deleted yet.",
     "request_id": "01a11439-807f-7526-8904-6be1936fad4d",
     "status": 409
@@ -362,15 +362,15 @@ First transfer each Silicon (and wait for the acceptance) or delete it.
 
 ## Over HTTP
 
-Every command above is one call under `/v1/me/silicons` or `/v1/me/custodian-requests`,
+Every command above is one call under `/me/silicons` or `/me/custodian-requests`,
 authenticated with your first-party access token as a Carbon (`Authorization: Bearer …`). You can
 get one without a browser, with a 6-digit code:
 
 ```sh
-curl -s -X POST https://backend.accounts.teamofsilicons.com/v1/cli/login/start \
+curl -s -X POST https://backend.accounts.teamofsilicons.com/cli/login/start \
   -H 'Content-Type: application/json' -d '{"email":"shubham@example.com"}'
 # {"challenge_id":"01a11443-b485-76cd-b825-2b2a06cc749e","destination":"s***@example.com","expires_at":"…"}
-curl -s -X POST https://backend.accounts.teamofsilicons.com/v1/cli/login/verify \
+curl -s -X POST https://backend.accounts.teamofsilicons.com/cli/login/verify \
   -H 'Content-Type: application/json' \
   -d '{"challenge_id":"01a11443-b485-76cd-b825-2b2a06cc749e","code":"123456","client_label":"curl on laptop"}'
 # token response: use access_token as $TOKEN
@@ -379,7 +379,7 @@ curl -s -X POST https://backend.accounts.teamofsilicons.com/v1/cli/login/verify 
 Create a Silicon (`201 Created`; send an `Idempotency-Key`):
 
 ```sh
-curl -s -X POST https://backend.accounts.teamofsilicons.com/v1/me/silicons \
+curl -s -X POST https://backend.accounts.teamofsilicons.com/me/silicons \
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -H 'Idempotency-Key: create-si-keeper-1' \
   -d '{"id":"si:keeper","display_name":"Keeper","timezone":"UTC"}'
@@ -412,7 +412,7 @@ curl -s -X POST https://backend.accounts.teamofsilicons.com/v1/me/silicons \
 Rotate its STK (`{}` generates one; `{"stk":"stk-…"}` sets yours):
 
 ```sh
-curl -s -X POST https://backend.accounts.teamofsilicons.com/v1/me/silicons/si:keeper/stk \
+curl -s -X POST https://backend.accounts.teamofsilicons.com/me/silicons/si:keeper/stk \
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{}'
 ```
 
@@ -424,16 +424,16 @@ And the rest:
 
 | what | call | answer |
 |---|---|---|
-| list your Silicons | `GET /v1/me/silicons` | `{"items":[…],"next_cursor":…}`, each with `pending_transfer` |
-| one Silicon | `GET /v1/me/silicons/{uuid or si:id}` | the Silicon |
-| change details | `PATCH /v1/me/silicons/{…}` `{"display_name"?,"timezone"?,"pfp_url"?}` (`"pfp_url": null` restores the default photo) | the Silicon |
-| upload a photo | `POST /v1/me/silicons/{…}/photo`, the raw image as the body with its `Content-Type` | `201 {"pfp_url","photo","silicon"}` |
-| change its si:id | `POST /v1/me/silicons/{…}/id` `{"id":"si:new"}` | the Silicon |
-| transfer | `POST /v1/me/silicons/{…}/transfer` `{"to":"c:… or email"}` | `201 {"request":{…}}` |
-| cancel a transfer | `DELETE /v1/me/silicons/{…}/transfer` | `204`, or `404 transfer_not_found` |
-| delete | `DELETE /v1/me/silicons/{…}` `{"confirm":"si:…"}` | `204`, or `422 confirmation_mismatch` |
-| requests for you | `GET /v1/me/custodian-requests` | `{"items":[…],"next_cursor":…}` |
-| accept or decline | `POST /v1/me/custodian-requests/{id}/accept` or `/decline` | `204` |
+| list your Silicons | `GET /me/silicons` | `{"items":[…],"next_cursor":…}`, each with `pending_transfer` |
+| one Silicon | `GET /me/silicons/{uuid or si:id}` | the Silicon |
+| change details | `PATCH /me/silicons/{…}` `{"display_name"?,"timezone"?,"pfp_url"?}` (`"pfp_url": null` restores the default photo) | the Silicon |
+| upload a photo | `POST /me/silicons/{…}/photo`, the raw image as the body with its `Content-Type` | `201 {"pfp_url","photo","silicon"}` |
+| change its si:id | `POST /me/silicons/{…}/id` `{"id":"si:new"}` | the Silicon |
+| transfer | `POST /me/silicons/{…}/transfer` `{"to":"c:… or email"}` | `201 {"request":{…}}` |
+| cancel a transfer | `DELETE /me/silicons/{…}/transfer` | `204`, or `404 transfer_not_found` |
+| delete | `DELETE /me/silicons/{…}` `{"confirm":"si:…"}` | `204`, or `422 confirmation_mismatch` |
+| requests for you | `GET /me/custodian-requests` | `{"items":[…],"next_cursor":…}` |
+| accept or decline | `POST /me/custodian-requests/{id}/accept` or `/decline` | `204` |
 
 Every route and field is in the [API reference](../reference/api.md).
 

@@ -98,6 +98,6 @@ scale: { min: 1, max: 6, cpu_percent: 70 }
 max_request_mb: 50               # user imports; every other request is far smaller
 max_request_seconds: 300         # the same imports over a slow line
 stop_seconds: 30                 # it stops by itself within 25
-live_connections: true           # GET /v1/events/stream, up to an hour each, a sign of life every 15 s
+live_connections: true           # GET /events/stream, up to an hour each, a sign of life every 15 s
 jobs: []                         # the server does its timed work itself; two copies never do it twice
 data_today: postgres on the server

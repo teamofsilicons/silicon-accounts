@@ -7,9 +7,9 @@
  * and comes back here with the code. An app's tool is shown in the app's own look (its branding, logo and name, with
  * "Powered by Silicon Accounts"); the silicon-accounts CLI's sign-in in the Silicon Accounts look.
  *
- *   GET  /v1/device/{user_code}           what is asking (client label, the app and its scopes, times, status)
- *   POST /v1/device/{user_code}/approve   the CLI's next poll receives tokens for this Carbon
- *   POST /v1/device/{user_code}/deny      the CLI's next poll gets access_denied
+ *   GET  /device/{user_code}           what is asking (client label, the app and its scopes, times, status)
+ *   POST /device/{user_code}/approve   the CLI's next poll receives tokens for this Carbon
+ *   POST /device/{user_code}/deny      the CLI's next poll gets access_denied
  */
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";

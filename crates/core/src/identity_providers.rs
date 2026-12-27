@@ -14,9 +14,9 @@
 //!   accepted as a generic issuer and then fail at every sign-in.
 //!
 //! A provider is recognised from the issuer alone ([`detect`]), so the API needs no new field:
-//! `POST /v1/silicons/{id}/federations` takes the same `issuer`, `audience` and `conditions`
+//! `POST /silicons/{id}/federations` takes the same `issuer`, `audience` and `conditions`
 //! for every issuer, and the trust it returns says which provider it is (`provider`).
-//! `GET /v1/federation/providers` lists them.
+//! `GET /federation/providers` lists them.
 //!
 //! What each entry says about a provider's tokens comes from that provider's documentation
 //! (linked in the docs page each entry names), not from live tokens of every kind.
@@ -183,7 +183,7 @@ pub const PROVIDERS: &[Provider] = &[
 ];
 
 impl Provider {
-    /// The provider as `GET /v1/federation/providers` shows it.
+    /// The provider as `GET /federation/providers` shows it.
     pub fn view(&self, docs_url: &str) -> Value {
         json!({
             "id": self.id,

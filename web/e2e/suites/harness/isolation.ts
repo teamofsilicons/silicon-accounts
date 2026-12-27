@@ -13,11 +13,11 @@ export const journey: Journey = {
   async run(ctx) {
     const { env, results, browser } = ctx;
 
-    // The site is this stack's own build: its /api/v1 reaches this stack's accounts-api (each stack's public URL is
+    // The site is this stack's own build: its /api reaches this stack's accounts-api (each stack's public URL is
     // its own site, so another stack's API would answer with another URL).
-    const viaSite = await json<{ public_url?: string }>(`${env.site}/api/v1/meta`);
-    const direct = await json<{ public_url?: string }>(`${env.api}/v1/meta`);
-    results.check("the site's /api/v1 reaches this stack's accounts-api", viaSite.body.public_url === env.site && direct.body.public_url === env.site, `site → ${viaSite.body.public_url}, api → ${direct.body.public_url}`);
+    const viaSite = await json<{ public_url?: string }>(`${env.site}/api/meta`);
+    const direct = await json<{ public_url?: string }>(`${env.api}/meta`);
+    results.check("the site's /api reaches this stack's accounts-api", viaSite.body.public_url === env.site && direct.body.public_url === env.site, `site → ${viaSite.body.public_url}, api → ${direct.body.public_url}`);
     const [[database] = []] = await sql(env, "select current_database()");
     results.check("sql() reaches the stack's own database", !!database && env.db.endsWith(`/${database}`), String(database));
     const page0 = await fetch(`${env.site}/sign-in`);
@@ -45,7 +45,7 @@ export const journey: Journey = {
     await context.close();
 
     // The journey's own address for direct API calls (lib.ts api()).
-    const answer = await api<{ available?: boolean }>(ctx, `/v1/ids/available?id=c:harness-${tag()}`);
+    const answer = await api<{ available?: boolean }>(ctx, `/ids/available?id=c:harness-${tag()}`);
     const [[hits] = []] = await sql(env, `select count from rate_limits where bucket = 'ids_available:ip:${ctx.ip}'`);
     results.check("api() calls reach accounts-api from the journey's own address", answer.status === 200 && Number(hits) >= 1, `${answer.status}, ${hits ?? 0} hit(s) for ${ctx.ip}`);
   },

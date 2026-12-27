@@ -57,7 +57,7 @@ async fn existing_tokens_history_and_encrypted_retries_survive_the_rename() {
             .fetch_one(&ctx.state.db)
             .await
             .unwrap();
-    let old_scope = format!("app:{} POST /v1/proofs/ata", issuer.app_id);
+    let old_scope = format!("app:{} POST /proofs/ata", issuer.app_id);
     let body =
         json!({"kind":"ata","proof_token":fixtures[0].2,"proof_refresh_token":fixtures[0].3});
     let sealed = idempotency::seal(ctx.state.keyring(), &old_scope, "retry", &body).unwrap();
@@ -77,7 +77,7 @@ async fn existing_tokens_history_and_encrypted_retries_survive_the_rename() {
             .await
             .unwrap();
     assert_eq!(original, after);
-    let new_scope = format!("app:{} POST /v1/proofs/app-verification", issuer.app_id);
+    let new_scope = format!("app:{} POST /proofs/app-verification", issuer.app_id);
     let stored: Value =
         sqlx::query_scalar("select response from idempotency_keys where scope=$1 and key='retry'")
             .bind(&new_scope)
@@ -92,7 +92,7 @@ async fn existing_tokens_history_and_encrypted_retries_survive_the_rename() {
         let result = ctx
             .call(
                 accounts_proofs::router(),
-                Req::post("/v1/proofs/verify")
+                Req::post("/proofs/verify")
                     .basic(&receiver.app_id, &receiver_secret)
                     .json(json!({"proof_token":access})),
             )
@@ -110,7 +110,7 @@ async fn existing_tokens_history_and_encrypted_retries_survive_the_rename() {
         let result = ctx
             .call(
                 accounts_proofs::router(),
-                Req::post("/v1/proofs/refresh")
+                Req::post("/proofs/refresh")
                     .basic(&issuer.app_id, &secret)
                     .json(json!({"proof_refresh_token":refresh})),
             )

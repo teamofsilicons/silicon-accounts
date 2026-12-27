@@ -29,7 +29,7 @@ async fn submission_durably_records_reason_and_both_fixed_notifications_once() {
         .tokens_for(&app.owner, "developer", &[Scope::Profile])
         .await
         .access_token;
-    let path = format!("/v1/apps/{}/account-verification-request", app.app_id);
+    let path = format!("/apps/{}/account-verification-request", app.app_id);
     let empty = call(&ctx, Req::get(&path).bearer(&token)).await;
     assert_eq!(empty.status, 200);
     assert!(empty.json["request"].is_null());
@@ -147,7 +147,7 @@ async fn first_party_current_management_and_requester_isolation_are_enforced() {
         .tokens_for(&app.owner, "silicon-apps", &[Scope::Profile])
         .await
         .access_token;
-    let path = format!("/v1/apps/{}/account-verification-request", app.app_id);
+    let path = format!("/apps/{}/account-verification-request", app.app_id);
     for request in [
         Req::get(&path),
         Req::get(&path).basic(&app.app_id, &app.secret),
@@ -271,7 +271,7 @@ async fn concurrent_requests_across_apps_do_not_duplicate_notifications() {
         .access_token;
     let futures = (0..8).map(|i| {
         let req = Req::post(&format!(
-            "/v1/apps/{}/account-verification-request",
+            "/apps/{}/account-verification-request",
             if i % 2 == 0 {
                 &app.app_id
             } else {
@@ -303,7 +303,7 @@ async fn validates_reason_and_rolls_back_request_if_second_notification_cannot_q
         .tokens_for(&app.owner, "developer", &[Scope::Profile])
         .await
         .access_token;
-    let path = format!("/v1/apps/{}/account-verification-request", app.app_id);
+    let path = format!("/apps/{}/account-verification-request", app.app_id);
     for reason in [
         " \n\t".to_string(),
         "x".repeat(5001),
@@ -365,7 +365,7 @@ async fn silicon_without_email_can_submit_and_unverified_contact_is_not_disclose
         .tokens_for(&silicon, "developer", &[Scope::Profile])
         .await
         .access_token;
-    let path = format!("/v1/apps/{}/account-verification-request", app.app_id);
+    let path = format!("/apps/{}/account-verification-request", app.app_id);
     let r = call(
         &ctx,
         Req::post(&path)

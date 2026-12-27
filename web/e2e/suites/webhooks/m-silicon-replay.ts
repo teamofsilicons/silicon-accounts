@@ -1,7 +1,7 @@
 /**
  * Replaying a Silicon's own webhook deliveries (UNDERSTANDING "Webhooks": "failed deliveries can be replayed. Silicon
- * webhooks … follow these same rules"), through the API the Silicon (GET /v1/me/webhook/deliveries…, POST
- * /v1/me/webhook/replay) and its custodian (/v1/me/silicons/{uuid}/webhook/…) have:
+ * webhooks … follow these same rules"), through the API the Silicon (GET /me/webhook/deliveries…, POST
+ * /me/webhook/replay) and its custodian (/me/silicons/{uuid}/webhook/…) have:
  *
  * - two silicon.updated deliveries and a test ping fail for good (the sink answers 503, time travel ends their 72 h);
  * - the list (newest first, status filter, cursors, precise errors) and one delivery (its attempts, the exact payload);
@@ -93,8 +93,8 @@ export const journey: Journey = {
     await setInboxSecret(env, sinkA, silicon.webhookSecret);
     results.check("setup: silicon.created reached the Silicon's webhook", !!(await waitEvent(env, sinkA, { type: "silicon.created", uuid: silicon.uuid })));
     const token = await siliconLogin(env, silicon.id, silicon.stk);
-    const own = <T = Json>(method: string, path: string, init: { json?: unknown; idempotencyKey?: string } = {}) => bearerCall<T>(env, token, method, `/v1/me/webhook${path}`, init);
-    const byKeeper = <T = Json>(method: string, path: string, init: { json?: unknown; idempotencyKey?: string; origin?: string | null } = {}) => keeper.visitor.call<T>(method, `/v1/me/silicons/${silicon.uuid}/webhook${path}`, init);
+    const own = <T = Json>(method: string, path: string, init: { json?: unknown; idempotencyKey?: string } = {}) => bearerCall<T>(env, token, method, `/me/webhook${path}`, init);
+    const byKeeper = <T = Json>(method: string, path: string, init: { json?: unknown; idempotencyKey?: string; origin?: string | null } = {}) => keeper.visitor.call<T>(method, `/me/silicons/${silicon.uuid}/webhook${path}`, init);
     const ownDelivery = async (id: string) => must(`the Silicon reads delivery ${id}`, await own<DeliveryDetail>("GET", `/deliveries/${id}`), 200).body;
     const waitOwn = async (id: string, done: (d: DeliveryDetail) => boolean, timeoutMs = 25_000): Promise<DeliveryDetail | null> => {
       let last: DeliveryDetail | null = null;
@@ -115,18 +115,18 @@ export const journey: Journey = {
     const sibling = await createSilicon(keeper, "sibling", { webhookUrl: `${env.apps}/${sinkD}` });
     await setInboxSecret(env, sinkD, sibling.webhookSecret);
     const siblingDelivery = (await storedEvents(env, { target: sibling.uuid, type: "silicon.created" }))[0]?.delivery_id ?? randomUUID();
-    const appDelivery = must("briefcase pings its own webhook", await appCall<{ delivery_id: string }>(env, "briefcase", "POST", "/v1/apps/briefcase/webhook/test"), 202).body.delivery_id;
+    const appDelivery = must("briefcase pings its own webhook", await appCall<{ delivery_id: string }>(env, "briefcase", "POST", "/apps/briefcase/webhook/test"), 202).body.delivery_id;
 
     try {
       // ---- two events and a test ping fail for good -------------------------------------------------------------------
       await setFaults(env, sinkA, 1000, 503);
       let since = Date.now();
-      must("the custodian renames the Silicon", await keeper.visitor.call("PATCH", `/v1/me/silicons/${silicon.uuid}`, { json: { display_name: `WH Replay ${uid()}` } }), 200);
+      must("the custodian renames the Silicon", await keeper.visitor.call("PATCH", `/me/silicons/${silicon.uuid}`, { json: { display_name: `WH Replay ${uid()}` } }), 200);
       const e1 = await latest("silicon.updated", since);
       since = Date.now();
-      must("the Silicon changes its own timezone", await bearerCall(env, token, "PATCH", "/v1/me", { json: { timezone: "Europe/Paris" } }), 200);
+      must("the Silicon changes its own timezone", await bearerCall(env, token, "PATCH", "/me", { json: { timezone: "Europe/Paris" } }), 200);
       const e2 = await latest("silicon.updated", since);
-      const ping = must("the Silicon sends a test ping", await bearerCall<{ event_id: string; delivery_id: string }>(env, token, "POST", "/v1/me/webhook/test"), 202).body;
+      const ping = must("the Silicon sends a test ping", await bearerCall<{ event_id: string; delivery_id: string }>(env, token, "POST", "/me/webhook/test"), 202).body;
       const doomed = [e1.delivery_id, e2.delivery_id, ping.delivery_id];
       for (const id of doomed) await waitAttempts(env, id, 1);
       for (const id of doomed) await ageDelivery(env, id, 72);
@@ -165,14 +165,14 @@ export const journey: Journey = {
       const notFound: string[] = [];
       for (const [label, id] of [["unknown", randomUUID()], ["not a uuid", "nope"], ["another Silicon's", siblingDelivery], ["an app's", appDelivery]] as const) {
         const answer = await own<ErrorBody>("GET", `/deliveries/${id}`);
-        notFound.push(`${label}: ${answer.status} ${codeOf(answer.body)} ${/GET \/v1\/me\/webhook\/deliveries/.test(answer.body.error?.hint ?? "") ? "hint" : "no hint"}`);
+        notFound.push(`${label}: ${answer.status} ${codeOf(answer.body)} ${/GET \/me\/webhook\/deliveries/.test(answer.body.error?.hint ?? "") ? "hint" : "no hint"}`);
       }
       results.check("one delivery: an unknown id, a non-uuid, another Silicon's and an app's delivery are all 404 delivery_not_found, the hint naming the list", notFound.every(line => / 404 delivery_not_found hint$/.test(line)), notFound.join(" | "));
-      const crossed = await appCall<ErrorBody>(env, "briefcase", "GET", `/v1/apps/briefcase/webhook/deliveries/${e1.delivery_id}`);
+      const crossed = await appCall<ErrorBody>(env, "briefcase", "GET", `/apps/briefcase/webhook/deliveries/${e1.delivery_id}`);
       results.check("…and an app can't read the Silicon's delivery through its own route (404)", crossed.status === 404, `${crossed.status} ${codeOf(crossed.body)}`);
 
       // ---- the Silicon moves its webhook, then replays ------------------------------------------------------------------------
-      const moved = must("the Silicon moves its webhook", await bearerCall<{ webhook_url: string; webhook_secret: string }>(env, token, "PUT", "/v1/me/webhook", { json: { url: `${env.apps}/${sinkB}` } }), 200).body;
+      const moved = must("the Silicon moves its webhook", await bearerCall<{ webhook_url: string; webhook_secret: string }>(env, token, "PUT", "/me/webhook", { json: { url: `${env.apps}/${sinkB}` } }), 200).body;
       await setInboxSecret(env, sinkB, moved.webhook_secret);
       const key = randomUUID();
       const replayStarted = Date.now();
@@ -192,8 +192,8 @@ export const journey: Journey = {
       // ---- test pings are never replayed ----------------------------------------------------------------------------------------
       const pingReplay = must("the Silicon replays the failed ping", await own<ReplayAnswer>("POST", "/replay", { json: { delivery_ids: [ping.delivery_id] }, idempotencyKey: randomUUID() }), 200).body;
       results.check(
-        "a failed test ping is not replayed: skipped test_ping (send a new one with POST /v1/me/webhook/test), not_replayable 1",
-        pingReplay.replayed.length === 0 && pingReplay.skipped.length === 1 && pingReplay.skipped[0]?.delivery_id === ping.delivery_id && pingReplay.skipped[0]?.reason === "test_ping" && /POST \/v1\/me\/webhook\/test/.test(pingReplay.skipped[0]?.message ?? "") && pingReplay.not_replayable === 1,
+        "a failed test ping is not replayed: skipped test_ping (send a new one with POST /me/webhook/test), not_replayable 1",
+        pingReplay.replayed.length === 0 && pingReplay.skipped.length === 1 && pingReplay.skipped[0]?.delivery_id === ping.delivery_id && pingReplay.skipped[0]?.reason === "test_ping" && /POST \/me\/webhook\/test/.test(pingReplay.skipped[0]?.message ?? "") && pingReplay.not_replayable === 1,
         short(pingReplay),
       );
 
@@ -208,27 +208,27 @@ export const journey: Journey = {
       results.check("the ping stays failed after both replays", pingAfter.status === "failed" && pingAfter.manual_replays === 0, short({ status: pingAfter.status, manual_replays: pingAfter.manual_replays }));
 
       // ---- who may list and replay ----------------------------------------------------------------------------------------
-      const bySiId = must("the custodian lists by si:id", await keeper.visitor.call<Page>("GET", `/v1/me/silicons/${encodeURIComponent(silicon.id)}/webhook/deliveries?limit=100`), 200).body;
+      const bySiId = must("the custodian lists by si:id", await keeper.visitor.call<Page>("GET", `/me/silicons/${encodeURIComponent(silicon.id)}/webhook/deliveries?limit=100`), 200).body;
       const byUuid = must("the custodian lists by uuid", await byKeeper<Page>("GET", "/deliveries?limit=100"), 200).body;
       results.check("the custodian lists the same deliveries by uuid and by si:id", sameJson(byUuid.items.map(item => item.id), bySiId.items.map(item => item.id)) && byUuid.items.length === 4, `${byUuid.items.length} / ${bySiId.items.length}`);
       const keeperOne = must("the custodian reads e2", await byKeeper<DeliveryDetail>("GET", `/deliveries/${e2.delivery_id}`), 200).body;
       results.check("the custodian reads one delivery with its attempts and payload", keeperOne.event_id === e2.event_id && keeperOne.attempts.length === 3 && sameJson(keeperOne.payload, e2.payload), short({ attempts: keeperOne.attempts.length }));
       const siblingThroughKeeper = await byKeeper<ErrorBody>("GET", `/deliveries/${siblingDelivery}`);
       results.check("the custodian's route for one Silicon does not show another Silicon's delivery (404 delivery_not_found)", siblingThroughKeeper.status === 404 && codeOf(siblingThroughKeeper.body) === "delivery_not_found", `${siblingThroughKeeper.status} ${codeOf(siblingThroughKeeper.body)}`);
-      // A developer-platform token (aud=developer) acts only on GET /v1/me, /v1/session, /v1/me/owned-apps and the owner
+      // A developer-platform token (aud=developer) acts only on GET /me, /session, /me/owned-apps and the owner
       // routes of apps (build spec 06-v2 §2): never on a Silicon's webhook, even for its custodian.
       const keeperDev = await developerToken(ctx, keeper.visitor);
       const refusals = [
-        ["the custodian's developer-platform token lists", await bearerCall<ErrorBody>(env, keeperDev.accessToken, "GET", `/v1/me/silicons/${silicon.uuid}/webhook/deliveries`), 401, "token_wrong_audience"],
-        ["the custodian's developer-platform token replays", await bearerCall<ErrorBody>(env, keeperDev.accessToken, "POST", `/v1/me/silicons/${silicon.uuid}/webhook/replay`, { json: { status: "failed" }, idempotencyKey: randomUUID() }), 401, "token_wrong_audience"],
-        ["a stranger lists", await stranger.visitor.call<ErrorBody>("GET", `/v1/me/silicons/${silicon.uuid}/webhook/deliveries`), 404, "silicon_not_found"],
-        ["a stranger reads one", await stranger.visitor.call<ErrorBody>("GET", `/v1/me/silicons/${silicon.uuid}/webhook/deliveries/${e1.delivery_id}`), 404, "silicon_not_found"],
-        ["a stranger replays", await stranger.visitor.call<ErrorBody>("POST", `/v1/me/silicons/${silicon.uuid}/webhook/replay`, { json: { status: "failed" }, idempotencyKey: randomUUID() }), 404, "silicon_not_found"],
-        ["the Silicon on the custodian's route", await bearerCall<ErrorBody>(env, token, "GET", `/v1/me/silicons/${silicon.uuid}/webhook/deliveries`), 403, "carbon_only"],
-        ["the custodian on the Silicon's route", await keeper.visitor.call<ErrorBody>("GET", "/v1/me/webhook/deliveries"), 403, "silicon_only"],
+        ["the custodian's developer-platform token lists", await bearerCall<ErrorBody>(env, keeperDev.accessToken, "GET", `/me/silicons/${silicon.uuid}/webhook/deliveries`), 401, "token_wrong_audience"],
+        ["the custodian's developer-platform token replays", await bearerCall<ErrorBody>(env, keeperDev.accessToken, "POST", `/me/silicons/${silicon.uuid}/webhook/replay`, { json: { status: "failed" }, idempotencyKey: randomUUID() }), 401, "token_wrong_audience"],
+        ["a stranger lists", await stranger.visitor.call<ErrorBody>("GET", `/me/silicons/${silicon.uuid}/webhook/deliveries`), 404, "silicon_not_found"],
+        ["a stranger reads one", await stranger.visitor.call<ErrorBody>("GET", `/me/silicons/${silicon.uuid}/webhook/deliveries/${e1.delivery_id}`), 404, "silicon_not_found"],
+        ["a stranger replays", await stranger.visitor.call<ErrorBody>("POST", `/me/silicons/${silicon.uuid}/webhook/replay`, { json: { status: "failed" }, idempotencyKey: randomUUID() }), 404, "silicon_not_found"],
+        ["the Silicon on the custodian's route", await bearerCall<ErrorBody>(env, token, "GET", `/me/silicons/${silicon.uuid}/webhook/deliveries`), 403, "carbon_only"],
+        ["the custodian on the Silicon's route", await keeper.visitor.call<ErrorBody>("GET", "/me/webhook/deliveries"), 403, "silicon_only"],
         ["the custodian replays without the site's Origin", await byKeeper<ErrorBody>("POST", "/replay", { json: { delivery_ids: [e1.delivery_id] }, idempotencyKey: randomUUID(), origin: null }), 403, null],
-        ["nobody lists", await publicCall<ErrorBody>(env, "GET", "/v1/me/webhook/deliveries"), 401, null],
-        ["nobody replays", await publicCall<ErrorBody>(env, "POST", "/v1/me/webhook/replay", { json: { status: "failed" } }), 401, null],
+        ["nobody lists", await publicCall<ErrorBody>(env, "GET", "/me/webhook/deliveries"), 401, null],
+        ["nobody replays", await publicCall<ErrorBody>(env, "POST", "/me/webhook/replay", { json: { status: "failed" } }), 401, null],
       ] as const;
       const refusalLines = refusals.map(([label, answer, status, code]) => `${label}: ${answer.status} ${codeOf(answer.body)}${answer.status === status && (code === null || codeOf(answer.body) === code) ? "" : ` (expected ${status} ${code ?? ""})`}`);
       results.check("refused: the custodian's developer-platform token (401 token_wrong_audience), a stranger (404 silicon_not_found), the Silicon on the custodian's routes (403 carbon_only), a Carbon on the Silicon's (403 silicon_only), no Origin (403), nobody (401)", refusalLines.every(line => !line.includes("expected")), refusalLines.join(" | "));
@@ -237,7 +237,7 @@ export const journey: Journey = {
       // ---- what can't be replayed: pending, unknown, foreign ------------------------------------------------------------------
       await setFaults(env, sinkB, 1000, 500);
       since = Date.now();
-      must("the custodian renames the Silicon again", await keeper.visitor.call("PATCH", `/v1/me/silicons/${silicon.uuid}`, { json: { display_name: `WH Replay ${uid()}` } }), 200);
+      must("the custodian renames the Silicon again", await keeper.visitor.call("PATCH", `/me/silicons/${silicon.uuid}`, { json: { display_name: `WH Replay ${uid()}` } }), 200);
       const e3 = await latest("silicon.updated", since);
       await waitAttempts(env, e3.delivery_id, 1);
       const unknown = randomUUID();
@@ -263,7 +263,7 @@ export const journey: Journey = {
       results.check("invalid replay bodies are refused precisely: 422 validation_failed naming the field (an unknown field 4xx)", codes.slice(0, -1).every(code => / 422 validation_failed \S/.test(code)) && /: 4\d\d /.test(codes.at(-1) ?? ""), codes.join(" | "));
 
       // ---- the webhook removed while e3 is pending ---------------------------------------------------------------------------
-      must("the Silicon removes its webhook", await bearerCall(env, token, "DELETE", "/v1/me/webhook"), 204);
+      must("the Silicon removes its webhook", await bearerCall(env, token, "DELETE", "/me/webhook"), 204);
       const rightAfter = (await ownDelivery(e3.delivery_id)).status;
       await retryNow(env, e3.delivery_id);
       await waitAttempts(env, e3.delivery_id, 2);
@@ -275,10 +275,10 @@ export const journey: Journey = {
       const noHookKeeper = await byKeeper<ErrorBody>("POST", "/replay", { json: { status: "failed" }, idempotencyKey: randomUUID() });
       results.check(
         "replay without a webhook: 409 webhook_not_set, each hint naming the caller's own route to set one",
-        noHookOwn.status === 409 && codeOf(noHookOwn.body) === "webhook_not_set" && /PUT \/v1\/me\/webhook\b/.test(noHookOwn.body.error?.hint ?? "") && noHookKeeper.status === 409 && codeOf(noHookKeeper.body) === "webhook_not_set" && (noHookKeeper.body.error?.hint ?? "").includes(`PUT /v1/me/silicons/${silicon.uuid}/webhook`),
+        noHookOwn.status === 409 && codeOf(noHookOwn.body) === "webhook_not_set" && /PUT \/me\/webhook\b/.test(noHookOwn.body.error?.hint ?? "") && noHookKeeper.status === 409 && codeOf(noHookKeeper.body) === "webhook_not_set" && (noHookKeeper.body.error?.hint ?? "").includes(`PUT /me/silicons/${silicon.uuid}/webhook`),
         `${noHookOwn.status} ${short(noHookOwn.body.error?.hint)} | ${noHookKeeper.status} ${short(noHookKeeper.body.error?.hint)}`,
       );
-      const back = must("the custodian sets the webhook again", await keeper.visitor.call<{ webhook_url: string; webhook_secret: string }>("PUT", `/v1/me/silicons/${silicon.uuid}/webhook`, { json: { url: `${env.apps}/${sinkC}` } }), 200).body;
+      const back = must("the custodian sets the webhook again", await keeper.visitor.call<{ webhook_url: string; webhook_secret: string }>("PUT", `/me/silicons/${silicon.uuid}/webhook`, { json: { url: `${env.apps}/${sinkC}` } }), 200).body;
       await setInboxSecret(env, sinkC, back.webhook_secret);
       const r3 = must("the custodian replays e3", await byKeeper<ReplayAnswer>("POST", "/replay", { json: { delivery_ids: [e3.delivery_id] }, idempotencyKey: randomUUID() }), 200).body;
       const arrived3 = await waitEvent(env, sinkC, { event_id: e3.event_id });
@@ -308,23 +308,23 @@ export const journey: Journey = {
       results.check("dedupe: a delivered event replayed again reaches the Silicon's webhook with the same event_id; the receiver records one event, one duplicate, and answered 2xx (delivered)", !!dupe && dupe.deliveries === 2 && dupe.duplicate_count === 1 && (await inboxEvents(env, sinkC, { event_id: e1.event_id })).items.length === 1, short(dupe && { deliveries: dupe.deliveries, duplicates: dupe.duplicate_count }));
 
       // ---- history ---------------------------------------------------------------------------------------------------------------
-      const siliconHistory = must("the Silicon's history", await bearerCall<{ items: HistoryItem[] }>(env, token, "GET", "/v1/me/history?kind=security&limit=100"), 200).body.items.filter(item => item.meta?.action === "silicon.webhook.replayed");
-      const keeperHistory = must("the custodian's history", await keeper.visitor.call<{ items: HistoryItem[] }>("GET", "/v1/me/history?kind=security&limit=100"), 200).body.items.filter(item => item.meta?.action === "silicon.webhook.replayed");
-      const strangerHistory = must("the stranger's history", await stranger.visitor.call<{ items: HistoryItem[] }>("GET", "/v1/me/history?limit=100"), 200).body.items.filter(item => item.meta?.action === "silicon.webhook.replayed");
+      const siliconHistory = must("the Silicon's history", await bearerCall<{ items: HistoryItem[] }>(env, token, "GET", "/me/history?kind=security&limit=100"), 200).body.items.filter(item => item.meta?.action === "silicon.webhook.replayed");
+      const keeperHistory = must("the custodian's history", await keeper.visitor.call<{ items: HistoryItem[] }>("GET", "/me/history?kind=security&limit=100"), 200).body.items.filter(item => item.meta?.action === "silicon.webhook.replayed");
+      const strangerHistory = must("the stranger's history", await stranger.visitor.call<{ items: HistoryItem[] }>("GET", "/me/history?limit=100"), 200).body.items.filter(item => item.meta?.action === "silicon.webhook.replayed");
       const bys = (items: HistoryItem[]) => [...new Set(items.map(item => item.meta?.details?.by))].sort();
       checkEq(results, "history: the Silicon's has its own replays and its custodian's; the custodian's has its own only; the refused stranger's has none", { silicon: bys(siliconHistory), keeper: bys(keeperHistory), stranger: strangerHistory.length }, { silicon: ["custodian", "silicon"], keeper: ["custodian"], stranger: 0 });
 
       // ---- custody moves, and the deliveries with it -----------------------------------------------------------------------------
       const heir = await newCarbon(ctx, "siheir");
-      const transfer = must("transfer the Silicon", await keeper.visitor.call<{ request: { id: string } }>("POST", `/v1/me/silicons/${silicon.uuid}/transfer`, { json: { to: heir.id } }), 201).body.request;
+      const transfer = must("transfer the Silicon", await keeper.visitor.call<{ request: { id: string } }>("POST", `/me/silicons/${silicon.uuid}/transfer`, { json: { to: heir.id } }), 201).body.request;
       since = Date.now();
-      must("the heir accepts", await heir.visitor.call("POST", `/v1/me/custodian-requests/${transfer.id}/accept`), [200, 204]);
+      must("the heir accepts", await heir.visitor.call("POST", `/me/custodian-requests/${transfer.id}/accept`), [200, 204]);
       const changed = await waitEvent(env, sinkC, { type: "silicon.custodian.changed", uuid: silicon.uuid }, 25_000);
       results.check("transfer: the Silicon's webhook gets silicon.custodian.changed", !!changed);
-      const oldList = await keeper.visitor.call<ErrorBody>("GET", `/v1/me/silicons/${silicon.uuid}/webhook/deliveries`);
-      const oldReplay = await keeper.visitor.call<ErrorBody>("POST", `/v1/me/silicons/${silicon.uuid}/webhook/replay`, { json: { status: "failed" }, idempotencyKey: randomUUID() });
+      const oldList = await keeper.visitor.call<ErrorBody>("GET", `/me/silicons/${silicon.uuid}/webhook/deliveries`);
+      const oldReplay = await keeper.visitor.call<ErrorBody>("POST", `/me/silicons/${silicon.uuid}/webhook/replay`, { json: { status: "failed" }, idempotencyKey: randomUUID() });
       results.check("after the transfer the old custodian can neither list nor replay (404 silicon_not_found)", oldList.status === 404 && codeOf(oldList.body) === "silicon_not_found" && oldReplay.status === 404 && codeOf(oldReplay.body) === "silicon_not_found", `${oldList.status} ${codeOf(oldList.body)} | ${oldReplay.status} ${codeOf(oldReplay.body)}`);
-      const heirList = must("the heir lists", await heir.visitor.call<Page>("GET", `/v1/me/silicons/${silicon.uuid}/webhook/deliveries?limit=100`), 200).body.items;
+      const heirList = must("the heir lists", await heir.visitor.call<Page>("GET", `/me/silicons/${silicon.uuid}/webhook/deliveries?limit=100`), 200).body.items;
       results.check("…and the new custodian has them all, the transfer's own event included", [e1, e2, e3].every(row => heirList.some(item => item.id === row.delivery_id)) && heirList.some(item => item.type === "silicon.custodian.changed"), short(heirList.map(item => item.type)));
     } finally {
       for (const sink of [sinkA, sinkB, sinkC]) await setFaults(env, sink, 0).catch(() => undefined);

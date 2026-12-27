@@ -1,4 +1,4 @@
-//! `POST /v1/oauth/introspect` (RFC 7662): is a token of the calling app live right now?
+//! `POST /oauth/introspect` (RFC 7662): is a token of the calling app live right now?
 //!
 //! Needs the app's credentials (the first-party public client can't introspect). Only tokens
 //! issued to the calling app are ever reported active. An access token is active while its
@@ -39,7 +39,7 @@ struct IntrospectParams {
     client_secret: Option<String>,
 }
 
-/// `POST /v1/oauth/introspect`.
+/// `POST /oauth/introspect`.
 pub(crate) async fn introspect(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -66,7 +66,7 @@ async fn handle(
     .await?;
     if client.public {
         return Err(OAuthError::invalid_client(format!(
-            "Token introspection needs the app's own credentials (HTTP Basic, or client_id and client_secret in the body). client_id={} without a secret is a first-party public client, accepted only by its own grants and by /v1/oauth/revoke.",
+            "Token introspection needs the app's own credentials (HTTP Basic, or client_id and client_secret in the body). client_id={} without a secret is a first-party public client, accepted only by its own grants and by /oauth/revoke.",
             client.app.app_id
         )));
     }

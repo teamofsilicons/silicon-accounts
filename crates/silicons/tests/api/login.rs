@@ -1,4 +1,4 @@
-//! `POST /v1/silicons/login`: si:id + STK → first-party tokens.
+//! `POST /silicons/login`: si:id + STK → first-party tokens.
 
 use accounts_core::test_support::{Req, TestContext, call as raw_call};
 use serde_json::{Value, json};
@@ -33,7 +33,7 @@ async fn an_active_silicon_signs_in_and_gets_first_party_tokens() {
     let id = silicon.handle.clone().expect("id");
     let r = call(
         &ctx,
-        Req::post("/v1/silicons/login")
+        Req::post("/silicons/login")
             .header("user-agent", "accounts-cli/0.1")
             .json(json!({"id": id.to_uppercase(), "stk": stk.to_uppercase(), "client_label": " scout on mac\n"})),
     )
@@ -88,7 +88,7 @@ async fn an_active_silicon_signs_in_and_gets_first_party_tokens() {
     let (app, _) = ctx.app("remind").await;
     let slt = call(
         &ctx,
-        Req::post("/v1/me/short-lived-tokens")
+        Req::post("/me/short-lived-tokens")
             .bearer(r.json["access_token"].as_str().expect("jwt"))
             .json(json!({"app_id": app.app_id})),
     )
@@ -197,7 +197,7 @@ async fn a_pending_silicon_with_the_right_stk_is_told_to_wait() {
         r.json["error"]["hint"]
             .as_str()
             .expect("h")
-            .contains("/v1/silicons/requests/")
+            .contains("/silicons/requests/")
     );
     // The wrong STK on a pending Silicon is just invalid credentials.
     let wrong = login(&ctx, id, "stk-ffffffffffff").await;
@@ -259,7 +259,7 @@ async fn declined_expired_and_deleted_silicons_are_told_why() {
     let id = silicon.handle.clone().expect("id");
     let d = call(
         &ctx,
-        Req::delete(&format!("/v1/me/silicons/{}", silicon.uuid))
+        Req::delete(&format!("/me/silicons/{}", silicon.uuid))
             .bearer(&t)
             .json(json!({"confirm": id})),
     )
@@ -274,7 +274,7 @@ async fn declined_expired_and_deleted_silicons_are_told_why() {
     let old = renamed.handle.clone().expect("id");
     let c = call(
         &ctx,
-        Req::post(&format!("/v1/me/silicons/{}/id", renamed.uuid))
+        Req::post(&format!("/me/silicons/{}/id", renamed.uuid))
             .bearer(&t)
             .json(json!({"id": silicon_id("newname")})),
     )
@@ -303,7 +303,7 @@ async fn malformed_input_is_rejected_precisely() {
 
     let r = call(
         &ctx,
-        Req::post("/v1/silicons/login").json(json!({"id": "si:scout"})),
+        Req::post("/silicons/login").json(json!({"id": "si:scout"})),
     )
     .await;
     assert_eq!(r.status, 422);
@@ -311,7 +311,7 @@ async fn malformed_input_is_rejected_precisely() {
 
     let r = call(
         &ctx,
-        Req::post("/v1/silicons/login")
+        Req::post("/silicons/login")
             .json(json!({"id": "si:scout", "stk": "stk-0123456789ab", "app_id": "x"})),
     )
     .await;
@@ -343,7 +343,7 @@ async fn a_rotation_kills_the_old_stk_at_once() {
     assert_eq!(first.status, 200);
     let rotated = call(
         &ctx,
-        Req::post(&format!("/v1/me/silicons/{}/stk", silicon.uuid))
+        Req::post(&format!("/me/silicons/{}/stk", silicon.uuid))
             .bearer(&t)
             .json(json!({})),
     )
@@ -356,7 +356,7 @@ async fn a_rotation_kills_the_old_stk_at_once() {
     let old_session = first.json["access_token"].as_str().expect("jwt");
     let r = call(
         &ctx,
-        Req::post("/v1/me/notifications/ting")
+        Req::post("/me/notifications/ting")
             .bearer(old_session)
             .json(json!({"url": "http://127.0.0.1:8593/hooks/x"})),
     )
@@ -379,7 +379,7 @@ async fn parallel_guesses_get_no_more_than_ten_checks() {
         tasks.push(tokio::spawn(async move {
             let r = raw_call(
                 router().with_state(state),
-                Req::post("/v1/silicons/login")
+                Req::post("/silicons/login")
                     .json(json!({"id": id, "stk": format!("stk-{i:012x}")})),
             )
             .await;
@@ -414,7 +414,7 @@ async fn ting_enrollment_reads_the_bearer_token_as_sign_in_does() {
     let access = token(&ctx, &silicon).await;
     let r = call(
         &ctx,
-        Req::post("/v1/me/notifications/ting")
+        Req::post("/me/notifications/ting")
             .header("authorization", &format!("bearer  {access}")),
     )
     .await;
@@ -430,7 +430,7 @@ async fn forty_silicons_sign_in_at_once() {
     for _ in 0..40 {
         let (silicon, stk) = ctx.silicon(&custodian.uuid).await;
         requests
-            .push(Req::post("/v1/silicons/login").json(json!({"id": silicon.handle, "stk": stk})));
+            .push(Req::post("/silicons/login").json(json!({"id": silicon.handle, "stk": stk})));
     }
     let signins: Vec<_> = requests.into_iter().map(|r| spawn_call(&ctx, r)).collect();
     for signin in signins {

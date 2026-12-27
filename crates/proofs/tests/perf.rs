@@ -1,4 +1,4 @@
-//! Latency of `POST /v1/proofs/verify`, measured in-process (router + extractors + the one
+//! Latency of `POST /proofs/verify`, measured in-process (router + extractors + the one
 //! database query; no HTTP stack): 2,000 sequential verifies, then 2,000 more from 100
 //! concurrent callers. Prints p50/p95/p99/max; the asserted bounds are deliberately loose so a
 //! busy machine doesn't fail the build, while the printed numbers are the real result
@@ -73,7 +73,7 @@ async fn verify_latency_sequential_and_concurrent() {
     let t = token(&proof);
     let (bc_id, bc_secret) = (w.briefcase.app_id.clone(), w.briefcase_secret.clone());
     let req = move |t: &str| {
-        Req::post("/v1/proofs/verify")
+        Req::post("/proofs/verify")
             .basic(&bc_id, &bc_secret)
             .json(json!({ "proof_token": t }))
     };

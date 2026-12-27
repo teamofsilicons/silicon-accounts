@@ -23,7 +23,7 @@ const blocked: Journey = {
     const t = tag();
     const keeper = await newCarbon(ctx, "acct-keeper");
     const heir = await newCarbon(ctx, "acct-heir");
-    const make = (id: string, name: string) => call<Created>(keeper.probe, "/v1/me/silicons", { method: "POST", json: { id, display_name: name } });
+    const make = (id: string, name: string) => call<Created>(keeper.probe, "/me/silicons", { method: "POST", json: { id, display_name: name } });
     const a = await make(`si:keep-a-${t}`, `Keep A ${t}`);
     const b = await make(`si:keep-b-${t}`, `Keep B ${t}`);
     const sa = a.body.silicon;
@@ -31,7 +31,7 @@ const blocked: Journey = {
     results.check("setup: the Carbon created two Silicons (custodian of both)", a.status === 201 && b.status === 201 && (await getMe(keeper.probe)).custodian_of === 2, `${a.status} ${b.status}`);
 
     const cookie = (await keeper.context.cookies(env.site)).map(entry => `${entry.name}=${entry.value}`).join("; ");
-    const csrf = await api(ctx, "/v1/me", { method: "DELETE", json: { confirm: keeper.id }, headers: { cookie, origin: "http://evil.example" } });
+    const csrf = await api(ctx, "/me", { method: "DELETE", json: { confirm: keeper.id }, headers: { cookie, origin: "http://evil.example" } });
     results.check("a deletion with the session cookie from a foreign Origin is refused (403 origin_not_allowed)", csrf.status === 403 && codeOf(csrf.body) === "origin_not_allowed" && (await getMe(keeper.probe)).status === "active", `${csrf.status} ${codeOf(csrf.body)}`);
     // Data & privacy (/settings redirects there): the Delete account row.
     const section = keeper.page.getByRole("region", { name: "Delete account" });
@@ -55,21 +55,21 @@ const blocked: Journey = {
     results.check("…and has a Hand Over and a Delete for each", (await box.getByRole("button", { name: `Hand Over Keep A ${t}` }).count()) === 1 && (await box.getByRole("button", { name: `Delete Keep B ${t}` }).count()) === 1);
 
 
-    const refuse = async () => call<{ error?: { details?: { silicons?: Array<{ id: string }> } } }>(keeper.probe, "/v1/me", { method: "DELETE", json: { confirm: keeper.id } });
+    const refuse = async () => call<{ error?: { details?: { silicons?: Array<{ id: string }> } } }>(keeper.probe, "/me", { method: "DELETE", json: { confirm: keeper.id } });
     let refused = await refuse();
     const blockers = (answer: typeof refused) => (answer.body.error?.details?.silicons ?? []).map(item => item.id).sort();
     results.check("the API refuses: 409 custodian_of_silicons naming both", refused.status === 409 && codeOf(refused.body) === "custodian_of_silicons" && JSON.stringify(blockers(refused)) === JSON.stringify([sa?.id, sb?.id].sort()), `${refused.status} ${codeOf(refused.body)} ${JSON.stringify(blockers(refused))}`);
-    const noConfirm = await call(keeper.probe, "/v1/me", { method: "DELETE", json: {} });
-    const wrongConfirm = await call(keeper.probe, "/v1/me", { method: "DELETE", json: { confirm: heir.id } });
+    const noConfirm = await call(keeper.probe, "/me", { method: "DELETE", json: {} });
+    const wrongConfirm = await call(keeper.probe, "/me", { method: "DELETE", json: { confirm: heir.id } });
     results.check("without the confirmation, or with another id, nothing happens (422)", noConfirm.status === 422 && codeOf(noConfirm.body) === "confirmation_required" && wrongConfirm.status === 422 && codeOf(wrongConfirm.body) === "confirmation_mismatch", `${noConfirm.status} ${codeOf(noConfirm.body)} / ${wrongConfirm.status} ${codeOf(wrongConfirm.body)}`);
 
     // One Silicon deleted: still blocked by the other.
-    const deleted = await call(keeper.probe, `/v1/me/silicons/${sa?.uuid}`, { method: "DELETE", json: { confirm: sa?.id } });
+    const deleted = await call(keeper.probe, `/me/silicons/${sa?.uuid}`, { method: "DELETE", json: { confirm: sa?.id } });
     refused = await refuse();
     results.check("after deleting one Silicon it is still blocked by the other", deleted.status === 204 && refused.status === 409 && JSON.stringify(blockers(refused)) === JSON.stringify([sb?.id]), `${deleted.status} ${refused.status} ${JSON.stringify(blockers(refused))}`);
 
     // A transfer that is only pending doesn't unblock it.
-    const transfer = await call(keeper.probe, `/v1/me/silicons/${sb?.uuid}/transfer`, { method: "POST", json: { to: heir.id } });
+    const transfer = await call(keeper.probe, `/me/silicons/${sb?.uuid}/transfer`, { method: "POST", json: { to: heir.id } });
     refused = await refuse();
     results.check("a pending transfer doesn't unblock it (the Silicon still has this custodian)", transfer.status === 201 && refused.status === 409, `${transfer.status} ${refused.status}`);
     await keeper.page.reload();
@@ -78,12 +78,12 @@ const blocked: Journey = {
     results.check("Delete your account now says 1 left: the handover waits for the heir, still blocked", one.includes("1 left before you can delete") && one.includes(`Keep B ${t} is going to`) && (await deleteAccount.isDisabled()), one.slice(0, 300));
 
     // The other Carbon accepts: the Silicon is theirs, and this account can be deleted.
-    const requests = (await call<{ items: Array<{ id: string; silicon: { uuid: string } }> }>(heir.probe, "/v1/me/custodian-requests")).body.items;
+    const requests = (await call<{ items: Array<{ id: string; silicon: { uuid: string } }> }>(heir.probe, "/me/custodian-requests")).body.items;
     const request = requests.find(item => item.silicon.uuid === sb?.uuid);
-    const accepted = await call(heir.probe, `/v1/me/custodian-requests/${request?.id}/accept`, { method: "POST" });
+    const accepted = await call(heir.probe, `/me/custodian-requests/${request?.id}/accept`, { method: "POST" });
     results.check("the other Carbon accepts the transfer", accepted.status === 204 && (await getMe(keeper.probe)).custodian_of === 0 && (await getMe(heir.probe)).custodian_of === 1, `${accepted.status}`);
     // Every custodian change is kept (UNDERSTANDING.md "Custodian", "History"): each Carbon's activity has its side.
-    const custody = async (probe: typeof keeper.probe) => (await call<{ items: Array<{ title: string }> }>(probe, "/v1/me/history?kind=custodian&limit=20")).body.items.map(item => item.title);
+    const custody = async (probe: typeof keeper.probe) => (await call<{ items: Array<{ title: string }> }>(probe, "/me/history?kind=custodian&limit=20")).body.items.map(item => item.title);
     const keeperCustody = await custody(keeper.probe);
     const heirCustody = await custody(heir.probe);
     results.check("the keeper's activity: both Silicons created, the second transferred to the heir", keeperCustody.filter(title => title.startsWith("Created the Silicon ")).length === 2 && keeperCustody.includes(`Created the Silicon ${sb?.id}`) && keeperCustody.includes(`Transferred ${sb?.id} to ${heir.id}`), keeperCustody.join(" | "));
@@ -99,9 +99,9 @@ const blocked: Journey = {
     await shot(env, keeper.page, "acct-delete-02-unblocked", true);
     const open = (await box.innerText()).replace(/\s+/g, " ");
     results.check("Delete your account now says All done, and Delete Account is on", open.includes("All done") && open.includes("No Silicons in your care") && !(await deleteAccount.isDisabled()), open.slice(0, 300));
-    const heirRefused = await call(heir.probe, "/v1/me", { method: "DELETE", json: { confirm: heir.id } });
+    const heirRefused = await call(heir.probe, "/me", { method: "DELETE", json: { confirm: heir.id } });
     results.check("the new custodian is the one blocked now", heirRefused.status === 409 && codeOf(heirRefused.body) === "custodian_of_silicons", `${heirRefused.status}`);
-    const stillWrong = await call(keeper.probe, "/v1/me", { method: "DELETE", json: { confirm: `${keeper.id}x` } });
+    const stillWrong = await call(keeper.probe, "/me", { method: "DELETE", json: { confirm: `${keeper.id}x` } });
     results.check("a wrong confirmation still deletes nothing (422, account active)", stillWrong.status === 422 && (await getMe(keeper.probe)).status === "active", `${stillWrong.status} ${messageOf(stillWrong.body).slice(0, 120)}`);
     await keeper.context.close();
     await heir.context.close();
@@ -115,7 +115,7 @@ const deletion: Journey = {
     const { env, results } = ctx;
     const t = tag();
     // Nothing failing is expected on the walked page: the deletion ends the session itself, so the site leaves without a
-    // sign-out (round 1 found a POST /v1/session/signout answering 401 after every deletion; checked below as well).
+    // sign-out (round 1 found a POST /session/signout answering 401 after every deletion; checked below as well).
     const leaver = await newCarbon(ctx, "acct-leaver");
     const taker = await newCarbon(ctx, "acct-taker");
     const { uuid } = leaver;
@@ -123,7 +123,7 @@ const deletion: Journey = {
       const account = await signIntoApp(env, leaver.page, app);
       results.check(`setup: signed into ${app}`, account?.uuid === uuid);
     }
-    const removed = await call(leaver.probe, "/v1/me/apps/browser", { method: "DELETE" });
+    const removed = await call(leaver.probe, "/me/apps/browser", { method: "DELETE" });
     const proof = (await postJson<{ body?: { proof_token?: string } }>(`${env.apps}/briefcase/actions/issue-user_verification`, { uuid, receiving_app: "commit", scopes: ["files.read"] })).body.body?.proof_token ?? "";
     const second = await signInAgain(ctx, leaver.email, "acct-leaver-2");
     // The developer site too (developers.teamofsilicons.com, the first-party app `developer`): its server holds tokens
@@ -133,17 +133,17 @@ const deletion: Journey = {
     await signInOnDeveloper(env, developer, null, { returnTo: "/llms.txt" });
     const devBefore = await developerApi<{ uuid?: string }>(env, developer, "/me");
     const after = await lastSeq(env);
-    const start = await api<{ challenge_id?: string }>(ctx, "/v1/cli/login/start", { method: "POST", json: { email: leaver.email } });
+    const start = await api<{ challenge_id?: string }>(ctx, "/cli/login/start", { method: "POST", json: { email: leaver.email } });
     const code = await codeFor(env, leaver.email, after);
-    const cliTokens = await api<{ access_token?: string }>(ctx, "/v1/cli/login/verify", { method: "POST", json: { challenge_id: start.body.challenge_id, code, client_label: "leaver terminal" } });
+    const cliTokens = await api<{ access_token?: string }>(ctx, "/cli/login/verify", { method: "POST", json: { challenge_id: start.body.challenge_id, code, client_label: "leaver terminal" } });
     const bearer = { authorization: `Bearer ${cliTokens.body.access_token ?? ""}` };
     // A Silicon that named this Carbon as its custodian and is still waiting for the answer.
     const orphanId = `si:orphan-${t}`;
-    const orphan = await api<{ request?: { id: string }; request_token?: string; silicon?: { uuid: string } }>(ctx, "/v1/silicons", { method: "POST", json: { id: orphanId, display_name: `Orphan ${t}`, custodian: leaver.id } });
+    const orphan = await api<{ request?: { id: string }; request_token?: string; silicon?: { uuid: string } }>(ctx, "/silicons", { method: "POST", json: { id: orphanId, display_name: `Orphan ${t}`, custodian: leaver.id } });
     // Another Carbon is handing a Silicon over to this one, still waiting for the answer.
-    const handed = await call<Created>(taker.probe, "/v1/me/silicons", { method: "POST", json: { id: `si:handover-${t}`, display_name: `Handover ${t}` } });
+    const handed = await call<Created>(taker.probe, "/me/silicons", { method: "POST", json: { id: `si:handover-${t}`, display_name: `Handover ${t}` } });
     const handedUuid = handed.body.silicon?.uuid ?? "";
-    const handover = await call(taker.probe, `/v1/me/silicons/${handedUuid}/transfer`, { method: "POST", json: { to: leaver.id } });
+    const handover = await call(taker.probe, `/me/silicons/${handedUuid}/transfer`, { method: "POST", json: { to: leaver.id } });
     results.check("setup: Browser's access removed, a proof for Commit, a second browser, the CLI, the developer site, a Silicon waiting for this Carbon, another Carbon's Silicon being handed to it", removed.status === 204 && !!proof && cliTokens.status === 200 && devBefore.status === 200 && devBefore.body.uuid === uuid && orphan.status === 201 && handed.status === 201 && handover.status === 201, `${removed.status} ${!!proof} ${cliTokens.status} ${devBefore.status} ${orphan.status} ${handed.status} ${handover.status}`);
     const verifyProof = async () => (await postJson<{ verification?: { valid?: boolean; expires_at?: string | null } }>(`${env.apps}/commit/api/verify-proof`, { proof_token: proof })).body.verification ?? {};
     results.check("setup: the proof verifies before the deletion", (await verifyProof()).valid === true);
@@ -173,12 +173,12 @@ const deletion: Journey = {
     const failing: string[] = [];
     const signouts: string[] = [];
     leaver.page.on("response", response => {
-      if (response.url().startsWith(`${env.site}/api/v1/`) && response.status() >= 400) failing.push(`${response.request().method()} ${new URL(response.url()).pathname} ${response.status()}`);
+      if (response.url().startsWith(`${env.site}/api/`) && response.status() >= 400) failing.push(`${response.request().method()} ${new URL(response.url()).pathname} ${response.status()}`);
     });
     leaver.page.on("request", request => {
-      if (request.url().startsWith(`${env.site}/api/v1/session/signout`)) signouts.push(request.method());
+      if (request.url().startsWith(`${env.site}/api/session/signout`)) signouts.push(request.method());
     });
-    const deleteSent = requestSent(leaver.page, "DELETE", "/v1/me");
+    const deleteSent = requestSent(leaver.page, "DELETE", "/me");
     await button.click();
     // The prototype's "gone" page (/goodbye), naming the CarbonID it was handed in session storage.
     await leaver.page.waitForURL(`${env.site}/goodbye`, { timeout: 20_000 });
@@ -193,9 +193,9 @@ const deletion: Journey = {
     await shot(env, leaver.page, "acct-delete-03-gone");
 
     // Every way in is closed at once.
-    const own = await call(leaver.probe, "/v1/session");
-    const other = await call(second.probe, "/v1/session");
-    const cli = await api(ctx, "/v1/me", { headers: bearer });
+    const own = await call(leaver.probe, "/session");
+    const other = await call(second.probe, "/session");
+    const cli = await api(ctx, "/me", { headers: bearer });
     results.check("this browser, the other browser and the CLI are all signed out (401)", own.status === 401 && other.status === 401 && cli.status === 401, `${own.status} ${other.status} ${cli.status}`);
     const devAfter = await developerApi<{ error?: { code?: string } }>(env, developer, "/me");
     results.check("…and so is the developer site (its next call answers 401)", devAfter.status === 401, `${devAfter.status} ${codeOf(devAfter.body)}`);
@@ -225,16 +225,16 @@ const deletion: Journey = {
     results.check("Briefcase's refresh fails (invalid_grant) and Commit's access token is refused (401)", refresh.status === 400 && refresh.error === "invalid_grant" && info.status === 401, `${JSON.stringify(refresh)} ${info.status}`);
     const verdict = await verifyProof();
     results.check("the proof about the account is no longer valid (exactly {valid:false, expires_at:null})", verdict.valid === false && verdict.expires_at === null, JSON.stringify(verdict));
-    const byUuid = await api(ctx, `/v1/accounts/${uuid}`, { headers: { authorization: appAuth("briefcase") } });
-    const byId = await api(ctx, `/v1/accounts/by-id/${encodeURIComponent(leaver.id)}`, { headers: { authorization: appAuth("briefcase") } });
+    const byUuid = await api(ctx, `/accounts/${uuid}`, { headers: { authorization: appAuth("briefcase") } });
+    const byId = await api(ctx, `/accounts/by-id/${encodeURIComponent(leaver.id)}`, { headers: { authorization: appAuth("briefcase") } });
     results.check("apps can no longer look the account up (404 by uuid and by id)", byUuid.status === 404 && byId.status === 404, `${byUuid.status} ${byId.status}`);
 
     // What is left in the database: a deleted shell after the recovery period.
     const [[status, handle, emails, identities, live] = []] = await sql(env, `select a.status, coalesce(a.handle, 'null'), (select count(*) from account_emails where account_uuid = a.uuid), (select count(*) from identities where account_uuid = a.uuid), (select count(*) from token_families where account_uuid = a.uuid and revoked_at is null) from accounts a where a.uuid = '${uuid}'`);
     results.check("the account is deleted: no id, no emails, no identities, no live tokens", status === "deleted" && handle === "null" && emails === "0" && identities === "0" && live === "0", `${status} ${handle} emails ${emails} identities ${identities} live ${live}`);
-    const available = await api<{ available: boolean }>(ctx, `/v1/ids/available?id=${encodeURIComponent(leaver.id)}`);
+    const available = await api<{ available: boolean }>(ctx, `/ids/available?id=${encodeURIComponent(leaver.id)}`);
     results.check("the CarbonID is available when the recovery period ends", available.body.available === true);
-    const taken = await call(taker.probe, "/v1/me/id", { method: "POST", json: { id: leaver.id } });
+    const taken = await call(taker.probe, "/me/id", { method: "POST", json: { id: leaver.id } });
     results.check("after the 10 days (time travel) another Carbon takes it", taken.status === 200 && (await getMe(taker.probe)).id === leaver.id, `${taken.status} ${codeOf(taken.body)}`);
 
     // The Silicon that was waiting for this Carbon is released and told.
@@ -242,14 +242,14 @@ const deletion: Journey = {
       from webhook_events e join silicon_tings t on t.event_id = e.event_id
       where e.target_kind='silicon' and e.target_id='${orphan.body.silicon?.uuid}' and e.type='silicon.custodian.declined'`);
     results.check("deleting the custodian queues the waiting Silicon's decline notification for Ting", reason === "custodian_account_deleted" && released === "true", `${reason} ${released}`);
-    const status2 = await api<{ status?: string; silicon?: { status?: string; id?: string | null } }>(ctx, `/v1/silicons/requests/${orphan.body.request?.id}`, { headers: { authorization: `Bearer ${orphan.body.request_token}` } });
+    const status2 = await api<{ status?: string; silicon?: { status?: string; id?: string | null } }>(ctx, `/silicons/requests/${orphan.body.request?.id}`, { headers: { authorization: `Bearer ${orphan.body.request_token}` } });
     results.check("its request is closed and the Silicon released", status2.status === 200 && status2.body.status !== "pending" && status2.body.silicon?.status === "deleted", JSON.stringify(status2.body).slice(0, 200));
-    const orphanFree = await api<{ available: boolean }>(ctx, `/v1/ids/available?id=${encodeURIComponent(orphanId)}`);
+    const orphanFree = await api<{ available: boolean }>(ctx, `/ids/available?id=${encodeURIComponent(orphanId)}`);
     results.check("…its si:id is free again at once (it never became active)", orphanFree.body.available === true, JSON.stringify(orphanFree.body));
 
     // The Silicon being handed to it stays with the Carbon handing it over, and that hand-over is closed.
     const [[handoverStatus] = []] = await sql(env, `select status from custodian_requests where silicon_uuid = '${handedUuid}' order by created_at desc limit 1`);
-    const kept = await call<{ custodian?: { uuid?: string } | null; pending_transfer?: unknown }>(taker.probe, `/v1/me/silicons/${handedUuid}`);
+    const kept = await call<{ custodian?: { uuid?: string } | null; pending_transfer?: unknown }>(taker.probe, `/me/silicons/${handedUuid}`);
     const keptBy = kept.body.custodian?.uuid;
     results.check("a Silicon another Carbon was handing to it stays with that Carbon, and the hand-over is closed (no longer pending)", handoverStatus !== undefined && handoverStatus !== "pending" && kept.status === 200 && keptBy === taker.uuid && kept.body.pending_transfer === null && (await getMe(taker.probe)).custodian_of === 1, `request ${handoverStatus}; ${kept.status} custodian ${keptBy} (want ${taker.uuid}), pending_transfer ${JSON.stringify(kept.body.pending_transfer)}`);
 
@@ -278,9 +278,9 @@ const recovery: Journey = {
     const { uuid } = returner;
     const account = await signIntoApp(env, returner.page, "briefcase");
     results.check("setup: signed into briefcase", account?.uuid === uuid);
-    const gone = await call(returner.probe, "/v1/me", { method: "DELETE", json: { confirm: returner.id } });
+    const gone = await call(returner.probe, "/me", { method: "DELETE", json: { confirm: returner.id } });
     const [[archived] = []] = await sql(env, `select status from accounts where uuid = '${uuid}'`);
-    results.check("DELETE /v1/me archives the account", gone.status === 204 && archived === "archived", `${gone.status} ${archived}`);
+    results.check("DELETE /me archives the account", gone.status === 204 && archived === "archived", `${gone.status} ${archived}`);
     const context = await newContext(ctx.browser);
     const page = await context.newPage();
     results.watch(page, "acct-returner-again");

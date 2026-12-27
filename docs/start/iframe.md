@@ -105,7 +105,7 @@ createServer(async (req, res) => {
     if (!started || cookieState !== state || Date.now() - started.startedAt > 60 * 60_000) {
       return text(res, 400, "This sign-in was not started in this browser (or it expired).");
     }
-    const response = await fetch(new URL("/v1/oauth/token", ACCOUNTS_BACKEND_URL), {
+    const response = await fetch(new URL("/oauth/token", ACCOUNTS_BACKEND_URL), {
       method: "POST",
       headers: {
         Authorization: `Basic ${Buffer.from(`${APP_ID}:${APP_SECRET}`).toString("base64")}`,

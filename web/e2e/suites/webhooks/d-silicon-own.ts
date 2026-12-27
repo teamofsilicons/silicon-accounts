@@ -47,7 +47,7 @@ const newSink = (label: string) => `hooks/wh-${label}-${uid()}`;
 async function selfCreate(ctx: Ctx, label: string, custodian: string, sink: string): Promise<SelfCreated> {
   const answer = must(
     "a Silicon creates its own account",
-    await publicCall<SelfCreated>(ctx.env, "POST", "/v1/silicons", {
+    await publicCall<SelfCreated>(ctx.env, "POST", "/silicons", {
       json: { id: `si:wh-${label}-${uid()}`, display_name: `WH ${label}`, custodian, webhook_url: `${ctx.env.apps}/${sink}` },
       idempotencyKey: randomUUID(),
       ip: randomIp(),
@@ -85,7 +85,7 @@ const lifecycle: Journey = {
 
     // ---- the custodian accepts --------------------------------------------------------------------------------------
     let after = await seqOf(ctx, sinkA);
-    must("the guardian accepts", await guardian.visitor.call("POST", `/v1/me/custodian-requests/${created.request.id}/accept`), [200, 204]);
+    must("the guardian accepts", await guardian.visitor.call("POST", `/me/custodian-requests/${created.request.id}/accept`), [200, 204]);
     const accepted = await waitEvent(env, sinkA, { type: "silicon.custodian.accepted", uuid, after });
     const acceptedData = accepted?.payload.data as { uuid?: string; id?: string; request_id?: string; custodian?: Record<string, unknown>; silicon?: Record<string, unknown> } | undefined;
     results.check("silicon.custodian.accepted reached the webhook (signature verified)", !!accepted);
@@ -95,35 +95,35 @@ const lifecycle: Journey = {
     const token = await siliconLogin(env, created.silicon.id, created.stk!);
     after = await seqOf(ctx, sinkA);
     const name = `WH Own ${uid()}`;
-    must("the Silicon renames itself", await bearerCall(env, token, "PATCH", "/v1/me", { json: { display_name: name, timezone: "Europe/Paris" } }), 200);
+    must("the Silicon renames itself", await bearerCall(env, token, "PATCH", "/me", { json: { display_name: name, timezone: "Europe/Paris" } }), 200);
     const updated = await waitEvent(env, sinkA, { type: "silicon.updated", uuid, after });
     const updatedData = updated?.payload.data as { uuid?: string; id?: string; changed?: string[]; silicon?: Record<string, unknown> } | undefined;
     checkEq(results, "silicon.updated (by the Silicon): {uuid, id, changed [display_name, timezone], silicon with both}", { keys: Object.keys(updatedData ?? {}).sort(), uuid: updatedData?.uuid, changed: [...(updatedData?.changed ?? [])].sort(), name: updatedData?.silicon?.display_name, tz: updatedData?.silicon?.timezone }, { keys: ["changed", "id", "silicon", "uuid"], uuid, changed: ["display_name", "timezone"], name, tz: "Europe/Paris" });
     after = await seqOf(ctx, sinkA);
     const newId = `si:wh-own2-${uid()}`;
-    must("the Silicon changes its own si:id", await bearerCall(env, token, "POST", "/v1/me/id", { json: { id: newId } }), 200);
+    must("the Silicon changes its own si:id", await bearerCall(env, token, "POST", "/me/id", { json: { id: newId } }), 200);
     const renamed = await waitEvent(env, sinkA, { type: "silicon.id_changed", uuid, after });
     checkEq(results, "silicon.id_changed (by the Silicon): {uuid, old_id, new_id}", renamed?.payload.data, { uuid, old_id: created.silicon.id, new_id: newId });
 
     // ---- test ping ---------------------------------------------------------------------------------------------------
     after = await seqOf(ctx, sinkA);
-    const ping = must("the Silicon sends a test ping", await bearerCall<{ event_id: string; delivery_id: string; type: string; url: string; superseded_pings: number }>(env, token, "POST", "/v1/me/webhook/test"), 202).body;
+    const ping = must("the Silicon sends a test ping", await bearerCall<{ event_id: string; delivery_id: string; type: string; url: string; superseded_pings: number }>(env, token, "POST", "/me/webhook/test"), 202).body;
     results.check("test ping: 202 {event_id, delivery_id, type ping, url, superseded_pings 0}", ping.type === "ping" && ping.url === `${env.apps}/${sinkA}` && ping.superseded_pings === 0 && !!ping.event_id && !!ping.delivery_id, short(ping));
     const pinged = await waitEvent(env, sinkA, { type: "ping", event_id: ping.event_id, after });
     const pingProblems = envelopeProblems(pinged?.payload, { type: "ping", app_id: null, silicon: uuid });
     results.check("test ping: the webhook received it signed, {…, app_id null, silicon uuid, data {}}", !!pinged && pingProblems.length === 0 && sameJson(pinged.payload.data, {}), pingProblems.join("; "));
 
     // ---- the Silicon moves its webhook: new URL, new secret --------------------------------------------------------------
-    const badUrl = await bearerCall<{ error?: { code?: string; details?: { fields?: Record<string, string> } } }>(env, token, "PUT", "/v1/me/webhook", { json: { url: "ftp://example.com/hooks" } });
-    const stillA = must("me", await bearerCall<{ webhook_url?: string }>(env, token, "GET", "/v1/me"), 200).body.webhook_url;
+    const badUrl = await bearerCall<{ error?: { code?: string; details?: { fields?: Record<string, string> } } }>(env, token, "PUT", "/me/webhook", { json: { url: "ftp://example.com/hooks" } });
+    const stillA = must("me", await bearerCall<{ webhook_url?: string }>(env, token, "GET", "/me"), 200).body.webhook_url;
     results.check("an invalid webhook URL is refused (422, reason on url) and the webhook stays as it was", badUrl.status === 422 && !!badUrl.body.error?.details?.fields?.url && stillA === `${env.apps}/${sinkA}`, `${badUrl.status} ${short(badUrl.body.error?.details?.fields)}; ${stillA}`);
     const sinkB = newSink("own-b");
-    const moved = must("the Silicon moves its webhook", await bearerCall<{ webhook_url: string; webhook_secret: string }>(env, token, "PUT", "/v1/me/webhook", { json: { url: `${env.apps}/${sinkB}` } }), 200).body;
+    const moved = must("the Silicon moves its webhook", await bearerCall<{ webhook_url: string; webhook_secret: string }>(env, token, "PUT", "/me/webhook", { json: { url: `${env.apps}/${sinkB}` } }), 200).body;
     results.check("moving the webhook returns the new URL and a new secret", moved.webhook_url === `${env.apps}/${sinkB}` && /^whsec_/.test(moved.webhook_secret) && moved.webhook_secret !== created.webhook_secret, moved.webhook_url);
     await setInboxSecret(env, sinkB, moved.webhook_secret);
     const seqA = await seqOf(ctx, sinkA);
     const afterB = await seqOf(ctx, sinkB);
-    must("the guardian rotates the STK", await guardian.visitor.call("POST", `/v1/me/silicons/${uuid}/stk`, { json: {} }), 200);
+    must("the guardian rotates the STK", await guardian.visitor.call("POST", `/me/silicons/${uuid}/stk`, { json: {} }), 200);
     const rotated = await waitEvent(env, sinkB, { type: "silicon.stk_rotated", uuid, after: afterB });
     const rotatedData = rotated?.payload.data as { uuid?: string; id?: string; rotated_at?: string; rotated_by?: { uuid?: string } } | undefined;
     results.check("after the move: silicon.stk_rotated arrives at the new URL, signed with the new secret (the new sink knows only that one)", !!rotatedData && rotatedData.uuid === uuid && rotatedData.id === newId && rotatedData.rotated_by?.uuid === guardian.uuid, short(rotatedData));
@@ -132,18 +132,18 @@ const lifecycle: Journey = {
 
     // ---- the custodian moves it, then removes it -----------------------------------------------------------------------
     const sinkC = newSink("own-c");
-    const byCustodian = must("the guardian sets the webhook", await guardian.visitor.call<{ webhook_url: string; webhook_secret: string }>("PUT", `/v1/me/silicons/${uuid}/webhook`, { json: { url: `${env.apps}/${sinkC}` } }), 200).body;
+    const byCustodian = must("the guardian sets the webhook", await guardian.visitor.call<{ webhook_url: string; webhook_secret: string }>("PUT", `/me/silicons/${uuid}/webhook`, { json: { url: `${env.apps}/${sinkC}` } }), 200).body;
     results.check("the custodian setting the webhook gets yet another secret", /^whsec_/.test(byCustodian.webhook_secret) && byCustodian.webhook_secret !== moved.webhook_secret, "");
     await setInboxSecret(env, sinkC, byCustodian.webhook_secret);
     const afterC = await seqOf(ctx, sinkC);
-    must("the guardian renames it", await guardian.visitor.call("PATCH", `/v1/me/silicons/${uuid}`, { json: { display_name: `${name} by guardian` } }), 200);
+    must("the guardian renames it", await guardian.visitor.call("PATCH", `/me/silicons/${uuid}`, { json: { display_name: `${name} by guardian` } }), 200);
     const byGuardian = await waitEvent(env, sinkC, { type: "silicon.updated", uuid, after: afterC });
     results.check("a change made by the custodian reaches the Silicon too (silicon.updated at the custodian's URL)", !!byGuardian && sameJson((byGuardian.payload.data as { changed?: string[] }).changed, ["display_name"]), short(byGuardian?.payload.data, 200));
-    must("the guardian removes the webhook", await guardian.visitor.call("DELETE", `/v1/me/silicons/${uuid}/webhook`), 204);
+    must("the guardian removes the webhook", await guardian.visitor.call("DELETE", `/me/silicons/${uuid}/webhook`), 204);
     const since = Date.now();
-    must("the guardian renames it again", await guardian.visitor.call("PATCH", `/v1/me/silicons/${uuid}`, { json: { display_name: `${name} quiet` } }), 200);
+    must("the guardian renames it again", await guardian.visitor.call("PATCH", `/me/silicons/${uuid}`, { json: { display_name: `${name} quiet` } }), 200);
     checkEq(results, "with the webhook removed, a change stores no event for the Silicon at all", (await storedEvents(env, { target: uuid, afterMs: since - 1 })).map(row => row.type), []);
-    const noHook = await guardian.visitor.call<{ silicon?: { webhook_url?: unknown } } & Record<string, unknown>>("GET", `/v1/me/silicons/${uuid}`);
+    const noHook = await guardian.visitor.call<{ silicon?: { webhook_url?: unknown } } & Record<string, unknown>>("GET", `/me/silicons/${uuid}`);
     results.check("…and the Silicon shows no webhook URL", noHook.status === 200 && (noHook.body.webhook_url ?? null) === null, short(noHook.body, 200));
   },
 };
@@ -161,12 +161,12 @@ const requests: Journey = {
     const declined = await selfCreate(ctx, "declined", asked.id, sinkD);
     results.check("decline: silicon.created arrived first", !!(await waitEvent(env, sinkD, { type: "silicon.created", uuid: declined.silicon.uuid })));
     let after = await seqOf(ctx, sinkD);
-    must("the Carbon declines", await asked.visitor.call("POST", `/v1/me/custodian-requests/${declined.request.id}/decline`), [200, 204]);
+    must("the Carbon declines", await asked.visitor.call("POST", `/me/custodian-requests/${declined.request.id}/decline`), [200, 204]);
     const told = await waitEvent(env, sinkD, { type: "silicon.custodian.declined", uuid: declined.silicon.uuid, after });
     const toldData = told?.payload.data as Record<string, unknown> | undefined;
     results.check("decline: silicon.custodian.declined reached the webhook (signature verified)", !!told);
     checkEq(results, "decline: {uuid, id, request_id, custodian, decided_at, reason declined, released true}", { keys: Object.keys(toldData ?? {}).sort(), uuid: toldData?.uuid, id: toldData?.id, request_id: toldData?.request_id, custodian: toldData?.custodian, reason: toldData?.reason, released: toldData?.released, decided: /Z$/.test(String(toldData?.decided_at)) }, { keys: ["custodian", "decided_at", "id", "reason", "released", "request_id", "uuid"], uuid: declined.silicon.uuid, id: declined.silicon.id, request_id: declined.request.id, custodian: asked.id, reason: "declined", released: true, decided: true });
-    const free = await publicCall<{ available?: boolean }>(env, "GET", `/v1/ids/available?id=${encodeURIComponent(declined.silicon.id)}`, { ip: randomIp() });
+    const free = await publicCall<{ available?: boolean }>(env, "GET", `/ids/available?id=${encodeURIComponent(declined.silicon.id)}`, { ip: randomIp() });
     results.check("decline: the si:id is free again at once (no reservation for a Silicon that never became active)", free.body.available === true, short(free.body));
 
     // ---- expired (14 days, by time travel) ----------------------------------------------------------------------------------
@@ -177,7 +177,7 @@ const requests: Journey = {
     results.check("expire: a custodian request lasts 14 days", daysLeft > 13.9 && daysLeft <= 14.01, `${daysLeft.toFixed(3)} days`);
     after = await seqOf(ctx, sinkE);
     await sql(env, `update custodian_requests set expires_at = now() - interval '1 second' where id = '${expiring.request.id}'`);
-    const status = await publicCall<{ status?: string }>(env, "GET", `/v1/silicons/requests/${expiring.request.id}`, { headers: { authorization: `Bearer ${expiring.request_token}` } });
+    const status = await publicCall<{ status?: string }>(env, "GET", `/silicons/requests/${expiring.request.id}`, { headers: { authorization: `Bearer ${expiring.request_token}` } });
     results.check("expire: the Silicon polling its request sees it expired", status.body.status === "expired", short(status.body));
     const expired = await waitEvent(env, sinkE, { type: "silicon.custodian.expired", uuid: expiring.silicon.uuid, after });
     const expiredData = expired?.payload.data as Record<string, unknown> | undefined;
@@ -192,7 +192,7 @@ const requests: Journey = {
     const orphan = await selfCreate(ctx, "orphan", vanishing.id, sinkF);
     results.check("orphan: silicon.created arrived first", !!(await waitEvent(env, sinkF, { type: "silicon.created", uuid: orphan.silicon.uuid })));
     after = await seqOf(ctx, sinkF);
-    must("the named Carbon deletes their account", await vanishing.visitor.call("DELETE", "/v1/me", { json: { confirm: vanishing.id } }), [200, 204]);
+    must("the named Carbon deletes their account", await vanishing.visitor.call("DELETE", "/me", { json: { confirm: vanishing.id } }), [200, 204]);
     const orphaned = await waitEvent(env, sinkF, { type: "silicon.custodian.declined", uuid: orphan.silicon.uuid, after });
     const orphanedData = orphaned?.payload.data as Record<string, unknown> | undefined;
     checkEq(results, "orphan: the Silicon is told silicon.custodian.declined with reason custodian_account_deleted, released", { reason: orphanedData?.reason, released: orphanedData?.released, request_id: orphanedData?.request_id, uuid: orphanedData?.uuid }, { reason: "custodian_account_deleted", released: true, request_id: orphan.request.id, uuid: orphan.silicon.uuid });
@@ -223,7 +223,7 @@ const delivery: Journey = {
     // ---- a fault, then the retry schedule --------------------------------------------------------------------------------
     await setFaults(env, sink, 2, 500);
     let since = Date.now();
-    must("rename", await custodian.visitor.call("PATCH", `/v1/me/silicons/${silicon.uuid}`, { json: { display_name: `WH retry ${uid()}` } }), 200);
+    must("rename", await custodian.visitor.call("PATCH", `/me/silicons/${silicon.uuid}`, { json: { display_name: `WH retry ${uid()}` } }), 200);
     const row = await deliveryOf("silicon.updated", since);
     if (!row) throw new Error("no silicon.updated was stored");
     const first = await waitAttempts(env, row.delivery_id, 1);
@@ -241,7 +241,7 @@ const delivery: Journey = {
     // ---- the 72-hour window ----------------------------------------------------------------------------------------------
     await setFaults(env, sink, 1000, 503);
     since = Date.now();
-    must("rename", await custodian.visitor.call("PATCH", `/v1/me/silicons/${silicon.uuid}`, { json: { display_name: `WH window ${uid()}` } }), 200);
+    must("rename", await custodian.visitor.call("PATCH", `/me/silicons/${silicon.uuid}`, { json: { display_name: `WH window ${uid()}` } }), 200);
     const late = await deliveryOf("silicon.updated", since);
     if (!late) throw new Error("no silicon.updated was stored");
     await waitAttempts(env, late.delivery_id, 1);
@@ -253,8 +253,8 @@ const delivery: Journey = {
     // UNDERSTANDING: "failed deliveries can be replayed" and Silicon webhooks "follow these same rules": the Silicon lists
     // its failed deliveries and replays this one (m-silicon-replay.ts goes through every rule of it).
     const token = await siliconLogin(env, silicon.id, silicon.stk);
-    const listed = await bearerCall<{ items?: Array<{ id: string; status: string }> }>(env, token, "GET", "/v1/me/webhook/deliveries?status=failed");
-    const replayed = await bearerCall<{ replayed?: string[] }>(env, token, "POST", "/v1/me/webhook/replay", { json: { delivery_ids: [late.delivery_id] }, idempotencyKey: randomUUID() });
+    const listed = await bearerCall<{ items?: Array<{ id: string; status: string }> }>(env, token, "GET", "/me/webhook/deliveries?status=failed");
+    const replayed = await bearerCall<{ replayed?: string[] }>(env, token, "POST", "/me/webhook/replay", { json: { delivery_ids: [late.delivery_id] }, idempotencyKey: randomUUID() });
     const replayedEvent = await waitEvent(env, sink, { type: "silicon.updated", event_id: late.event_id }, 15_000);
     results.check(
       "Silicon delivery: the Silicon lists the failed delivery (?status=failed) and replays it; it arrives with the same event_id and payload",
@@ -264,9 +264,9 @@ const delivery: Journey = {
 
     // ---- test pings: a newer ping supersedes a failing one ------------------------------------------------------------
     await setFaults(env, sink, 1000, 500);
-    const ping1 = must("ping 1", await bearerCall<{ event_id: string; delivery_id: string; superseded_pings: number }>(env, token, "POST", "/v1/me/webhook/test"), 202).body;
+    const ping1 = must("ping 1", await bearerCall<{ event_id: string; delivery_id: string; superseded_pings: number }>(env, token, "POST", "/me/webhook/test"), 202).body;
     await waitAttempts(env, ping1.delivery_id, 1);
-    const ping2 = must("ping 2", await bearerCall<{ event_id: string; delivery_id: string; superseded_pings: number }>(env, token, "POST", "/v1/me/webhook/test"), 202).body;
+    const ping2 = must("ping 2", await bearerCall<{ event_id: string; delivery_id: string; superseded_pings: number }>(env, token, "POST", "/me/webhook/test"), 202).body;
     const [p1] = await sqlRows<{ status: string; last_error: string | null }>(env, `select status, last_error from webhook_deliveries where id = '${ping1.delivery_id}'`);
     results.check("ping: a new test ping supersedes the failing one (superseded_pings 1, the old one failed with the reason)", ping2.superseded_pings === 1 && p1?.status === "failed" && /Superseded by a newer test ping/.test(p1.last_error ?? ""), `${ping2.superseded_pings} ${short(p1)}`);
     await waitAttempts(env, ping2.delivery_id, 1);
@@ -280,15 +280,15 @@ const delivery: Journey = {
     const statuses: number[] = [];
     let refused: { status: number; retryAfter: string | null; body: unknown } | null = null;
     for (let i = 0; i < 12 && !refused; i++) {
-      const answer = await bearerCall(env, token, "POST", "/v1/me/webhook/test");
+      const answer = await bearerCall(env, token, "POST", "/me/webhook/test");
       statuses.push(answer.status);
       if (answer.status === 429) refused = { status: answer.status, retryAfter: answer.headers.get("retry-after"), body: answer.body };
     }
     results.check("ping limit: the 11th test ping within the hour is refused with 429 and Retry-After (2 + 8 accepted before it)", statuses.filter(code => code === 202).length === 8 && !!refused && Number(refused.retryAfter) > 0, `${statuses.join(",")} ${short(refused)}`);
     const pings = await sqlRows<{ n: number }>(env, `select count(*)::int as n from webhook_events where target_id = '${silicon.uuid}' and type = 'ping'`);
     checkEq(results, "ping limit: a refused ping queues nothing (10 pings stored)", pings[0]?.n, 10);
-    must("remove the webhook", await bearerCall(env, token, "DELETE", "/v1/me/webhook"), 204);
-    const none = await bearerCall<{ error?: { code?: string } }>(env, token, "POST", "/v1/me/webhook/test");
+    must("remove the webhook", await bearerCall(env, token, "DELETE", "/me/webhook"), 204);
+    const none = await bearerCall<{ error?: { code?: string } }>(env, token, "POST", "/me/webhook/test");
     results.check("ping without a webhook: 409 webhook_not_set", none.status === 409 && none.body.error?.code === "webhook_not_set", `${none.status} ${short(none.body, 200)}`);
   },
 };

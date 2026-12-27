@@ -59,19 +59,19 @@ pub async fn verify(
                 "subject_token must be an access token (a JWT starting with eyJ) that '{app_id}' received for the account, but this is {what}."
             ),
         )
-        .hint("Send the access_token from the account's POST /v1/oauth/token response at your app (not the refresh token)."));
+        .hint("Send the access_token from the account's POST /oauth/token response at your app (not the refresh token)."));
     }
     let claims = keys.jwt.verify_access(token, None).map_err(|e| match e {
         JwtError::Expired => invalid(
             "expired",
             "subject_token expired (access tokens last 30 minutes).".into(),
         )
-        .hint("Refresh the account's tokens with POST /v1/oauth/token grant_type=refresh_token, then issue the proof with the new access token."),
+        .hint("Refresh the account's tokens with POST /oauth/token grant_type=refresh_token, then issue the proof with the new access token."),
         other => invalid(
             "invalid",
             format!("subject_token is not a valid Silicon Accounts access token: {other}."),
         )
-        .hint("Send the access token exactly as POST /v1/oauth/token returned it to your app."),
+        .hint("Send the access token exactly as POST /oauth/token returned it to your app."),
     })?;
     if claims.aud != app_id {
         return Err(ApiError::forbidden(

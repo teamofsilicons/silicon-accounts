@@ -3,7 +3,7 @@
  * the stack's first sweep, 120 s after accounts-api started (_sweep.ts). It makes the proofs that sweep must store,
  * delete or keep, moving time only on its own rows:
  *
- * - B's User verification proof on a dm sign-in that dm ended (POST /v1/oauth/revoke): invalid at once, but nothing touches the proof
+ * - B's User verification proof on a dm sign-in that dm ended (POST /oauth/revoke): invalid at once, but nothing touches the proof
  *   afterwards, so its end is not stored yet (the listing derives it live); storing it is the sweep's job;
  * - A's proofs: a proof token that expired 25 h ago (deleted: more than a day) and one 23 h ago (kept); proofs dm
  *   revoked 31 days ago (every token deleted) and 29 days ago (kept); Commit's App verification proof for remind whose lifetime ended
@@ -68,19 +68,19 @@ export const journey: Journey = {
     const issuedB = await issueUserVerification(ctx, "dm", tokensB.access_token, { receiving_app: "briefcase", scopes: ["pp.sweep.sign-in-ended"] });
     if (issuedB.status !== 201) throw new Error(`issuing B's proof answered ${issuedB.status} ${short(issuedB.body)}`);
     const signInEnded = issuedB.body;
-    const signOut = await api<unknown>(ctx, "/v1/oauth/revoke", {
+    const signOut = await api<unknown>(ctx, "/oauth/revoke", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded", authorization: basicAuth("dm") },
       body: new URLSearchParams({ token: tokensB.refresh_token ?? "" }).toString(),
     });
     const family = familyOf(tokensB.access_token);
     const signIn = await row(env, `select revoked_at is not null, coalesce(revoke_reason, '') from token_families where id = '${family}'`);
-    results.check("dm ends B's sign-in (POST /v1/oauth/revoke with its refresh token → 200): the sign-in is revoked", signOut.status === 200 && signIn?.[0] === "t", `${signOut.status} ${short(signIn)}`);
+    results.check("dm ends B's sign-in (POST /oauth/revoke with its refresh token → 200): the sign-in is revoked", signOut.status === 200 && signIn?.[0] === "t", `${signOut.status} ${short(signIn)}`);
     results.check("B's proof on it is exactly invalid at once (verify checks the sign-in live)", isExactlyInvalid((await verifyAs(ctx, "briefcase", signInEnded.proof_token)).body));
     const stored = await row(env, `select revoked_at is null from proof_families where id = '${signInEnded.proof_id}'`);
     const listed = await appListing(ctx, "dm", signInEnded.proof_id);
     results.check("…its end is not stored yet (revoked_at null), while dm's listing derives it live: revoked, sign_in_revoked", stored?.[0] === "t" && listed?.status === "revoked" && listed.revoke_reason === "sign_in_revoked", `proof_families.revoked_at is null: ${stored?.[0]}; listing ${short(listed)}`);
-    const history = await b.session.call<{ items?: Array<{ id: string; meta?: { proof_id?: string; event?: string } }> }>("GET", "/v1/me/history?kind=proof&limit=50");
+    const history = await b.session.call<{ items?: Array<{ id: string; meta?: { proof_id?: string; event?: string } }> }>("GET", "/me/history?kind=proof&limit=50");
     const entries = (history.body.items ?? []).filter(item => item.meta?.proof_id === signInEnded.proof_id).map(item => item.meta?.event);
     results.check("…and B's history (kind=proof) has the proof issued, not yet revoked", history.status === 200 && entries.includes("issued") && !entries.includes("revoked"), `${history.status} ${JSON.stringify(entries)}`);
 

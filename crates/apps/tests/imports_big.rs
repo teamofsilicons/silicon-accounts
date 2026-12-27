@@ -69,7 +69,7 @@ async fn import_100k_rows_throughput() {
     let r = call(
         &ctx,
         raw(
-            Req::post(&format!("/v1/apps/{}/imports?default_country=US", a.app_id))
+            Req::post(&format!("/apps/{}/imports?default_country=US", a.app_id))
                 .basic(&a.app_id, &a.secret),
             "text/csv",
             csv,
@@ -87,7 +87,7 @@ async fn import_100k_rows_throughput() {
 
     let r = call(
         &ctx,
-        Req::get(&format!("/v1/apps/{}/imports/{id}", a.app_id)).basic(&a.app_id, &a.secret),
+        Req::get(&format!("/apps/{}/imports/{id}", a.app_id)).basic(&a.app_id, &a.secret),
     )
     .await;
     let job = &r.json["job"];

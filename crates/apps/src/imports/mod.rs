@@ -1,6 +1,6 @@
 //! User imports (app or owner):
 //!
-//! - `POST /v1/apps/{app_id}/imports` (Idempotency-Key): `Content-Type: text/csv` with options as
+//! - `POST /apps/{app_id}/imports` (Idempotency-Key): `Content-Type: text/csv` with options as
 //!   query parameters, or `application/json` `{"rows":[…],"options":{…}}` → 202
 //!   `{"job": ImportJob}`. At most 100,000 rows / 50 MB. Whole-request problems (unknown
 //!   columns, empty file, structure past the limits of [`input`], …) are refused before a job
@@ -10,7 +10,7 @@
 //!   most 2 bodies read and parsed at once per process, at most 1 of them per app; a body that
 //!   falls behind 32 KB/s (after its first 10 seconds) is dropped with 408
 //!   `import_upload_too_slow`, which frees its slot.
-//! - `GET /v1/apps/{app_id}/imports` (newest first), `GET …/imports/{job_id}` → `{"job": …}`.
+//! - `GET /apps/{app_id}/imports` (newest first), `GET …/imports/{job_id}` → `{"job": …}`.
 //! - `GET …/imports/{job_id}/rows?outcome&level&code&limit&cursor` → rows in file order:
 //!   `{"row_number","outcome","account_uuid","id","messages":[{level,code,message,field?}],"input"}`.
 //!   In a dry run, matched rows never name the account (`account_uuid` and `id` are null): a
@@ -66,11 +66,11 @@ pub(crate) fn router() -> Router<AppState> {
         // The handler reads the body itself (after taking an import slot), up to 50 MB; the
         // server's read allowance carries the headroom so this answers with its own precise 413.
         .route(
-            "/v1/apps/{app_id}/imports",
+            "/apps/{app_id}/imports",
             post(create_import).get(list_imports),
         )
-        .route("/v1/apps/{app_id}/imports/{job_id}", get(get_import))
-        .route("/v1/apps/{app_id}/imports/{job_id}/rows", get(import_rows))
+        .route("/apps/{app_id}/imports/{job_id}", get(get_import))
+        .route("/apps/{app_id}/imports/{job_id}/rows", get(import_rows))
 }
 
 /// A row of `import_jobs`.
@@ -128,7 +128,7 @@ fn import_not_found(job_id: &str, app_id: &str) -> ApiError {
         "import_not_found",
         format!("No import job '{job_id}' exists for the app '{app_id}'."),
     )
-    .hint("List the app's imports with GET /v1/apps/{app_id}/imports; job ids come from the 202 response of POST …/imports.")
+    .hint("List the app's imports with GET /apps/{app_id}/imports; job ids come from the 202 response of POST …/imports.")
 }
 
 async fn create_import(
@@ -144,7 +144,7 @@ async fn create_import(
     let scope = idempotency::scope(
         &caller_scope(&auth),
         "POST",
-        &format!("/v1/apps/{app_id}/imports"),
+        &format!("/apps/{app_id}/imports"),
     );
     // A retry under an Idempotency-Key of an import that went through gets its stored 202 back,
     // even when the app has used up its hour: it is neither refused up front nor counted.

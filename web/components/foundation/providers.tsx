@@ -34,7 +34,7 @@ export interface ProvidersProps {
   surface?: "site" | "embed";
   /**
    * "none" when the request carried no session cookie: the browser is signed out for sure, so the session starts
-   * known (null) and signed-out pages render on the server. "cookie": ask GET /v1/session.
+   * known (null) and signed-out pages render on the server. "cookie": ask GET /session.
    */
   sessionHint?: "none" | "cookie";
 }

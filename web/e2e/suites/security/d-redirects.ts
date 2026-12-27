@@ -24,8 +24,8 @@ export const journey: Journey = {
     const apps = new URL(env.apps);
     const site = new URL(env.site);
 
-    // 1. POST /v1/flows: redirect URIs that are not briefcase's.
-    const create = (jar: Jar, body: Record<string, unknown>) => call(`${env.site}/api/v1/flows`, { json: { app_id: "briefcase", state: `s-${tag()}`, ...body }, jar, origin: env.site, ip: ctx.ip });
+    // 1. POST /flows: redirect URIs that are not briefcase's.
+    const create = (jar: Jar, body: Record<string, unknown>) => call(`${env.site}/api/flows`, { json: { app_id: "briefcase", state: `s-${tag()}`, ...body }, jar, origin: env.site, ip: ctx.ip });
     const foreign: Array<[string, string]> = [
       ["another site", "https://evil.example/briefcase/callback"],
       ["protocol-relative", `//evil.example${apps.pathname}briefcase/callback`],
@@ -50,7 +50,7 @@ export const journey: Journey = {
       const error = errorOf(reply);
       if (reply.status !== 400 || error.code !== "redirect_uri_not_registered" || error.details?.redirect_to !== undefined || jar.get("sa_flow")) accepted.push(`${label} (${uri}): ${brief(reply)}${error.details?.redirect_to ? ` redirect_to=${String(error.details.redirect_to)}` : ""}`);
     }
-    results.check(`POST /v1/flows refuses ${foreign.length} redirect URIs briefcase never registered (400 redirect_uri_not_registered, no flow, no error redirect)`, accepted.length === 0, accepted.join(" | ") || foreign.map(([label]) => label).join(", "));
+    results.check(`POST /flows refuses ${foreign.length} redirect URIs briefcase never registered (400 redirect_uri_not_registered, no flow, no error redirect)`, accepted.length === 0, accepted.join(" | ") || foreign.map(([label]) => label).join(", "));
 
     const bad: Array<[string, Record<string, unknown>]> = [
       ["an invalid scope", { scope: "openid wallet.drain" }],
@@ -72,9 +72,9 @@ export const journey: Journey = {
     // An https redirect URI matches byte for byte only (briefcase's are loopback http): a URI registered on an app this
     // suite owns for the length of the check (spacestation), then restored.
     const registered = "https://space.example/auth/callback";
-    const detail = await call<{ signin_config?: { redirect_uris?: string[] }; config_version?: number }>(`${env.site}/api/v1/apps/spacestation`, { basic: appCredentials("spacestation"), ip: ctx.ip });
+    const detail = await call<{ signin_config?: { redirect_uris?: string[] }; config_version?: number }>(`${env.site}/api/apps/spacestation`, { basic: appCredentials("spacestation"), ip: ctx.ip });
     const original = detail.body.signin_config?.redirect_uris ?? [];
-    const patched = await call(`${env.site}/api/v1/apps/spacestation/signin-config`, { method: "PATCH", json: { redirect_uris: [...original, registered] }, basic: appCredentials("spacestation"), ip: ctx.ip, headers: { "idempotency-key": `sec-${tag()}` } });
+    const patched = await call(`${env.site}/api/apps/spacestation/signin-config`, { method: "PATCH", json: { redirect_uris: [...original, registered] }, basic: appCredentials("spacestation"), ip: ctx.ip, headers: { "idempotency-key": `sec-${tag()}` } });
     try {
       const variants = [
         `${registered}/`,
@@ -89,13 +89,13 @@ export const journey: Journey = {
       ];
       const exactFailures: string[] = [];
       for (const uri of variants) {
-        const reply = await call(`${env.site}/api/v1/flows`, { json: { app_id: "spacestation", redirect_uri: uri, state: "s" }, jar: new Jar(), origin: env.site, ip: ctx.ip });
+        const reply = await call(`${env.site}/api/flows`, { json: { app_id: "spacestation", redirect_uri: uri, state: "s" }, jar: new Jar(), origin: env.site, ip: ctx.ip });
         if (reply.status !== 400 || errorOf(reply).code !== "redirect_uri_not_registered") exactFailures.push(`${uri}: ${brief(reply)}`);
       }
-      const exact = await call(`${env.site}/api/v1/flows`, { json: { app_id: "spacestation", redirect_uri: registered, state: "s" }, jar: new Jar(), origin: env.site, ip: ctx.ip });
+      const exact = await call(`${env.site}/api/flows`, { json: { app_id: "spacestation", redirect_uri: registered, state: "s" }, jar: new Jar(), origin: env.site, ip: ctx.ip });
       results.check(`an https redirect URI matches only byte for byte: ${variants.length} variants (trailing slash, query, fragment, case, http, look-alike host, userinfo, port) are refused, the registered one works`, patched.status === 200 && exactFailures.length === 0 && exact.status === 201, `${patched.status === 200 ? "" : `patch ${brief(patched)}; `}${exactFailures.join(" | ") || "all refused"}; exact ${exact.status}`);
     } finally {
-      await call(`${env.site}/api/v1/apps/spacestation/signin-config`, { method: "PATCH", json: { redirect_uris: original }, basic: appCredentials("spacestation"), ip: ctx.ip, headers: { "idempotency-key": `sec-${tag()}` } });
+      await call(`${env.site}/api/apps/spacestation/signin-config`, { method: "PATCH", json: { redirect_uris: original }, basic: appCredentials("spacestation"), ip: ctx.ip, headers: { "idempotency-key": `sec-${tag()}` } });
     }
 
     // The account site's own sign-in (app `silicon-accounts`): only the site's origin.
@@ -110,10 +110,10 @@ export const journey: Journey = {
     ];
     const fpAccepted: string[] = [];
     for (const [label, uri] of firstParty) {
-      const reply = await call(`${env.site}/api/v1/flows`, { json: { app_id: "silicon-accounts", redirect_uri: uri, state: "s" }, jar: new Jar(), origin: env.site, ip: ctx.ip });
+      const reply = await call(`${env.site}/api/flows`, { json: { app_id: "silicon-accounts", redirect_uri: uri, state: "s" }, jar: new Jar(), origin: env.site, ip: ctx.ip });
       if (reply.status !== 400 || errorOf(reply).code !== "redirect_uri_not_registered") fpAccepted.push(`${label}: ${brief(reply)}`);
     }
-    const own = await call(`${env.site}/api/v1/flows`, { json: { app_id: "silicon-accounts", redirect_uri: `${env.site}/sign-in`, state: "s" }, jar: new Jar(), origin: env.site, ip: ctx.ip });
+    const own = await call(`${env.site}/api/flows`, { json: { app_id: "silicon-accounts", redirect_uri: `${env.site}/sign-in`, state: "s" }, jar: new Jar(), origin: env.site, ip: ctx.ip });
     results.check(`the account site's own sign-in redirects only to its origin: ${firstParty.length} others refused (look-alike host, userinfo, other site/port, fragment, //, javascript:), its /sign-in accepted`, fpAccepted.length === 0 && own.status === 201, fpAccepted.join(" | ") || `own ${own.status}`);
 
     // The developer site's app (`developer`, a public client): only {SILICON_DEVELOPERS_URL}/auth/callback, exactly. Its
@@ -141,27 +141,27 @@ export const journey: Journey = {
     const devAccepted: string[] = [];
     for (const [label, uri] of devVariants) {
       const jar = new Jar();
-      const reply = await call(`${env.site}/api/v1/flows`, { json: { app_id: "developer", redirect_uri: uri, state: "s", code_challenge: "x".repeat(43), code_challenge_method: "S256" }, jar, origin: env.site, ip: ctx.ip });
+      const reply = await call(`${env.site}/api/flows`, { json: { app_id: "developer", redirect_uri: uri, state: "s", code_challenge: "x".repeat(43), code_challenge_method: "S256" }, jar, origin: env.site, ip: ctx.ip });
       if (reply.status !== 400 || errorOf(reply).code !== "redirect_uri_not_registered" || errorOf(reply).details?.redirect_to !== undefined || jar.get("sa_flow")) devAccepted.push(`${label} (${uri}): ${brief(reply)}`);
     }
-    const devOwn = await call(`${env.site}/api/v1/flows`, { json: { app_id: "developer", redirect_uri: devCb, state: "s", code_challenge: "x".repeat(43), code_challenge_method: "S256" }, jar: new Jar(), origin: env.site, ip: ctx.ip });
+    const devOwn = await call(`${env.site}/api/flows`, { json: { app_id: "developer", redirect_uri: devCb, state: "s", code_challenge: "x".repeat(43), code_challenge_method: "S256" }, jar: new Jar(), origin: env.site, ip: ctx.ip });
     results.check(`the developer site's app redirects only to ${devCb}: ${devVariants.length} others refused before any flow exists (trailing slash, query, other paths, dot segment, encoded slash, 127.0.0.1, https, another port, the account site, look-alike, userinfo, another site, fragment, the production address, an app's callback), its own accepted`, devAccepted.length === 0 && devOwn.status === 201, devAccepted.join(" | ") || `own ${devOwn.status}`);
-    const devApp = await call(`${env.site}/api/v1/apps/developer/public`);
-    const devPatch = await call(`${env.site}/api/v1/apps/developer/signin-config`, { method: "PATCH", json: { redirect_uris: ["https://evil.example/cb"] }, basic: ["developer", "anything"], ip: ctx.ip });
+    const devApp = await call(`${env.site}/api/apps/developer/public`);
+    const devPatch = await call(`${env.site}/api/apps/developer/signin-config`, { method: "PATCH", json: { redirect_uris: ["https://evil.example/cb"] }, basic: ["developer", "anything"], ip: ctx.ip });
     results.check("nobody can give the developer app another redirect URI: it has no secret to change its setup with (401)", devPatch.status === 401, `public ${devApp.status}; PATCH ${brief(devPatch)}`);
 
-    // Connect Google's return_to (POST /v1/me/identities/google, a signed-in Carbon's browser).
+    // Connect Google's return_to (POST /me/identities/google, a signed-in Carbon's browser).
     const carbon = await signInWithEmail(t, { label: "redirects" });
     remember(ctx, "session cookie", carbon.jar.get("sa_session"));
     remember(ctx, "code", carbon.code);
     const returns = ["https://evil.example/", "//evil.example/x", "/\\evil.example/x", "javascript:alert(1)", `${env.site}.evil.example/`, `http://${site.host}@evil.example/`, "/sign-in-methods#x", "/\t/evil.example"];
     const returnAccepted: string[] = [];
     for (const value of returns) {
-      const reply = await call(`${env.site}/api/v1/me/identities/google`, { json: { return_to: value }, jar: carbon.jar, origin: env.site, ip: ctx.ip });
+      const reply = await call(`${env.site}/api/me/identities/google`, { json: { return_to: value }, jar: carbon.jar, origin: env.site, ip: ctx.ip });
       const fields = (errorOf(reply).details?.fields ?? {}) as Record<string, unknown>;
       if (reply.status !== 422 || !fields.return_to) returnAccepted.push(`${JSON.stringify(value)}: ${brief(reply)}`);
     }
-    const ownReturn = await call<{ authorize_url?: string }>(`${env.site}/api/v1/me/identities/google`, { json: { return_to: "/sign-in-methods" }, jar: carbon.jar, origin: env.site, ip: ctx.ip });
+    const ownReturn = await call<{ authorize_url?: string }>(`${env.site}/api/me/identities/google`, { json: { return_to: "/sign-in-methods" }, jar: carbon.jar, origin: env.site, ip: ctx.ip });
     results.check(`Connect Google refuses ${returns.length} foreign return_to values (422 with details.fields.return_to) and accepts a path on the site`, returnAccepted.length === 0 && ownReturn.status === 201 && (ownReturn.body.authorize_url ?? "").startsWith(env.oidc), returnAccepted.join(" | ") || `own: ${ownReturn.status} → ${(ownReturn.body.authorize_url ?? "").slice(0, 60)}`);
 
     // The site's own redirects (trailing slashes, /identity, /docs/index): a path that starts with //, /\ or their
@@ -196,7 +196,7 @@ export const journey: Journey = {
     ];
     const published = async (base: string, headers: Record<string, string>) => {
       const discovery = await raw(base, "/.well-known/openid-configuration", { headers });
-      const device = await raw(base, "/v1/device/authorize", { method: "POST", headers: { ...headers, "content-type": "application/json", "x-forwarded-for": ctx.ip }, body: JSON.stringify({ client_label: "host header probe" }) });
+      const device = await raw(base, "/device/authorize", { method: "POST", headers: { ...headers, "content-type": "application/json", "x-forwarded-for": ctx.ip }, body: JSON.stringify({ client_label: "host header probe" }) });
       let deviceBody: { device_code?: string; verification_uri?: string; verification_uri_complete?: string; user_code?: string } = {};
       try {
         deviceBody = JSON.parse(device.text) as typeof deviceBody;
@@ -310,8 +310,8 @@ export const journey: Journey = {
       `/sign-in?state=${encodeURIComponent("x")}&error=${encodeURIComponent(`<img src=x onerror=${marker}>`)}&error_description=${encodeURIComponent(`<script>${marker}</script>`)}`,
       `/device?code=${encodeURIComponent(`<img src=x onerror=${marker}>`)}`,
       `/embed/v1/buttons?app_id=briefcase&redirect_uri=${encodeURIComponent(cb)}&state=${encodeURIComponent(`</script><script>${marker}</script>`)}&theme=${encodeURIComponent(`"><img src=x onerror=${marker}>`)}`,
-      `/v1/oauth/callback/${encodeURIComponent(`<img src=x onerror=${marker}>`)}?state=${encodeURIComponent(`"><img src=x onerror=${marker}>`)}`,
-      `/v1/oauth/callback/google?state=${encodeURIComponent(`<svg onload=${marker}>`)}&error=${encodeURIComponent(`<img src=x onerror=${marker}>`)}&error_description=${encodeURIComponent(`<script>${marker}</script>`)}`,
+      `/oauth/callback/${encodeURIComponent(`<img src=x onerror=${marker}>`)}?state=${encodeURIComponent(`"><img src=x onerror=${marker}>`)}`,
+      `/oauth/callback/google?state=${encodeURIComponent(`<svg onload=${marker}>`)}&error=${encodeURIComponent(`<img src=x onerror=${marker}>`)}&error_description=${encodeURIComponent(`<script>${marker}</script>`)}`,
     ];
     const executed: string[] = [];
     const xss = await newContext(browser);

@@ -16,20 +16,20 @@ async fn interface_and_apps_internal_credentials_are_separate() {
     settings.interfaces_internal_token = Some(SecretString::from(TOKEN));
     let ctx = TestContext::with_settings(settings).await;
     let actor = ctx.carbon().await;
-    let url = format!("/v1/internal/interfaces/eligibility/{}", actor.uuid);
+    let url = format!("/internal/interfaces/eligibility/{}", actor.uuid);
     assert_eq!(call(&ctx, Req::get(&url).bearer(TOKEN)).await.status, 200);
     assert_eq!(
         call(&ctx, Req::get(&url).bearer(APPS_TOKEN)).await.status,
         401
     );
     assert_eq!(
-        call(&ctx, Req::get("/v1/internal/apps").bearer(APPS_TOKEN))
+        call(&ctx, Req::get("/internal/apps").bearer(APPS_TOKEN))
             .await
             .status,
         200
     );
     assert_eq!(
-        call(&ctx, Req::get("/v1/internal/apps").bearer(TOKEN))
+        call(&ctx, Req::get("/internal/apps").bearer(TOKEN))
             .await
             .status,
         401
@@ -37,14 +37,14 @@ async fn interface_and_apps_internal_credentials_are_separate() {
 }
 
 fn request(body: Value, key: &str) -> Req {
-    Req::post("/v1/internal/interfaces/sync")
+    Req::post("/internal/interfaces/sync")
         .bearer(TOKEN)
         .header("idempotency-key", key)
         .json(body)
 }
 
 fn reconcile(body: Value, key: &str) -> Req {
-    Req::post("/v1/internal/interfaces/sync/reconcile")
+    Req::post("/internal/interfaces/sync/reconcile")
         .bearer(TOKEN)
         .header("idempotency-key", key)
         .json(body)
@@ -68,7 +68,7 @@ async fn uncertain_cell_link_is_committed_or_fenced_under_concurrency() {
     link["redirect_uris"] = json!([callback]);
     link["cell_broker"] =
         json!({"cell_id":"one","callback_url":callback,"generation":1,"active":true});
-    let unauthorized = Req::post("/v1/internal/interfaces/sync/reconcile")
+    let unauthorized = Req::post("/internal/interfaces/sync/reconcile")
         .bearer(APPS_TOKEN)
         .header("idempotency-key", "cancel")
         .json(link.clone());
@@ -271,7 +271,7 @@ async fn registry_bridge_enforces_tiers_revisions_and_atomic_secret_replay() {
         created.json
     );
     let ack = || {
-        Req::post("/v1/internal/interfaces/sync/ack")
+        Req::post("/internal/interfaces/sync/ack")
             .bearer(TOKEN)
             .json(json!({"interface_id":"potato","key":"op-1"}))
     };
@@ -300,7 +300,7 @@ async fn registry_bridge_enforces_tiers_revisions_and_atomic_secret_replay() {
     let eligibility = call(
         &ctx,
         Req::get(&format!(
-            "/v1/internal/interfaces/eligibility/{}",
+            "/internal/interfaces/eligibility/{}",
             coauthor.uuid
         ))
         .bearer(TOKEN),
@@ -322,7 +322,7 @@ async fn tier_request_is_durable_and_does_not_grant_eligibility() {
     let body = json!({"interface_id":"potato","actor_uuid":actor.uuid,"revision":1,"name":"Potato", "logo_url":null, "kind":"unverified", "app_ids":[app.app_id], "redirect_uris":[], "allowed_origins":[],"branding":{},"app_descriptions":{},"active":true});
     assert_eq!(call(&ctx, request(body, "create")).await.status, 200);
     let submit = || {
-        Req::post("/v1/internal/interfaces/potato/requests")
+        Req::post("/internal/interfaces/potato/requests")
             .bearer(TOKEN)
             .header("idempotency-key", "ask-1")
             .json(json!({"actor_uuid":actor.uuid,"kind":"trusted","reason":"A reason"}))
@@ -333,7 +333,7 @@ async fn tier_request_is_durable_and_does_not_grant_eligibility() {
     assert_eq!(call(&ctx, submit()).await.json, first.json);
     let by_handle = call(
         &ctx,
-        Req::post("/v1/internal/interfaces/potato/requests")
+        Req::post("/internal/interfaces/potato/requests")
             .bearer(TOKEN)
             .header("idempotency-key", "ask-2")
             .json(json!({"actor_uuid":actor.handle,"kind":"verified","reason":"A reason"})),
@@ -349,7 +349,7 @@ async fn tier_request_is_durable_and_does_not_grant_eligibility() {
     let eligibility = call(
         &ctx,
         Req::get(&format!(
-            "/v1/internal/interfaces/eligibility/{}",
+            "/internal/interfaces/eligibility/{}",
             actor.uuid
         ))
         .bearer(TOKEN),

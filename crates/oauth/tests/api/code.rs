@@ -124,7 +124,7 @@ async fn code_is_single_use_and_reuse_revokes_the_tokens_it_issued() {
     let r = ctx
         .call(
             router(),
-            Req::get("/v1/userinfo").bearer(s(&tokens, "access_token")),
+            Req::get("/userinfo").bearer(s(&tokens, "access_token")),
         )
         .await;
     assert_eq!(r.status, 401);
@@ -234,7 +234,7 @@ async fn concurrent_redemptions_of_one_code_exactly_one_wins() {
     let r = ctx
         .call(
             router(),
-            Req::get("/v1/userinfo").bearer(s(&winners[0].json, "access_token")),
+            Req::get("/userinfo").bearer(s(&winners[0].json, "access_token")),
         )
         .await;
     assert_eq!(r.error_code(), Some("token_revoked"));
@@ -427,7 +427,7 @@ async fn clients_authenticate_with_basic_or_in_the_body() {
     let r = ctx
         .call(
             router(),
-            Req::post("/v1/oauth/token").form(&[
+            Req::post("/oauth/token").form(&[
                 ("grant_type", "authorization_code"),
                 ("code", &code),
                 ("redirect_uri", &redirect),
@@ -443,7 +443,7 @@ async fn clients_authenticate_with_basic_or_in_the_body() {
     let r = ctx
         .call(
             router(),
-            Req::post("/v1/oauth/token")
+            Req::post("/oauth/token")
                 .basic(&app.app_id, &secret)
                 .json(json!({"grant_type": "authorization_code", "code": code, "redirect_uri": redirect})),
         )
@@ -464,14 +464,14 @@ async fn clients_authenticate_with_basic_or_in_the_body() {
     assert!(header(&r, "www-authenticate").starts_with("Basic"));
     // No credentials at all.
     let r = ctx
-        .call(router(), Req::post("/v1/oauth/token").form(&form))
+        .call(router(), Req::post("/oauth/token").form(&form))
         .await;
     assert_oauth_error(&r, 401, "invalid_client", "not authenticated");
     // An app id without its secret.
     let mut with_id = form.to_vec();
     with_id.push(("client_id", app.app_id.as_str()));
     let r = ctx
-        .call(router(), Req::post("/v1/oauth/token").form(&with_id))
+        .call(router(), Req::post("/oauth/token").form(&with_id))
         .await;
     assert_oauth_error(&r, 401, "invalid_client", "client_secret is required");
     // Two authentication methods at once.
@@ -551,7 +551,7 @@ async fn an_exchange_during_an_access_removal_waits_for_it_and_is_refused() {
     let (app, secret) = ctx.app("briefcase").await;
     let code = signed_in_code(&ctx, &app.app_id, &carbon, Authorize::default()).await;
 
-    // DELETE /v1/me/apps/{app_id} is in flight: its transaction holds the membership row and
+    // DELETE /me/apps/{app_id} is in flight: its transaction holds the membership row and
     // has already revoked every token family it can see.
     let removal = begin_access_removal(&ctx.state, &app.app_id, &carbon.uuid).await;
     let exchange = spawn_token_request(&ctx, exchange_req(&app.app_id, &secret, &code));
@@ -584,7 +584,7 @@ async fn an_exchange_during_an_account_deletion_waits_for_it_and_is_refused() {
     let (app, secret) = ctx.app("briefcase").await;
     let code = signed_in_code(&ctx, &app.app_id, &carbon, Authorize::default()).await;
 
-    // DELETE /v1/me is in flight: its transaction holds the account row and has revoked every
+    // DELETE /me is in flight: its transaction holds the account row and has revoked every
     // sign-in it can see.
     let mut deletion = ctx.state.db.begin().await.expect("begin the deletion");
     accounts::lock(&mut deletion, &carbon.uuid)

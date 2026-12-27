@@ -1,4 +1,4 @@
-//! The hosted sign-in flow (`/v1/flows/*`), driven by the SPA at `/authorize`.
+//! The hosted sign-in flow (`/flows/*`), driven by the SPA at `/authorize`.
 //!
 //! ```text
 //! choose_method ──email/phone──▶ verify_code ──┐
@@ -11,7 +11,7 @@
 //! prompt=none that can't sign in silently ───────────────────────────────────▶ failed (error redirect)
 //! ```
 //!
-//! Every endpoint except `POST /v1/flows` needs the flow's binding cookie (`sa_flow`) and,
+//! Every endpoint except `POST /flows` needs the flow's binding cookie (`sa_flow`) and,
 //! for POSTs, an allowed `Origin` (CSRF guard). Steps that act for the signed-in account
 //! (details, review) also need the browser session of the flow's account.
 

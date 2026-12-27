@@ -11,7 +11,7 @@ branding runtime); the product contract is `understanding/UNDERSTANDING.md`.
 
 | Route | Component | What it does |
 | --- | --- | --- |
-| `/authorize` | `authorize.tsx` | Creates the flow from the app's query (`POST /v1/flows`, with the browser's time zone) and hands it to the flow page through the query cache. `intent=signin\|signup` and `method=` pass through; `login_hint` (and any email or phone) is dropped: an app never hands us a Carbon's email or phone. A link that cannot start shows why in plain words and never redirects (the server's reason and fix are in the details for the app's developers); mistakes the server may report to the app offer "Back to the app", the rest "Go to your account". |
+| `/authorize` | `authorize.tsx` | Creates the flow from the app's query (`POST /flows`, with the browser's time zone) and hands it to the flow page through the query cache. `intent=signin\|signup` and `method=` pass through; `login_hint` (and any email or phone) is dropped: an app never hands us a Carbon's email or phone. A link that cannot start shows why in plain words and never redirects (the server's reason and fix are in the details for the app's developers); mistakes the server may report to the app offer "Back to the app", the rest "Go to your account". |
 | `/authorize/flow/[id]` | `flow-page.tsx` | One sign-in, driven by `FlowView.step`: the Opening page (`method=google\|apple`), `choose_method` (Continue as / Use another account, Google and Apple, email or phone; the sign-in or sign-up version by `intent`), `verify_code`, `signup`, `details` (each page of the app's flow), `review`, `complete`, `failed`. Google and Apple come back here. |
 | `/sign-in` | `sign-in.tsx` | Both ends of the account site's own sign-in (first-party app `silicon-accounts`, redirect `{origin}/sign-in`): starts it with `return_to` remembered against the state, and finishes it (`?code&state`, or `?error&state` with a way to try again). A code or error counts only when this browser saved its state; the page never shows the address's `error` or `error_description` (fixed words per error code), so nobody can put their own text on it with a link. |
 | `/goodbye` | `goodbye.tsx` | After an account is deleted (the prototype's "gone" screen): "Your account is deleted", every app told, the CarbonID held for 10 days (named from this tab's session storage, `lib/deleted-account.ts`, never the address), Start Again. |
@@ -104,9 +104,9 @@ opening PhoneField. "Not You?" stays on the sign-up: the verified address is som
 - Every page, the Opening page and the details and review pages included, keeps "Powered by Silicon Accounts" linking
   to https://accounts.teamofsilicons.com (HostedFrame renders it outside the branded subtree).
 
-The sign-up mascot renders locally. On submit the chosen PNG is attached via `POST /v1/flows/{id}/signup/photo`.
+The sign-up mascot renders locally. On submit the chosen PNG is attached via `POST /flows/{id}/signup/photo`.
 Existing photos stay in place until changed. Imported accounts receive the same short migration message.
-"Not you?" calls `POST /v1/flows/{id}/switch`, which ends that sign-up in this
+"Not you?" calls `POST /flows/{id}/switch`, which ends that sign-up in this
 browser (the server clears its cookie).
 
 The hosted content renders after hydration: the flow is read in the browser (its cookies prove it is this browser's)

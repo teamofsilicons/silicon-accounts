@@ -58,11 +58,11 @@ pub(crate) fn classify(token: &str) -> Presented {
     Presented::Other { prefix, what }
 }
 
-/// Where a credential that `/v1/oauth/revoke` does not handle is ended instead.
+/// Where a credential that `/oauth/revoke` does not handle is ended instead.
 pub(crate) fn where_to_revoke(prefix: &str) -> &'static str {
     match prefix {
         p if p == prefix::PROOF || p == prefix::PROOF_REFRESH => {
-            "Proofs are revoked by their issuing app with POST /v1/proofs/revoke (or by the account on accounts.teamofsilicons.com)."
+            "Proofs are revoked by their issuing app with POST /proofs/revoke (or by the account on accounts.teamofsilicons.com)."
         }
         p if p == prefix::AUTH_CODE || p == prefix::SLT => {
             "It is single-use and expires 2 minutes after it was issued, so there is nothing to revoke."
@@ -71,16 +71,16 @@ pub(crate) fn where_to_revoke(prefix: &str) -> &'static str {
             "A device code expires 10 minutes after it was issued; the Carbon can also deny it on accounts.teamofsilicons.com/device."
         }
         p if p == prefix::SESSION => {
-            "A browser session ends with POST /v1/session/signout, or from the sessions list on accounts.teamofsilicons.com."
+            "A browser session ends with POST /session/signout, or from the sessions list on accounts.teamofsilicons.com."
         }
         p if p == prefix::APP_SECRET => {
             "App secrets are rotated in Silicon Apps. Never send an app secret as a token."
         }
         p if p == prefix::WEBHOOK_SECRET => {
-            "Rotate a webhook signing secret with POST /v1/apps/{app_id}/webhook/rotate-secret."
+            "Rotate a webhook signing secret with POST /apps/{app_id}/webhook/rotate-secret."
         }
         "stk-" => {
-            "A Silicon's custodian rotates its STK with POST /v1/me/silicons/{uuid}/stk. Never send an STK as a token."
+            "A Silicon's custodian rotates its STK with POST /me/silicons/{uuid}/stk. Never send an STK as a token."
         }
         _ => "It is not a token an app can revoke.",
     }
@@ -169,7 +169,7 @@ mod tests {
             Presented::Other { prefix, what } => {
                 assert_eq!(prefix, "sapr_");
                 assert_eq!(what, "a proof refresh token");
-                assert!(where_to_revoke(prefix).contains("/v1/proofs/revoke"));
+                assert!(where_to_revoke(prefix).contains("/proofs/revoke"));
             }
             other => panic!("{other:?}"),
         }

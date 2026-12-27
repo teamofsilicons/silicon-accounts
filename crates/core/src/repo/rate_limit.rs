@@ -27,17 +27,17 @@ impl Limit {
 pub mod limits {
     use super::Limit;
 
-    /// `GET /v1/ids/available`: 120 per minute per IP.
+    /// `GET /ids/available`: 120 per minute per IP.
     pub const IDS_AVAILABLE_PER_IP: Limit = Limit::new(120, 60);
-    /// `POST /v1/silicons` (self-create): 10 per hour per IP.
+    /// `POST /silicons` (self-create): 10 per hour per IP.
     pub const SILICON_SELF_CREATE_PER_IP: Limit = Limit::new(10, 3600);
-    /// `POST /v1/reports`: 5 per hour per IP.
+    /// `POST /reports`: 5 per hour per IP.
     pub const REPORTS_PER_IP: Limit = Limit::new(5, 3600);
     /// OTP sends: 30 per 10 minutes per IP (the per-destination limit is enforced by `otp::send`).
     pub const OTP_SEND_PER_IP: Limit = Limit::new(30, 600);
     /// A Silicon's own sign-in from one IP: 60 per minute, counted in one bucket
-    /// ([`super::SILICON_LOGIN_BUCKET`]) for `POST /v1/silicons/login` (STK or key assertion) and
-    /// `grant_type=jwt-bearer` at `POST /v1/oauth/token` (the same key assertion): every attempt
+    /// ([`super::SILICON_LOGIN_BUCKET`]) for `POST /silicons/login` (STK or key assertion) and
+    /// `grant_type=jwt-bearer` at `POST /oauth/token` (the same key assertion): every attempt
     /// at either endpoint counts against the one limit, so moving between them buys no extra
     /// attempts. A brute-force speed bump on top of the per-Silicon lockout.
     pub const SILICON_LOGIN_PER_IP: Limit = Limit::new(60, 60);

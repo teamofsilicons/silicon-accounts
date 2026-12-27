@@ -146,7 +146,7 @@ pub struct AccountForApp {
     pub version: i64,
 }
 
-/// `GET /v1/userinfo`: [`AccountForApp`] plus the standard OIDC claim names.
+/// `GET /userinfo`: [`AccountForApp`] plus the standard OIDC claim names.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct UserInfo {
@@ -180,7 +180,7 @@ pub struct UserInfo {
     pub birthdate: Option<String>,
 }
 
-/// `POST /v1/oauth/introspect` (RFC 7662). Only tokens of the calling app are active.
+/// `POST /oauth/introspect` (RFC 7662). Only tokens of the calling app are active.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct Introspection {
@@ -230,7 +230,7 @@ pub struct Introspection {
     pub username: Option<String>,
 }
 
-/// `POST /v1/device/authorize`: show `user_code` and `verification_uri` to the Carbon,
+/// `POST /device/authorize`: show `user_code` and `verification_uri` to the Carbon,
 /// then poll with the device code.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -292,7 +292,7 @@ pub enum DevicePoll {
     Tokens(Box<TokenResponse>),
 }
 
-/// `POST /v1/cli/login/start`: a code was sent to an existing Carbon's email or phone.
+/// `POST /cli/login/start`: a code was sent to an existing Carbon's email or phone.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct CliLoginChallenge {

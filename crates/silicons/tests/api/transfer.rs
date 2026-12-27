@@ -1,4 +1,4 @@
-//! Transfers: `POST`/`DELETE /v1/me/silicons/{uuid}/transfer` and their acceptance/decline.
+//! Transfers: `POST`/`DELETE /me/silicons/{uuid}/transfer` and their acceptance/decline.
 
 use accounts_core::models::Scope;
 use accounts_core::test_support::{CarbonSpec, Req, TestContext};
@@ -14,7 +14,7 @@ async fn transfer(
 ) -> accounts_core::test_support::Resp {
     call(
         ctx,
-        Req::post(&format!("/v1/me/silicons/{silicon}/transfer"))
+        Req::post(&format!("/me/silicons/{silicon}/transfer"))
             .bearer(bearer)
             .json(json!({"to": to})),
     )
@@ -60,12 +60,12 @@ async fn transfer_accepted_moves_the_silicon_and_tells_everyone() {
     // The custodian sees it as pending; the receiver sees it in their requests.
     let shown = call(
         &ctx,
-        Req::get(&format!("/v1/me/silicons/{}", silicon.uuid)).bearer(&ft),
+        Req::get(&format!("/me/silicons/{}", silicon.uuid)).bearer(&ft),
     )
     .await;
     assert_eq!(shown.json["pending_transfer"]["id"], request_id);
     assert_eq!(shown.json["pending_transfer"]["to"]["uuid"], to.uuid);
-    let list = call(&ctx, Req::get("/v1/me/custodian-requests").bearer(&tt)).await;
+    let list = call(&ctx, Req::get("/me/custodian-requests").bearer(&tt)).await;
     assert_eq!(list.json["items"][0]["id"], request_id);
     assert_eq!(list.json["items"][0]["from"]["uuid"], from.uuid);
     // Nothing changed yet.
@@ -114,13 +114,13 @@ async fn transfer_accepted_moves_the_silicon_and_tells_everyone() {
     // The old custodian can't manage it any more; the new one can.
     let r = call(
         &ctx,
-        Req::get(&format!("/v1/me/silicons/{}", silicon.uuid)).bearer(&ft),
+        Req::get(&format!("/me/silicons/{}", silicon.uuid)).bearer(&ft),
     )
     .await;
     assert_eq!(r.error_code(), Some("silicon_not_found"));
     let r = call(
         &ctx,
-        Req::get(&format!("/v1/me/silicons/{}", silicon.uuid)).bearer(&tt),
+        Req::get(&format!("/me/silicons/{}", silicon.uuid)).bearer(&tt),
     )
     .await;
     assert_eq!(r.status, 200);
@@ -166,7 +166,7 @@ async fn declined_or_cancelled_transfers_change_nothing() {
     let id2 = r.json["request"]["id"].as_str().expect("id").to_string();
     let c = call(
         &ctx,
-        Req::delete(&format!("/v1/me/silicons/{}/transfer", silicon.uuid)).bearer(&ft),
+        Req::delete(&format!("/me/silicons/{}/transfer", silicon.uuid)).bearer(&ft),
     )
     .await;
     assert_eq!(c.status, 204, "{}", c.json);
@@ -180,7 +180,7 @@ async fn declined_or_cancelled_transfers_change_nothing() {
     // Nothing left to cancel.
     let c = call(
         &ctx,
-        Req::delete(&format!("/v1/me/silicons/{}/transfer", silicon.uuid)).bearer(&ft),
+        Req::delete(&format!("/me/silicons/{}/transfer", silicon.uuid)).bearer(&ft),
     )
     .await;
     assert_eq!(c.status, 404);
@@ -318,7 +318,7 @@ async fn an_overdue_transfer_cannot_be_accepted_or_cancelled() {
     // Not shown as pending any more.
     let shown = call(
         &ctx,
-        Req::get(&format!("/v1/me/silicons/{}", silicon.uuid)).bearer(&ft),
+        Req::get(&format!("/me/silicons/{}", silicon.uuid)).bearer(&ft),
     )
     .await;
     assert_eq!(shown.json["pending_transfer"], Value::Null);
@@ -336,7 +336,7 @@ async fn an_overdue_transfer_cannot_be_accepted_or_cancelled() {
     make_overdue(&ctx, &id2).await;
     let c = call(
         &ctx,
-        Req::delete(&format!("/v1/me/silicons/{}/transfer", silicon.uuid)).bearer(&ft),
+        Req::delete(&format!("/me/silicons/{}/transfer", silicon.uuid)).bearer(&ft),
     )
     .await;
     assert_eq!(c.status, 404);

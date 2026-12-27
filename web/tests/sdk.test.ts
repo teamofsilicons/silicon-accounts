@@ -85,7 +85,7 @@ test("API calls go to the backend address the site's discovery names, without co
   globalThis.fetch = async (input, init) => {
     const url = String(input);
     asked.push({ url, credentials: init?.credentials });
-    if (url.endsWith("/.well-known/openid-configuration")) return Response.json({ issuer: "https://accounts.example.test", token_endpoint: "https://backend.accounts.example.test/v1/oauth/token" });
+    if (url.endsWith("/.well-known/openid-configuration")) return Response.json({ issuer: "https://accounts.example.test", token_endpoint: "https://backend.accounts.example.test/oauth/token" });
     return Response.json({ error: { code: "app_not_found", message: "No such app." } }, { status: 404 });
   };
   try {
@@ -93,8 +93,8 @@ test("API calls go to the backend address the site's discovery names, without co
     const urls = asked.map(call => call.url);
     assert.deepEqual(urls, [
       "https://accounts.example.test/.well-known/openid-configuration",
-      "https://backend.accounts.example.test/v1/apps/first_app/public",
-      "https://backend.accounts.example.test/v1/apps/second_app/public",
+      "https://backend.accounts.example.test/apps/first_app/public",
+      "https://backend.accounts.example.test/apps/second_app/public",
     ]);
     for (const call of asked) assert.equal(call.credentials, "omit", call.url);
   } finally {

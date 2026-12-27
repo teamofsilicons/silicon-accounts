@@ -1,9 +1,9 @@
 //! Google and Apple sign-in.
 //!
-//! - [`start`]: `POST /v1/flows/{id}/oauth/{provider}` builds the provider's authorize URL
+//! - [`start`]: `POST /flows/{id}/oauth/{provider}` builds the provider's authorize URL
 //!   (state bound to the flow, nonce, PKCE S256 for Google, `response_mode=form_post` for
 //!   Apple) with the app's own client (`mode: byo`) or ours (`mode: managed`).
-//! - [`callback`]: `GET|POST /v1/oauth/callback/{provider}` accepts an answer only from the
+//! - [`callback`]: `GET|POST /oauth/callback/{provider}` accepts an answer only from the
 //!   browser that started the sign-in (its `sa_flow` cookie; Apple's cookieless form_post
 //!   continues through a same-site 303), exchanges the code, verifies the id_token
 //!   ([`id_token`]) and resolves the identity (known identity → its account; verified email of
@@ -91,11 +91,11 @@ pub fn endpoints(settings: &Settings, provider: Provider) -> Endpoints {
     }
 }
 
-/// Where the provider sends the browser back: `{PUBLIC_URL}/v1/oauth/callback/{provider}`. It is on
+/// Where the provider sends the browser back: `{PUBLIC_URL}/oauth/callback/{provider}`. It is on
 /// the account site, which passes it on to this service, because the answer sets the sign-in cookie
 /// and that cookie belongs to the site.
 pub fn callback_url(settings: &Settings, provider: Provider) -> String {
-    settings.page(&format!("/v1/oauth/callback/{}", provider.as_str()))
+    settings.page(&format!("/oauth/callback/{}", provider.as_str()))
 }
 
 /// A provider request that got no answer at all (connection refused or dropped, TLS failure,

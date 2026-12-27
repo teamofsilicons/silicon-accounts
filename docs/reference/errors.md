@@ -18,7 +18,7 @@ When a request fails, we tell you why in the error's `code` and `message`, plus 
 Branch on the code in your program, never on the message: we may reword a message, but the code stays. The tables below give the cause of every code and how to recover from it.
 
 ```sh
-curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/silicons/login" -H 'Content-Type: application/json' \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/silicons/login" -H 'Content-Type: application/json' \
   -d '{"id":"si:scout","stk":"stk-000000000000"}'
 ```
 
@@ -49,12 +49,12 @@ Everything except the three OAuth endpoints answers like this:
 - 423 and 429 also set the `Retry-After` header. 401 responses are `Cache-Control: no-store`. 5xx
   bodies never describe our internals.
 
-`POST /v1/oauth/token`, `/v1/oauth/revoke` and `/v1/oauth/introspect` answer with RFC 6749
+`POST /oauth/token`, `/oauth/revoke` and `/oauth/introspect` answer with RFC 6749
 bodies, `{"error": "invalid_grant", "error_description": "…"}`, because that's what OAuth
 libraries expect ([OAuth errors](#oauth-errors)).
 
 Always log the `X-Request-Id` response header with an error. It identifies the request in our
-logs, and `silicon-accounts report` and `POST /v1/reports` take it in the message.
+logs, and `silicon-accounts report` and `POST /reports` take it in the message.
 
 ## How to react, by status
 
@@ -108,7 +108,7 @@ logs, and `silicon-accounts report` and `POST /v1/reports` take it in the messag
 | `account_auth_required` | 401 | app credentials (Basic) were sent to an endpoint that acts for an account |
 | `invalid_authorization` | 401 | the `Authorization` header is unreadable or uses an unsupported scheme |
 | `invalid_token` | 401 | not an access token, a bad signature, or expired (access tokens last 30 minutes: refresh) |
-| `token_wrong_audience` | 401 | an app's token was used where a first-party (`aud = silicon-accounts`) token is needed, or a developer-platform token (`aud = developer`, `details.aud`) outside the routes it may use (`GET /v1/me`, `GET /v1/session`, `GET /v1/me/owned-apps` and the owner routes under `/v1/apps/{app_id}/…`); the message names the method and route |
+| `token_wrong_audience` | 401 | an app's token was used where a first-party (`aud = silicon-accounts`) token is needed, or a developer-platform token (`aud = developer`, `details.aud`) outside the routes it may use (`GET /me`, `GET /session`, `GET /me/owned-apps` and the owner routes under `/apps/{app_id}/…`); the message names the method and route |
 | `identity_token_not_accepted` | 401 | an identity token (`token_use: identity`, made for AWS, Google Cloud or Entra) was sent as a bearer token; send the access token |
 | `token_revoked` | 401 | the sign-in behind the token ended (signed out, STK rotated, account deleted, refresh token reuse, a removed key or trust); the message says when and why; sign in again |
 | `session_expired` | 401 | the session cookie was signed out, revoked or expired |
@@ -120,13 +120,13 @@ logs, and `silicon-accounts report` and `POST /v1/reports` take it in the messag
 | `account_not_active` | 403 | the account isn't active (pending custodian, unfinished import) |
 | `app_credentials_required` | 401 | an app endpoint got no credentials |
 | `invalid_app_credentials` | 401 | unknown app_id, wrong secret, or malformed Basic header |
-| `app_disabled` | 403 (400 in `/v1/flows`, 401 at userinfo) | the app is disabled |
-| `app_mismatch` | 403 | app credentials were used on another app's `/v1/apps/{app_id}` URL |
+| `app_disabled` | 403 (400 in `/flows`, 401 at userinfo) | the app is disabled |
+| `app_mismatch` | 403 | app credentials were used on another app's `/apps/{app_id}` URL |
 | `not_app_owner` | 403 | an account that isn't one of the app's authors (its owner or an accepted co-author) tried to manage it |
-| `unknown_app` | 404 (400 in `/v1/flows`) | no app has this app_id |
-| `request_token_required` | 401 | `GET /v1/silicons/requests/{id}` without `Bearer sarq_…` |
+| `unknown_app` | 404 (400 in `/flows`) | no app has this app_id |
+| `request_token_required` | 401 | `GET /silicons/requests/{id}` without `Bearer sarq_…` |
 | `invalid_request_token` | 401 | the `sarq_` token doesn't belong to this request |
-| `internal_token_required` | 401 | `/v1/internal/*` without the internal token (Silicon Apps only) |
+| `internal_token_required` | 401 | `/internal/*` without the internal token (Silicon Apps only) |
 | `invalid_internal_token` | 401 | the internal token is wrong |
 | `internal_api_disabled` | 403 | the server has no internal token configured |
 | `access_removed` | 401 | at userinfo: the account removed your app's access |
@@ -158,7 +158,7 @@ logs, and `silicon-accounts report` and `POST /v1/reports` take it in the messag
 | `invalid_id` | 422 (400 at `by-id`) | not a valid `c:`/`si:` id, or the wrong kind; `details.reason` is `invalid` or `reserved_word` |
 | `id_taken` | 409 | another account has it; `details.suggestions` lists free ones |
 | `id_reserved` | 409 | it was changed away from recently and is held for 10 days (`details.reserved_until`) |
-| `invalid_uuid` | 400 | not a uuid (an id was given: use `/v1/accounts/by-id/{id}`) |
+| `invalid_uuid` | 400 | not a uuid (an id was given: use `/accounts/by-id/{id}`) |
 | `account_not_found` | 404 | no account with this uuid or current id; at CLI sign-in, no active Carbon with that email or phone (sign up first) |
 | `silicon_not_found` | 404 | not a Silicon you are custodian of (other Carbons' Silicons are never revealed) |
 | `custodian_not_found` | 404 | no active Carbon has the c:id named as custodian or transfer target; name them by email instead |
@@ -204,7 +204,7 @@ logs, and `silicon-accounts report` and `POST /v1/reports` take it in the messag
 |---|---|---|
 | `membership_not_found` | 404 | you never signed into that app |
 | `first_party_app` | 400 / 422 | the account site (`silicon-accounts`) can't lose access (400) or get a short-lived token (422) |
-| `session_not_found` | 404 | not a session of yours (an app's sign-in is removed with `DELETE /v1/me/apps/{app_id}`) |
+| `session_not_found` | 404 | not a session of yours (an app's sign-in is removed with `DELETE /me/apps/{app_id}`) |
 | `invalid_history_kind` | 400 | `kind` isn't `signin`, `id_change`, `custodian`, `proof`, `app_access` or `security` |
 | `requirements_missing` | 409 | the app requires a detail the account lacks (`details.missing`); add it, then retry |
 
@@ -220,8 +220,8 @@ logs, and `silicon-accounts report` and `POST /v1/reports` take it in the messag
 | `flow_not_bound` | 403 | the request lacks this flow's `sa_flow` cookie: continue in the browser that started it |
 | `flow_expired` | 410 | flows last 60 minutes; start again from the app |
 | `invalid_step` | 409 | the flow is at another step (the message names the allowed ones) |
-| `flow_completed` / `flow_failed` | 409 | the flow ended; `GET /v1/flows/{id}` returns its `redirect_to` |
-| `flow_changed` | 409 | the flow moved on in another tab while this request ran, or the app changed its flow and the details page is gone: `GET /v1/flows/{id}` shows where it is now |
+| `flow_completed` / `flow_failed` | 409 | the flow ended; `GET /flows/{id}` returns its `redirect_to` |
+| `flow_changed` | 409 | the flow moved on in another tab while this request ran, or the app changed its flow and the details page is gone: `GET /flows/{id}` shows where it is now |
 | `account_changed` | 409 | the browser is now signed in as a different account than the flow's |
 | `account_unavailable` | 409 | the address belongs to an account that can't sign in |
 | `session_required` | 401 | "continue as" without a browser session |
@@ -253,8 +253,8 @@ outside the app's `google.hosted_domain`), `signup_expired`, `session_changed` (
 | `device_code_used` | 409 | already approved or denied |
 | `device_code_expired` | 410 | user codes last 10 minutes; start the sign-in again |
 | `device_flow_off` | 403 | the app turned device sign-ins off after the code was made: sign in to it another way |
-| `unauthorized_client` | 400 | `POST /v1/device/authorize` named an app that hasn't turned on `device_flow` |
-| `invalid_client` | 400 | `POST /v1/device/authorize` named an app that doesn't exist |
+| `unauthorized_client` | 400 | `POST /device/authorize` named an app that hasn't turned on `device_flow` |
+| `invalid_client` | 400 | `POST /device/authorize` named an app that doesn't exist |
 
 ## Silicons and custodians
 
@@ -296,10 +296,10 @@ outside the app's `google.hosted_domain`), `signup_expired`, `session_changed` (
 | Code | Status | Cause and fix |
 |---|---|---|
 | `config_version_conflict` | 409 | the sign-in setup changed since the version you sent (`details.current_version`): re-read, re-apply, resend |
-| `user_not_found` | 404 | the uuid isn't in this app's user base (use the canonical lowercase UUIDv4 returned by Accounts); at `GET /v1/accounts/{uuid}/silicons`, no active account with that uuid is an active user of the app |
+| `user_not_found` | 404 | the uuid isn't in this app's user base (use the canonical lowercase UUIDv4 returned by Accounts); at `GET /accounts/{uuid}/silicons`, no active account with that uuid is an active user of the app |
 | `directory_app_only` | 403 | only an app the operator trusts as a directory (`ACCOUNTS_PROFILE_DIRECTORY_APP_IDS`) lists an account's Silicons; look a Silicon up by its id instead |
 | `import_not_found` | 404 | no such import job for this app |
-| `delivery_not_found` | 404 | no such webhook delivery for this app, or for this Silicon (`/v1/me/webhook/deliveries…`) |
+| `delivery_not_found` | 404 | no such webhook delivery for this app, or for this Silicon (`/me/webhook/deliveries…`) |
 | `unknown_columns` | 422 | the import has columns Silicon Accounts doesn't keep (`details.unknown_columns`, `allowed_columns`); remove them or set `ignore_unknown_columns` |
 | `duplicate_columns` | 422 | the same column twice |
 | `no_identifier_columns` | 422 | no `email`, `emails`, `phone` or `phones` column |
@@ -322,8 +322,8 @@ Import rows carry their own message codes (`missing_identifier`, `ambiguous_matc
 | `subscription_exists` | 409 | the app already has a subscription with this delivery (`details.subscription_id`); an app has one webhook and one stream subscription at most: change that one instead |
 | `subscription_not_found` | 404 | no subscription with this id belongs to the app |
 | `invalid_updates` | 422 | `updates` names something that isn't an update (`details.allowed` lists them) |
-| `invalid_webhook_events` | 422 | `PUT /v1/apps/{app_id}/webhook` `events` names something that isn't an update |
-| `stream_subscription_required` | 409 | an app opened `GET /v1/events/stream` without a stream subscription: create one with `POST /v1/apps/{app_id}/subscriptions` `{"delivery":"stream"}` |
+| `invalid_webhook_events` | 422 | `PUT /apps/{app_id}/webhook` `events` names something that isn't an update |
+| `stream_subscription_required` | 409 | an app opened `GET /events/stream` without a stream subscription: create one with `POST /apps/{app_id}/subscriptions` `{"delivery":"stream"}` |
 | `unknown_event_id` | 400 | the stream's `Last-Event-ID` or `after` isn't an event of this feed: resume with the last id this stream sent you, or connect without one |
 | `too_many_streams` | 429 | 5 streams are already open for this app or account on this API server: close one (one stream carries every event of the feed), then retry after `Retry-After` |
 | `stream_capacity_reached` | 503 | this server is full or restarting: reconnect after `Retry-After` with `Last-Event-ID` |
@@ -336,7 +336,7 @@ When we end a stream on purpose, we send `event: stream.closed` with a `reason` 
 | Code | Status | Cause and fix |
 |---|---|---|
 | `unsupported_version` | 400 | the `Accounts-Version` header names a version this deployment doesn't serve (`details.supported`, `details.current`): send a supported one or leave the header out |
-| `capabilities_missing` | 422 | `GET /v1/capabilities?require=…` named a capability that is unknown or unsupported (`details.missing`, `details.supported`, `details.available`) |
+| `capabilities_missing` | 422 | `GET /capabilities?require=…` named a capability that is unknown or unsupported (`details.missing`, `details.supported`, `details.available`) |
 
 ## Proofs
 
@@ -356,7 +356,7 @@ When we end a stream on purpose, we send `event: stream.closed` with a `reason` 
 | `invalid_proof_id` | 400 | not a UUID |
 | `proof_not_found` | 404 | not a proof you can see |
 
-A proof that doesn't verify is never an error: `POST /v1/proofs/verify` answers 200 with
+A proof that doesn't verify is never an error: `POST /proofs/verify` answers 200 with
 `{"valid": false, "expires_at": null}`.
 
 ## Server
@@ -377,7 +377,7 @@ When a request is refused by a framework layer rather than a handler, the code c
 
 ## OAuth errors
 
-These come from `/v1/oauth/token`, `/revoke` and `/introspect` as `{"error", "error_description"}`,
+These come from `/oauth/token`, `/revoke` and `/introspect` as `{"error", "error_description"}`,
 with `Cache-Control: no-store`.
 
 | `error` | Status | Cause |
@@ -392,7 +392,7 @@ with `Cache-Control: no-store`.
 | `slow_down` | 400 | polled within 5 seconds of the last poll; add 5 seconds |
 | `access_denied` | 400 | the Carbon denied the device sign-in |
 | `expired_token` | 400 | the device code expired (10 minutes) |
-| `rate_limited` | 429 | only for two grants: more than 60 token exchanges (`token-exchange`), or 60 Silicon sign-in attempts (`jwt-bearer`, counted together with `POST /v1/silicons/login`, before the client or assertion is checked), per minute from one address; wait `Retry-After` seconds. Code, SLT, refresh and device-code requests have no per-address limit |
+| `rate_limited` | 429 | only for two grants: more than 60 token exchanges (`token-exchange`), or 60 Silicon sign-in attempts (`jwt-bearer`, counted together with `POST /silicons/login`, before the client or assertion is checked), per minute from one address; wait `Retry-After` seconds. Code, SLT, refresh and device-code requests have no per-address limit |
 | `server_error` | 500 | a fault on our side (request id in the description) |
 | `temporarily_unavailable` | 503 | the request ran past its time budget |
 

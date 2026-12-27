@@ -1,4 +1,4 @@
-//! `GET|POST /v1/oauth/callback/{provider}`: where Google (redirect, GET) and Apple
+//! `GET|POST /oauth/callback/{provider}`: where Google (redirect, GET) and Apple
 //! (form_post, cross-site POST) send the browser back.
 //!
 //! 1. The `state` names the flow and proves this is the answer to its pending leg.
@@ -6,7 +6,7 @@
 //!    carry the flow's binding cookie (`sa_flow`). A Google redirect is a top-level GET, so it
 //!    carries the SameSite=Lax cookie. Apple's form_post is a cross-site POST, which doesn't:
 //!    its answer is parked on the leg and the browser is sent (303) to
-//!    `GET /v1/oauth/callback/{provider}?ticket=…`, a same-site GET that carries the cookie and
+//!    `GET /oauth/callback/{provider}?ticket=…`, a same-site GET that carries the cookie and
 //!    is checked the same way. An answer delivered by any other browser is discarded (the leg
 //!    is used up and the flow says why): otherwise a genuine Google or Apple link forwarded to
 //!    a victim would sign the sender's browser in as the victim.
@@ -19,11 +19,11 @@
 //! 4. The identity is resolved: a known (provider, sub) → its account; else a verified email
 //!    of an account → the identity is linked to it; else a new sign-up. The outcome is left on
 //!    the flow as [`Pending`] and claimed by the bound browser's next request (normally the
-//!    SPA's `GET /v1/flows/{id}`), which sets the session or sign-up cookie.
+//!    SPA's `GET /flows/{id}`), which sets the session or sign-up cookie.
 //! 5. The browser is redirected (302) to `{PUBLIC_URL}/authorize/flow/{flow_id}`; provider
 //!    errors end there too, carried on the flow as `error`.
 //!
-//! A flow started by `POST /v1/me/identities/{provider}` (connecting Google or Apple to a
+//! A flow started by `POST /me/identities/{provider}` (connecting Google or Apple to a
 //! signed-in Carbon, [`LinkIntent`]) resolves differently at step 4: nobody is signed in; the
 //! provider account is connected to the Carbon that asked (the browser must still be signed in
 //! as it) and its verified email is added without a code. The flow completes there and the
@@ -109,7 +109,7 @@ enum Next {
     Redirect(String),
 }
 
-/// `GET /v1/oauth/callback/{provider}` (Google's redirect, or a parked form_post coming back).
+/// `GET /oauth/callback/{provider}` (Google's redirect, or a parked form_post coming back).
 pub async fn callback_get(
     State(state): State<AppState>,
     meta: ClientMeta,
@@ -122,7 +122,7 @@ pub async fn callback_get(
     handle(&state, &meta, &headers, &provider, params, Via::Get).await
 }
 
-/// `POST /v1/oauth/callback/{provider}` (Apple's form_post).
+/// `POST /oauth/callback/{provider}` (Apple's form_post).
 pub async fn callback_post(
     State(state): State<AppState>,
     meta: ClientMeta,
@@ -248,7 +248,7 @@ async fn receive(
         tx.commit().await?;
         let continuation = local_origin.map_or_else(
             || callback_url(&state.settings, provider),
-            |origin| format!("{origin}/v1/oauth/callback/{}", provider.as_str()),
+            |origin| format!("{origin}/oauth/callback/{}", provider.as_str()),
         );
         let location = with_query(&continuation, &[("ticket", Some(&ticket))]);
         return Ok(Next::Continue(location));

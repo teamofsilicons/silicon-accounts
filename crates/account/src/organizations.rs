@@ -22,37 +22,37 @@ use uuid::Uuid;
 
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/v1/internal/organizations/actor", post(actor))
+        .route("/internal/organizations/actor", post(actor))
         .route(
-            "/v1/internal/organizations/linked-accounts",
+            "/internal/organizations/linked-accounts",
             post(actor_linked),
         )
-        .route("/v1/internal/organizations/events", get(events))
-        .route("/v1/internal/organizations/{org}", put(upsert))
-        .route("/v1/internal/organizations/{org}/accounts", post(create))
+        .route("/internal/organizations/events", get(events))
+        .route("/internal/organizations/{org}", put(upsert))
+        .route("/internal/organizations/{org}/accounts", post(create))
         .route(
-            "/v1/internal/organizations/{org}/accounts/{uuid}",
+            "/internal/organizations/{org}/accounts/{uuid}",
             get(work_profile),
         )
         .route(
-            "/v1/internal/organizations/{org}/accounts/{uuid}/policy",
+            "/internal/organizations/{org}/accounts/{uuid}/policy",
             put(policy),
         )
         .route(
-            "/v1/internal/organizations/{org}/accounts/{uuid}/{action}",
+            "/internal/organizations/{org}/accounts/{uuid}/{action}",
             post(action),
         )
-        .route("/v1/me/linked-accounts", get(linked))
-        .route("/v1/me/linked-accounts/requests", get(link_requests))
+        .route("/me/linked-accounts", get(linked))
+        .route("/me/linked-accounts/requests", get(link_requests))
         .route(
-            "/v1/me/linked-accounts/requests/{id}/{action}",
+            "/me/linked-accounts/requests/{id}/{action}",
             post(link_request_action),
         )
-        .route("/v1/me/linked-accounts/link", post(link))
-        .route("/v1/me/linked-accounts/link/start", post(link_start))
-        .route("/v1/me/linked-accounts/link/complete", post(link_complete))
-        .route("/v1/me/linked-accounts/switch", post(switch))
-        .route("/v1/me/personal-account", post(personal))
+        .route("/me/linked-accounts/link", post(link))
+        .route("/me/linked-accounts/link/start", post(link_start))
+        .route("/me/linked-accounts/link/complete", post(link_complete))
+        .route("/me/linked-accounts/switch", post(switch))
+        .route("/me/personal-account", post(personal))
 }
 pub(super) fn service(auth: &AppAuth) -> ApiResult<()> {
     if auth.app.app_id != orgs::APP_ID {
@@ -220,7 +220,7 @@ mod logo_tests {
             format!("http://user@localhost:8661/api/orgs/logos/{ID}"),
             format!("http://localhost:8661/api/orgs/logos/{ID}?secret=bad"),
             format!("http://localhost:8661/api/orgs/logos/{ID}#fragment"),
-            format!("http://localhost:8661/v1/logos/{ID}"),
+            format!("http://localhost:8661/logos/{ID}"),
             "http://localhost:8661/api/orgs/logos/not-a-uuid".into(),
         ] {
             assert!(validate_logo_url(&logo, Development, configured).is_err());
@@ -432,7 +432,7 @@ async fn action(
                 let base=&state.settings.ting_url;
                 for recipient in &recipients{
                     let mut payload=notification.clone();payload["for"]=json!(recipient);payload["key"]=json!(format!("{stable_key}:linked:{recipient}"));
-                    let response=state.http.post(format!("{}/v1/tings",base.trim_end_matches('/'))).bearer_auth(proof).json(&payload).send().await.map_err(|_|ApiError::unavailable("ting_unavailable","Ting could not be reached; retry this notification with the same key."))?;
+                    let response=state.http.post(format!("{}/tings",base.trim_end_matches('/'))).bearer_auth(proof).json(&payload).send().await.map_err(|_|ApiError::unavailable("ting_unavailable","Ting could not be reached; retry this notification with the same key."))?;
                     if !response.status().is_success(){return Err(ApiError::unavailable("ting_delivery_failed",format!("Ting refused a linked-account notification (HTTP {}). Retry the same notification after its subscription or service access is available.",response.status().as_u16())))}
                 }
                 sqlx::query("delete from organization_notification_accounts where account_uuid=$1").bind(&uuid).execute(&mut *tx).await?;

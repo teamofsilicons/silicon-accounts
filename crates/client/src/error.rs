@@ -19,7 +19,7 @@ pub enum Error {
     /// `{"error":{"code","message","hint","details"}}` (or a non-JSON error response).
     #[error("{0}")]
     Api(Box<ApiError>),
-    /// An OAuth endpoint (`/v1/oauth/*`, device polling) answered with an RFC 6749 error.
+    /// An OAuth endpoint (`/oauth/*`, device polling) answered with an RFC 6749 error.
     #[error("{0}")]
     OAuth(Box<OAuthError>),
     /// The request never got a response: connection refused, DNS, TLS, timeout…

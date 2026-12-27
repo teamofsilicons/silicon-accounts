@@ -50,9 +50,9 @@ export const journeys: Journey[] = [
 
       // 2. Sign-out ends the session on the server, not only in the browser.
       const oldSession = other.jar.get("sa_session") ?? "";
-      const signout = await call(`${env.site}/api/v1/session/signout`, { method: "POST", body: "", jar: other.jar, origin: env.site, ip: ctx.ip });
+      const signout = await call(`${env.site}/api/session/signout`, { method: "POST", body: "", jar: other.jar, origin: env.site, ip: ctx.ip });
       const clears = signout.setCookies.filter(cookie => cookie.attributes.get("max-age") === "0").map(cookie => cookie.name);
-      const replay = await call(`${env.site}/api/v1/session`, { headers: { cookie: `sa_session=${oldSession}` }, ip: ctx.ip });
+      const replay = await call(`${env.site}/api/session`, { headers: { cookie: `sa_session=${oldSession}` }, ip: ctx.ip });
       results.check("sign-out answers 204, clears sa_session and sa_signup, and the old cookie value is dead on the server (a copied cookie can't be replayed)", signout.status === 204 && clears.includes("sa_session") && clears.includes("sa_signup") && replay.status === 401, `sign-out ${brief(signout)} clears ${clears.join(", ")}; replayed old cookie → ${brief(replay)}`);
 
       // 3. Session fixation: a browser carrying someone else's session (or a made-up one) signs in as its own Carbon.
@@ -62,24 +62,24 @@ export const journeys: Journey[] = [
       victimJar.set("sa_session", planted);
       const victim = await signInWithEmail(t, { label: "fixed", jar: victimJar });
       const issued = victim.jar.get("sa_session") ?? "";
-      const plantedNow = await call<{ account?: { uuid: string } }>(`${env.site}/api/v1/session`, { headers: { cookie: `sa_session=${planted}` }, ip: ctx.ip });
+      const plantedNow = await call<{ account?: { uuid: string } }>(`${env.site}/api/session`, { headers: { cookie: `sa_session=${planted}` }, ip: ctx.ip });
       results.check("a session planted in the browser before a sign-up is replaced by a new session for the new Carbon; the planted one never becomes the victim's", issued !== planted && victim.uuid !== attacker.uuid && plantedNow.body.account?.uuid !== victim.uuid, `new cookie ${issued !== planted ? "differs" : "IS THE PLANTED ONE"}; planted cookie now → ${plantedNow.status} ${plantedNow.body.account?.uuid ?? ""} (attacker ${attacker.uuid}, victim ${victim.uuid})`);
       const existingJar = new Jar();
       existingJar.set("sa_session", planted);
       const again = await signInWithEmail(t, { email: victim.email, jar: existingJar });
-      const plantedAfter = await call<{ account?: { uuid: string } }>(`${env.site}/api/v1/session`, { headers: { cookie: `sa_session=${planted}` }, ip: ctx.ip });
+      const plantedAfter = await call<{ account?: { uuid: string } }>(`${env.site}/api/session`, { headers: { cookie: `sa_session=${planted}` }, ip: ctx.ip });
       results.check("…and the same for an existing Carbon signing in with a code over a planted session", again.uuid === victim.uuid && (again.jar.get("sa_session") ?? planted) !== planted && plantedAfter.body.account?.uuid !== victim.uuid, `signed in as ${again.id}; planted cookie → ${plantedAfter.status} ${plantedAfter.body.account?.uuid ?? ""}`);
       // A session past its lifetime (time travel on the stack's database) is no session, whatever the cookie's Max-Age.
       const expiring = await signInWithEmail(t, { label: "expiry" });
       const expiringCookie = expiring.jar.get("sa_session") ?? "";
-      const liveBefore = await call(`${env.site}/api/v1/session`, { headers: { cookie: `sa_session=${expiringCookie}` }, ip: ctx.ip });
+      const liveBefore = await call(`${env.site}/api/session`, { headers: { cookie: `sa_session=${expiringCookie}` }, ip: ctx.ip });
       await sql(env, `update browser_sessions set expires_at = now() - interval '1 second' where account_uuid = '${expiring.uuid}'`);
-      const liveAfter = await call(`${env.site}/api/v1/session`, { headers: { cookie: `sa_session=${expiringCookie}` }, ip: ctx.ip });
-      const mutateAfter = await call(`${env.site}/api/v1/me`, { method: "PATCH", json: { display_name: "Expired" }, headers: { cookie: `sa_session=${expiringCookie}` }, origin: env.site, ip: ctx.ip });
+      const liveAfter = await call(`${env.site}/api/session`, { headers: { cookie: `sa_session=${expiringCookie}` }, ip: ctx.ip });
+      const mutateAfter = await call(`${env.site}/api/me`, { method: "PATCH", json: { display_name: "Expired" }, headers: { cookie: `sa_session=${expiringCookie}` }, origin: env.site, ip: ctx.ip });
       results.check("a session past its expiry (time travel) is refused (401) for reads and mutations, though the browser would still send the cookie", liveBefore.status === 200 && liveAfter.status === 401 && mutateAfter.status === 401, `before ${liveBefore.status}, after ${brief(liveAfter)}, PATCH ${mutateAfter.status}`);
       const madeUp = new Jar();
       madeUp.set("sa_session", `sas_${"A".repeat(43)}`);
-      const guessed = await call(`${env.site}/api/v1/session`, { jar: madeUp, ip: ctx.ip });
+      const guessed = await call(`${env.site}/api/session`, { jar: madeUp, ip: ctx.ip });
       results.check("a made-up session cookie is no session", guessed.status === 401, brief(guessed));
 
       // 4. In the browser: the cookies exist with these flags and page scripts can't read them.
@@ -108,15 +108,15 @@ export const journeys: Journey[] = [
         results.metric("secure-cookie accounts-api ready after", readyMs);
         const secure: Target = { env, url: `http://127.0.0.1:${port}`, origin: env.site, ip: ctx.ip };
 
-        const meta = await call(`${secure.url}/v1/meta`);
+        const meta = await call(`${secure.url}/meta`);
         const hsts = meta.headers.get("strict-transport-security") ?? "";
         results.check("with secure cookies every answer carries HSTS (two years, subdomains)", /max-age=(\d+)/.test(hsts) && Number(/max-age=(\d+)/.exec(hsts)![1]) >= 31_536_000 && /includesubdomains/i.test(hsts), hsts || "no Strict-Transport-Security");
 
         const flowJar = new Jar();
         const created = await startFlow(secure, flowJar, { app_id: "briefcase", redirect_uri: `${env.apps}/briefcase/callback`, state: `s-${tag()}` });
         const flowProblems = cookieProblems(flowJar.last("__Host-sa_flow"), "sa_flow", true);
-        results.check("POST /v1/flows sets __Host-sa_flow: Secure; HttpOnly; SameSite=Lax; Path=/; no Domain", created.status === 201 && flowProblems.length === 0, flowProblems.join("; ") || flowJar.last("__Host-sa_flow")!.line.replace(/=[^;]{12}[^;]*/, "=…"));
-        const unprefixedFlow = await call(`${secure.url}/v1/flows/${flowOf(created)?.id ?? "x"}`, { headers: { cookie: `sa_flow=${flowJar.get("__Host-sa_flow")}` } });
+        results.check("POST /flows sets __Host-sa_flow: Secure; HttpOnly; SameSite=Lax; Path=/; no Domain", created.status === 201 && flowProblems.length === 0, flowProblems.join("; ") || flowJar.last("__Host-sa_flow")!.line.replace(/=[^;]{12}[^;]*/, "=…"));
+        const unprefixedFlow = await call(`${secure.url}/flows/${flowOf(created)?.id ?? "x"}`, { headers: { cookie: `sa_flow=${flowJar.get("__Host-sa_flow")}` } });
         results.check("…and the flow ignores the same value under the unprefixed name sa_flow (403 flow_not_bound)", unprefixedFlow.status === 403, brief(unprefixedFlow));
         // Flow fixation: a binding value an attacker planted under the unprefixed name (a sibling host can toss that one)
         // is never adopted for the browser's next sign-in, so the attacker can't read that flow (and the code it ends with).
@@ -125,7 +125,7 @@ export const journeys: Journey[] = [
         fixJar.set("sa_flow", planted);
         const fixed = await startFlow(secure, fixJar, { app_id: "briefcase", redirect_uri: `${env.apps}/briefcase/callback`, state: `fx-${tag()}` });
         const adopted = fixJar.get("__Host-sa_flow");
-        const readWithPlanted = await call(`${secure.url}/v1/flows/${flowOf(fixed)?.id ?? "x"}`, { headers: { cookie: `sa_flow=${planted}; __Host-sa_flow=${planted}` } });
+        const readWithPlanted = await call(`${secure.url}/flows/${flowOf(fixed)?.id ?? "x"}`, { headers: { cookie: `sa_flow=${planted}; __Host-sa_flow=${planted}` } });
         results.check("a binding value planted under the unprefixed sa_flow is never adopted: the new flow gets a fresh __Host-sa_flow, and the planted value can't read the flow (403)", fixed.status === 201 && !!adopted && adopted !== planted && readWithPlanted.status === 403, `flow ${fixed.status}; new binding ${adopted ? (adopted === planted ? "IS THE PLANTED VALUE" : "fresh") : "none"}; planted read ${brief(readWithPlanted)}`);
 
         const carbon = await signInWithEmail(secure, { label: "secure" });
@@ -137,16 +137,16 @@ export const journeys: Journey[] = [
           results.check(`a sign-up sets __Host-${base}: Secure; HttpOnly; SameSite=Lax; Path=/; no Domain; Max-Age ${LIFETIMES[base]}`, problems.length === 0, problems.join("; ") || cookie!.line.replace(/=[^;]{12}[^;]*/, "=…"));
         }
         const value = carbon.jar.get("__Host-sa_session") ?? "";
-        const prefixed = await call(`${secure.url}/v1/session`, { headers: { cookie: `__Host-sa_session=${value}` } });
-        const tossed = await call(`${secure.url}/v1/session`, { headers: { cookie: `sa_session=${value}` } });
+        const prefixed = await call(`${secure.url}/session`, { headers: { cookie: `__Host-sa_session=${value}` } });
+        const tossed = await call(`${secure.url}/session`, { headers: { cookie: `sa_session=${value}` } });
         results.check("the session works under __Host-sa_session and is ignored under the unprefixed sa_session (a cookie tossed from a sibling host can't be the session)", prefixed.status === 200 && tossed.status === 401, `__Host- ${prefixed.status}, unprefixed ${brief(tossed)}`);
-        const mutation = await call(`${secure.url}/v1/me`, { method: "PATCH", json: { display_name: `Secure ${tag()}` }, headers: { cookie: `__Host-sa_session=${value}` }, origin: "https://evil.example" });
+        const mutation = await call(`${secure.url}/me`, { method: "PATCH", json: { display_name: `Secure ${tag()}` }, headers: { cookie: `__Host-sa_session=${value}` }, origin: "https://evil.example" });
         results.check("the Origin guard holds in secure mode too (403 origin_not_allowed)", mutation.status === 403, brief(mutation));
-        const out = await call(`${secure.url}/v1/session/signout`, { method: "POST", body: "", headers: { cookie: `__Host-sa_session=${value}` }, origin: env.site });
+        const out = await call(`${secure.url}/session/signout`, { method: "POST", body: "", headers: { cookie: `__Host-sa_session=${value}` }, origin: env.site });
         const cleared = out.setCookies.find(cookie => cookie.name === "__Host-sa_session");
         results.check("sign-out clears __Host-sa_session (Secure; Max-Age=0)", out.status === 204 && cleared?.attributes.get("max-age") === "0" && cleared.attributes.has("secure"), cleared?.line ?? brief(out));
-        const stranger = await call(`${secure.url}/v1/session/signout`, { method: "POST", body: "", origin: "https://evil.example" });
-        const staleOut = await call(`${secure.url}/v1/session/signout`, { method: "POST", body: "", headers: { cookie: `__Host-sa_session=${value}` }, origin: env.site });
+        const stranger = await call(`${secure.url}/session/signout`, { method: "POST", body: "", origin: "https://evil.example" });
+        const staleOut = await call(`${secure.url}/session/signout`, { method: "POST", body: "", headers: { cookie: `__Host-sa_session=${value}` }, origin: env.site });
         const staleCleared = staleOut.setCookies.filter(cookie => cookie.attributes.get("max-age") === "0").map(cookie => cookie.name);
         results.check("in secure mode too, a cookieless sign-out from another site gets 401 with no Set-Cookie, while the site's own pages clean up the dead session (401, __Host-sa_session and __Host-sa_signup cleared)", stranger.status === 401 && stranger.setCookies.length === 0 && staleOut.status === 401 && staleCleared.includes("__Host-sa_session") && staleCleared.includes("__Host-sa_signup"), `another site: ${brief(stranger)}, Set-Cookie ${stranger.setCookies.map(cookie => cookie.name).join(", ") || "none"}; site: ${brief(staleOut)}, clears ${staleCleared.join(", ") || "nothing"}`);
         results.check("the secure-mode server never printed a secret it handed out", ![value, carbon.code, flowJar.get("__Host-sa_flow") ?? ""].some(secret => secret && server.output().includes(secret)), `${server.output().length} bytes of output scanned`);

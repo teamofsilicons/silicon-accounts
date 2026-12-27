@@ -85,7 +85,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 pub fn router() -> Router<AppState> {
-    Router::new().route("/v1/me/id", post(change_my_id))
+    Router::new().route("/me/id", post(change_my_id))
 }
 
 #[derive(Deserialize, Serialize)]
@@ -98,7 +98,7 @@ async fn change_my_id(
     key: Option<IdempotencyKey>,
     Json(body): Json<ChangeId>,           // 400 invalid_json / 422 validation_failed with paths
 ) -> Result<Response, ApiError> {
-    let scope = idempotency::scope(&format!("account:{}", me.uuid()), "POST", "/v1/me/id");
+    let scope = idempotency::scope(&format!("account:{}", me.uuid()), "POST", "/me/id");
     idempotency::run(&state, key.as_deref(), &scope, &body, false, || async {
         let new_id = AccountId::parse_for_kind(&body.id, me.kind())
             .map_err(|e| accounts::invalid_id_error(&e))?;                   // 422 invalid_id
@@ -146,7 +146,7 @@ async fn change_my_id(
   format is not the API format.
 - **Errors.** Return `ApiResult<T>` / `Result<_, ApiError>`. Messages say exactly what and why; add
   a `.hint(...)` with the next step. `?` converts `sqlx::Error` (500 or 503), `serde_json::Error`,
-  `anyhow::Error`, `CryptoError`, `JwtError`, `ContactError` (422). `/v1/oauth/*` uses `OAuthError`.
+  `anyhow::Error`, `CryptoError`, `JwtError`, `ContactError` (422). `/oauth/*` uses `OAuthError`.
 - **Events.** Emit events with `events::*` inside the same transaction as the change.
 - **Secrets.** Never log tokens, codes, STKs, secrets or Authorization headers. Store only
   `state.keys.pepper.hash(token)`; encrypt read-back secrets with `state.keys.keyring`.
@@ -219,7 +219,7 @@ the same value for both; `ACCOUNTS_DELIVERY=local`; no Postmark token; `ACCOUNTS
 a public, developer or Ting URL that is not https; insecure cookies; non-contract TTLs (`OTP_TTL 600`,
 `OTP_LOCK 60`, `ACCESS_TOKEN_TTL 1800`).
 
-Useful methods: `settings.issuer()`, `settings.page("/device")` (the account site), `settings.backend("/v1/photos/x")` (this service), `settings.public_origin`,
+Useful methods: `settings.issuer()`, `settings.page("/device")` (the account site), `settings.backend("/photos/x")` (this service), `settings.public_origin`,
 `settings.is_allowed_origin(o)`, `settings.allowed_origins()`, `settings.google.managed_configured()`,
 `settings.apple.managed_configured()`, `settings.email_delivery_configured()`,
 `settings.sms_delivery_configured()`, `settings.dev_outbox_enabled()`. Secrets are
@@ -372,7 +372,7 @@ surfaces, not a fill. The dark `danger` was `#F97066` (4.46:1 on the old `#35343
 - `views::load_account_for_app(&mut conn, &account, app_id, &scopes)` → `AccountForApp` (email/
   phone/dob/timezone only with their scope; Silicons never show email/phone and always carry
   `custodian`). `AccountForApp::build(...)` when you already have the data; `.userinfo_json()` adds
-  the OIDC aliases for `/v1/userinfo`.
+  the OIDC aliases for `/userinfo`.
 - `TokenResponse` — built by `repo::tokens::issue_tokens` / `refresh`.
 - `Page<T>` with `http::pagination::{PageParams, paginate, encode_cursor, decode_cursor}`: fetch
   `limit()+1` rows ordered by a stable key, then `paginate(rows, limit, |r| (r.created_at_str, r.id))`.
@@ -391,7 +391,7 @@ surfaces, not a fill. The dark `danger` was `#F97066` (4.46:1 on the old `#35343
   webhook_secret_enc, actor })` — dob = today; `stk_rotated_at` = now.
 - `id_availability(&mut conn, "c:saket", requester_uuid)` → `IdAvailability { id, available, reason:
   taken|reserved|reserved_word|invalid|None, message, reclaimable }` — exactly the
-  `GET /v1/ids/available` body (invalid input is a 200 answer, not an error).
+  `GET /ids/available` body (invalid input is a 200 answer, not an error).
 - `change_id(&mut conn, uuid, &new_id, actor)` → `IdChange { account, old_id, new_id, changed,
   reclaimed }`: old id reserved 10 days for this account, reclaiming one's own reserved id deletes
   the reservation, `version` bumps, `handle_history` written; same id = `changed: false`. **At most
@@ -412,7 +412,7 @@ surfaces, not a fill. The dark `danger` was `#F97066` (4.46:1 on the old `#35343
   status `active`, `version` bumps when an address changed. Profile/id changes and the webhooks
   (`notify_profile_updated` with `changed` + the profile fields) are the caller's. 409
   `account_not_unclaimed` when someone finished it already.
-- `archive_account(&mut conn, &settings, &carbon)` → `ArchivedAccount`: what `DELETE /v1/me` does first.
+- `archive_account(&mut conn, &settings, &carbon)` → `ArchivedAccount`: what `DELETE /me` does first.
   Status `archived`, sessions and sign-ins revoked, an email to the Carbon; its id, contacts and
   memberships stay. Apps with a live sign-in hear only that it ended (`membership.signed_out`,
   `user_signed_out`). Signing in with a code within `ARCHIVE_DAYS` (10) brings it
@@ -474,8 +474,8 @@ must be normalized first.
 
 ### repo::photos
 
-A photo of this service is `{BACKEND_URL}/v1/photos/{photo_id}` written exactly as
-`POST /v1/me/photo` returns it (`pfp::photo_ref`; `normalize::validate_pfp_url` refuses other
+A photo of this service is `{BACKEND_URL}/photos/{photo_id}` written exactly as
+`POST /me/photo` returns it (`pfp::photo_ref`; `normalize::validate_pfp_url` refuses other
 spellings). Read uploads with `photo_upload::read`, store them with
 `insert_for_account(&mut tx, owner_uuid, &upload)` (hold the owner's row lock).
 `check_usable(&mut tx, &settings, url, &[uploader uuids], "you")` (422
@@ -483,12 +483,12 @@ spellings). Read uploads with `photo_upload::read`, store them with
 Silicon: also its custodian's); it share-locks the uploader's row so the photo can't be pruned
 before the change commits. `prune(&mut tx, &settings, uuid)` deletes the account's uploads that no
 account that isn't deleted shows (hold the uploader's row lock); it counts both addresses a
-photo has had. **Saved links never change:** `accounts.pfp_url` keeps `{PUBLIC_URL}/v1/photos/{id}`,
+photo has had. **Saved links never change:** `accounts.pfp_url` keeps `{PUBLIC_URL}/photos/{id}`,
 where photos were before the API had its own address, and reading an account turns it into
-`{BACKEND_URL}/v1/photos/{id}` (`pfp`, module docs). A new query that reads or writes the column
+`{BACKEND_URL}/photos/{id}` (`pfp`, module docs). A new query that reads or writes the column
 goes through `pfp::SavedPhotoUrl` (or `shown_url`) and `pfp::saved_url`.
 
-Sign-up uploads (`POST /v1/flows/{id}/signup/photo`) belong to the sign-up session until the
+Sign-up uploads (`POST /flows/{id}/signup/photo`) belong to the sign-up session until the
 account exists (`photos.signup_session_id`; a photo always has exactly one owner). Hold the
 session's row lock (`select … for update`) around all of these: `insert_for_signup` (replaces the
 session's earlier upload), `signup_photo` (the current choice, the sign-up prefill),
@@ -611,7 +611,7 @@ and carries the failure streak and cooldown. `challenge.masked_destination()`,
 - `rate_limit::enforce(&mut conn, &rate_limit::bucket("ids_available:ip", ip), rate_limit::limits::IDS_AVAILABLE_PER_IP, "id lookups from this network")`
   → 429 with `Retry-After`. Limits: `IDS_AVAILABLE_PER_IP` 120/min, `SILICON_SELF_CREATE_PER_IP`
   10/h, `REPORTS_PER_IP` 5/h, `OTP_SEND_PER_IP` 30/10 min (applied by `otp::send`),
-  `SILICON_LOGIN_PER_IP` 60/min (bucket `SILICON_LOGIN_BUCKET`, shared by `POST /v1/silicons/login` and the jwt-bearer grant). Use `enforce_pool` outside transactions.
+  `SILICON_LOGIN_PER_IP` 60/min (bucket `SILICON_LOGIN_BUCKET`, shared by `POST /silicons/login` and the jwt-bearer grant). Use `enforce_pool` outside transactions.
   `peek` answers without counting (refuse a flood before any work, count successes only);
   `take(&mut tx, bucket, n, limit)` takes `n` at once (weighted budgets such as imported rows).
 - `idempotency::run(&state, key.as_deref(), &scope, &body, secret_bearing, || async { Ok((status, json)) })`
@@ -684,7 +684,7 @@ Postmark posts to `{ACCOUNTS_POSTMARK_API_URL}/email`; Twilio to
 - `CarbonAuth` / `SiliconAuth` deref to `AccountAuth` (403 `carbon_only` / `silicon_only`).
 - `AppAuth { app }` — `Authorization: Basic base64(app_id:secret)`.
 - `authenticate_client(&state, &headers, form.client_id, form.client_secret)` → `ClientAuth { app,
-  public }` for `/v1/oauth/*` (Basic or body; `client_id` alone = a public client: `silicon-accounts` only for
+  public }` for `/oauth/*` (Basic or body; `client_id` alone = a public client: `silicon-accounts` only for
   the device-code and refresh grants, `developer` only for the code grant with PKCE S256 and refresh, and any
   app that turned on `device_flow` or `public_client` for what those settings allow; each may revoke its own
   tokens).
@@ -725,11 +725,11 @@ async fn my_endpoint() {
     let token = ctx.first_party_tokens(&carbon).await.access_token;              // aud = silicon-accounts
     let cookie = ctx.browser_session(&carbon).await;
 
-    let r = ctx.call(crate::router(), Req::get("/v1/me").bearer(&token)).await;
+    let r = ctx.call(crate::router(), Req::get("/me").bearer(&token)).await;
     assert_eq!(r.status, 200);
-    let r = ctx.call(crate::router(), Req::post("/v1/me/x").session(&ctx.state.settings, &cookie).json(json!({}))).await;
+    let r = ctx.call(crate::router(), Req::post("/me/x").session(&ctx.state.settings, &cookie).json(json!({}))).await;
     assert_eq!(r.error_code(), Some("validation_failed"));
-    let r = ctx.call(crate::router(), Req::get(&format!("/v1/apps/{}", app.app_id)).basic(&app.app_id, &secret)).await;
+    let r = ctx.call(crate::router(), Req::get(&format!("/apps/{}", app.app_id)).basic(&app.app_id, &secret)).await;
     ctx.exec("update otp_challenges set locked_until = now()").await;  // time travel
     let sent = ctx.outbox("t-xxxx@example.test").await;                // (purpose, text) newest first
 }

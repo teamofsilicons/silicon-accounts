@@ -16,7 +16,7 @@ export function SiliconCardPhoto({ src, asset, fallback }: { src: string; asset:
   // A service upload is checked first (an avatar-maker save or a real photo?). Until that answer, and wherever it never
   // comes (JavaScript off or failed, the server's own render), show the saved picture itself at the avatar's size,
   // centred, never an empty card and never full-bleed (Anil, 2026-11-13: "we do save a picture, show that").
-  if (!asset && (/\/v1\/photos\/[0-9a-f-]{36}$/.test(src) || src.startsWith("data:image/"))) {
+  if (!asset && (/\\/photos\/[0-9a-f-]{36}$/.test(src) || src.startsWith("data:image/"))) {
     if (failed === src) return <>{fallback ?? null}</>;
     // eslint-disable-next-line @next/next/no-img-element -- the Silicon's saved picture, served as it is.
     return <img className={styles.avatarPhoto} src={src} alt="" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(src)} />;

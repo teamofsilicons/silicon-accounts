@@ -18,7 +18,7 @@ async fn silicon_authors_join_leave_and_existing_users_survive_sync() {
     let (silicon, _) = ctx.silicon(&carbon.uuid).await;
     let outsider = ctx.carbon().await;
     let sync = |authors: Vec<String>, owner: String| {
-        Req::post("/v1/internal/apps/sync").bearer(TOKEN).json(json!({"apps":[{
+        Req::post("/internal/apps/sync").bearer(TOKEN).json(json!({"apps":[{
         "app_id":"joint-app","name":"Joint app","secret":"sa_app_joint-app-long-random-test-secret",
         "owner_uuid":owner,"author_uuids":authors
     }]}))
@@ -39,7 +39,7 @@ async fn silicon_authors_join_leave_and_existing_users_survive_sync() {
     for cookie in [&carbon_cookie, &silicon_cookie] {
         let response = call(
             &ctx,
-            Req::get("/v1/apps/joint-app").session(&ctx.state.settings, cookie),
+            Req::get("/apps/joint-app").session(&ctx.state.settings, cookie),
         )
         .await;
         assert_eq!(response.status, 200, "{}", response.json);
@@ -48,7 +48,7 @@ async fn silicon_authors_join_leave_and_existing_users_survive_sync() {
     assert_eq!(response.status, 200, "{}", response.json);
     let response = call(
         &ctx,
-        Req::get("/v1/apps/joint-app").session(&ctx.state.settings, &carbon_cookie),
+        Req::get("/apps/joint-app").session(&ctx.state.settings, &carbon_cookie),
     )
     .await;
     assert_eq!(response.status, 403);
@@ -58,7 +58,7 @@ async fn silicon_authors_join_leave_and_existing_users_survive_sync() {
             .await
             .expect("count preserved memberships");
     assert_eq!(count, 1);
-    let exported = call(&ctx, Req::get("/v1/internal/apps").bearer(TOKEN)).await;
+    let exported = call(&ctx, Req::get("/internal/apps").bearer(TOKEN)).await;
     assert_eq!(exported.status, 200);
     assert_eq!(
         exported.json["apps"][0]["authors"]
@@ -68,7 +68,7 @@ async fn silicon_authors_join_leave_and_existing_users_survive_sync() {
         1
     );
     assert!(!exported.json.to_string().contains("sa_app_"));
-    assert_eq!(call(&ctx, Req::get("/v1/internal/apps")).await.status, 401);
+    assert_eq!(call(&ctx, Req::get("/internal/apps")).await.status, 401);
 }
 
 #[tokio::test]
@@ -82,7 +82,7 @@ async fn selected_webhook_updates_are_stored_and_filter_deliveries() {
         &[Scope::Profile, Scope::Timezone],
     )
     .await;
-    let path = format!("/v1/apps/{}/webhook", author.app_id);
+    let path = format!("/apps/{}/webhook", author.app_id);
     let configured = call(
         &ctx,
         Req::put(&path)
@@ -152,7 +152,7 @@ async fn apps_mail_resolves_contacts_privately_and_deduplicates() {
     for _ in 0..2 {
         let response = call(
             &ctx,
-            Req::post("/v1/internal/apps/mail")
+            Req::post("/internal/apps/mail")
                 .bearer(TOKEN)
                 .header("Idempotency-Key", "invite-mail-one")
                 .json(body.clone()),
@@ -175,13 +175,13 @@ async fn apps_mail_resolves_contacts_privately_and_deduplicates() {
             .expect("read invitation body");
     assert!(body.contains("https://developers.example.test/invitations"));
     assert!(!body.contains("https://apps.example.test"));
-    let response=call(&ctx,Req::post("/v1/internal/apps/mail").bearer(TOKEN).header("Idempotency-Key","report-mail-one").json(json!({"kind":"mail.report","body":{"message":"Local test report","pr":"https://github.com/teamofsilicons/silicon-apps/pull/1"}}))).await;
+    let response=call(&ctx,Req::post("/internal/apps/mail").bearer(TOKEN).header("Idempotency-Key","report-mail-one").json(json!({"kind":"mail.report","body":{"message":"Local test report","pr":"https://github.com/teamofsilicons/silicon-apps/pull/1"}}))).await;
     assert_eq!(response.status, 202, "{}", response.json);
     assert_eq!(response.json["recipients"], 1);
     for _ in 0..2 {
         let response = call(
             &ctx,
-            Req::post("/v1/internal/apps/mail")
+            Req::post("/internal/apps/mail")
                 .bearer(TOKEN)
                 .header("Idempotency-Key", "review-mail-one")
                 .json(
@@ -211,7 +211,7 @@ async fn apps_mail_resolves_contacts_privately_and_deduplicates() {
     assert_eq!(messages[0].2, "reports@example.test");
     let manual = call(
         &ctx,
-        Req::post("/v1/internal/apps/mail")
+        Req::post("/internal/apps/mail")
             .bearer(TOKEN)
             .header("Idempotency-Key", "manual-review-one")
             .json(json!({"kind":"mail.friendliness","body":{
@@ -230,7 +230,7 @@ async fn apps_mail_resolves_contacts_privately_and_deduplicates() {
 async fn webhook_secret_can_be_prepared_before_endpoint_and_preserved() {
     let ctx = TestContext::new().await;
     let app = common::owned_app(&ctx, "prepare").await;
-    let path = format!("/v1/apps/{}/webhook", app.app_id);
+    let path = format!("/apps/{}/webhook", app.app_id);
     let generated = call(
         &ctx,
         Req::post(&format!("{path}/generate-secret"))
@@ -288,9 +288,9 @@ async fn apps_audience_is_limited_to_author_routes_and_active_memberships() {
         .tokens_for(&app.owner, "silicon-apps", &[Scope::Profile])
         .await
         .access_token;
-    let path = format!("/v1/apps/{}", app.app_id);
+    let path = format!("/apps/{}", app.app_id);
     assert_eq!(call(&ctx, Req::get(&path).bearer(&token)).await.status, 200);
-    let denied = call(&ctx, Req::get("/v1/me/owned-apps").bearer(&token)).await;
+    let denied = call(&ctx, Req::get("/me/owned-apps").bearer(&token)).await;
     assert_eq!(denied.status, 401);
     assert_eq!(denied.error_code(), Some("token_wrong_audience"));
     let stranger = ctx.carbon().await;

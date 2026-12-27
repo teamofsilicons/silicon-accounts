@@ -2,10 +2,10 @@
 //!
 //! | endpoint | what |
 //! |---|---|
-//! | `GET /v1/me/silicons/{uuid}/apps?status&limit&cursor` | the apps the Silicon signed into (its memberships), most recently used first |
-//! | `DELETE /v1/me/silicons/{uuid}/apps/{app_id}` | remove the Silicon's access to one app: its sign-ins there end, the User verification proofs about it are revoked, the app gets `membership.access_removed` |
-//! | `GET /v1/me/silicons/{uuid}/signins?limit&cursor` | the Silicon's sign-in history, newest first |
-//! | `GET`/`PUT /v1/me/silicons/{uuid}/allowed-apps` | `{"allowed_apps": null | [app_id…]}`: the apps the Silicon may get short-lived tokens for (`null` = every app) |
+//! | `GET /me/silicons/{uuid}/apps?status&limit&cursor` | the apps the Silicon signed into (its memberships), most recently used first |
+//! | `DELETE /me/silicons/{uuid}/apps/{app_id}` | remove the Silicon's access to one app: its sign-ins there end, the User verification proofs about it are revoked, the app gets `membership.access_removed` |
+//! | `GET /me/silicons/{uuid}/signins?limit&cursor` | the Silicon's sign-in history, newest first |
+//! | `GET`/`PUT /me/silicons/{uuid}/allowed-apps` | `{"allowed_apps": null | [app_id…]}`: the apps the Silicon may get short-lived tokens for (`null` = every app) |
 //!
 //! `{uuid}` also takes the Silicon's si:id. Silicons the caller is not custodian of are 404
 //! `silicon_not_found`. The allow-list only decides new short-lived tokens (403
@@ -73,7 +73,7 @@ struct AppRow {
     active_sessions: i64,
 }
 
-/// `GET /v1/me/silicons/{uuid}/apps`.
+/// `GET /me/silicons/{uuid}/apps`.
 pub(crate) async fn list_apps(
     State(state): State<AppState>,
     me: CarbonAuth,
@@ -157,7 +157,7 @@ pub(crate) async fn list_apps(
     ))
 }
 
-/// `DELETE /v1/me/silicons/{uuid}/apps/{app_id}` → 204. Repeating it changes nothing.
+/// `DELETE /me/silicons/{uuid}/apps/{app_id}` → 204. Repeating it changes nothing.
 pub(crate) async fn remove_app(
     State(state): State<AppState>,
     me: CarbonAuth,
@@ -172,7 +172,7 @@ pub(crate) async fn remove_app(
             "first_party_app",
             "Silicon Accounts itself can't lose access to a Silicon; its sign-ins are sessions of Silicon Accounts.",
         )
-        .hint("To end every sign-in of the Silicon, rotate its STK (POST /v1/me/silicons/{uuid}/stk).")
+        .hint("To end every sign-in of the Silicon, rotate its STK (POST /me/silicons/{uuid}/stk).")
         .detail("app_id", app_id));
     }
     let status: Option<MembershipStatus> = sqlx::query_scalar(
@@ -192,7 +192,7 @@ pub(crate) async fn remove_app(
                     app_id.chars().take(60).collect::<String>()
                 ),
             )
-            .hint("List its apps with GET /v1/me/silicons/{uuid}/apps."));
+            .hint("List its apps with GET /me/silicons/{uuid}/apps."));
         }
         Some(MembershipStatus::AccessRemoved) => {
             tx.commit().await?;
@@ -232,7 +232,7 @@ struct SigninRow {
     user_agent: Option<String>,
 }
 
-/// `GET /v1/me/silicons/{uuid}/signins`.
+/// `GET /me/silicons/{uuid}/signins`.
 pub(crate) async fn list_signins(
     State(state): State<AppState>,
     me: CarbonAuth,
@@ -291,7 +291,7 @@ fn allowed_view(silicon: &Account, allowed: Option<Vec<String>>) -> Value {
     json!({"silicon": {"uuid": silicon.uuid, "id": silicon.handle}, "allowed_apps": allowed})
 }
 
-/// `GET /v1/me/silicons/{uuid}/allowed-apps`.
+/// `GET /me/silicons/{uuid}/allowed-apps`.
 pub(crate) async fn get_allowed_apps(
     State(state): State<AppState>,
     me: CarbonAuth,
@@ -311,7 +311,7 @@ pub(crate) struct AllowedAppsBody {
     allowed_apps: Option<Vec<String>>,
 }
 
-/// `PUT /v1/me/silicons/{uuid}/allowed-apps` `{"allowed_apps": null | [app_id…]}`.
+/// `PUT /me/silicons/{uuid}/allowed-apps` `{"allowed_apps": null | [app_id…]}`.
 pub(crate) async fn set_allowed_apps(
     State(state): State<AppState>,
     me: CarbonAuth,

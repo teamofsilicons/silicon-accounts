@@ -267,7 +267,7 @@ export function ProviderMark({ provider }: { provider: Provider }) {
 
 interface ProvidersSectionProps {
   carbon: CarbonMe;
-  /** GET /v1/meta: whether Google and Apple can be connected on this deployment. */
+  /** GET /meta: whether Google and Apple can be connected on this deployment. */
   meta: Meta | undefined;
   metaError: unknown;
   metaPending: boolean;
@@ -311,7 +311,7 @@ function ProvidersSection({ carbon, meta, metaError, metaPending, metaRetrying, 
         </AnimatedRows>
         {identities.length === 0 ? <p className={styles.emptyRow}>No Google or Apple account is linked yet.</p> : null}
         {metaError ? (
-          // Which providers this deployment offers comes from GET /v1/meta; without it there is nothing to connect yet.
+          // Which providers this deployment offers comes from GET /meta; without it there is nothing to connect yet.
           <div className={styles.connect} data-connect="">
             <Alert tone="danger" title="Connecting Google or Apple is unavailable for now">
               {describeError(metaError)}{identities.length ? " The accounts linked above still sign you in." : ""}

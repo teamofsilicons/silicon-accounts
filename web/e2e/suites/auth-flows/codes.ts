@@ -96,7 +96,7 @@ const sendLimit: Journey = {
     for (let i = 2; i <= 10; i++) await api.act(af.flow.id, "resend");
     const context = await newContext(browser);
     const page = await context.newPage();
-    results.watch(page, "send-limit", [/status of 429 .*\/v1\/flows\/[\w-]+\/email/]);
+    results.watch(page, "send-limit", [/status of 429 .*\/flows\/[\w-]+\/email/]);
     await page.goto(`${env.apps}/briefcase/`);
     await page.locator("#signin-hosted").click();
     const field = page.getByRole("textbox", { name: /^(Email or phone|Email)$/ });
@@ -188,14 +188,14 @@ const lockout: Journey = {
     results.check("10 wrong codes for an account's email → a failed sign-in in its history (email, briefcase)", JSON.stringify(history) === JSON.stringify([["email", "failed", "briefcase"]]), JSON.stringify(history));
     const audit = await sql(env, `select details->>'wrong_codes', details->>'destination' from audit_log where account_uuid = '${uuid}' and action = 'signin.locked'`);
     results.check("…and signin.locked in the audit log (masked destination)", audit.length === 1 && audit[0]?.[0] === "10" && audit[0]?.[1] === "v***@example.test", JSON.stringify(audit));
-    const ownersSession = await owner.get("/v1/me");
+    const ownersSession = await owner.get("/me");
     results.check("the account's own session is untouched by the lock", ownersSession.status === 200);
 
     // In the browser: 9 wrong codes elsewhere, the 10th typed on the page locks it; reloaded after the cooldown it works.
     const shown = `lock.ui.${t}@example.test`;
     const context = await newContext(browser);
     const page = await context.newPage();
-    results.watch(page, "lockout", [/status of 42[23] .*\/v1\/flows\/[\w-]+\/verify/]);
+    results.watch(page, "lockout", [/status of 42[23] .*\/flows\/[\w-]+\/verify/]);
     await page.goto(`${env.apps}/briefcase/`);
     await page.locator("#signin-hosted").click();
     const field = page.getByRole("textbox", { name: /^(Email or phone|Email)$/ });
@@ -266,7 +266,7 @@ const expiry: Journey = {
     const shown = `expiry.ui.${t}@example.test`;
     const context = await newContext(browser);
     const page = await context.newPage();
-    results.watch(page, "code-expiry", [/status of 410 .*\/v1\/flows\/[\w-]+\/verify/]);
+    results.watch(page, "code-expiry", [/status of 410 .*\/flows\/[\w-]+\/verify/]);
     await page.goto(`${env.apps}/briefcase/`);
     await page.locator("#signin-hosted").click();
     const field = page.getByRole("textbox", { name: /^(Email or phone|Email)$/ });

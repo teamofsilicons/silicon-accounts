@@ -1,5 +1,5 @@
-//! Issuing proofs: User verification (`POST /v1/proofs/user-verification`) and App verification (`POST /v1/proofs/app-verification`, and the App verification page
-//! `POST /v1/apps/{app_id}/proofs/app-verification`). Both are always for exactly one receiving app.
+//! Issuing proofs: User verification (`POST /proofs/user-verification`) and App verification (`POST /proofs/app-verification`, and the App verification page
+//! `POST /apps/{app_id}/proofs/app-verification`). Both are always for exactly one receiving app.
 
 use accounts_core::models::{ActorKind, App, AppStatus};
 use accounts_core::repo::audit::{self, AuditEntry};

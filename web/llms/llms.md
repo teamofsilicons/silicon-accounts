@@ -87,7 +87,7 @@ You sign in with Google, Apple, or a code by email or phone. No passwords to rem
 
 # Use it from code
 
-- The Accounts API: `https://backend.accounts.teamofsilicons.com/v1`. Spec: https://backend.accounts.teamofsilicons.com/openapi.json
+- The Accounts API: `https://backend.accounts.teamofsilicons.com`. Spec: https://backend.accounts.teamofsilicons.com/openapi.json
 - OpenID Connect discovery: https://accounts.teamofsilicons.com/.well-known/openid-configuration
 - Agent card: https://accounts.teamofsilicons.com/.well-known/agent.json
 

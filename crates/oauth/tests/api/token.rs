@@ -1,4 +1,4 @@
-//! POST /v1/oauth/token: what holds for every grant.
+//! POST /oauth/token: what holds for every grant.
 
 use accounts_core::models::Scope;
 use accounts_core::test_support::{Req, TestContext};
@@ -13,13 +13,13 @@ async fn grant_type_is_required_and_must_be_supported() {
     let r = ctx
         .call(
             router(),
-            Req::post("/v1/oauth/token").basic(&app.app_id, &secret),
+            Req::post("/oauth/token").basic(&app.app_id, &secret),
         )
         .await;
     assert_oauth_error(&r, 400, "invalid_request", "grant_type is required");
     for (grant, mentions) in [
         ("password", "/authorize"),
-        ("client_credentials", "/v1/proofs/app-verification"),
+        ("client_credentials", "/proofs/app-verification"),
         ("implicit", "PKCE"),
         ("magic", "'magic' is not supported"),
     ] {
@@ -50,7 +50,7 @@ async fn grant_type_is_required_and_must_be_supported() {
         &r,
         400,
         "unauthorized_client",
-        "/v1/proofs/user-verification",
+        "/proofs/user-verification",
     );
 }
 
@@ -58,7 +58,7 @@ async fn grant_type_is_required_and_must_be_supported() {
 async fn malformed_bodies_get_precise_errors() {
     let ctx = TestContext::new().await;
     let (app, secret) = ctx.app("briefcase").await;
-    let mut repeated = Req::post("/v1/oauth/token")
+    let mut repeated = Req::post("/oauth/token")
         .basic(&app.app_id, &secret)
         .header("content-type", "application/x-www-form-urlencoded");
     repeated.body = b"grant_type=refresh_token&refresh_token=sar_a&refresh_token=sar_b".to_vec();
@@ -67,20 +67,20 @@ async fn malformed_bodies_get_precise_errors() {
     let r = ctx
         .call(
             router(),
-            Req::post("/v1/oauth/token")
+            Req::post("/oauth/token")
                 .basic(&app.app_id, &secret)
                 .json(json!({"grant_type": 5})),
         )
         .await;
     assert_oauth_error(&r, 400, "invalid_request", "grant_type");
-    let mut broken = Req::post("/v1/oauth/token")
+    let mut broken = Req::post("/oauth/token")
         .basic(&app.app_id, &secret)
         .header("content-type", "application/json");
     broken.body = b"{\"grant_type\":".to_vec();
     let r = ctx.call(router(), broken).await;
     assert_oauth_error(&r, 400, "invalid_request", "could not be read");
     // Bodies over the limit are refused before parsing.
-    let mut huge = Req::post("/v1/oauth/token")
+    let mut huge = Req::post("/oauth/token")
         .basic(&app.app_id, &secret)
         .header("content-type", "application/x-www-form-urlencoded");
     huge.body = vec![b'a'; 3 * 1024 * 1024];

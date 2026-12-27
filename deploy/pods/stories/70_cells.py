@@ -9,7 +9,7 @@ import uuid
 from _loose import loose
 from api_test import Token, story
 
-LINK = "/v1/internal/cells/links/{cell}/{app}"
+LINK = "/internal/cells/links/{cell}/{app}"
 
 
 def cells(t):
@@ -44,7 +44,7 @@ def live(t, cell, access, **more):
 
 
 def by_slt(t, cell, person, key):
-    slt = t.call("POST /v1/me/short-lived-tokens", person.token, body={"app_id": "grove"}, probe=False)["slt"]
+    slt = t.call("POST /me/short-lived-tokens", person.token, body={"app_id": "grove"}, probe=False)["slt"]
     return token(t, cell, key, grant_type="slt", slt=slt)
 
 
@@ -52,11 +52,11 @@ def by_slt(t, cell, person, key):
 def who(t):
     cora = author(t)
     asked = {"access_token": cora.author}
-    t.check(t.call("POST /v1/internal/cells/author", cells(t), body=asked, mine=True)["sub"] == cora.uuid, "the author")
-    app = t.call("POST /v1/internal/cells/apps/{app}", cells(t), app="grove", body=asked)
+    t.check(t.call("POST /internal/cells/author", cells(t), body=asked, mine=True)["sub"] == cora.uuid, "the author")
+    app = t.call("POST /internal/cells/apps/{app}", cells(t), app="grove", body=asked)
     t.check(app["name"] == "Grove" and cora.uuid in [a["uuid"] for a in app["authors"]], "the app and its author", app)
     eve = t.tokens(t.carbon("eve"), cells(t))["access_token"]
-    t.call("POST /v1/internal/cells/apps/{app}", cells(t), app="grove", body={"access_token": eve}, probe=False, expect=403)
+    t.call("POST /internal/cells/apps/{app}", cells(t), app="grove", body={"access_token": eve}, probe=False, expect=403)
     t.call(f"PUT {LINK}", cells(t), cell=str(uuid.uuid4()), app="grove", key="eve", probe=False, expect=403,
            body={"actor_token": eve, "callback_uri": "https://eve.cells.example/auth/callback"})
 
@@ -90,7 +90,7 @@ def signins(t):
     t.hidden(live(t, cell, got["access_token"])["active"], "another cell ends the sign-in")
     revoke(cell)
     t.check(live(t, cell, got["access_token"]) == {"active": False}, "its own cell ends it")
-    t.call("GET /v1/userinfo", Token(got["access_token"]), probe=False, expect=401)
+    t.call("GET /userinfo", Token(got["access_token"]), probe=False, expect=401)
 
     # In a browser: the app's sign-in page sends the code to the cell's own address.
     verifier = base64.urlsafe_b64encode(os.urandom(48)).decode()
@@ -102,18 +102,18 @@ def signins(t):
     with loose(t, f"DELETE {LINK}", paths=("cell", "app")):
         t.call(f"DELETE {LINK}", cells(t), cell=cell, app="grove")
     t.hidden(not live(t, cell, got["access_token"])["active"], "a sign-in of a cell that was taken off")
-    t.call("GET /v1/userinfo", Token(got["access_token"]), probe=False, expect=401)
+    t.call("GET /userinfo", Token(got["access_token"]), probe=False, expect=401)
 
 
 def browser_flow(t, who, redirect, challenge):
-    flow = t.call("POST /v1/flows", who, probe=False, body={
+    flow = t.call("POST /flows", who, probe=False, body={
         "app_id": "grove", "redirect_uri": redirect, "state": "s1", "code_challenge": challenge, "code_challenge_method": "S256"})["flow"]
     for _ in range(8):
         if flow["step"] == "complete":
             break
         step, body = {"choose_method": ("continue", None), "details": ("details/continue", {"share": []}),
                       "review": ("review", {"approve": True})}[flow["step"]]
-        flow = t.call(f"POST /v1/flows/{{id}}/{step}", who, id=flow["id"], body=body, probe=False)["flow"]
+        flow = t.call(f"POST /flows/{{id}}/{step}", who, id=flow["id"], body=body, probe=False)["flow"]
     return flow
 
 
@@ -123,10 +123,10 @@ def broker(t):
     ines = t.carbon("ines")
     interfaces.interface(t, "leek")
     callback = "https://leek.cells.example/interface-auth/callback"
-    t.call("POST /v1/internal/interfaces/sync", interfaces.registry(), key="leek-2", probe=False, body=interfaces.described(
+    t.call("POST /internal/interfaces/sync", interfaces.registry(), key="leek-2", probe=False, body=interfaces.described(
         ines, "leek", revision=2, redirect_uris=["https://leek.example/callback", callback],
         cell_broker={"cell_id": "leek-cell", "callback_url": callback, "generation": 1}))
-    call = "POST /v1/internal/cells/interfaces/{interface}/authorize"
+    call = "POST /internal/cells/interfaces/{interface}/authorize"
     body = {"cell_id": "leek-cell", "callback_url": callback, "generation": 1,
             "origin": "https://leek.example", "redirect_uri": "https://leek.example/callback"}
     t.check(t.call(call, cells(t), interface="leek", body=body)["authorized"], "the cell may sign people in for it")

@@ -135,7 +135,7 @@ pub async fn set_byo_apple_key(ctx: &TestContext, app_id: &str, pem: &str) {
         .expect("store BYO key");
 }
 
-/// `POST /v1/flows` for `app_id` with the test redirect URI, state, PKCE S256 and a browser
+/// `POST /flows` for `app_id` with the test redirect URI, state, PKCE S256 and a browser
 /// timezone; `extra` adds or overrides fields.
 pub async fn start_flow(
     ctx: &TestContext,
@@ -156,7 +156,7 @@ pub async fn start_flow(
             b.insert(k.clone(), v.clone());
         }
     }
-    browser.post(ctx, "/v1/flows", body).await
+    browser.post(ctx, "/flows", body).await
 }
 
 /// Starts a flow and asserts it was created; returns the flow JSON.
@@ -195,7 +195,7 @@ pub async fn email_and_verify(
     let r = browser
         .post(
             ctx,
-            &format!("/v1/flows/{flow_id}/email"),
+            &format!("/flows/{flow_id}/email"),
             json!({"email": email}),
         )
         .await;
@@ -205,7 +205,7 @@ pub async fn email_and_verify(
     browser
         .post(
             ctx,
-            &format!("/v1/flows/{flow_id}/verify"),
+            &format!("/flows/{flow_id}/verify"),
             json!({"code": code}),
         )
         .await
@@ -226,13 +226,13 @@ pub async fn email_signup(
     assert_eq!(r.status, 200, "verify: {}", r.json);
     assert_eq!(r.json["flow"]["step"], "signup", "{}", r.json);
     let r = browser
-        .post(ctx, &format!("/v1/flows/{id}/signup"), overrides)
+        .post(ctx, &format!("/flows/{id}/signup"), overrides)
         .await;
     assert_eq!(r.status, 200, "signup: {}", r.json);
     r.json["flow"].clone()
 }
 
-/// `POST /v1/flows/{id}/details/continue` with these optional details ticked.
+/// `POST /flows/{id}/details/continue` with these optional details ticked.
 pub async fn continue_page(
     ctx: &TestContext,
     b: &mut Browser,
@@ -241,7 +241,7 @@ pub async fn continue_page(
 ) -> Resp {
     b.post(
         ctx,
-        &format!("/v1/flows/{flow_id}/details/continue"),
+        &format!("/flows/{flow_id}/details/continue"),
         json!({"share": share}),
     )
     .await
@@ -256,7 +256,7 @@ pub async fn finish_pages(
     flow_id: &str,
     share: &[&str],
 ) -> Resp {
-    let mut r = b.get(ctx, &format!("/v1/flows/{flow_id}")).await;
+    let mut r = b.get(ctx, &format!("/flows/{flow_id}")).await;
     for _ in 0..12 {
         if r.status != 200 {
             return r;
@@ -282,7 +282,7 @@ pub async fn finish_pages(
                 r = b
                     .post(
                         ctx,
-                        &format!("/v1/flows/{flow_id}/review"),
+                        &format!("/flows/{flow_id}/review"),
                         json!({"approve": true}),
                     )
                     .await;

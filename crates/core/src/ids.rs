@@ -219,7 +219,7 @@ pub enum IdError {
 }
 
 impl IdError {
-    /// `invalid` or `reserved_word` (the `reason` of `GET /v1/ids/available`).
+    /// `invalid` or `reserved_word` (the `reason` of `GET /ids/available`).
     pub fn reason(&self) -> &'static str {
         match self {
             IdError::ReservedWord { .. } => "reserved_word",

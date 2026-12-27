@@ -73,14 +73,14 @@ async fn public_calls() {
     check!(
         mock,
         "GET",
-        "/v1/meta",
+        "/meta",
         Reply::json(200, json!({"name": "Silicon Accounts"})),
         c.meta()
     );
     let r = check!(
         mock,
         "GET",
-        "/v1/ids/available",
+        "/ids/available",
         Reply::json(200, json!({"id": "c:x", "available": true})),
         c.id_available("c:x")
     );
@@ -88,7 +88,7 @@ async fn public_calls() {
     check!(
         mock,
         "GET",
-        "/v1/apps/briefcase/public",
+        "/apps/briefcase/public",
         Reply::json(200, json!({"app_id": "briefcase"})),
         c.app_public("briefcase")
     );
@@ -97,7 +97,7 @@ async fn public_calls() {
     let c = AccountsClient::new(&mock.url).unwrap();
     mock.on(
         "GET",
-        "/v1/meta",
+        "/meta",
         Reply::json(
             200,
             json!({"name": "Silicon Accounts", "docs_url": "https://developers.teamofsilicons.com/docs/accounts",
@@ -118,7 +118,7 @@ async fn public_calls() {
     );
     mock.on(
         "GET",
-        "/v1/apps/orbit/public",
+        "/apps/orbit/public",
         Reply::json(
             200,
             json!({"app_id": "orbit", "allowed_origins": ["https://orbit.example"]}),
@@ -133,7 +133,7 @@ async fn public_calls() {
         Reply::json(
             200,
             json!({"issuer": "https://accounts.example", "authorization_endpoint": "https://accounts.example/authorize",
-                "token_endpoint": "https://backend.example/v1/oauth/token", "jwks_uri": "https://backend.example/.well-known/jwks.json"})
+                "token_endpoint": "https://backend.example/oauth/token", "jwks_uri": "https://backend.example/.well-known/jwks.json"})
         ),
         c.oidc_discovery()
     );
@@ -147,7 +147,7 @@ async fn public_calls() {
     check!(
         mock,
         "GET",
-        "/v1/silicons/requests/req-1",
+        "/silicons/requests/req-1",
         Reply::json(
             200,
             json!({"id": "req-1", "status": "pending", "silicon": {"uuid": "b9Z"}})
@@ -157,7 +157,7 @@ async fn public_calls() {
     let r = check!(
         mock,
         "POST",
-        "/v1/cli/login/start",
+        "/cli/login/start",
         Reply::json(
             200,
             json!({"challenge_id": "ch", "destination": "+91***10"})
@@ -171,7 +171,7 @@ async fn public_calls() {
     let r = check!(
         mock,
         "POST",
-        "/v1/cli/login/verify",
+        "/cli/login/verify",
         Reply::json(200, tokens()),
         c.cli_login_verify("ch", "123456", Some("label"))
     );
@@ -182,7 +182,7 @@ async fn public_calls() {
     let r = check!(
         mock,
         "POST",
-        "/v1/oauth/revoke",
+        "/oauth/revoke",
         Reply::empty(200),
         c.revoke_first_party("sar_x")
     );
@@ -192,7 +192,7 @@ async fn public_calls() {
     let r = check!(
         mock,
         "POST",
-        "/v1/oauth/token",
+        "/oauth/token",
         Reply::json(200, tokens()),
         c.exchange_developer_code(
             " sac_x ",
@@ -211,7 +211,7 @@ async fn public_calls() {
     let r = check!(
         mock,
         "POST",
-        "/v1/oauth/token",
+        "/oauth/token",
         Reply::json(200, tokens()),
         c.refresh_public_client("developer", "sar_dev")
     );
@@ -220,13 +220,13 @@ async fn public_calls() {
     let r = check!(
         mock,
         "POST",
-        "/v1/oauth/revoke",
+        "/oauth/revoke",
         Reply::empty(200),
         c.revoke_public_client("developer", "sar_dev")
     );
     assert_eq!(r.form()["client_id"], "developer");
     assert_eq!(r.form()["token_type_hint"], "refresh_token");
-    let sent_before = mock.requests_to("POST", "/v1/oauth/token").len();
+    let sent_before = mock.requests_to("POST", "/oauth/token").len();
     let err = c
         .refresh_public_client("briefcase", "sar_x")
         .await
@@ -238,14 +238,14 @@ async fn public_calls() {
         .unwrap_err();
     assert_eq!(err.code(), "invalid_input");
     assert_eq!(
-        mock.requests_to("POST", "/v1/oauth/token").len(),
+        mock.requests_to("POST", "/oauth/token").len(),
         sent_before,
         "refused locally"
     );
     let r = check!(
         mock,
         "POST",
-        "/v1/reports",
+        "/reports",
         Reply::json(
             201,
             json!({"report_id": "r1", "status": "queued", "recipients": 3})
@@ -270,12 +270,12 @@ async fn account_session_calls() {
     let mock = Mock::start().await;
     let c = AccountsClient::new(&mock.url).unwrap();
     let s = c.with_token("tok");
-    let r = check!(mock, "GET", "/v1/me", Reply::json(200, me()), s.me());
+    let r = check!(mock, "GET", "/me", Reply::json(200, me()), s.me());
     assert_eq!(r.header("authorization"), Some("Bearer tok"));
     let r = check!(
         mock,
         "PATCH",
-        "/v1/me",
+        "/me",
         Reply::json(200, me()),
         s.update_me(&ProfileUpdate {
             display_name: Some("S".into()),
@@ -286,7 +286,7 @@ async fn account_session_calls() {
     let r = check!(
         mock,
         "POST",
-        "/v1/me/id",
+        "/me/id",
         Reply::json(200, me()),
         s.change_id("c:new")
     );
@@ -294,134 +294,134 @@ async fn account_session_calls() {
     let r = check!(
         mock,
         "POST",
-        "/v1/me/photo",
-        Reply::json(200, json!({"pfp_url": "https://x/v1/photos/1"})),
+        "/me/photo",
+        Reply::json(200, json!({"pfp_url": "https://x/photos/1"})),
         s.set_photo(vec![0x89, b'P', b'N', b'G'], "image/png")
     );
     assert_eq!(r.header("content-type"), Some("image/png"));
     check!(
         mock,
         "DELETE",
-        "/v1/me/photo",
+        "/me/photo",
         Reply::empty(204),
         s.remove_photo()
     );
     check!(
         mock,
         "GET",
-        "/v1/me/emails",
+        "/me/emails",
         Reply::json(200, json!({"items": []})),
         s.emails()
     );
     check!(
         mock,
         "POST",
-        "/v1/me/emails",
+        "/me/emails",
         Reply::json(200, json!({"challenge_id": "ch"})),
         s.add_email("a@b.test")
     );
     check!(
         mock,
         "POST",
-        "/v1/me/emails/verify",
+        "/me/emails/verify",
         Reply::json(200, json!([])),
         s.verify_email("ch", "123456")
     );
     check!(
         mock,
         "POST",
-        "/v1/me/emails/a+b@b.test/primary",
+        "/me/emails/a+b@b.test/primary",
         Reply::json(200, json!({"emails": []})),
         s.make_email_primary("a+b@b.test")
     );
     check!(
         mock,
         "DELETE",
-        "/v1/me/emails/a@b.test",
+        "/me/emails/a@b.test",
         Reply::empty(204),
         s.remove_email("a@b.test")
     );
     check!(
         mock,
         "GET",
-        "/v1/me/phones",
+        "/me/phones",
         Reply::json(200, json!([])),
         s.phones()
     );
     check!(
         mock,
         "POST",
-        "/v1/me/phones",
+        "/me/phones",
         Reply::json(200, json!({"challenge_id": "ch"})),
         s.add_phone("+15550001111", None)
     );
     check!(
         mock,
         "POST",
-        "/v1/me/phones/verify",
+        "/me/phones/verify",
         Reply::json(200, json!([])),
         s.verify_phone("ch", "123456")
     );
     check!(
         mock,
         "POST",
-        "/v1/me/phones/+15550001111/primary",
+        "/me/phones/+15550001111/primary",
         Reply::json(200, json!([])),
         s.make_phone_primary("+15550001111")
     );
     check!(
         mock,
         "DELETE",
-        "/v1/me/phones/+15550001111",
+        "/me/phones/+15550001111",
         Reply::json(200, json!([])),
         s.remove_phone("+15550001111")
     );
     check!(
         mock,
         "GET",
-        "/v1/me/identities",
+        "/me/identities",
         Reply::json(200, json!([])),
         s.identities()
     );
     check!(
         mock,
         "DELETE",
-        "/v1/me/identities/google/123",
+        "/me/identities/google/123",
         Reply::empty(204),
         s.remove_identity("google", "123")
     );
     check!(
         mock,
         "GET",
-        "/v1/me/apps",
+        "/me/apps",
         Reply::json(200, json!({"items": []})),
         s.apps()
     );
     check!(
         mock,
         "DELETE",
-        "/v1/me/apps/briefcase",
+        "/me/apps/briefcase",
         Reply::empty(204),
         s.remove_app_access("briefcase")
     );
     check!(
         mock,
         "GET",
-        "/v1/me/sessions",
+        "/me/sessions",
         Reply::json(200, json!({"items": []})),
         s.sessions()
     );
     check!(
         mock,
         "DELETE",
-        "/v1/me/sessions/s1",
+        "/me/sessions/s1",
         Reply::empty(204),
         s.revoke_session("s1")
     );
     let r = check!(
         mock,
         "GET",
-        "/v1/me/history",
+        "/me/history",
         Reply::json(200, json!({"items": []})),
         s.history(&HistoryQuery {
             kind: Some("signin".into()),
@@ -433,7 +433,7 @@ async fn account_session_calls() {
     let r = check!(
         mock,
         "DELETE",
-        "/v1/me",
+        "/me",
         Reply::empty(204),
         s.delete_account("c:saket")
     );
@@ -441,7 +441,7 @@ async fn account_session_calls() {
     let r = check!(
         mock,
         "POST",
-        "/v1/me/short-lived-tokens",
+        "/me/short-lived-tokens",
         Reply::json(
             201,
             json!({"slt": "slt_x", "app_id": "remind", "expires_at": "2026-10-06T12:02:00.000Z"})
@@ -452,21 +452,21 @@ async fn account_session_calls() {
     check!(
         mock,
         "GET",
-        "/v1/me/proofs",
+        "/me/proofs",
         Reply::json(200, json!({"items": []})),
         s.proofs()
     );
     check!(
         mock,
         "DELETE",
-        "/v1/me/proofs/p1",
+        "/me/proofs/p1",
         Reply::empty(204),
         s.revoke_proof("p1")
     );
     check!(
         mock,
         "PUT",
-        "/v1/me/webhook",
+        "/me/webhook",
         Reply::json(
             200,
             json!({"webhook_url": "https://x", "webhook_secret": "whsec_x"})
@@ -476,14 +476,14 @@ async fn account_session_calls() {
     check!(
         mock,
         "DELETE",
-        "/v1/me/webhook",
+        "/me/webhook",
         Reply::empty(204),
         s.remove_my_webhook()
     );
     check!(
         mock,
         "POST",
-        "/v1/me/webhook/test",
+        "/me/webhook/test",
         Reply::json(200, json!({"event_id": "e1"})),
         s.test_my_webhook()
     );
@@ -491,7 +491,7 @@ async fn account_session_calls() {
     let r = check!(
         mock,
         "GET",
-        "/v1/me/webhook/deliveries",
+        "/me/webhook/deliveries",
         Reply::json(
             200,
             json!({"items": [{"id": "d1", "status": "failed"}], "next_cursor": null})
@@ -506,7 +506,7 @@ async fn account_session_calls() {
     check!(
         mock,
         "GET",
-        "/v1/me/webhook/deliveries/d1",
+        "/me/webhook/deliveries/d1",
         Reply::json(
             200,
             json!({"id": "d1", "attempts": [{"status_code": 503}], "payload": {"type": "silicon.updated"}, "payload_redacted": false})
@@ -516,7 +516,7 @@ async fn account_session_calls() {
     let r = check!(
         mock,
         "POST",
-        "/v1/me/webhook/replay",
+        "/me/webhook/replay",
         Reply::json(
             200,
             json!({"replayed": ["d1"], "skipped": [], "remaining": 0, "not_replayable": 0, "url": "https://x"})
@@ -531,61 +531,61 @@ async fn account_session_calls() {
     let r = check!(
         mock,
         "POST",
-        "/v1/me/webhook/replay",
+        "/me/webhook/replay",
         Reply::json(200, json!({"replayed": [], "skipped": [], "remaining": 0})),
         s.replay_my_webhook(&ReplayRequest::Failed { since: None }, None)
     );
     assert_eq!(r.json(), json!({"status": "failed"}));
     // Refused before sending: no ids, or more than 100.
-    let before = mock.requests_to("POST", "/v1/me/webhook/replay").len();
+    let before = mock.requests_to("POST", "/me/webhook/replay").len();
     let err = s
         .replay_my_webhook(&ReplayRequest::Deliveries(vec![]), None)
         .await
         .unwrap_err();
     assert_eq!(err.code(), "invalid_input");
     assert_eq!(
-        mock.requests_to("POST", "/v1/me/webhook/replay").len(),
+        mock.requests_to("POST", "/me/webhook/replay").len(),
         before
     );
     check!(
         mock,
         "GET",
-        "/v1/me/owned-apps",
+        "/me/owned-apps",
         Reply::json(200, json!({"items": []})),
         s.owned_apps()
     );
     check!(
         mock,
         "GET",
-        "/v1/device/WDJB-MJHT",
+        "/device/WDJB-MJHT",
         Reply::json(200, json!({"user_code": "WDJB-MJHT", "status": "pending"})),
         s.device_request("wdjbmjht")
     );
     check!(
         mock,
         "POST",
-        "/v1/device/WDJB-MJHT/approve",
+        "/device/WDJB-MJHT/approve",
         Reply::empty(204),
         s.approve_device("WDJB-MJHT")
     );
     check!(
         mock,
         "POST",
-        "/v1/device/WDJB-MJHT/deny",
+        "/device/WDJB-MJHT/deny",
         Reply::empty(204),
         s.deny_device("WDJB-MJHT")
     );
     check!(
         mock,
         "GET",
-        "/v1/accounts/a8K",
+        "/accounts/a8K",
         Reply::json(200, summary()),
         s.lookup("a8K")
     );
     check!(
         mock,
         "GET",
-        "/v1/accounts/by-id/c:saket",
+        "/accounts/by-id/c:saket",
         Reply::json(200, summary()),
         s.resolve("C:Saket")
     );
@@ -599,14 +599,14 @@ async fn custodian_calls() {
     check!(
         mock,
         "GET",
-        "/v1/me/silicons",
+        "/me/silicons",
         Reply::json(200, page(silicon())),
         s.silicons()
     );
     let r = check!(
         mock,
         "POST",
-        "/v1/me/silicons",
+        "/me/silicons",
         Reply::json(
             201,
             json!({"silicon": silicon(), "stk": "stk-0123456789ab", "webhook_secret": null})
@@ -624,14 +624,14 @@ async fn custodian_calls() {
     check!(
         mock,
         "GET",
-        "/v1/me/silicons/b9Z",
+        "/me/silicons/b9Z",
         Reply::json(200, silicon()),
         s.get_silicon("b9Z")
     );
     check!(
         mock,
         "PATCH",
-        "/v1/me/silicons/b9Z",
+        "/me/silicons/b9Z",
         Reply::json(200, json!({"silicon": silicon()})),
         s.update_silicon(
             "b9Z",
@@ -644,17 +644,17 @@ async fn custodian_calls() {
     check!(
         mock,
         "POST",
-        "/v1/me/silicons/b9Z/id",
+        "/me/silicons/b9Z/id",
         Reply::json(200, silicon()),
         s.change_silicon_id("b9Z", "si:scout2")
     );
     let r = check!(
         mock,
         "POST",
-        "/v1/me/silicons/b9Z/photo",
+        "/me/silicons/b9Z/photo",
         Reply::json(
             201,
-            json!({"pfp_url": "https://x/v1/photos/2", "photo": {"id": "2", "content_type": "image/png", "bytes": 4, "width": 1, "height": 1}, "silicon": silicon()})
+            json!({"pfp_url": "https://x/photos/2", "photo": {"id": "2", "content_type": "image/png", "bytes": 4, "width": 1, "height": 1}, "silicon": silicon()})
         ),
         s.set_silicon_photo(
             "b9Z",
@@ -669,7 +669,7 @@ async fn custodian_calls() {
     let r = check!(
         mock,
         "GET",
-        "/v1/ids/available",
+        "/ids/available",
         Reply::json(
             200,
             json!({"id": "si:old", "available": true, "reclaimable": true})
@@ -680,7 +680,7 @@ async fn custodian_calls() {
     let r = check!(
         mock,
         "POST",
-        "/v1/me/silicons/b9Z/stk",
+        "/me/silicons/b9Z/stk",
         Reply::json(
             200,
             json!({"stk": null, "rotated_at": "2026-10-06T12:00:00.000Z"})
@@ -691,7 +691,7 @@ async fn custodian_calls() {
     check!(
         mock,
         "PUT",
-        "/v1/me/silicons/b9Z/webhook",
+        "/me/silicons/b9Z/webhook",
         Reply::json(
             200,
             json!({"webhook_url": "https://x", "webhook_secret": "whsec_x"})
@@ -701,7 +701,7 @@ async fn custodian_calls() {
     check!(
         mock,
         "DELETE",
-        "/v1/me/silicons/b9Z/webhook",
+        "/me/silicons/b9Z/webhook",
         Reply::empty(204),
         s.remove_silicon_webhook("b9Z")
     );
@@ -709,7 +709,7 @@ async fn custodian_calls() {
     let r = check!(
         mock,
         "GET",
-        "/v1/me/silicons/b9Z/webhook/deliveries",
+        "/me/silicons/b9Z/webhook/deliveries",
         Reply::json(200, json!({"items": [], "next_cursor": null})),
         s.silicon_webhook_deliveries(
             "b9Z",
@@ -724,14 +724,14 @@ async fn custodian_calls() {
     check!(
         mock,
         "GET",
-        "/v1/me/silicons/b9Z/webhook/deliveries/d2",
+        "/me/silicons/b9Z/webhook/deliveries/d2",
         Reply::json(200, json!({"id": "d2", "attempts": [], "payload": {}})),
         s.silicon_webhook_delivery("b9Z", "d2")
     );
     let r = check!(
         mock,
         "POST",
-        "/v1/me/silicons/b9Z/webhook/replay",
+        "/me/silicons/b9Z/webhook/replay",
         Reply::json(
             200,
             json!({"replayed": ["d2"], "skipped": [], "remaining": 0})
@@ -752,7 +752,7 @@ async fn custodian_calls() {
     let r = check!(
         mock,
         "POST",
-        "/v1/me/silicons/b9Z/transfer",
+        "/me/silicons/b9Z/transfer",
         Reply::json(
             201,
             json!({"request": {"id": "t1", "kind": "transfer", "status": "pending"}})
@@ -763,21 +763,21 @@ async fn custodian_calls() {
     check!(
         mock,
         "DELETE",
-        "/v1/me/silicons/b9Z/transfer",
+        "/me/silicons/b9Z/transfer",
         Reply::empty(204),
         s.cancel_transfer("b9Z")
     );
     check!(
         mock,
         "DELETE",
-        "/v1/me/silicons/b9Z",
+        "/me/silicons/b9Z",
         Reply::empty(204),
         s.delete_silicon("b9Z", "si:scout")
     );
     check!(
         mock,
         "GET",
-        "/v1/me/custodian-requests",
+        "/me/custodian-requests",
         Reply::json(
             200,
             page(json!({"id": "r1", "kind": "initial", "silicon": summary(), "from": null}))
@@ -787,14 +787,14 @@ async fn custodian_calls() {
     check!(
         mock,
         "POST",
-        "/v1/me/custodian-requests/r1/accept",
+        "/me/custodian-requests/r1/accept",
         Reply::empty(204),
         s.accept_custodian_request("r1")
     );
     check!(
         mock,
         "POST",
-        "/v1/me/custodian-requests/r1/decline",
+        "/me/custodian-requests/r1/decline",
         Reply::empty(204),
         s.decline_custodian_request("r1")
     );
@@ -810,7 +810,7 @@ async fn app_calls() {
     let r = check!(
         mock,
         "POST",
-        "/v1/oauth/token",
+        "/oauth/token",
         Reply::json(200, tokens()),
         a.exchange_code("sac_x", "https://b/cb", Some("ver"))
     );
@@ -821,7 +821,7 @@ async fn app_calls() {
     let r = check!(
         mock,
         "POST",
-        "/v1/oauth/token",
+        "/oauth/token",
         Reply::json(200, tokens()),
         a.exchange_slt("slt_x")
     );
@@ -832,7 +832,7 @@ async fn app_calls() {
     let r = check!(
         mock,
         "POST",
-        "/v1/oauth/token",
+        "/oauth/token",
         Reply::json(200, tokens()),
         a.refresh("sar_x")
     );
@@ -840,21 +840,21 @@ async fn app_calls() {
     check!(
         mock,
         "POST",
-        "/v1/oauth/revoke",
+        "/oauth/revoke",
         Reply::empty(200),
         a.revoke("sar_x")
     );
     check!(
         mock,
         "POST",
-        "/v1/oauth/introspect",
+        "/oauth/introspect",
         Reply::json(200, json!({"active": false})),
         a.introspect("eyJ")
     );
     let r = check!(
         mock,
         "GET",
-        "/v1/userinfo",
+        "/userinfo",
         Reply::json(200, json!({"uuid": "a8K", "kind": "carbon", "sub": "a8K"})),
         a.userinfo("user-token")
     );
@@ -862,14 +862,14 @@ async fn app_calls() {
     check!(
         mock,
         "GET",
-        "/v1/apps/briefcase",
+        "/apps/briefcase",
         Reply::json(200, app_details()),
         a.app()
     );
     let r = check!(
         mock,
         "PATCH",
-        "/v1/apps/briefcase/signin-config",
+        "/apps/briefcase/signin-config",
         Reply::json(200, app_details()),
         a.update_signin_config(
             &json!({"methods": {"google": true}}),
@@ -884,14 +884,14 @@ async fn app_calls() {
     check!(
         mock,
         "GET",
-        "/v1/apps/briefcase/signin-config/history",
+        "/apps/briefcase/signin-config/history",
         Reply::json(200, json!({"items": []})),
         a.signin_config_history(&PageRequest::default())
     );
     let r = check!(
         mock,
         "GET",
-        "/v1/apps/briefcase/users",
+        "/apps/briefcase/users",
         Reply::json(200, json!({"items": []})),
         a.users(&UsersQuery {
             q: Some("sak".into()),
@@ -904,14 +904,14 @@ async fn app_calls() {
     check!(
         mock,
         "GET",
-        "/v1/apps/briefcase/users/a8K",
+        "/apps/briefcase/users/a8K",
         Reply::json(200, json!({"uuid": "a8K", "history": []})),
         a.user("a8K")
     );
     let r = check!(
         mock,
         "POST",
-        "/v1/apps/briefcase/imports",
+        "/apps/briefcase/imports",
         Reply::json(202, json!({"job": job()})),
         a.start_import(
             &ImportInput::Rows(vec![ImportRow {
@@ -927,21 +927,21 @@ async fn app_calls() {
     check!(
         mock,
         "GET",
-        "/v1/apps/briefcase/imports",
+        "/apps/briefcase/imports",
         Reply::json(200, json!({"items": [job()]})),
         a.imports(&PageRequest::default())
     );
     check!(
         mock,
         "GET",
-        "/v1/apps/briefcase/imports/job-1",
+        "/apps/briefcase/imports/job-1",
         Reply::json(200, job()),
         a.import_job("job-1")
     );
     let r = check!(
         mock,
         "GET",
-        "/v1/apps/briefcase/imports/job-1/rows",
+        "/apps/briefcase/imports/job-1/rows",
         Reply::json(200, json!({"items": []})),
         a.import_rows(
             "job-1",
@@ -956,7 +956,7 @@ async fn app_calls() {
     let r = check!(
         mock,
         "GET",
-        "/v1/apps/briefcase/imports/job-1/rows",
+        "/apps/briefcase/imports/job-1/rows",
         Reply::json(200, json!({"items": []})),
         a.import_rows(
             "job-1",
@@ -975,14 +975,14 @@ async fn app_calls() {
     check!(
         mock,
         "PUT",
-        "/v1/apps/briefcase/webhook",
+        "/apps/briefcase/webhook",
         Reply::json(200, json!({"url": "https://x", "secret": "whsec_x"})),
         a.set_webhook("https://x", None)
     );
     let r = check!(
         mock,
         "PUT",
-        "/v1/apps/briefcase/webhook",
+        "/apps/briefcase/webhook",
         Reply::json(200, json!({"url": "https://x", "secret": "whsec_x"})),
         a.set_webhook("https://x", Some("wh-set-1"))
     );
@@ -990,21 +990,21 @@ async fn app_calls() {
     check!(
         mock,
         "DELETE",
-        "/v1/apps/briefcase/webhook",
+        "/apps/briefcase/webhook",
         Reply::empty(204),
         a.remove_webhook()
     );
     check!(
         mock,
         "POST",
-        "/v1/apps/briefcase/webhook/rotate-secret",
+        "/apps/briefcase/webhook/rotate-secret",
         Reply::json(200, json!({"secret": "whsec_y"})),
         a.rotate_webhook_secret(None)
     );
     let r = check!(
         mock,
         "POST",
-        "/v1/apps/briefcase/webhook/rotate-secret",
+        "/apps/briefcase/webhook/rotate-secret",
         Reply::json(200, json!({"secret": "whsec_y"})),
         a.rotate_webhook_secret(Some("wh-rot-1"))
     );
@@ -1012,7 +1012,7 @@ async fn app_calls() {
     let r = check!(
         mock,
         "POST",
-        "/v1/apps/briefcase/webhook/test",
+        "/apps/briefcase/webhook/test",
         Reply::json(200, json!({"event_id": "e"})),
         a.test_webhook(Some("wh-test-1"))
     );
@@ -1020,7 +1020,7 @@ async fn app_calls() {
     check!(
         mock,
         "GET",
-        "/v1/apps/briefcase/webhook/deliveries",
+        "/apps/briefcase/webhook/deliveries",
         Reply::json(200, json!({"items": []})),
         a.deliveries(&DeliveriesQuery {
             status: Some("failed".into()),
@@ -1030,7 +1030,7 @@ async fn app_calls() {
     check!(
         mock,
         "GET",
-        "/v1/apps/briefcase/webhook/deliveries/d1",
+        "/apps/briefcase/webhook/deliveries/d1",
         Reply::json(
             200,
             json!({"id": "d1", "attempts": [{"status_code": 500}], "payload": {"type": "ping"}})
@@ -1040,7 +1040,7 @@ async fn app_calls() {
     let r = check!(
         mock,
         "POST",
-        "/v1/apps/briefcase/webhook/replay",
+        "/apps/briefcase/webhook/replay",
         Reply::json(200, json!({"replayed": ["d1"], "skipped": []})),
         a.replay(&ReplayRequest::Deliveries(vec!["d1".into()]), Some("rp-1"))
     );
@@ -1048,7 +1048,7 @@ async fn app_calls() {
     let r = check!(
         mock,
         "POST",
-        "/v1/proofs/user-verification",
+        "/proofs/user-verification",
         Reply::json(201, proof()),
         a.issue_user_verification(
             &IssueUserVerification {
@@ -1066,7 +1066,7 @@ async fn app_calls() {
     check!(
         mock,
         "POST",
-        "/v1/proofs/app-verification",
+        "/proofs/app-verification",
         Reply::json(201, proof()),
         a.issue_app_verification(
             &IssueAppVerification {
@@ -1079,7 +1079,7 @@ async fn app_calls() {
     let r = check!(
         mock,
         "POST",
-        "/v1/proofs/refresh",
+        "/proofs/refresh",
         Reply::json(200, proof()),
         a.refresh_proof("sapr_x", Some(600))
     );
@@ -1090,7 +1090,7 @@ async fn app_calls() {
     let r = check!(
         mock,
         "POST",
-        "/v1/proofs/revoke",
+        "/proofs/revoke",
         Reply::empty(204),
         a.revoke_proof(&ProofRef::Id("p1".into()))
     );
@@ -1098,7 +1098,7 @@ async fn app_calls() {
     check!(
         mock,
         "GET",
-        "/v1/apps/briefcase/proofs",
+        "/apps/briefcase/proofs",
         Reply::json(200, json!({"items": []})),
         a.proofs(&ProofsQuery {
             kind: Some("app_verification".into()),
@@ -1108,7 +1108,7 @@ async fn app_calls() {
     check!(
         mock,
         "GET",
-        "/v1/accounts/by-id/si:scout",
+        "/accounts/by-id/si:scout",
         Reply::json(200, summary()),
         a.lookup_by_id("si:scout")
     );
@@ -1119,7 +1119,7 @@ async fn app_calls() {
     check!(
         mock,
         "DELETE",
-        "/v1/apps/briefcase/proofs/p1",
+        "/apps/briefcase/proofs/p1",
         Reply::empty(204),
         owned.revoke_proof(&ProofRef::Id("p1".into()))
     );
@@ -1145,7 +1145,7 @@ async fn subscription_calls() {
     let r = check!(
         mock,
         "GET",
-        "/v1/apps/briefcase/subscriptions",
+        "/apps/briefcase/subscriptions",
         Reply::json(200, page(subscription("webhook"))),
         a.subscriptions()
     );
@@ -1166,7 +1166,7 @@ async fn subscription_calls() {
     let r = check!(
         mock,
         "POST",
-        "/v1/apps/briefcase/subscriptions",
+        "/apps/briefcase/subscriptions",
         Reply::json(201, created),
         a.create_subscription(&NewSubscription::webhook(" https://x "), Some("sub-1"))
     );
@@ -1185,7 +1185,7 @@ async fn subscription_calls() {
     let r = check!(
         mock,
         "POST",
-        "/v1/apps/briefcase/subscriptions",
+        "/apps/briefcase/subscriptions",
         Reply::json(201, subscription("stream")),
         a.create_subscription(
             &NewSubscription {
@@ -1203,14 +1203,14 @@ async fn subscription_calls() {
     check!(
         mock,
         "GET",
-        "/v1/apps/briefcase/subscriptions/s1",
+        "/apps/briefcase/subscriptions/s1",
         Reply::json(200, subscription("stream")),
         a.subscription(" s1 ")
     );
     let r = check!(
         mock,
         "PATCH",
-        "/v1/apps/briefcase/subscriptions/s1",
+        "/apps/briefcase/subscriptions/s1",
         Reply::json(200, subscription("stream")),
         a.update_subscription(
             "s1",
@@ -1228,7 +1228,7 @@ async fn subscription_calls() {
     );
     assert_eq!(r.header("idempotency-key"), Some("sub-patch-1"));
     let before = mock
-        .requests_to("PATCH", "/v1/apps/briefcase/subscriptions/s1")
+        .requests_to("PATCH", "/apps/briefcase/subscriptions/s1")
         .len();
     let err = a
         .update_subscription("s1", &SubscriptionChanges::default(), None)
@@ -1236,7 +1236,7 @@ async fn subscription_calls() {
         .unwrap_err();
     assert!(err.to_string().contains("Nothing to change"), "{err}");
     assert_eq!(
-        mock.requests_to("PATCH", "/v1/apps/briefcase/subscriptions/s1")
+        mock.requests_to("PATCH", "/apps/briefcase/subscriptions/s1")
             .len(),
         before,
         "nothing was sent"
@@ -1244,14 +1244,14 @@ async fn subscription_calls() {
     check!(
         mock,
         "DELETE",
-        "/v1/apps/briefcase/subscriptions/s1",
+        "/apps/briefcase/subscriptions/s1",
         Reply::empty(204),
         a.delete_subscription("s1")
     );
     let r = check!(
         mock,
         "POST",
-        "/v1/apps/briefcase/subscriptions/s1/test",
+        "/apps/briefcase/subscriptions/s1/test",
         Reply::json(
             202,
             json!({"subscription_id": "s1", "event_id": "e1", "delivery_id": null})
@@ -1268,7 +1268,7 @@ async fn subscription_calls() {
     future["status"] = json!("draining");
     mock.on(
         "GET",
-        "/v1/apps/briefcase/subscriptions/s9",
+        "/apps/briefcase/subscriptions/s9",
         Reply::json(200, future),
     );
     let s = a.subscription("s9").await.unwrap();
@@ -1286,7 +1286,7 @@ async fn custodian_app_controls() {
     let r = check!(
         mock,
         "GET",
-        "/v1/me/silicons/b9Z/apps",
+        "/me/silicons/b9Z/apps",
         Reply::json(200, page(my_app)),
         s.silicon_apps(" b9Z ", Some("active"))
     );
@@ -1295,14 +1295,14 @@ async fn custodian_app_controls() {
     check!(
         mock,
         "DELETE",
-        "/v1/me/silicons/b9Z/apps/briefcase",
+        "/me/silicons/b9Z/apps/briefcase",
         Reply::empty(204),
         s.remove_silicon_app("b9Z", " briefcase ")
     );
     let r = check!(
         mock,
         "GET",
-        "/v1/me/silicons/b9Z/signins",
+        "/me/silicons/b9Z/signins",
         Reply::json(
             200,
             page(
@@ -1327,14 +1327,14 @@ async fn custodian_app_controls() {
     check!(
         mock,
         "GET",
-        "/v1/me/silicons/b9Z/allowed-apps",
+        "/me/silicons/b9Z/allowed-apps",
         Reply::json(200, json!({"allowed_apps": null})),
         s.silicon_allowed_apps("b9Z")
     );
     let r = check!(
         mock,
         "PUT",
-        "/v1/me/silicons/b9Z/allowed-apps",
+        "/me/silicons/b9Z/allowed-apps",
         Reply::json(200, json!({"allowed_apps": ["briefcase"]})),
         s.set_silicon_allowed_apps("b9Z", Some(&["briefcase".to_string()]))
     );
@@ -1342,7 +1342,7 @@ async fn custodian_app_controls() {
     let r = check!(
         mock,
         "PUT",
-        "/v1/me/silicons/b9Z/allowed-apps",
+        "/me/silicons/b9Z/allowed-apps",
         Reply::json(200, json!({"allowed_apps": null})),
         s.set_silicon_allowed_apps("b9Z", None)
     );
@@ -1359,7 +1359,7 @@ async fn silicon_key_calls() {
     let r = check!(
         mock,
         "POST",
-        "/v1/silicons/si:scout/keys",
+        "/silicons/si:scout/keys",
         Reply::json(201, key_json.clone()),
         s.add_silicon_key("si:scout", " ssh-ed25519 AAAA ", Some("laptop"))
     );
@@ -1370,14 +1370,14 @@ async fn silicon_key_calls() {
     check!(
         mock,
         "GET",
-        "/v1/silicons/si:scout/keys",
+        "/silicons/si:scout/keys",
         Reply::json(200, page(key_json)),
         s.silicon_keys("si:scout")
     );
     check!(
         mock,
         "DELETE",
-        "/v1/silicons/si:scout/keys/k1",
+        "/silicons/si:scout/keys/k1",
         Reply::empty(204),
         s.revoke_silicon_key("si:scout", "k1")
     );
@@ -1387,14 +1387,14 @@ async fn silicon_key_calls() {
         Reply::json(
             200,
             json!({"issuer": "https://accounts.example", "authorization_endpoint": "https://accounts.example/authorize",
-                "token_endpoint": "https://backend.example/v1/oauth/token", "jwks_uri": "https://backend.example/.well-known/jwks.json"}),
+                "token_endpoint": "https://backend.example/oauth/token", "jwks_uri": "https://backend.example/.well-known/jwks.json"}),
         ),
     );
     let key = silicon_accounts_client::SiliconSigningKey::generate();
     let r = check!(
         mock,
         "POST",
-        "/v1/silicons/login",
+        "/silicons/login",
         Reply::json(200, tokens()),
         c.silicon_login_with_key("si:scout", &key, Some("k1"), Some("scout on build box"))
     );
@@ -1432,7 +1432,7 @@ async fn federation_and_identity_token_calls() {
     let r = check!(
         mock,
         "POST",
-        "/v1/silicons/si:scout/federations",
+        "/silicons/si:scout/federations",
         Reply::json(201, trust.clone()),
         s.add_federation("si:scout", &new)
     );
@@ -1443,14 +1443,14 @@ async fn federation_and_identity_token_calls() {
     check!(
         mock,
         "GET",
-        "/v1/silicons/si:scout/federations",
+        "/silicons/si:scout/federations",
         Reply::json(200, page(trust)),
         s.federations("si:scout")
     );
     check!(
         mock,
         "DELETE",
-        "/v1/silicons/si:scout/federations/f1",
+        "/silicons/si:scout/federations/f1",
         Reply::empty(204),
         s.remove_federation("si:scout", "f1")
     );
@@ -1459,14 +1459,14 @@ async fn federation_and_identity_token_calls() {
     check!(
         mock,
         "GET",
-        "/v1/silicons/b9Z/identity-audiences",
+        "/silicons/b9Z/identity-audiences",
         Reply::json(200, audiences.clone()),
         s.identity_audiences("b9Z")
     );
     let r = check!(
         mock,
         "PUT",
-        "/v1/silicons/b9Z/identity-audiences",
+        "/silicons/b9Z/identity-audiences",
         Reply::json(200, audiences),
         s.set_identity_audiences("b9Z", &["sts.amazonaws.com".to_string()])
     );
@@ -1474,7 +1474,7 @@ async fn federation_and_identity_token_calls() {
     let r = check!(
         mock,
         "POST",
-        "/v1/me/identity-tokens",
+        "/me/identity-tokens",
         Reply::json(
             201,
             json!({"identity_token": "eyJ.id.sig", "token_type": "urn:ietf:params:oauth:token-type:id_token",
@@ -1491,7 +1491,7 @@ async fn federation_and_identity_token_calls() {
     let r = check!(
         mock,
         "POST",
-        "/v1/oauth/token",
+        "/oauth/token",
         Reply::json(
             200,
             json!({"access_token": "eyJ", "token_type": "Bearer", "expires_in": 1800,
@@ -1518,7 +1518,7 @@ async fn cells_callback_update_sends_only_explicit_service_authority() {
     let mock = Mock::start().await;
     let client = AccountsClient::new(&mock.url).unwrap();
     let app = client.as_app("silicon-cells", "fixture-service-secret");
-    let path = "/v1/internal/cells/links/cell/app/callback";
+    let path = "/internal/cells/links/cell/app/callback";
     let response = json!({"generation":3,"custom_callback_uri":null});
     let request = check!(
         mock,

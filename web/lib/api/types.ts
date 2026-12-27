@@ -72,7 +72,7 @@ export interface ApiErrorBody {
   };
 }
 
-/** RFC 6749 error body used by /v1/oauth/token, /revoke and /introspect. */
+/** RFC 6749 error body used by /oauth/token, /revoke and /introspect. */
 export interface OAuthErrorBody {
   error: string;
   error_description?: string;
@@ -105,7 +105,7 @@ export interface AccountSummary {
   display_name: string;
   pfp_url: string;
   status: AccountStatus;
-  /** Present on `GET /v1/accounts/{uuid}` for Silicons. */
+  /** Present on `GET /accounts/{uuid}` for Silicons. */
   custodian?: AccountSummary | null;
 }
 
@@ -115,23 +115,23 @@ export interface CustodianRef {
   id: AccountId | null;
 }
 
-/** An email in `Me.emails`. `GET /v1/me/emails` items also carry `created_at`. */
+/** An email in `Me.emails`. `GET /me/emails` items also carry `created_at`. */
 export interface EmailView {
   email: string;
   is_primary: boolean;
   verified_at: Timestamp | null;
   verified_via: VerifiedVia | null;
-  /** On the `/v1/me/emails` list (not inside Me). */
+  /** On the `/me/emails` list (not inside Me). */
   created_at?: Timestamp;
 }
 
-/** A phone in `Me.phones`. `GET /v1/me/phones` items also carry `verified_via` and `created_at`. */
+/** A phone in `Me.phones`. `GET /me/phones` items also carry `verified_via` and `created_at`. */
 export interface PhoneView {
   /** E.164, for example "+919876543210". */
   phone: string;
   is_primary: boolean;
   verified_at: Timestamp | null;
-  /** On the `/v1/me/phones` list (not inside Me). */
+  /** On the `/me/phones` list (not inside Me). */
   verified_via?: VerifiedVia | null;
   created_at?: Timestamp;
 }
@@ -146,7 +146,7 @@ export interface IdentityView {
   last_used_at: Timestamp | null;
 }
 
-/** A passkey the Carbon added to sign in with (`Me.passkeys`, `GET /v1/me/passkeys`). */
+/** A passkey the Carbon added to sign in with (`Me.passkeys`, `GET /me/passkeys`). */
 export interface PasskeyView {
   id: string;
   name: string;
@@ -196,7 +196,7 @@ interface MeBase {
   version: number;
 }
 
-/** `GET /v1/me` for a Carbon. */
+/** `GET /me` for a Carbon. */
 export interface CarbonMe extends MeBase {
   kind: "carbon";
   emails: EmailView[];
@@ -208,7 +208,7 @@ export interface CarbonMe extends MeBase {
   custodian_of: number;
 }
 
-/** `GET /v1/me` for a Silicon (also the Silicon view the custodian endpoints return). */
+/** `GET /me` for a Silicon (also the Silicon view the custodian endpoints return). */
 export interface SiliconMe extends MeBase {
   kind: "silicon";
   custodian: AccountSummary | null;
@@ -243,17 +243,17 @@ export interface AccountForApp {
   version: number;
 }
 
-/** `PATCH /v1/me`. Unknown or read-only fields answer 422 naming the right endpoint. */
+/** `PATCH /me`. Unknown or read-only fields answer 422 naming the right endpoint. */
 export interface ProfileUpdate {
   display_name?: string;
   timezone?: string;
   /** Carbons only: a Silicon's date of birth is the day it was created (422 `dob_immutable`). */
   dob?: DateString;
-  /** https URL, your own upload exactly as POST /v1/me/photo returned it, or null to go back to the default photo. */
+  /** https URL, your own upload exactly as POST /me/photo returned it, or null to go back to the default photo. */
   pfp_url?: string | null;
 }
 
-/** `GET /v1/ids/available?id=`. Invalid ids answer 200 with reason "invalid" and a precise message. */
+/** `GET /ids/available?id=`. Invalid ids answer 200 with reason "invalid" and a precise message. */
 export interface IdAvailability {
   id: string;
   available: boolean;
@@ -275,27 +275,27 @@ export interface PhotoInfo {
   height: number;
 }
 
-/** `POST /v1/me/photo` (201): the new photo URL, the stored photo and the refreshed Me view. */
+/** `POST /me/photo` (201): the new photo URL, the stored photo and the refreshed Me view. */
 export interface PhotoUploaded {
   pfp_url: string;
   photo: PhotoInfo;
   me: Me;
 }
 
-/** `POST /v1/flows/{id}/signup/photo` (201): the photo picked at sign-up, kept with the sign-up until it finishes. */
+/** `POST /flows/{id}/signup/photo` (201): the photo picked at sign-up, kept with the sign-up until it finishes. */
 export interface SignupPhoto {
   pfp_url: string;
   photo: PhotoInfo;
 }
 
-/** `POST /v1/me/silicons/{uuid}/photo` (201): a custodian's upload for one of its Silicons. */
+/** `POST /me/silicons/{uuid}/photo` (201): a custodian's upload for one of its Silicons. */
 export interface SiliconPhotoUploaded {
   pfp_url: string;
   photo: PhotoInfo;
   silicon: ManagedSilicon;
 }
 
-/** `POST /v1/me/emails` | `/v1/me/phones` (201): a code was sent; verify it with the challenge id. */
+/** `POST /me/emails` | `/me/phones` (201): a code was sent; verify it with the challenge id. */
 export interface ContactChallenge {
   challenge_id: string;
   channel: OtpChannel;
@@ -306,7 +306,7 @@ export interface ContactChallenge {
   resend_available_at: Timestamp;
 }
 
-/** An app the account has signed into (`GET /v1/me/apps`). The first-party app `silicon-accounts` is never listed. */
+/** An app the account has signed into (`GET /me/apps`). The first-party app `silicon-accounts` is never listed. */
 export interface MyApp {
   app: AppSummary;
   membership_id: string;
@@ -327,7 +327,7 @@ export interface MyApp {
 
 /**
  * A browser session, a first-party (CLI / Silicon) sign-in, or a sign-in to the developer platform
- * (developers.teamofsilicons.com) (`GET /v1/me/sessions`).
+ * (developers.teamofsilicons.com) (`GET /me/sessions`).
  */
 export interface SessionInfo {
   id: string;
@@ -348,7 +348,7 @@ export interface SessionInfo {
 export type HistoryKind = "signin" | "id_change" | "custodian" | "proof" | "app_access" | "security";
 
 /**
- * One entry of `GET /v1/me/history`. `meta` depends on the row it came from:
+ * One entry of `GET /me/history`. `meta` depends on the row it came from:
  * signin `{method, outcome, ip, user_agent}`; id_change `{old_id, new_id, changed_by}`; custodian
  * `{kind, silicon, from, to}`; app_access `{membership_id, source}`; audit rows `{action, actor_kind, actor_id,
  * target_kind, target_id, ip, details}`. Accounts in meta are uuids or summaries, never trust them as display text.
@@ -377,7 +377,7 @@ export interface Meta {
   environment: "development" | "test" | "production";
   /** The site's address, for people (the OIDC issuer). */
   public_url: string;
-  /** The API's own address, for software; uploaded photos live there (`{backend_url}/v1/photos/{id}`). */
+  /** The API's own address, for software; uploaded photos live there (`{backend_url}/photos/{id}`). */
   backend_url?: string | null;
   /** Where apps are created ("Make a new app" opens it). */
   silicon_apps_url: string;
@@ -582,7 +582,7 @@ export interface SigninFlow {
   review: boolean;
 }
 
-/** The configuration as `GET /v1/apps/{app_id}` shows it: secrets are never returned, only whether they are set. */
+/** The configuration as `GET /apps/{app_id}` shows it: secrets are never returned, only whether they are set. */
 export interface SigninConfigView extends Omit<SigninConfig, "google" | "apple"> {
   google: GoogleConfig & { client_secret_set: boolean };
   apple: AppleConfig & { private_key_set: boolean };
@@ -591,7 +591,7 @@ export interface SigninConfigView extends Omit<SigninConfig, "google" | "apple">
 type DeepPartial<T> = { [K in keyof T]?: T[K] extends (infer U)[] ? U[] : T[K] extends object | null ? DeepPartial<NonNullable<T[K]>> | null : T[K] | null };
 
 /**
- * `PATCH /v1/apps/{app_id}/signin-config` body: a partial SigninConfig (objects merge, arrays replace, null resets a
+ * `PATCH /apps/{app_id}/signin-config` body: a partial SigninConfig (objects merge, arrays replace, null resets a
  * field to its default) plus optional BYO secrets and an optimistic-concurrency version. ≤ 512 KB.
  */
 export type SigninConfigPatch = DeepPartial<Omit<SigninConfig, "google" | "apple">> & {
@@ -601,7 +601,7 @@ export type SigninConfigPatch = DeepPartial<Omit<SigninConfig, "google" | "apple
   expected_version?: number;
 };
 
-/** `GET /v1/apps/{app_id}/public` (CORS *): what the hosted pages, iframe and SDK need. */
+/** `GET /apps/{app_id}/public` (CORS *): what the hosted pages, iframe and SDK need. */
 export interface AppPublic {
   app_id: string;
   name: string;
@@ -618,7 +618,7 @@ export interface AppPublic {
   allowed_origins?: string[];
 }
 
-/** `GET /v1/me/owned-apps` items. */
+/** `GET /me/owned-apps` items. */
 export interface OwnedApp {
   app_id: string;
   name: string;
@@ -630,7 +630,7 @@ export interface OwnedApp {
   created_at: Timestamp;
 }
 
-/** `GET /v1/apps/{app_id}` (app or its owner). */
+/** `GET /apps/{app_id}` (app or its owner). */
 export interface AppDetail {
   app_id: string;
   name: string;
@@ -650,7 +650,7 @@ export interface AppDetail {
   stats: { users: number; active_last_30d: number; imported_unclaimed: number };
 }
 
-/** `GET /v1/apps/{app_id}/signin-config/history` items. */
+/** `GET /apps/{app_id}/signin-config/history` items. */
 export interface ConfigHistoryItem {
   version: number;
   /** Who saved it, as stored: an account uuid, or a marker such as "app" or "silicon_apps". */
@@ -796,7 +796,7 @@ export interface ImportRowsQuery extends PageQuery {
 
 export type DeliveryStatus = "pending" | "delivered" | "failed";
 
-/** `GET /v1/apps/{app_id}/webhook/deliveries` items. */
+/** `GET /apps/{app_id}/webhook/deliveries` items. */
 export interface WebhookDelivery {
   id: string;
   event_id: string;
@@ -827,7 +827,7 @@ export interface WebhookAttempt {
 }
 
 /**
- * `GET /v1/apps/{app_id}/webhook/deliveries/{id}`: the same flat object as a list item, except that `attempts` is the
+ * `GET /apps/{app_id}/webhook/deliveries/{id}`: the same flat object as a list item, except that `attempts` is the
  * list of attempts and `attempt_count` the count, plus the payload (redacted to who it was about when the app lost
  * access to the account; such a delivery can't be replayed).
  */
@@ -853,7 +853,7 @@ export interface ReplaySkip {
   message: string;
 }
 
-/** `POST /v1/apps/{app_id}/webhook/replay`. */
+/** `POST /apps/{app_id}/webhook/replay`. */
 export interface ReplayResult {
   /** Ids of the deliveries queued again (to the current URL, signed with the current secret). */
   replayed: string[];
@@ -866,7 +866,7 @@ export interface ReplayResult {
   url: string;
 }
 
-/** `POST /v1/apps/{app_id}/webhook/test` (202). */
+/** `POST /apps/{app_id}/webhook/test` (202). */
 export interface WebhookTestQueued {
   event_id: string;
   delivery_id: string;
@@ -913,7 +913,7 @@ export type FlowPrompt = "login" | "consent" | "select_account" | "none";
 export type FlowIntent = "signin" | "signup";
 
 /**
- * `POST /v1/flows` body: the /authorize query, as JSON. state and nonce are byte-exact. There is no login_hint: an app
+ * `POST /flows` body: the /authorize query, as JSON. state and nonce are byte-exact. There is no login_hint: an app
  * never hands the Carbon's email or phone to the hosted pages (the server ignores one if sent, and the pages never
  * forward it).
  */
@@ -1075,7 +1075,7 @@ export interface FlowEnvelope {
   flow: FlowView;
 }
 
-/** `POST /v1/flows/{id}/signup`: every field is optional; an omitted field keeps the prefill. */
+/** `POST /flows/{id}/signup`: every field is optional; an omitted field keeps the prefill. */
 export interface SignupSubmit {
   display_name?: string;
   id?: AccountId;
@@ -1085,14 +1085,14 @@ export interface SignupSubmit {
   pfp_url?: string | null;
 }
 
-/** `POST /v1/flows/{id}/details/add`: a missing email, or a missing phone (with its default country). */
+/** `POST /flows/{id}/details/add`: a missing email, or a missing phone (with its default country). */
 export type DetailsAdd = { email: string } | { phone: string; country?: string };
 
 /* ------------------------------------------------------------------------------------------------------------------ */
 /* Browser session, device approval and CLI sign-in                                                                    */
 /* ------------------------------------------------------------------------------------------------------------------ */
 
-/** `GET /v1/session` (401 unauthenticated when there is none). */
+/** `GET /session` (401 unauthenticated when there is none). */
 export interface BrowserSession {
   account: AccountSummary;
   session: {
@@ -1131,7 +1131,7 @@ export interface DeviceApp {
 }
 
 /**
- * `GET /v1/device/{user_code}` (case-insensitive, dash optional). The silicon-accounts CLI's own sign-ins are
+ * `GET /device/{user_code}` (case-insensitive, dash optional). The silicon-accounts CLI's own sign-ins are
  * `first_party` with `app: null`; an app's own tool names the app (its name, logos, branding and copy, so the page can
  * look like its sign-in) and what it will see (`scopes`). Older servers send neither (the CLI's sign-in).
  */
@@ -1190,7 +1190,7 @@ export interface Introspection {
   token_type?: "access_token" | "refresh_token";
 }
 
-/** `/v1/userinfo`: AccountForApp plus the OIDC aliases. */
+/** `/userinfo`: AccountForApp plus the OIDC aliases. */
 export interface UserInfo extends AccountForApp {
   sub: string;
   name: string;
@@ -1205,7 +1205,7 @@ export interface UserInfo extends AccountForApp {
 /* Silicons and custodians                                                                                             */
 /* ------------------------------------------------------------------------------------------------------------------ */
 
-/** `POST /v1/silicons` (a Silicon creating its own account). */
+/** `POST /silicons` (a Silicon creating its own account). */
 export interface SiliconSelfCreate {
   id: AccountId;
   display_name: string;
@@ -1239,7 +1239,7 @@ export interface SiliconSelfCreated {
   webhook_secret: string | null;
 }
 
-/** `GET /v1/silicons/requests/{id}` with the `sarq_…` request token. */
+/** `GET /silicons/requests/{id}` with the `sarq_…` request token. */
 export interface CustodianRequestStatus {
   id: string;
   kind: "initial" | "transfer";
@@ -1251,7 +1251,7 @@ export interface CustodianRequestStatus {
   silicon: { uuid: string; id: AccountId | null; status: AccountStatus };
 }
 
-/** `POST /v1/me/silicons` (a Carbon creating a Silicon it is custodian of). Unknown fields answer 422. */
+/** `POST /me/silicons` (a Carbon creating a Silicon it is custodian of). Unknown fields answer 422. */
 export interface CreateSilicon {
   id: AccountId;
   display_name: string;
@@ -1281,10 +1281,10 @@ export interface PendingTransfer {
   expires_at: Timestamp;
 }
 
-/** `GET /v1/me/silicons` items: the Silicon view plus any pending transfer. `{uuid}` paths also accept the si:id. */
+/** `GET /me/silicons` items: the Silicon view plus any pending transfer. `{uuid}` paths also accept the si:id. */
 export type ManagedSilicon = SiliconMe & { pending_transfer: PendingTransfer | null };
 
-/** `PATCH /v1/me/silicons/{uuid}`. A photo of this service must be the custodian's or the Silicon's own upload. */
+/** `PATCH /me/silicons/{uuid}`. A photo of this service must be the custodian's or the Silicon's own upload. */
 export interface UpdateSilicon {
   display_name?: string;
   timezone?: string;
@@ -1313,7 +1313,7 @@ export interface CustodianRequest {
   decided_at: Timestamp | null;
 }
 
-/** `POST /v1/me/silicons/{uuid}/transfer` (201): the new transfer request. */
+/** `POST /me/silicons/{uuid}/transfer` (201): the new transfer request. */
 export type TransferRequest = CustodianRequest & { kind: "transfer" };
 
 export interface ShortLivedToken {
@@ -1336,7 +1336,7 @@ export interface ProofUser {
   membership_id: string;
 }
 
-/** `POST /v1/proofs/user-verification` | `/app_verification` | `/v1/apps/{id}/proofs/app-verification` response (tokens shown once). */
+/** `POST /proofs/user-verification` | `/app_verification` | `/apps/{id}/proofs/app-verification` response (tokens shown once). */
 export interface IssuedProof {
   proof_id: string;
   kind: ProofKind;
@@ -1364,7 +1364,7 @@ export interface UserVerificationRequest {
 }
 
 /**
- * `POST /v1/proofs/app-verification` and `POST /v1/apps/{app_id}/proofs/app-verification`: an app verification proof is for exactly one app. To talk to two
+ * `POST /proofs/app-verification` and `POST /apps/{app_id}/proofs/app-verification`: an app verification proof is for exactly one app. To talk to two
  * apps, ask for two proofs (a body with `audiences` is refused: 422 app_verification_single_app).
  */
 export interface AppVerificationRequest {
@@ -1399,7 +1399,7 @@ export type ProofRevokeReason = Open<
   | "account_deleted" | "sign_in_revoked" | "sign_in_expired" | "membership_inactive" | "account_inactive"
 >;
 
-/** `GET /v1/apps/{app_id}/proofs` items: proofs issued by that app. */
+/** `GET /apps/{app_id}/proofs` items: proofs issued by that app. */
 export interface AppProof {
   proof_id: string;
   kind: ProofKind;
@@ -1424,7 +1424,7 @@ export interface AppProofsQuery extends PageQuery {
   status?: "active" | "revoked" | "expired";
 }
 
-/** `GET /v1/me/proofs` items: User verification proofs issued on my behalf. */
+/** `GET /me/proofs` items: User verification proofs issued on my behalf. */
 export interface MyProof {
   proof_id: string;
   issuing_app: AppSummary;
@@ -1466,7 +1466,7 @@ export interface OutboxMessage {
   sent_at: Timestamp | null;
 }
 
-/** An app as Silicon Apps delivers it (`POST /v1/internal/apps/sync`). */
+/** An app as Silicon Apps delivers it (`POST /internal/apps/sync`). */
 export interface SiliconAppsApp {
   app_id: string;
   name: string;

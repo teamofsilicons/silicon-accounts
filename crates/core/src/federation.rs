@@ -9,7 +9,7 @@
 //! issuer is never trusted; for GitHub and GitLab one condition must name the repository, the
 //! project or their owner, so a trust never covers every repository on the platform.
 //!
-//! **The exchange** (`POST /v1/oauth/token`, RFC 8693 token exchange, see [`sign_in`]): the
+//! **The exchange** (`POST /oauth/token`, RFC 8693 token exchange, see [`sign_in`]): the
 //! token's issuer must be one the Silicon trusts; its signature is checked against the issuer's
 //! JWKS (found through discovery, cached for [`JWKS_CACHE_SECONDS`] and fetched again when a
 //! token names an unknown `kid`, at most every [`JWKS_REFETCH_SECONDS`]); `exp`, `nbf` and
@@ -20,7 +20,7 @@
 //! rotating as usual inside that window. Removing the trust ends it.
 //!
 //! **Signing into apps from it.** A short-lived token the sign-in mints (`POST
-//! /v1/me/short-lived-tokens`) records the sign-in's end and trust ([`session_bound`]); the app
+//! /me/short-lived-tokens`) records the sign-in's end and trust ([`session_bound`]); the app
 //! sign-in it starts ends no later than this one (its token family expires at the same moment
 //! at the latest), is refused once the trust is removed, and is linked to the trust in
 //! `silicon_federation_sessions`, so removing the trust ends it as well.

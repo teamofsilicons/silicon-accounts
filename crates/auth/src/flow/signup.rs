@@ -1,6 +1,6 @@
 //! Sign-up: the 48-hour sign-up session (`signup_sessions` + the `sa_signup` cookie), the
-//! prefilled details page, the photo picked on it (`POST /v1/flows/{id}/signup/photo`) and
-//! `POST /v1/flows/{id}/signup`.
+//! prefilled details page, the photo picked on it (`POST /flows/{id}/signup/photo`) and
+//! `POST /flows/{id}/signup`.
 //!
 //! The sign-up photo: the page uploads the chosen image before the account exists. It belongs to
 //! the sign-up session (one at a time; a new upload replaces it), is the prefilled `pfp_url`
@@ -57,7 +57,7 @@ use crate::suggest;
 pub const SIGNUP_TTL_HOURS: i64 = 48;
 
 /// The sign-up page's photo upload (named in hints).
-pub const SIGNUP_PHOTO_ROUTE: &str = "/v1/flows/{id}/signup/photo";
+pub const SIGNUP_PHOTO_ROUTE: &str = "/flows/{id}/signup/photo";
 
 /// A row of `signup_sessions`.
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -296,7 +296,7 @@ pub async fn bound_session(
             "This sign-up was already used to set up an account.",
         )
         .hint(format!(
-            "Sign in instead: call POST /v1/flows/{}/switch and use the same email, phone or provider.",
+            "Sign in instead: call POST /flows/{}/switch and use the same email, phone or provider.",
             flow.id
         )));
     }
@@ -329,7 +329,7 @@ pub struct SignupView {
     pub dob: Date,
     /// Our default Carbon photo from Iris (UNDERSTANDING.md), or the imported account's photo
     /// when finishing an import; the photo uploaded on this sign-up page
-    /// (`POST /v1/flows/{id}/signup/photo`) once there is one.
+    /// (`POST /flows/{id}/signup/photo`) once there is one.
     pub pfp_url: Option<String>,
     /// The Google picture of the provider account, which the page may offer as an alternative
     /// (send it as `pfp_url` to use it).
@@ -444,7 +444,7 @@ pub async fn prefill(
 
 // ----------------------------------------------------------------------------- submit
 
-/// `POST /v1/flows/{id}/signup`. Every field is optional: what is left out keeps the prefill.
+/// `POST /flows/{id}/signup`. Every field is optional: what is left out keeps the prefill.
 #[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
 pub struct SignupBody {
@@ -551,7 +551,7 @@ fn validate_details(
     }
 }
 
-/// `POST /v1/flows/{id}/signup` (flow + sign-up cookie).
+/// `POST /flows/{id}/signup` (flow + sign-up cookie).
 pub async fn submit_signup(
     State(state): State<AppState>,
     meta: ClientMeta,
@@ -677,15 +677,15 @@ pub async fn submit_signup(
     Ok(FlowResponse::ok(view, cookies))
 }
 
-/// `POST /v1/flows/{id}/signup/photo` (flow + sign-up cookie): the photo picked on the sign-up
+/// `POST /flows/{id}/signup/photo` (flow + sign-up cookie): the photo picked on the sign-up
 /// page, uploaded before the account exists. The body is the raw image with the same rules as
-/// `POST /v1/me/photo` (PNG, JPEG, WebP or GIF, at most 2 MB and 8192 px per side); 20 uploads
+/// `POST /me/photo` (PNG, JPEG, WebP or GIF, at most 2 MB and 8192 px per side); 20 uploads
 /// per sign-up per hour. It replaces any earlier upload of this sign-up and becomes the
 /// prefilled `signup.pfp_url`. → 201 `{"pfp_url","photo":{id,content_type,bytes,width,height}}`;
-/// send that `pfp_url` (or leave `pfp_url` out) with `POST /v1/flows/{id}/signup` and the new
+/// send that `pfp_url` (or leave `pfp_url` out) with `POST /flows/{id}/signup` and the new
 /// account keeps the photo as its own upload.
 ///
-/// Errors: as `POST /v1/flows/{id}/signup` for the flow and sign-up (`invalid_step`,
+/// Errors: as `POST /flows/{id}/signup` for the flow and sign-up (`invalid_step`,
 /// `signup_not_bound`, `signup_expired`, …), and the photo errors of core's `photo_upload`.
 pub async fn upload_signup_photo(
     State(state): State<AppState>,

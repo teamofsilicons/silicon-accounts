@@ -1,4 +1,4 @@
-//! `POST /v1/flows/{id}/oauth/{provider}` → `{"authorize_url": "…"}`.
+//! `POST /flows/{id}/oauth/{provider}` → `{"authorize_url": "…"}`.
 
 use accounts_core::crypto::{b64url, pkce, random_bytes};
 use accounts_core::http::Path;

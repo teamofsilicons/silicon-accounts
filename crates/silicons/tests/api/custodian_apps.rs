@@ -10,7 +10,7 @@ use crate::common::*;
 async fn slt(ctx: &TestContext, bearer: &str, app_id: &str) -> accounts_core::test_support::Resp {
     call(
         ctx,
-        Req::post("/v1/me/short-lived-tokens")
+        Req::post("/me/short-lived-tokens")
             .bearer(bearer)
             .json(json!({"app_id": app_id})),
     )
@@ -49,7 +49,7 @@ async fn a_custodian_sees_and_removes_its_silicons_apps() {
     .await
     .expect("signin");
     let t = token(&ctx, &custodian).await;
-    let base = format!("/v1/me/silicons/{}", silicon.uuid);
+    let base = format!("/me/silicons/{}", silicon.uuid);
 
     let r = call(&ctx, Req::get(&format!("{base}/apps")).bearer(&t)).await;
     assert_eq!(r.status, 200, "{}", r.json);
@@ -73,7 +73,7 @@ async fn a_custodian_sees_and_removes_its_silicons_apps() {
     let handle = silicon.handle.clone().expect("si:id");
     let r = call(
         &ctx,
-        Req::get(&format!("/v1/me/silicons/{handle}/apps?limit=1")).bearer(&t),
+        Req::get(&format!("/me/silicons/{handle}/apps?limit=1")).bearer(&t),
     )
     .await;
     assert_eq!(r.json["items"].as_array().map(Vec::len), Some(1));
@@ -170,7 +170,7 @@ async fn an_allow_list_limits_short_lived_tokens() {
     let (dm, _) = ctx.app("dm").await;
     let t = token(&ctx, &custodian).await;
     let st = token(&ctx, &silicon).await;
-    let url = format!("/v1/me/silicons/{}/allowed-apps", silicon.uuid);
+    let url = format!("/me/silicons/{}/allowed-apps", silicon.uuid);
 
     let r = call(&ctx, Req::get(&url).bearer(&t)).await;
     assert_eq!(r.status, 200, "{}", r.json);

@@ -32,10 +32,10 @@ const studioColleague = {
   ...choices[1], uuid: "morgan-work", id: "c:morgan.studio", display_name: "Morgan Lee", pfp_url: portrait("Morgan Lee", 274),
 };
 const linked: MockRoute[] = [
-  ["GET /v1/session/accounts", () => ({ json: { accounts: [choices[0], choices[1], studioColleague, choices[2]] } })],
-  ["GET /v1/me/linked-accounts/requests", () => ({ json: { items: [] } })],
+  ["GET /session/accounts", () => ({ json: { accounts: [choices[0], choices[1], studioColleague, choices[2]] } })],
+  ["GET /me/linked-accounts/requests", () => ({ json: { items: [] } })],
   [
-    "GET /v1/me/linked-accounts",
+    "GET /me/linked-accounts",
     () => ({ json: { main_uuid: carbon.uuid, accounts: choices } }),
   ],
 ];
@@ -43,7 +43,7 @@ const specs: ScreenSpec[] = [
   {
     name: "account-profile-menu", path: "/", waitFor: "[data-home]",
     element: '[role="menu"]:has([role="group"][aria-label="Signed-in accounts"]), [role="dialog"]:has(nav[aria-label="Signed-in accounts"])',
-    routes: [["GET /v1/session/accounts", () => ({ json: { accounts: [
+    routes: [["GET /session/accounts", () => ({ json: { accounts: [
       choices[0], choices[1],
       { ...carbonSummary, display_name: "Morgan Lee", id: "c:morgan", uuid: "second", pfp_url: "", org: null },
       { ...carbonSummary, display_name: "Morgan Lee", id: "c:morgan.studio", uuid: "second-work", pfp_url: "", org },
@@ -84,7 +84,7 @@ const specs: ScreenSpec[] = [
   },
   {
     name: "account-switch-home", path: "/linked-accounts", waitFor: "h1",
-    routes: [...linked, ["POST /v1/session/accounts/switch", () => ({ status: 204 })]],
+    routes: [...linked, ["POST /session/accounts/switch", () => ({ status: 204 })]],
     prepare: async page => {
       await page.getByRole("button", { name: "Switch", exact: true }).first().click();
       await expect(page).toHaveURL(/\/$/);
@@ -98,7 +98,7 @@ const specs: ScreenSpec[] = [
     waitFor: "h1",
     routes: [
       [
-        "GET /v1/work-invitations/:ticket",
+        "GET /work-invitations/:ticket",
         () => ({
           json: {
             invitation_id: "existing",
@@ -118,7 +118,7 @@ const specs: ScreenSpec[] = [
     waitFor: "#accounts-Work",
     routes: [
       [
-        "GET /v1/flows/:id",
+        "GET /flows/:id",
         () => ({
           json: {
             flow: {
@@ -187,11 +187,11 @@ const specs: ScreenSpec[] = [
     waitFor: "h1",
     routes: [
       [
-        "GET /v1/me/linked-accounts",
+        "GET /me/linked-accounts",
         () => ({ json: { main_uuid: carbon.uuid, accounts: choices } }),
       ],
       [
-        "GET /v1/me/linked-accounts/requests",
+        "GET /me/linked-accounts/requests",
         () => ({
           json: {
             items: [
@@ -221,13 +221,13 @@ const specs: ScreenSpec[] = [
     path: "/linked-accounts",
     waitFor: "h1",
     routes: [
-      ["GET /v1/me/linked-accounts/requests", () => ({ json: { items: [] } })],
+      ["GET /me/linked-accounts/requests", () => ({ json: { items: [] } })],
       [
-        "GET /v1/me",
+        "GET /me",
         () => ({ json: { ...carbon, uuid: "wrk", id: "c:alex.studio", org } }),
       ],
       [
-        "GET /v1/me/linked-accounts",
+        "GET /me/linked-accounts",
         () => ({
           json: {
             main_uuid: "wrk",
@@ -244,7 +244,7 @@ const specs: ScreenSpec[] = [
     waitFor: "h1",
     routes: [
       [
-        "GET /v1/work-invitations/:ticket",
+        "GET /work-invitations/:ticket",
         () => ({
           json: {
             invitation_id: "visual",

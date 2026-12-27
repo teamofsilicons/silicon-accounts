@@ -5,7 +5,7 @@
 //!   `validation_failed` with `details.fields` keyed by path. Also an `IntoResponse` for output.
 //! - [`Query<T>`]: query string → 400 `invalid_query` naming the parameter.
 //! - [`Path<T>`]: path parameters → 400 `invalid_path`.
-//! - [`parse_form_or_json`]: for `/v1/oauth/*`, which accept form-urlencoded or JSON bodies.
+//! - [`parse_form_or_json`]: for `/oauth/*`, which accept form-urlencoded or JSON bodies.
 
 use axum::body::Bytes;
 use axum::extract::{FromRequest, FromRequestParts, Request};

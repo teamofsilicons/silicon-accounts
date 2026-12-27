@@ -273,7 +273,7 @@ pub struct ParkedAnswer {
 /// delivered by any other browser is discarded: otherwise a genuine Google or Apple link
 /// forwarded to a victim would sign the sender's browser in as the victim. The verified
 /// outcome is then recorded on the flow, and the next request with the binding cookie
-/// (normally the SPA's `GET /v1/flows/{id}`) claims it, which is when the browser session or
+/// (normally the SPA's `GET /flows/{id}`) claims it, which is when the browser session or
 /// the sign-up session cookie is set.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -302,7 +302,7 @@ pub struct PendingSignup {
 }
 
 /// A flow that connects a Google or Apple account to a signed-in Carbon (the account site's
-/// "Connect Google", `POST /v1/me/identities/{provider}`) instead of signing anyone in. The
+/// "Connect Google", `POST /me/identities/{provider}`) instead of signing anyone in. The
 /// provider's verified email is added to the account without a code (UNDERSTANDING.md: an email
 /// added via Google or Apple needs no extra verification).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -675,7 +675,7 @@ pub fn ensure_step(flow: &Flow, allowed: &[Step], action: &str) -> ApiResult<()>
             "flow_completed",
             format!("Sign-in flow '{}' is already complete, so it can't {action}.", flow.id),
         )
-        .hint(format!("GET /v1/flows/{} returns redirect_to: send the browser there.", flow.id))
+        .hint(format!("GET /flows/{} returns redirect_to: send the browser there.", flow.id))
         .detail("step", flow.step.as_str())),
         Step::Failed => Err(ApiError::conflict(
             "flow_failed",
@@ -691,7 +691,7 @@ pub fn ensure_step(flow: &Flow, allowed: &[Step], action: &str) -> ApiResult<()>
                 step.as_str()
             ),
         )
-        .hint(format!("GET /v1/flows/{} shows the current step and what it needs.", flow.id))
+        .hint(format!("GET /flows/{} shows the current step and what it needs.", flow.id))
         .detail("step", step.as_str())
         .detail("allowed_steps", allowed.iter().map(Step::as_str).collect::<Vec<_>>())),
     }

@@ -1,4 +1,4 @@
-//! `GET /v1/events/stream`: account events as Server-Sent Events.
+//! `GET /events/stream`: account events as Server-Sent Events.
 //!
 //! Who gets which feed:
 //!
@@ -294,7 +294,7 @@ impl FromRequestParts<AppState> for Caller {
                         "invalid_request_token",
                         "This sarq_ request token doesn't belong to any custodian request.",
                     )
-                    .hint("Use the request_token from the same POST /v1/silicons response. Once your custodian accepted, sign in with your STK instead.")
+                    .hint("Use the request_token from the same POST /silicons response. Once your custodian accepted, sign in with your STK instead.")
                 })?;
                 return Ok(Caller::Request {
                     silicon_uuid,
@@ -414,7 +414,7 @@ fn stream_subscription_required(app_id: &str) -> ApiError {
         format!("The app '{app_id}' has no stream subscription, so no events are kept for its stream."),
     )
     .hint(format!(
-        "Create one with POST /v1/apps/{app_id}/subscriptions {{\"delivery\":\"stream\"}} (pick its updates there), then open the stream again."
+        "Create one with POST /apps/{app_id}/subscriptions {{\"delivery\":\"stream\"}} (pick its updates there), then open the stream again."
     ))
 }
 
@@ -454,7 +454,7 @@ fn parse_types(raw: Option<&str>, feed: &Feed) -> Result<Option<Vec<String>>, Ap
     Ok(Some(wanted))
 }
 
-/// `GET /v1/events/stream`.
+/// `GET /events/stream`.
 pub async fn stream(
     State(state): State<AppState>,
     Extension(hub): Extension<StreamHub>,

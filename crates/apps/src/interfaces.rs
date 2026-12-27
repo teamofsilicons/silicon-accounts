@@ -55,19 +55,19 @@ fn authorize_interface_service(state: &AppState, headers: &HeaderMap) -> ApiResu
 
 pub(crate) fn router() -> Router<AppState> {
     Router::new()
-        .route("/v1/internal/interfaces/sync", post(sync))
+        .route("/internal/interfaces/sync", post(sync))
         .route(
-            "/v1/internal/interfaces/sync/reconcile",
+            "/internal/interfaces/sync/reconcile",
             post(reconcile_cell_link_sync),
         )
-        .route("/v1/internal/interfaces/sync/ack", post(ack_sync))
+        .route("/internal/interfaces/sync/ack", post(ack_sync))
         .route(
-            "/v1/internal/interfaces/eligibility/{uuid}",
+            "/internal/interfaces/eligibility/{uuid}",
             get(eligibility),
         )
-        .route("/v1/internal/interfaces/accounts/{id}", get(account))
+        .route("/internal/interfaces/accounts/{id}", get(account))
         .route(
-            "/v1/internal/interfaces/{id}/requests",
+            "/internal/interfaces/{id}/requests",
             get(list_requests).post(request_tier),
         )
 }

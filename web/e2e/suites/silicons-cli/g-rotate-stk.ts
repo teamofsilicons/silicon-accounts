@@ -108,7 +108,7 @@ export const journey: Journey = {
       login4.code === 0 && stale.code === 3 && cliError(stale).code === "invalid_credentials",
       said(stale),
     );
-    const apiMe = await withToken(ctx, directToken, "GET", "/v1/me");
+    const apiMe = await withToken(ctx, directToken, "GET", "/me");
     results.check("an access token from before is refused at once (401)", apiMe.status === 401, `${apiMe.status} ${short(apiMe.body)}`);
     for (const app of ["remind", "briefcase"]) {
       const event = await waitApp(env, app, "membership.signed_out", candidate => dataOf(candidate).uuid === uuid);
@@ -120,7 +120,7 @@ export const journey: Journey = {
     results.check("an app it never signed into (only an SLT was minted) hears nothing", browserEvents.length === 0, `${browserEvents.length}`);
     const refreshAfter = await appRefresh(env, "remind", uuid);
     results.check("remind's refresh token is dead (invalid_grant)", refreshAfter.body.ok === false && str(obj(refreshAfter.body.error).error) === "invalid_grant", short(refreshAfter.body));
-    const introspected = await asAppForm(ctx, "remind", "/v1/oauth/introspect", { token: str(remindTokens.access_token) });
+    const introspected = await asAppForm(ctx, "remind", "/oauth/introspect", { token: str(remindTokens.access_token) });
     results.check("remind's access token introspects as inactive", introspected.status === 200 && introspected.body.active === false, short(introspected.body));
     const late = await appSltLogin(env, "browser", str(unused.json?.slt));
     results.check("an SLT minted before the rotation can't be exchanged after it", late.body.ok !== true && late.status >= 400, short(late.body));
@@ -138,7 +138,7 @@ export const journey: Journey = {
     // 3. A retried rotation (same Idempotency-Key) rotates once and returns the same STK.
     const keyHeader = `scli-rotate-retry-${t}`;
     const retry = async () =>
-      json<Json>(`${env.site}/api/v1/me/silicons/${uuid}/stk`, {
+      json<Json>(`${env.site}/api/me/silicons/${uuid}/stk`, {
         method: "POST",
         headers: { cookie: `sa_session=${carbon.session}`, origin: env.site, "content-type": "application/json", "idempotency-key": keyHeader, "x-forwarded-for": carbon.ip },
         body: "{}",
@@ -151,13 +151,13 @@ export const journey: Journey = {
 
     // 4. Only its custodian can rotate it.
     const stranger = await signUpCarbon(env, "rotate-stranger");
-    const foreign = await asCarbon<Json>(env, stranger, "POST", `/v1/me/silicons/${uuid}/stk`, {});
+    const foreign = await asCarbon<Json>(env, stranger, "POST", `/me/silicons/${uuid}/stk`, {});
     results.check("another Carbon can't rotate it (404 silicon_not_found)", foreign.status === 404 && str(obj(obj(foreign.body).error).code) === "silicon_not_found", `${foreign.status}`);
     const homeS = freshDir();
     await loginSilicon(env, homeS, sid, str(r1.body.stk));
     const asSilicon = await accounts(env, ["silicon", "rotate-stk", sid, "--json"], { home: homeS });
     results.check("a Silicon can't rotate its own STK (custodian only: exit 3, wrong_account_kind)", asSilicon.code === 3 && cliError(asSilicon).code === "wrong_account_kind", said(asSilicon));
-    const history = await asCarbon<Json>(env, carbon, "GET", "/v1/me/history?kind=security");
+    const history = await asCarbon<Json>(env, carbon, "GET", "/me/history?kind=security");
     const rotations = ((obj(history.body).items ?? []) as Json[]).filter(item => item.title === `STK of ${sid} rotated`);
     results.check("the custodian's history lists each rotation", rotations.length === 3, `${rotations.length} rotations`);
   },

@@ -13,8 +13,8 @@ pub async fn migrate_retry_responses(state: &AppState) -> ApiResult<()> {
         .await?;
     let rows: Vec<(String, String, Value)> = sqlx::query_as(
         "select scope, key, response from idempotency_keys where expires_at > now() \
-         and status_code > 0 and (scope ~ ' POST /v1/proofs/(ata|obo|refresh)$' \
-         or scope ~ ' POST /v1/apps/[^/]+/proofs/ata$') for update",
+         and status_code > 0 and (scope ~ ' POST /proofs/(ata|obo|refresh)$' \
+         or scope ~ ' POST /apps/[^/]+/proofs/ata$') for update",
     )
     .fetch_all(&mut *tx)
     .await?;

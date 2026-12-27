@@ -37,12 +37,12 @@ export const journey: Journey = {
     const browserTokenCalls: string[] = [];
     let callback: { url: string; status: number } | null = null;
     page.on("request", request => {
-      if (/\/v1\/oauth\/(token|revoke)/.test(request.url())) browserTokenCalls.push(`${request.method()} ${request.url()}`);
+      if (/\/oauth\/(token|revoke)/.test(request.url())) browserTokenCalls.push(`${request.method()} ${request.url()}`);
     });
     page.on("response", (response: Response) => {
       const url = response.url();
       if (url.startsWith(`${env.developer}/auth/callback`)) callback = { url, status: response.status() };
-      const ours = url.startsWith(env.developer) || url.startsWith(`${env.site}/api/v1/`) || url.startsWith(`${env.site}/authorize`);
+      const ours = url.startsWith(env.developer) || url.startsWith(`${env.site}/api/`) || url.startsWith(`${env.site}/authorize`);
       if (!ours || /\/_next\/static\//.test(url)) return;
       reads.push((async () => {
         const headers = JSON.stringify(await response.allHeaders().catch(() => ({})));
@@ -112,14 +112,14 @@ export const journey: Journey = {
 
     // The developer audience's token, straight at accounts-api: the account read and the owner routes only.
     const allowed = [
-      ["GET", "/v1/me"],
-      ["GET", "/v1/me/owned-apps"],
-      ["GET", `/v1/apps/${appId}`],
-      ["GET", `/v1/apps/${appId}/users`],
-      ["GET", `/v1/apps/${appId}/signin-config/history`],
-      ["GET", `/v1/apps/${appId}/proofs`],
-      ["GET", `/v1/apps/${appId}/imports`],
-      ["GET", `/v1/apps/${appId}/webhook/deliveries`],
+      ["GET", "/me"],
+      ["GET", "/me/owned-apps"],
+      ["GET", `/apps/${appId}`],
+      ["GET", `/apps/${appId}/users`],
+      ["GET", `/apps/${appId}/signin-config/history`],
+      ["GET", `/apps/${appId}/proofs`],
+      ["GET", `/apps/${appId}/imports`],
+      ["GET", `/apps/${appId}/webhook/deliveries`],
     ] as const;
     const allowedSeen: string[] = [];
     for (const [method, path] of allowed) {
@@ -127,23 +127,23 @@ export const journey: Journey = {
       allowedSeen.push(`${method} ${path} ${answer.status}`);
     }
     results.check("the developer token reads the account and every owner route of its own app", allowedSeen.every(line => / 200$/.test(line)), allowedSeen.join("; "));
-    const session2 = await bearer(ctx, session.at, "/v1/session");
-    results.check("…GET /v1/session is on its list (not refused for its audience)", errorCode(session2.body) !== "token_wrong_audience", `${session2.status} ${errorCode(session2.body) ?? ""}`);
+    const session2 = await bearer(ctx, session.at, "/session");
+    results.check("…GET /session is on its list (not refused for its audience)", errorCode(session2.body) !== "token_wrong_audience", `${session2.status} ${errorCode(session2.body) ?? ""}`);
     const refused = [
-      ["GET", "/v1/me/emails", undefined],
-      ["GET", "/v1/me/phones", undefined],
-      ["GET", "/v1/me/sessions", undefined],
-      ["GET", "/v1/me/apps", undefined],
-      ["GET", "/v1/me/history", undefined],
-      ["GET", "/v1/me/silicons", undefined],
-      ["GET", "/v1/me/proofs", undefined],
-      ["GET", "/v1/me/identities", undefined],
-      ["PATCH", "/v1/me", { display_name: "Taken over" }],
-      ["POST", "/v1/me/id", { id: `c:taken-${tag()}` }],
-      ["POST", "/v1/me/emails", { email: `takeover-${tag()}@example.test` }],
-      ["POST", "/v1/me/short-lived-tokens", { app_id: appId }],
-      ["POST", "/v1/me/silicons", { display_name: "Not mine" }],
-      ["DELETE", "/v1/me", { confirm: "c:quill-dev" }],
+      ["GET", "/me/emails", undefined],
+      ["GET", "/me/phones", undefined],
+      ["GET", "/me/sessions", undefined],
+      ["GET", "/me/apps", undefined],
+      ["GET", "/me/history", undefined],
+      ["GET", "/me/silicons", undefined],
+      ["GET", "/me/proofs", undefined],
+      ["GET", "/me/identities", undefined],
+      ["PATCH", "/me", { display_name: "Taken over" }],
+      ["POST", "/me/id", { id: `c:taken-${tag()}` }],
+      ["POST", "/me/emails", { email: `takeover-${tag()}@example.test` }],
+      ["POST", "/me/short-lived-tokens", { app_id: appId }],
+      ["POST", "/me/silicons", { display_name: "Not mine" }],
+      ["DELETE", "/me", { confirm: "c:quill-dev" }],
     ] as const;
     const wrong: string[] = [];
     let sample = "";
@@ -157,7 +157,7 @@ export const journey: Journey = {
     results.check("…in words that say what the token is for and what to use instead", /developer platform/.test(sample) && /accounts login/.test(sample), sample.slice(0, 300));
     const stillMe = await appDetail(ctx, appId);
     results.check("…and nothing of the account changed (the owner is still c:quill-dev, with the same name)", stillMe.owner?.id === "c:quill-dev" && stillMe.owner?.display_name === detail.owner?.display_name, `${stillMe.owner?.id} ${stillMe.owner?.display_name}`);
-    const other = await bearer(ctx, session.at, "/v1/apps/briefcase");
+    const other = await bearer(ctx, session.at, "/apps/briefcase");
     results.check("another Carbon's app answers 403 not_app_owner to the same token", other.status === 403 && errorCode(other.body) === "not_app_owner", `${other.status} ${errorCode(other.body)}`);
 
     // The BFF forwards only what the developer site uses.

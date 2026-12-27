@@ -5,7 +5,7 @@
  * in a colour ring drawn from the picture's own colours (lib/picture-colours.ts), with "Welcome, <first name>" and
  * their Carbon id to its right, as a chip that copies it, and
  * under that when they joined ("Member since Oct 2026"). The picture is their photo or
- * their pixel avatar (lib/carbon-avatar.ts); the account comes from GET /v1/me, with the session's summary until it
+ * their pixel avatar (lib/carbon-avatar.ts); the account comes from GET /me, with the session's summary until it
  * arrives.
  */
 import { useEffect, useRef, useState, type CSSProperties } from "react";
@@ -66,7 +66,7 @@ export function HomeIdentity() {
   const ringStyle = colours ? (Object.fromEntries(colours.map((colour, index) => [`--ring-${index + 1}`, colour])) as CSSProperties) : undefined;
   if (!account) return null;
   const first = account.display_name.trim().split(/\s+/)[0] || account.display_name;
-  // GET /v1/me carries when the account was made (in its own time zone); the session's summary does not, so this waits.
+  // GET /me carries when the account was made (in its own time zone); the session's summary does not, so this waits.
   // An older browser may not know the account's (modern) zone name: then the browser's own zone, never a crash.
   const since = me.data ? new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric", timeZone: isValidTimezone(me.data.timezone) ? me.data.timezone : undefined }).format(new Date(me.data.created_at)) : null;
 

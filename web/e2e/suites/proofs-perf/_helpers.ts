@@ -2,7 +2,7 @@
  * Helpers of the proofs-perf suite (User verification and App verification proofs end to end, their failure modes, and their latency).
  *
  * Kept in the suite (README: "keep it in the suite (_helpers.ts) and say so"): a Carbon signed into a fake app without
- * a browser (the v2 hosted flow driven through the site's /v1: email code, sign-up, the app's details pages — a missing
+ * a browser (the v2 hosted flow driven through the site's /api: email code, sign-up, the app's details pages — a missing
  * required email or phone added there with a code, optional details shared only when asked — and the review page; the
  * fake app exchanging the code itself, so the fake app server holds the account's tokens exactly as after a browser
  * sign-in), a sign-in to the first-party `developer` app with PKCE (a developer-platform token, aud=developer), calls
@@ -51,7 +51,7 @@ export interface ApiErrorBody {
   error: { code: string; message: string; hint?: string; details?: Record<string, unknown> };
 }
 
-/** What POST /v1/proofs/user-verification|app_verification|refresh answers (v2: `receiving_app` names the one app, User verification and App verification alike). */
+/** What POST /proofs/user-verification|app_verification|refresh answers (v2: `receiving_app` names the one app, User verification and App verification alike). */
 export interface IssuedProof {
   proof_id: string;
   kind: "user_verification" | "app_verification";
@@ -84,16 +84,16 @@ export const VALID_KEYS = ["expires_at", "issuing_app", "kind", "proof_id", "rec
 export const ISSUED_KEYS = ["expires_at", "issuing_app", "kind", "proof_id", "proof_refresh_token", "proof_token", "receiving_app", "refresh_expires_at", "scopes", "user"];
 
 export const issueUserVerification = (ctx: Ctx, appId: string, subjectToken: string, body: { receiving_app: string; scopes?: string[]; access_ttl_seconds?: number }, options: AppCallOptions = {}) =>
-  asApp<IssuedProof>(ctx, appId, "POST", "/v1/proofs/user-verification", { subject_token: subjectToken, ...body }, { key: randomUUID(), ...options });
+  asApp<IssuedProof>(ctx, appId, "POST", "/proofs/user-verification", { subject_token: subjectToken, ...body }, { key: randomUUID(), ...options });
 
-/** POST /v1/proofs/app-verification (or `path`, the App verification page's POST /v1/apps/{app_id}/proofs/app-verification) with any body: for refusals. */
+/** POST /proofs/app-verification (or `path`, the App verification page's POST /apps/{app_id}/proofs/app-verification) with any body: for refusals. */
 export const issueAppVerificationRaw = (ctx: Ctx, appId: string, body: Record<string, unknown>, options: AppCallOptions & { path?: string } = {}) =>
-  asApp<IssuedProof>(ctx, appId, "POST", options.path ?? "/v1/proofs/app-verification", body, { key: randomUUID(), ...options });
+  asApp<IssuedProof>(ctx, appId, "POST", options.path ?? "/proofs/app-verification", body, { key: randomUUID(), ...options });
 
 /**
  * An app verification proof for exactly one app (UNDERSTANDING.md: "An app verification proof is always for exactly one app; a proof can't be made
- * for several apps at once"): `{"receiving_app": app}`. `path` is POST /v1/proofs/app-verification (default) or the App verification page's
- * POST /v1/apps/{app_id}/proofs/app-verification; `as` calls with another app's credentials.
+ * for several apps at once"): `{"receiving_app": app}`. `path` is POST /proofs/app-verification (default) or the App verification page's
+ * POST /apps/{app_id}/proofs/app-verification; `as` calls with another app's credentials.
  */
 export function issueAppVerificationFor(
   ctx: Ctx,
@@ -102,7 +102,7 @@ export function issueAppVerificationFor(
   extra: { scopes?: string[]; access_ttl_seconds?: number } = {},
   options: AppCallOptions & { path?: string; as?: string } = {},
 ): Promise<JsonAnswer<IssuedProof>> {
-  const { path = "/v1/proofs/app-verification", as = issuer, ...call } = options;
+  const { path = "/proofs/app-verification", as = issuer, ...call } = options;
   return asApp<IssuedProof>(ctx, as, "POST", path, { receiving_app: receiver, ...extra }, { key: randomUUID(), ...call });
 }
 
@@ -123,14 +123,14 @@ export const namesOnly = (p: unknown, app: string) => {
   return record.receiving_app === app && !("audiences" in record) && !("receiving_apps" in record);
 };
 
-export const verifyAs = (ctx: Ctx, appId: string, proofToken: string, options: AppCallOptions = {}) => asApp<Verification>(ctx, appId, "POST", "/v1/proofs/verify", { proof_token: proofToken }, options);
+export const verifyAs = (ctx: Ctx, appId: string, proofToken: string, options: AppCallOptions = {}) => asApp<Verification>(ctx, appId, "POST", "/proofs/verify", { proof_token: proofToken }, options);
 
 export const refreshAs = (ctx: Ctx, appId: string, refreshToken: string, extra: { access_ttl_seconds?: number } = {}, options: AppCallOptions = {}) =>
-  asApp<IssuedProof>(ctx, appId, "POST", "/v1/proofs/refresh", { proof_refresh_token: refreshToken, ...extra }, options);
+  asApp<IssuedProof>(ctx, appId, "POST", "/proofs/refresh", { proof_refresh_token: refreshToken, ...extra }, options);
 
-export const revokeAs = (ctx: Ctx, appId: string, body: Record<string, unknown>, options: AppCallOptions = {}) => asApp<ApiErrorBody | null>(ctx, appId, "POST", "/v1/proofs/revoke", body, options);
+export const revokeAs = (ctx: Ctx, appId: string, body: Record<string, unknown>, options: AppCallOptions = {}) => asApp<ApiErrorBody | null>(ctx, appId, "POST", "/proofs/revoke", body, options);
 
-/** One item of GET /v1/apps/{app_id}/proofs (v2: `receiving_app`, one app). */
+/** One item of GET /apps/{app_id}/proofs (v2: `receiving_app`, one app). */
 export interface AppProofItem {
   proof_id: string;
   kind: string;
@@ -147,7 +147,7 @@ export interface AppProofItem {
   revoke_reason: string | null;
 }
 
-/** One item of GET /v1/me/proofs. */
+/** One item of GET /me/proofs. */
 export interface MyProofItem {
   proof_id: string;
   issuing_app: { app_id: string; name: string };
@@ -166,7 +166,7 @@ export interface MyProofItem {
 export async function appListing(ctx: Ctx, appId: string, proofId: string, query = ""): Promise<AppProofItem | null> {
   let cursor = "";
   for (let page = 0; page < 20; page++) {
-    const answer = await asApp<{ items: AppProofItem[]; next_cursor: string | null }>(ctx, appId, "GET", `/v1/apps/${appId}/proofs?limit=200${query}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
+    const answer = await asApp<{ items: AppProofItem[]; next_cursor: string | null }>(ctx, appId, "GET", `/apps/${appId}/proofs?limit=200${query}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
     const found = answer.body.items?.find(item => item.proof_id === proofId);
     if (found) return found;
     if (!answer.body.next_cursor) return null;
@@ -199,7 +199,7 @@ export const short = (value: unknown, max = 300) => {
 /* ------------------------------------------------------------------------------------------------------------------ */
 
 /**
- * Calls the site's /v1 as a browser would: its own cookie jar (sa_flow, sa_signup, sa_session), an Origin header (the
+ * Calls the site's /api as a browser would: its own cookie jar (sa_flow, sa_signup, sa_session), an Origin header (the
  * CSRF guard of cookie-authenticated mutations) and its own forwarded address (per-network limits of its own).
  */
 export class SiteSession {
@@ -302,7 +302,7 @@ async function flowStep(session: SiteSession, path: string, body: unknown, what:
 
 /**
  * Signs a Carbon into a fake app through the v2 hosted flow without a browser: the fake app starts the sign-in (its
- * state, PKCE pair and session cookie), the flow runs through the site's /v1 — an email code (or "Continue as" for a
+ * state, PKCE pair and session cookie), the flow runs through the site's /api — an email code (or "Continue as" for a
  * session already signed in), sign-up with the prefill, then the app's details pages: a required email or phone the
  * account lacks is added there with a code (dm requires a phone), the optional details in `share` are ticked (none by
  * default: optional details stay unticked), and a review page is approved — and the fake app's callback exchanges the
@@ -320,14 +320,14 @@ export async function signInToApp(ctx: Ctx, appId: string, options: { email?: st
   for (const [key, value] of new URL(start.body.authorize_url).searchParams) params[key] = value;
   delete params.response_type;
   params.timezone = "Asia/Kolkata";
-  let flow = await flowStep(session, "/v1/flows", params, `starting the ${appId} sign-in`);
+  let flow = await flowStep(session, "/flows", params, `starting the ${appId} sign-in`);
   if (flow.step === "choose_method" && flow.signed_in_as) {
-    flow = await flowStep(session, `/v1/flows/${flow.id}/continue`, {}, "continue as");
+    flow = await flowStep(session, `/flows/${flow.id}/continue`, {}, "continue as");
   } else {
     const after = await lastSeq(env);
-    flow = await flowStep(session, `/v1/flows/${flow.id}/email`, { email }, "sending the email code");
+    flow = await flowStep(session, `/flows/${flow.id}/email`, { email }, "sending the email code");
     const code = await codeFor(env, email, after);
-    flow = await flowStep(session, `/v1/flows/${flow.id}/verify`, { code }, "verifying the email code");
+    flow = await flowStep(session, `/flows/${flow.id}/verify`, { code }, "verifying the email code");
   }
   const pages: AppSignIn["pages"] = [];
   let review = false;
@@ -335,7 +335,7 @@ export async function signInToApp(ctx: Ctx, appId: string, options: { email?: st
     if (flow.step === "signup") {
       const prefill = flow.signup;
       if (!prefill) throw new Error(`flow ${flow.id} is at signup without a prefill`);
-      flow = await flowStep(session, `/v1/flows/${flow.id}/signup`, { display_name: prefill.display_name, id: prefill.id, timezone: prefill.timezone, dob: prefill.dob }, "signing up");
+      flow = await flowStep(session, `/flows/${flow.id}/signup`, { display_name: prefill.display_name, id: prefill.id, timezone: prefill.timezone, dob: prefill.dob }, "signing up");
     } else if (flow.step === "details") {
       const details = flow.details;
       if (!details) throw new Error(`flow ${flow.id} is at details without a details page`);
@@ -347,17 +347,17 @@ export async function signInToApp(ctx: Ctx, appId: string, options: { email?: st
         if (missing.field !== "email" && missing.field !== "phone") throw new Error(`flow ${flow.id} requires ${missing.field}, which this helper cannot give`);
         const to = missing.field === "phone" ? phone : email;
         const after = await lastSeq(env);
-        flow = await flowStep(session, `/v1/flows/${flow.id}/details/add`, { [missing.field]: to }, `adding the required ${missing.field}`);
+        flow = await flowStep(session, `/flows/${flow.id}/details/add`, { [missing.field]: to }, `adding the required ${missing.field}`);
         const code = await codeFor(env, to, after);
-        flow = await flowStep(session, `/v1/flows/${flow.id}/details/verify`, { code }, `verifying the required ${missing.field}`);
+        flow = await flowStep(session, `/flows/${flow.id}/details/verify`, { code }, `verifying the required ${missing.field}`);
         page.added.push(missing.field);
       }
       const share = (flow.details?.fields ?? []).filter(field => field.mode === "optional" && !field.missing && (options.share ?? []).includes(field.field)).map(field => field.field);
       pages.push(page);
-      flow = await flowStep(session, `/v1/flows/${flow.id}/details/continue`, { share }, `continuing from the details page ${details.id}`);
+      flow = await flowStep(session, `/flows/${flow.id}/details/continue`, { share }, `continuing from the details page ${details.id}`);
     } else if (flow.step === "review") {
       review = true;
-      flow = await flowStep(session, `/v1/flows/${flow.id}/review`, { approve: true }, "approving the review page");
+      flow = await flowStep(session, `/flows/${flow.id}/review`, { approve: true }, "approving the review page");
     } else {
       throw new Error(`flow ${flow.id} stopped at ${flow.step}: ${short(flow.error)}`);
     }
@@ -416,7 +416,7 @@ export interface DeveloperTokens {
 /**
  * Signs in to the first-party app `developer` the way developers.teamofsilicons.com's server does (06-v2 §2): an
  * authorization-code flow with PKCE S256 and no client secret, redirect URI `{developer}/auth/callback`, the code
- * exchanged at POST /v1/oauth/token with `client_id=developer`. A session already signed in continues as its Carbon;
+ * exchanged at POST /oauth/token with `client_id=developer`. A session already signed in continues as its Carbon;
  * otherwise `email` gets a code. Returns the developer-audience tokens (what the developer site keeps sealed).
  */
 export async function developerSignIn(ctx: Ctx, options: { email?: string; session?: SiteSession } = {}): Promise<DeveloperTokens> {
@@ -425,19 +425,19 @@ export async function developerSignIn(ctx: Ctx, options: { email?: string; sessi
   const verifier = randomBytes(32).toString("base64url");
   const challenge = createHash("sha256").update(verifier).digest("base64url");
   const redirectUri = `${env.developer}/auth/callback`;
-  let flow = await flowStep(session, "/v1/flows", { app_id: "developer", redirect_uri: redirectUri, state: `pp-${tag()}`, code_challenge: challenge, code_challenge_method: "S256", timezone: "Asia/Kolkata" }, "starting the developer platform's sign-in");
+  let flow = await flowStep(session, "/flows", { app_id: "developer", redirect_uri: redirectUri, state: `pp-${tag()}`, code_challenge: challenge, code_challenge_method: "S256", timezone: "Asia/Kolkata" }, "starting the developer platform's sign-in");
   if (flow.step === "choose_method" && flow.signed_in_as) {
-    flow = await flowStep(session, `/v1/flows/${flow.id}/continue`, {}, "continue as (developer)");
+    flow = await flowStep(session, `/flows/${flow.id}/continue`, {}, "continue as (developer)");
   } else {
     if (!options.email) throw new Error("developerSignIn: the hosted sign-in asks for an email and none was given");
     const after = await lastSeq(env);
-    flow = await flowStep(session, `/v1/flows/${flow.id}/email`, { email: options.email }, "sending the email code (developer)");
+    flow = await flowStep(session, `/flows/${flow.id}/email`, { email: options.email }, "sending the email code (developer)");
     const code = await codeFor(env, options.email.toLowerCase(), after);
-    flow = await flowStep(session, `/v1/flows/${flow.id}/verify`, { code }, "verifying the email code (developer)");
+    flow = await flowStep(session, `/flows/${flow.id}/verify`, { code }, "verifying the email code (developer)");
   }
   for (let guard = 0; guard < 6 && flow.step !== "complete"; guard++) {
     if (flow.step === "signup" && flow.signup) {
-      flow = await flowStep(session, `/v1/flows/${flow.id}/signup`, { display_name: flow.signup.display_name, id: flow.signup.id, timezone: flow.signup.timezone, dob: flow.signup.dob }, "signing up (developer)");
+      flow = await flowStep(session, `/flows/${flow.id}/signup`, { display_name: flow.signup.display_name, id: flow.signup.id, timezone: flow.signup.timezone, dob: flow.signup.dob }, "signing up (developer)");
     } else {
       throw new Error(`the developer platform's sign-in stopped at ${flow.step}: ${short(flow.error ?? flow.details)}`);
     }
@@ -445,7 +445,7 @@ export async function developerSignIn(ctx: Ctx, options: { email?: string; sessi
   const back = new URL(flow.redirect_to ?? "");
   const code = back.searchParams.get("code");
   if (!code) throw new Error(`the developer platform's sign-in came back without a code: ${flow.redirect_to}`);
-  const exchange = await api<{ access_token?: string; refresh_token?: string | null; error?: unknown }>(ctx, "/v1/oauth/token", {
+  const exchange = await api<{ access_token?: string; refresh_token?: string | null; error?: unknown }>(ctx, "/oauth/token", {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
     body: new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: redirectUri, client_id: "developer", code_verifier: verifier }).toString(),

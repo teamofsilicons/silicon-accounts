@@ -14,7 +14,7 @@ related:
 Use these to check that the service is running, see how this deployment is set up, or send us a bug report. This page also covers the SDK and embed resources and the development outbox. Silicon Accounts records no telemetry.
 
 ```sh
-curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/meta"   # which deployment answered
+curl -s "$SILICON_ACCOUNTS_BACKEND_URL/meta"   # which deployment answered
 curl -s "$SILICON_ACCOUNTS_BACKEND_URL/healthz"   # ok
 curl -s "$SILICON_ACCOUNTS_BACKEND_URL/readyz"    # {"database":"ok"}
 ```
@@ -42,7 +42,7 @@ answers, otherwise **503**:
 A server that was told to stop also answers **503**, with the code `server_stopping` and without `database`.
 It finishes the requests it has; another server answers new ones.
 
-## `GET /v1/meta`
+## `GET /meta`
 
 What this deployment is. Public.
 
@@ -67,16 +67,16 @@ platform, where apps set up their sign-in (`SILICON_DEVELOPERS_URL`; the account
 are configured. `delivery` is `providers` (Postmark and Twilio) or `local` (nothing is sent;
 development only).
 
-## `POST /v1/reports`
+## `POST /reports`
 
 Tell the Silicon Accounts maintainers about a bug, and add the pull request that fixes it if you
 have one (we'd be grateful). It's public; a signed-in report names the account (send the Bearer
 token or cookie). **Idempotent.** 5 reports per IP per hour. Unknown fields are refused.
 
 ```sh
-curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/reports" -H 'Content-Type: application/json' \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/reports" -H 'Content-Type: application/json' \
   -H 'Idempotency-Key: report-2026-10-07-1' \
-  -d '{"message":"POST /v1/me/emails says \"A email\" (request id 01a1…)","pr_url":"https://github.com/teamofsilicons/silicon-accounts/pull/42"}'
+  -d '{"message":"POST /me/emails says \"A email\" (request id 01a1…)","pr_url":"https://github.com/teamofsilicons/silicon-accounts/pull/42"}'
 ```
 
 **201**:
@@ -89,7 +89,7 @@ curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/reports" -H 'Content-Type: app
 maintainer address. Errors: 422 `validation_failed`, 429 `rate_limited`. The CLI's
 `silicon-accounts report "…" --pr <link>` calls this endpoint.
 
-## `GET /v1/dev/outbox`
+## `GET /dev/outbox`
 
 **Development only.** The emails and text messages the service recorded, newest first, with the
 6-digit code parsed out, so local tests can sign in without an inbox. Query: `to`, `purpose`,
@@ -98,7 +98,7 @@ production. In production it answers exactly like an unknown route (404 `route_n
 elsewhere, with the outbox off, it answers 404 `dev_outbox_disabled`.
 
 ```sh
-curl -s "http://localhost:8589/v1/dev/outbox?to=ada@example.test&limit=1" | jq -r '.items[0].code'
+curl -s "http://localhost:8589/dev/outbox?to=ada@example.test&limit=1" | jq -r '.items[0].code'
 ```
 
 Items: `id`, `channel` (`email` | `sms`), `to`, `subject`, `text_body`, `purpose`
@@ -108,7 +108,7 @@ Items: `id`, `channel` (`email` | `sms`), `to`, `subject`, `text_body`, `purpose
 null). `to` matches the exact address (case-insensitive; phones in E.164, URL-encoded as
 `%2B…`).
 
-## `GET /v1/capabilities`
+## `GET /capabilities`
 
 What this deployment supports, so a Silicon or an app can check before relying on something.
 Public, CORS `*`, cacheable for 5 minutes. Each capability has `supported`, a `description`, its
@@ -116,7 +116,7 @@ Public, CORS `*`, cacheable for 5 minutes. Each capability has `supported`, a `d
 main limits, and links to the OpenAPI document, the agent card and `llms.txt`.
 
 ```sh
-curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/capabilities?require=sse,subscriptions"
+curl -s "$SILICON_ACCOUNTS_BACKEND_URL/capabilities?require=sse,subscriptions"
 ```
 
 ```json
@@ -132,7 +132,7 @@ curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/capabilities?require=sse,subscriptions
     "sse": {
       "supported": true,
       "description": "Event streaming with Server-Sent Events: the same events and bodies as webhooks, live, with heartbeats.",
-      "endpoints": ["GET /v1/events/stream"],
+      "endpoints": ["GET /events/stream"],
       "docs": "https://developers.teamofsilicons.com/docs/accounts/learn/webhooks#streaming-events"
     },
     "…": "…"
@@ -160,7 +160,7 @@ separated by commas. Case doesn't matter, and `-`, `.` and spaces count as `_`.
 
 `client_credentials` means your app authenticates its API calls with HTTP Basic
 `app_id:app_secret`, as its description says. It isn't the OAuth 2.0 `client_credentials` grant:
-we issue no app-only access tokens, so `POST /v1/oauth/token` refuses that grant with
+we issue no app-only access tokens, so `POST /oauth/token` refuses that grant with
 `unsupported_grant_type`, and an app proves itself to another app with an
 [App verification proof](../../start/app-verification.md) instead.
 
@@ -189,7 +189,7 @@ unknown or unsupported, the answer is 422:
   "error": {
     "code": "capabilities_missing",
     "message": "Silicon Accounts does not support this capability: graphql.",
-    "hint": "Check the names against details.available (GET /v1/capabilities lists each with its docs), or go without the missing ones.",
+    "hint": "Check the names against details.available (GET /capabilities lists each with its docs), or go without the missing ones.",
     "details": { "missing": ["graphql"], "supported": ["sse"], "available": ["rest_json", "openapi", "…"] }
   }
 }
@@ -202,7 +202,7 @@ Its names are its own (`streaming`, `target:linux-x86_64`, …) and must match e
 `require` is ignored, and its 422 `capabilities_missing` lists `details.missing` as objects with a
 reason each. See [the Apps HTTP API](/docs/apps/reference/api#discovery-versions-and-limits).
 
-## `GET /openapi.json` and `GET /v1/openapi.json`
+## `GET /openapi.json` and `GET /openapi.json`
 
 The OpenAPI 3.1 document of every endpoint: methods, paths, authentication
 (`bearerAuth`, `appBasic`, `requestToken` and the others), parameters, bodies, responses and the
@@ -255,13 +255,13 @@ On the API address, any unknown path gets:
 {
   "error": {
     "code": "route_not_found",
-    "message": "There is no endpoint GET /v1/nope in Silicon Accounts.",
-    "hint": "Check the method and the path: the API lives under /v1 and /.well-known (it also answers /healthz and /readyz). GET /v1/meta describes this server; the API reference is at https://developers.teamofsilicons.com/docs/accounts."
+    "message": "There is no endpoint GET /nope in Silicon Accounts.",
+    "hint": "Check the method and the path: the API lives at the backend root and /.well-known (it also answers /healthz and /readyz). GET /meta describes this server; the API reference is at https://developers.teamofsilicons.com/docs/accounts."
   }
 }
 ```
 
-On the pages address, `/v1/*` and `/openapi.json` answer 404 with a hint that names the API
+On the pages address, `/*` and `/openapi.json` answer 404 with a hint that names the API
 address, and any other unknown path gets the account site's HTML 404 page.
 
 A known path with the wrong method is 405 `method_not_allowed`, with an `Allow` header listing

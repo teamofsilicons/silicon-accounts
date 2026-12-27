@@ -18,7 +18,7 @@ Then your app checks the scopes that come back and decides whether to allow what
 
 ```bash
 curl -s -u "briefcase:$BRIEFCASE_APP_SECRET" \
-  -X POST https://backend.accounts.teamofsilicons.com/v1/proofs/verify \
+  -X POST https://backend.accounts.teamofsilicons.com/proofs/verify \
   -H "Content-Type: application/json" \
   -d '{"proof_token":"sap_OMGtGwcBe5QgGJng3SIp0yGOh1nxefxCufefPXqr7dk"}'
 ```
@@ -49,7 +49,7 @@ Like every response on this page, these answers were recorded from a local Silic
 ## Steps
 
 1. **Take the token from the call.** How a proof travels between two apps is up to them; the apps in these docs send `Authorization: Proof sap_…`. Send us only the token itself, without the `Proof ` label.
-2. **Ask Silicon Accounts** with `POST /v1/proofs/verify`, authenticated as your app (`Authorization: Basic base64(app_id:app_secret)`), with the body `{"proof_token": "sap_…"}`. A proof verifies only for the apps it names, and only when they ask with their own credentials. The same token checked by `remind` instead of `briefcase` is `{"valid": false, "expires_at": null}`.
+2. **Ask Silicon Accounts** with `POST /proofs/verify`, authenticated as your app (`Authorization: Basic base64(app_id:app_secret)`), with the body `{"proof_token": "sap_…"}`. A proof verifies only for the apps it names, and only when they ask with their own credentials. The same token checked by `remind` instead of `briefcase` is `{"valid": false, "expires_at": null}`.
 3. **Refuse unless `valid` is `true`.** Every other case gets the same answer on purpose (see [Valid, or not valid, and nothing more](../learn/proofs.md#valid-or-not-valid-and-nothing-more)), so there's nothing to branch on.
 4. **Check what this call needs** before acting:
    - `kind`: `user_verification` means the issuing app acts for an account; `app_verification` means the issuing app calls as itself and `user` is `null`.
@@ -71,7 +71,7 @@ const BRIEFCASE_AUTH = "Basic " + btoa(`briefcase:${process.env.BRIEFCASE_APP_SE
 
 /** The verification, or null when the proof is not valid for briefcase right now. */
 export async function verifyProof(proofToken: string) {
-  const res = await fetch(`${ACCOUNTS_BACKEND_URL}/v1/proofs/verify`, {
+  const res = await fetch(`${ACCOUNTS_BACKEND_URL}/proofs/verify`, {
     method: "POST",
     headers: { authorization: BRIEFCASE_AUTH, "content-type": "application/json" },
     body: JSON.stringify({ proof_token: proofToken }),

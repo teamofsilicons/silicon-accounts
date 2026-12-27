@@ -89,7 +89,7 @@ export const journey: Journey = {
       results.check("…the phone is added there with a code before continuing", shown?.added.includes("phone") === true, JSON.stringify(shown?.added));
       const account = await appAccount(hosted);
       const uuid = String(account?.uuid ?? "");
-      const member = await asApp<{ granted_scopes?: string[]; phone?: string | null; email?: string | null; dob?: string | null }>(ctx, APP, `/v1/apps/${APP}/users/${uuid}`);
+      const member = await asApp<{ granted_scopes?: string[]; phone?: string | null; email?: string | null; dob?: string | null }>(ctx, APP, `/apps/${APP}/users/${uuid}`);
       const scopes = member.body.granted_scopes ?? [];
       results.check("remind gets the phone (required) and the ticked date of birth, not the unticked email", !!uuid && scopes.includes("phone") && scopes.includes("dob") && !scopes.includes("email") && !member.body.email, `${member.status} scopes ${scopes.join(" ")} email=${String(member.body.email)}`);
       await visitor.close();

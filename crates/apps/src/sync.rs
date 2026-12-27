@@ -1,7 +1,7 @@
 //! The Silicon Apps stand-in: apps are created in Silicon Apps, which isn't built yet, so its
 //! upsert lives here.
 //!
-//! - `POST /v1/internal/apps/sync` (`Authorization: Bearer <ACCOUNTS_INTERNAL_TOKEN>`)
+//! - `POST /internal/apps/sync` (`Authorization: Bearer <ACCOUNTS_INTERNAL_TOKEN>`)
 //!   `{"apps":[SiliconAppsApp…]}` (a bare array works too) → `{"apps":[SyncedApp…]}`.
 //! - [`seed_fake_apps`] — what `accounts-seed --fake-apps testkit/fake-apps.json [--force]`
 //!   calls — runs the same upsert for the fake apps file.
@@ -63,9 +63,9 @@ const MAX_SYNC_BYTES: usize = 5 * 1024 * 1024;
 
 pub(crate) fn router() -> Router<AppState> {
     Router::new()
-        .route("/v1/internal/apps", get(export_registry))
+        .route("/internal/apps", get(export_registry))
         .route(
-            "/v1/internal/apps/sync",
+            "/internal/apps/sync",
             post(sync_handler).layer(DefaultBodyLimit::max(MAX_SYNC_BYTES)),
         )
 }
@@ -124,7 +124,7 @@ pub struct SiliconAppsApp {
 /// Who runs the upsert.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SyncMode {
-    /// `POST /v1/internal/apps/sync`: apps become `silicon_apps` apps.
+    /// `POST /internal/apps/sync`: apps become `silicon_apps` apps.
     SiliconApps,
     /// `accounts-seed`: new apps are `fake` apps; `force` re-applies sign-in defaults and webhooks.
     Seed { force: bool },
@@ -227,7 +227,7 @@ fn describe_api_error(e: &ApiError) -> String {
 }
 
 /// Seeds the fake apps from a file shaped like the sync body (`{"apps":[…]}` or a bare array),
-/// through the same upsert as `POST /v1/internal/apps/sync`. `force` re-applies every app's
+/// through the same upsert as `POST /internal/apps/sync`. `force` re-applies every app's
 /// `signin_defaults` and webhook even when the app exists.
 pub async fn seed_fake_apps(
     state: &AppState,
@@ -1338,7 +1338,7 @@ pub(crate) fn authorize_internal(state: &AppState, headers: &HeaderMap) -> ApiRe
             "internal_token_required",
             "This internal endpoint is for Silicon Apps: send Authorization: Bearer <ACCOUNTS_INTERNAL_TOKEN>.",
         )
-        .hint("Apps and accounts can't call /v1/internal/*; it is the service-to-service API of Silicon Apps."));
+        .hint("Apps and accounts can't call /internal/*; it is the service-to-service API of Silicon Apps."));
     };
     // Hash both so the comparison is constant-time regardless of length.
     let a = accounts_core::crypto::sha256(presented.as_bytes());

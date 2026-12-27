@@ -1,4 +1,4 @@
-//! `POST /v1/flows` and `GET /v1/flows/{id}`: validation, the binding cookie, the origin guard,
+//! `POST /flows` and `GET /flows/{id}`: validation, the binding cookie, the origin guard,
 //! expiry and prompt=none.
 
 mod common;
@@ -72,11 +72,11 @@ async fn creates_a_bound_flow_with_the_spec_view() {
 
     // The same browser can read it; another can't.
     let id = id_of(f);
-    let r = b.get(&ctx, &format!("/v1/flows/{id}")).await;
+    let r = b.get(&ctx, &format!("/flows/{id}")).await;
     assert_eq!(r.status, 200);
     assert_eq!(r.json["flow"]["id"], id.as_str());
     let mut other = Browser::new(&ctx);
-    let r = other.get(&ctx, &format!("/v1/flows/{id}")).await;
+    let r = other.get(&ctx, &format!("/flows/{id}")).await;
     assert_eq!(r.status, 403);
     assert_eq!(r.error_code(), Some("flow_not_bound"));
     assert!(
@@ -88,7 +88,7 @@ async fn creates_a_bound_flow_with_the_spec_view() {
     other
         .cookies
         .insert("sa_flow".into(), format!("saf_{}", "A".repeat(43)));
-    let r = other.get(&ctx, &format!("/v1/flows/{id}")).await;
+    let r = other.get(&ctx, &format!("/flows/{id}")).await;
     assert_eq!(r.error_code(), Some("flow_not_bound"));
     assert!(
         r.json["error"]["message"]
@@ -96,7 +96,7 @@ async fn creates_a_bound_flow_with_the_spec_view() {
             .expect("msg")
             .contains("different sign-in")
     );
-    let r = b.get(&ctx, "/v1/flows/doesnotexist").await;
+    let r = b.get(&ctx, "/flows/doesnotexist").await;
     assert_eq!(r.status, 404);
     assert_eq!(r.error_code(), Some("flow_not_found"));
 }
@@ -116,7 +116,7 @@ async fn several_flows_in_one_browser_stay_bound() {
         "the binding is reused"
     );
     for f in [&f1, &f2] {
-        let r = b.get(&ctx, &format!("/v1/flows/{}", id_of(f))).await;
+        let r = b.get(&ctx, &format!("/flows/{}", id_of(f))).await;
         assert_eq!(r.status, 200, "{}", r.json);
     }
 }
@@ -130,7 +130,7 @@ async fn app_and_redirect_errors_never_offer_a_redirect() {
     let r = b
         .post(
             &ctx,
-            "/v1/flows",
+            "/flows",
             json!({"redirect_uri": redirect_uri("x")}),
         )
         .await;
@@ -179,12 +179,12 @@ async fn app_and_redirect_errors_never_offer_a_redirect() {
     let r = b
         .post(
             &ctx,
-            "/v1/flows",
+            "/flows",
             json!({"client_id": app.app_id, "redirect_uri": redirect_uri(&app.app_id)}),
         )
         .await;
     assert_eq!(r.status, 201, "{}", r.json);
-    let r = b.post(&ctx, "/v1/flows", json!({"app_id": app.app_id, "client_id": "other", "redirect_uri": redirect_uri(&app.app_id)})).await;
+    let r = b.post(&ctx, "/flows", json!({"app_id": app.app_id, "client_id": "other", "redirect_uri": redirect_uri(&app.app_id)})).await;
     assert_eq!(r.error_code(), Some("invalid_request"));
 
     sqlx::query("update apps set status = 'disabled' where app_id = $1")
@@ -386,14 +386,14 @@ async fn origin_guard_protects_flow_mutations() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/email"),
+            &format!("/flows/{id}/email"),
             json!({"email": "a@example.test"}),
         )
         .await;
     assert_eq!(r.status, 403);
     assert_eq!(r.error_code(), Some("origin_not_allowed"));
     // Reads are not mutations.
-    let r = b.get(&ctx, &format!("/v1/flows/{id}")).await;
+    let r = b.get(&ctx, &format!("/flows/{id}")).await;
     assert_eq!(r.status, 200);
 }
 
@@ -408,13 +408,13 @@ async fn expired_flows_answer_410() {
         "update signin_flows set expires_at = now() - interval '1 second' where id = '{id}'"
     ))
     .await;
-    let r = b.get(&ctx, &format!("/v1/flows/{id}")).await;
+    let r = b.get(&ctx, &format!("/flows/{id}")).await;
     assert_eq!(r.status, 410);
     assert_eq!(r.error_code(), Some("flow_expired"));
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/email"),
+            &format!("/flows/{id}/email"),
             json!({"email": "a@example.test"}),
         )
         .await;
@@ -434,12 +434,12 @@ async fn prompt_none_without_a_session_fails_with_login_required() {
     assert_eq!(query_param(to, "error").as_deref(), Some("login_required"));
     assert_eq!(query_param(to, "state").as_deref(), Some(APP_STATE));
     // Terminal: GET returns the same redirect; actions are refused.
-    let r = b.get(&ctx, &format!("/v1/flows/{}", id_of(&f))).await;
+    let r = b.get(&ctx, &format!("/flows/{}", id_of(&f))).await;
     assert_eq!(r.json["flow"]["redirect_to"], f["redirect_to"]);
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{}/email", id_of(&f)),
+            &format!("/flows/{}/email", id_of(&f)),
             json!({"email": "a@example.test"}),
         )
         .await;
@@ -455,7 +455,7 @@ async fn bodies_are_validated_precisely() {
     let f = new_flow(&ctx, &mut b, &app.app_id, json!({})).await;
     let id = id_of(&f);
     let r = b
-        .post(&ctx, &format!("/v1/flows/{id}/email"), json!({}))
+        .post(&ctx, &format!("/flows/{id}/email"), json!({}))
         .await;
     assert_eq!(r.status, 422);
     assert_eq!(r.error_code(), Some("validation_failed"));
@@ -467,7 +467,7 @@ async fn bodies_are_validated_precisely() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/email"),
+            &format!("/flows/{id}/email"),
             json!({"email": "not-an-email"}),
         )
         .await;
@@ -476,7 +476,7 @@ async fn bodies_are_validated_precisely() {
     let r = b
         .call(
             &ctx,
-            Req::post(&format!("/v1/flows/{id}/email")).header("content-type", "application/json"),
+            Req::post(&format!("/flows/{id}/email")).header("content-type", "application/json"),
         )
         .await;
     assert_eq!(r.status, 422, "empty body = {{}}: {}", r.json);
@@ -501,7 +501,7 @@ async fn secure_cookie_mode_uses_host_prefixed_cookies() {
     assert_eq!(r.status, 200, "{}", r.json);
     assert!(b.cookie("__Host-sa_signup").is_some(), "{:?}", b.cookies);
     let r = b
-        .post(&ctx, &format!("/v1/flows/{id}/signup"), json!({}))
+        .post(&ctx, &format!("/flows/{id}/signup"), json!({}))
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
     assert!(b.cookie("__Host-sa_session").is_some(), "{:?}", b.cookies);
@@ -568,7 +568,7 @@ async fn intents_choose_the_sign_in_or_sign_up_pages() {
         (json!("signin"), json!("email"))
     );
     let id = id_of(&f);
-    let r = b.get(&ctx, &format!("/v1/flows/{id}")).await;
+    let r = b.get(&ctx, &format!("/flows/{id}")).await;
     assert_eq!(r.json["flow"]["intent"], "signin", "kept on the flow");
     let r = start_flow(&ctx, &mut b, &app.app_id, json!({"intent": "register"})).await;
     assert_eq!(r.status, 400, "{}", r.json);
@@ -608,7 +608,7 @@ async fn unreadable_flow_state_fails_instead_of_resetting() {
     .execute(&ctx.state.db)
     .await
     .expect("state");
-    let r = b.get(&ctx, &format!("/v1/flows/{id}")).await;
+    let r = b.get(&ctx, &format!("/flows/{id}")).await;
     assert_eq!(r.status, 500, "{}", r.json);
     assert_eq!(r.error_code(), Some("internal"));
 }

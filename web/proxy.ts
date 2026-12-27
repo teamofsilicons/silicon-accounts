@@ -10,21 +10,21 @@
  *   font-src 'self' data:, connect-src 'self', frame-ancestors 'none', form-action 'self' https:, base-uri 'none'.
  *   Development adds 'unsafe-eval' (React's dev tooling needs it; production never does).
  * - X-Frame-Options DENY, nosniff, Referrer-Policy, and HSTS in production over https.
- * - /embed/v1/buttons: frame-ancestors 'self' <the app's allowed_origins> from GET /v1/apps/{app_id}/public (cached
+ * - /embed/v1/buttons: frame-ancestors 'self' <the app's allowed_origins> from GET /apps/{app_id}/public (cached
  *   briefly), and no X-Frame-Options; none configured (or the field missing, or the app unknown) → frame-ancestors
  *   'none' and the page explains why when opened on its own.
  *
  * Request headers handed to the render: x-nonce, x-sa-surface and x-sa-embed-framing (allowed | none). The surface is
  *   public  "/" without a live session: rewritten to the landing page's own route (app/landing), server-rendered with
  *           no account shell and no client providers (its links are plain links, so leaving it is a full page load).
- *           A page load of "/" with a session cookie asks GET /v1/session first (staleSession); a cookie the API no
+ *           A page load of "/" with a session cookie asks GET /session first (staleSession); a cookie the API no
  *           longer accepts (401) gets the landing too, and is cleared, so the next load needs no question. Client
  *           navigations (RSC) never ask. A direct visit to /landing goes back to "/" (308).
  *   embed   /embed/v1/buttons, a transparent document inside an app's iframe
  *   site    everything else: the account pages, the hosted sign-in pages, device approval
  *
  * /developer and everything under it moved to the developer site (developers.teamofsilicons.com): a 307 to the address
- * GET /v1/meta names as `developer_url` (cached briefly; SILICON_DEVELOPERS_URL, then the production address, when the
+ * GET /meta names as `developer_url` (cached briefly; SILICON_DEVELOPERS_URL, then the production address, when the
  * API cannot say). /developer → its home, /developer/{app_id}[/{tab}] → /apps/{app_id}[/{tab}] there, query kept.
  *
  * Documentation moved to the same developer site: permanent 308 redirects preserve deep paths and queries.
@@ -76,7 +76,7 @@ async function frameAncestors(appId: string | null, visitor: Headers): Promise<s
   if (cached && cached.until > Date.now()) return cached.origins;
   let origins: string[] = [];
   try {
-    const response = await fetch(`${accountsBackendUrl()}/v1/apps/${encodeURIComponent(id)}/public`, {
+    const response = await fetch(`${accountsBackendUrl()}/apps/${encodeURIComponent(id)}/public`, {
       headers: nameVisitor(new Headers({ Accept: "application/json" }), visitor),
       cache: "no-store",
       signal: AbortSignal.timeout(2500),
@@ -111,7 +111,7 @@ async function developerRedirect(request: NextRequest): Promise<NextResponse> {
  *
  * - default profile photos, from the testkit's mock Iris (ACCOUNTS_IRIS_BASE_URL). In development without the variable
  *   (the site started on its own, beside `scripts/dev.sh --web=external`) it is the stack's default mock Iris;
- * - uploaded photos, from the backend's own address ({backend}/v1/photos/…);
+ * - uploaded photos, from the backend's own address ({backend}/photos/…);
  * - Interface logos, from the local Interfaces API (SILICON_INTERFACES_BACKEND_URL).
  */
 const DEV_MOCK_IRIS = "http://127.0.0.1:8594";
@@ -137,7 +137,7 @@ function localImageSources(): string {
 
 /**
  * Whether the session cookie on a page load of "/" is one the API no longer accepts: true only on a 401 from
- * GET /v1/session. Anything else (signed in, the API slow or unreachable) is false, and the account shell decides in
+ * GET /session. Anything else (signed in, the API slow or unreachable) is false, and the account shell decides in
  * the browser as before. The visitor's address goes along, so the API counts the call against the visitor.
  */
 async function staleSession(request: NextRequest): Promise<boolean> {
@@ -147,7 +147,7 @@ async function staleSession(request: NextRequest): Promise<boolean> {
   const forwarded = request.headers.get("x-forwarded-for");
   if (forwarded) headers.set("X-Forwarded-For", forwarded);
   try {
-    const response = await fetch(`${accountsBackendUrl()}/v1/session`, { headers, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(2500) });
+    const response = await fetch(`${accountsBackendUrl()}/session`, { headers, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(2500) });
     await response.body?.cancel();
     return response.status === 401;
   } catch {
@@ -229,13 +229,13 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     // The API's paths, whatever headers the request has (lib/server/backend.ts). security.txt is this site's own file.
-    "/api/v1/:path*", "/v1/:path*", "/openapi.json", "/.well-known/((?!security\\.txt$).*)",
+    "/api/:path*", "/oauth/:path*", "/openapi.json", "/.well-known/((?!security\\.txt$).*)",
     // Documentation must redirect even for prefetch/RSC requests and generated static Markdown files.
     "/docs/:path*", "/docs.md",
     {
       // Every page: not the API's paths (above), Next's static assets, the SDK, public files or the agent files (route
       // handlers with their own headers).
-      source: "/((?!api/v1/|v1/|v1$|\\.well-known/|openapi\\.json|_next/static|_next/image|sdk/|fonts/|favicon\\.ico|icon\\.svg|icon-\\d+\\.png|icon-maskable-\\d+\\.png|apple-touch-icon\\.png|og\\.png|robots\\.txt|sitemap\\.xml|llms\\.txt|llms-full\\.txt|manifest\\.webmanifest).*)",
+      source: "/((?!api/|v1/|v1$|\\.well-known/|openapi\\.json|_next/static|_next/image|sdk/|fonts/|favicon\\.ico|icon\\.svg|icon-\\d+\\.png|icon-maskable-\\d+\\.png|apple-touch-icon\\.png|og\\.png|robots\\.txt|sitemap\\.xml|llms\\.txt|llms-full\\.txt|manifest\\.webmanifest).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },

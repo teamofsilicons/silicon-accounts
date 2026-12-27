@@ -19,7 +19,7 @@ import type { MockReply, MockRoute, ScreenSpec } from "../../scripts/screens-typ
 const fromNow = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
 const error = (status: number, code: string, message: string, hint: string): MockReply => ({ status, json: { error: { code, message, hint } } });
 
-/** The accounts the samples mention, for GET /v1/accounts/{uuid}. */
+/** The accounts the samples mention, for GET /accounts/{uuid}. */
 const accounts: AccountSummary[] = [
   data.carbonSummary,
   { uuid: "Sh7", kind: "carbon", id: "c:shubham", display_name: "Shubham", pfp_url: data.portrait("Shubham", 300), status: "active" },
@@ -35,35 +35,35 @@ const requests = (): CustodianRequest[] => data.custodianRequests.map(request =>
 
 /** What every account screen needs beyond the defaults: list pages for contacts, account lookups and adding an email. */
 const accountRoutes: MockRoute[] = [
-  ["GET /v1/me/emails", () => ({ json: data.page(data.carbon.emails.map(email => ({ ...email, created_at: email.verified_at }))) })],
-  ["GET /v1/me/phones", () => ({ json: data.page(data.carbon.phones.map(phone => ({ ...phone, verified_via: "code", created_at: phone.verified_at }))) })],
-  ["GET /v1/me/identities", () => ({ json: data.page(data.carbon.identities) })],
-  ["GET /v1/me/proofs", () => ({ json: data.page(proofs()) })],
-  ["GET /v1/me/custodian-requests", () => ({ json: data.page(requests()) })],
-  ["GET /v1/accounts/:uuid", ({ params }) => {
+  ["GET /me/emails", () => ({ json: data.page(data.carbon.emails.map(email => ({ ...email, created_at: email.verified_at }))) })],
+  ["GET /me/phones", () => ({ json: data.page(data.carbon.phones.map(phone => ({ ...phone, verified_via: "code", created_at: phone.verified_at }))) })],
+  ["GET /me/identities", () => ({ json: data.page(data.carbon.identities) })],
+  ["GET /me/proofs", () => ({ json: data.page(proofs()) })],
+  ["GET /me/custodian-requests", () => ({ json: data.page(requests()) })],
+  ["GET /accounts/:uuid", ({ params }) => {
     const found = accounts.find(account => account.uuid === params.uuid);
     return found ? { json: found } : error(404, "account_not_found", `No account with uuid '${params.uuid}' exists.`, "Check the uuid.");
   }],
-  ["POST /v1/me/emails", ({ body }) => {
+  ["POST /me/emails", ({ body }) => {
     const email = String((body as { email?: unknown } | null)?.email ?? "");
     const [name = "", domain = ""] = email.split("@");
     return { status: 201, json: { challenge_id: "0192a6f0-0000-7000-8000-0000000000d1", channel: "email", destination: `${name.slice(0, 1)}***@${domain}`, expires_at: fromNow(10), resend_available_at: fromNow(0.5) } };
   }],
 ];
 
-/** Two sessions of one Interface across two apps (GET /v1/me/interface-sessions). */
-const interfaceSessions: MockRoute = ["GET /v1/me/interface-sessions", () => ({ json: { sessions: [
+/** Two sessions of one Interface across two apps (GET /me/interface-sessions). */
+const interfaceSessions: MockRoute = ["GET /me/interface-sessions", () => ({ json: { sessions: [
   { session_id: "is_1", interface_id: "potato", name: "Potato", logo_url: null, apps: ["Briefcase", "DM"], created_at: "2026-11-10T09:00:00Z", expires_at: "2026-12-10T09:00:00Z" },
   { session_id: "is_2", interface_id: "potato", name: "Potato", logo_url: null, apps: ["Briefcase"], created_at: "2026-11-12T09:00:00Z", expires_at: "2026-12-12T09:00:00Z" },
 ] } })];
 
 const empty: MockRoute[] = [
-  ["GET /v1/me/apps", () => ({ json: data.page([]) })],
-  ["GET /v1/me/proofs", () => ({ json: data.page([]) })],
-  ["GET /v1/me/silicons", () => ({ json: data.page([]) })],
-  ["GET /v1/me/custodian-requests", () => ({ json: data.page([]) })],
-  ["GET /v1/me/history", () => ({ json: data.page([]) })],
-  ["GET /v1/me", () => ({ json: { ...data.carbon, custodian_of: 0 } })],
+  ["GET /me/apps", () => ({ json: data.page([]) })],
+  ["GET /me/proofs", () => ({ json: data.page([]) })],
+  ["GET /me/silicons", () => ({ json: data.page([]) })],
+  ["GET /me/custodian-requests", () => ({ json: data.page([]) })],
+  ["GET /me/history", () => ({ json: data.page([]) })],
+  ["GET /me", () => ({ json: { ...data.carbon, custodian_of: 0 } })],
 ];
 
 const longName = "Hubert Blaine Wolfeschlegelsteinhausenbergerdorff Senior of the Long Names Society of Accounts";
@@ -98,10 +98,10 @@ const shown: ScreenSpec[] = [
   {
     name: "account-needs-order", path: "/", waitFor: "[data-home]", element: "#needs-you",
     routes: [
-      ["GET /v1/me/sessions", () => ({ json: data.page([16, 8].map(days => ({
+      ["GET /me/sessions", () => ({ json: data.page([16, 8].map(days => ({
         ...data.sessions[0], id: "inactive-" + days, label: "Device " + days, current: false, last_seen_at: fromNow(-days * 1440),
       }))) })],
-      ["GET /v1/me/custodian-requests", () => ({ json: data.page([{ ...data.custodianRequests[0], created_at: fromNow(-4 * 1440) }]) })],
+      ["GET /me/custodian-requests", () => ({ json: data.page([{ ...data.custodianRequests[0], created_at: fromNow(-4 * 1440) }]) })],
     ],
     prepare: async page => {
       const needs = page.getByRole("region", { name: "Needs you" });
@@ -118,7 +118,7 @@ const shown: ScreenSpec[] = [
   },
   {
     name: "account-personal-empty-contacts", path: "/personal", waitFor: card,
-    routes: [["GET /v1/me", () => ({ json: { ...data.carbon, emails: [], phones: [] } })]],
+    routes: [["GET /me", () => ({ json: { ...data.carbon, emails: [], phones: [] } })]],
     prepare: async page => {
       await expect(page.locator('[data-edit="emails"]')).toContainText("Add an email");
       await expect(page.locator('[data-edit="phones"]')).toBeVisible();
@@ -192,8 +192,8 @@ const shown: ScreenSpec[] = [
     await lab.getByRole("region", { name: "Text" }).getByRole("slider", { name: "Line height" }).scrollIntoViewIfNeeded();
   } },
   { name: "account-home-review", path: "/", waitFor: "[data-home]", fullPage: false, prepare: async page => { await page.getByRole("link", { name: "Review" }).first().click(); await wait(page, 900); } },
-  { name: "account-home-new", path: "/", waitFor: "[data-home]", routes: [["GET /v1/me/custodian-requests", () => ({ json: data.page([]) })], ["GET /v1/me/silicons", () => ({ json: data.page([]) })], ["GET /v1/me/apps", () => ({ json: data.page([]) })], ["GET /v1/me", () => ({ json: { ...data.carbon, phones: [], custodian_of: 0 } })]], prepare: async page => { await expect(page.getByText("One Account for Your Silicons & Apps", { exact: true })).toBeVisible(); await expect(page.getByRole("button", { name: "Dismiss", exact: true })).toHaveCount(0); } },
-  { name: "account-home-clear", path: "/", waitFor: "[data-home]", routes: [["GET /v1/me/custodian-requests", () => ({ json: data.page([]) })], ["GET /v1/me/silicons", () => ({ json: data.page([]) })]], prepare: async page => { await click(page, "Dismiss"); await wait(page, 400); } },
+  { name: "account-home-new", path: "/", waitFor: "[data-home]", routes: [["GET /me/custodian-requests", () => ({ json: data.page([]) })], ["GET /me/silicons", () => ({ json: data.page([]) })], ["GET /me/apps", () => ({ json: data.page([]) })], ["GET /me", () => ({ json: { ...data.carbon, phones: [], custodian_of: 0 } })]], prepare: async page => { await expect(page.getByText("One Account for Your Silicons & Apps", { exact: true })).toBeVisible(); await expect(page.getByRole("button", { name: "Dismiss", exact: true })).toHaveCount(0); } },
+  { name: "account-home-clear", path: "/", waitFor: "[data-home]", routes: [["GET /me/custodian-requests", () => ({ json: data.page([]) })], ["GET /me/silicons", () => ({ json: data.page([]) })]], prepare: async page => { await click(page, "Dismiss"); await wait(page, 400); } },
   // Identity: the card, its back, the photo menu, the editors and the id dialog with a taken id.
   { name: "account-identity", path: "/personal", waitFor: card },
   { name: "account-identity-name", path: "/personal?edit=name", waitFor: "[role='dialog']:visible", fullPage: false, prepare: async page => { await wait(page); } },
@@ -330,11 +330,11 @@ const shown: ScreenSpec[] = [
   // Sessions are on the Security pillar since 2026-10-17 (components/account/security/sessions.tsx).
   { name: "account-security-signout", path: "/sign-in-methods", prepare: async page => { await page.getByRole("button", { name: "Sign out", exact: true }).nth(1).click(); await wait(page, 600); } },
   { name: "account-privacy-delete", path: "/privacy/delete" },
-  { name: "account-privacy-deletable", path: "/privacy/delete", routes: [["GET /v1/me/silicons", () => ({ json: data.page([]) })], ["GET /v1/me", () => ({ json: { ...data.carbon, custodian_of: 0 } })]] },
+  { name: "account-privacy-deletable", path: "/privacy/delete", routes: [["GET /me/silicons", () => ({ json: data.page([]) })], ["GET /me", () => ({ json: { ...data.carbon, custodian_of: 0 } })]] },
 
   // Long values: a 94-character display name wraps on the card; a 30-character si:id and a long name wrap on a tile.
-  { name: "account-identity-long-name", path: "/personal", waitFor: card, routes: [["GET /v1/me", () => ({ json: { ...data.carbon, display_name: longName } })]] },
-  { name: "account-silicons-long", path: "/silicons", routes: [["GET /v1/me/silicons", () => ({ json: data.page([...data.silicons, longSilicon]) })]] },
+  { name: "account-identity-long-name", path: "/personal", waitFor: card, routes: [["GET /me", () => ({ json: { ...data.carbon, display_name: longName } })]] },
+  { name: "account-silicons-long", path: "/silicons", routes: [["GET /me/silicons", () => ({ json: data.page([...data.silicons, longSilicon]) })]] },
 
   // A Carbon with nothing yet.
   ...["apps", "proofs", "silicons", "activity"].map((path): ScreenSpec => ({ name: `account-empty-${path}`, path: `/${path}`, routes: empty })),
@@ -342,13 +342,13 @@ const shown: ScreenSpec[] = [
 
 /** Pages whose lists fail to load: only with SCREENS_ERRORS=1 (and --allow-errors), since every failed fetch logs. */
 const failing: MockRoute[] = ["apps", "proofs", "silicons", "custodian-requests", "history", "sessions"]
-  .map((path): MockRoute => [`GET /v1/me/${path}`, () => error(503, "unavailable", "Silicon Accounts could not read this right now.", "Try again in a moment.")]);
+  .map((path): MockRoute => [`GET /me/${path}`, () => error(503, "unavailable", "Silicon Accounts could not read this right now.", "Try again in a moment.")]);
 // Queries retry a 5xx twice (lib/query/client.ts), so the error shows after about two seconds.
 const errors: ScreenSpec[] = [
   ...["identity", "apps", "proofs", "silicons", "activity", "privacy"]
     .map(page => ({ name: `account-error-${page}`, path: page === "identity" ? "/" : `/${page}`, routes: failing, settle: 4500 })),
-  // GET /v1/meta failing: connecting Google or Apple says so, with Try again.
-  { name: "account-error-sign-in-methods-meta", path: "/sign-in-methods", routes: [["GET /v1/meta", () => error(503, "unavailable", "Silicon Accounts is restarting.", "Try again in a moment.")]], settle: 4500 },
+  // GET /meta failing: connecting Google or Apple says so, with Try again.
+  { name: "account-error-sign-in-methods-meta", path: "/sign-in-methods", routes: [["GET /meta", () => error(503, "unavailable", "Silicon Accounts is restarting.", "Try again in a moment.")]], settle: 4500 },
 ];
 
 export const screens: ScreenSpec[] = [...shown, ...(process.env.SCREENS_ERRORS ? errors : [])]

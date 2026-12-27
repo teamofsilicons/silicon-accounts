@@ -37,14 +37,14 @@ async fn passkey_sign_in(
     key: &mut SoftPasskey,
 ) -> (Resp, Value) {
     let r = b
-        .post(ctx, &format!("/v1/flows/{id}/passkey/options"), json!({}))
+        .post(ctx, &format!("/flows/{id}/passkey/options"), json!({}))
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
     let answer = key.sign_in(&r.json);
     let r = b
         .post(
             ctx,
-            &format!("/v1/flows/{id}/passkey"),
+            &format!("/flows/{id}/passkey"),
             json!({ "credential": answer }),
         )
         .await;
@@ -93,7 +93,7 @@ async fn signs_in_with_a_passkey() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/passkey"),
+            &format!("/flows/{id}/passkey"),
             json!({ "credential": answer }),
         )
         .await;
@@ -126,7 +126,7 @@ async fn refuses_an_unknown_or_foreign_passkey() {
     let (r, _) = passkey_sign_in(&ctx, &mut b, &id, &mut stranger).await;
     assert_eq!(r.error_code(), Some("passkey_unknown"), "{}", r.json);
     // The flow remembers why and can be used again.
-    let r = b.get(&ctx, &format!("/v1/flows/{id}")).await;
+    let r = b.get(&ctx, &format!("/flows/{id}")).await;
     assert_eq!(r.json["flow"]["step"], "choose_method");
     assert_eq!(r.json["flow"]["error"]["code"], "passkey_unknown");
 
@@ -166,7 +166,7 @@ async fn follows_the_app_and_the_account() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{}/passkey/options", id_of(&f)),
+            &format!("/flows/{}/passkey/options", id_of(&f)),
             json!({}),
         )
         .await;

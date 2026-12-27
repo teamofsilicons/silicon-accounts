@@ -60,10 +60,10 @@ impl World {
         self.ctx.call(accounts_proofs::router(), req).await
     }
 
-    /// `POST /v1/proofs/user-verification` as dm.
+    /// `POST /proofs/user-verification` as dm.
     pub async fn user_verification(&self, body: Value) -> Resp {
         self.call(
-            Req::post("/v1/proofs/user-verification")
+            Req::post("/proofs/user-verification")
                 .basic(&self.dm.app_id, &self.dm_secret)
                 .json(body),
         )
@@ -95,20 +95,20 @@ impl World {
         r.json
     }
 
-    /// `POST /v1/proofs/app-verification` as `app`.
+    /// `POST /proofs/app-verification` as `app`.
     pub async fn app_verification_as(&self, app: &App, secret: &str, body: Value) -> Resp {
         self.call(
-            Req::post("/v1/proofs/app-verification")
+            Req::post("/proofs/app-verification")
                 .basic(&app.app_id, secret)
                 .json(body),
         )
         .await
     }
 
-    /// `POST /v1/proofs/verify` as `app`.
+    /// `POST /proofs/verify` as `app`.
     pub async fn verify_as(&self, app: &App, secret: &str, token: &str) -> Resp {
         self.call(
-            Req::post("/v1/proofs/verify")
+            Req::post("/proofs/verify")
                 .basic(&app.app_id, secret)
                 .json(json!({"proof_token": token})),
         )
@@ -124,20 +124,20 @@ impl World {
         r.json
     }
 
-    /// `POST /v1/proofs/refresh` as dm.
+    /// `POST /proofs/refresh` as dm.
     pub async fn refresh(&self, refresh_token: &str) -> Resp {
         self.call(
-            Req::post("/v1/proofs/refresh")
+            Req::post("/proofs/refresh")
                 .basic(&self.dm.app_id, &self.dm_secret)
                 .json(json!({"proof_refresh_token": refresh_token})),
         )
         .await
     }
 
-    /// `POST /v1/proofs/revoke` as `app`.
+    /// `POST /proofs/revoke` as `app`.
     pub async fn revoke_as(&self, app: &App, secret: &str, body: Value) -> Resp {
         self.call(
-            Req::post("/v1/proofs/revoke")
+            Req::post("/proofs/revoke")
                 .basic(&app.app_id, secret)
                 .json(body),
         )

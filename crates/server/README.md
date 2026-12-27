@@ -65,7 +65,7 @@ of its own.
 (`https://backend.accounts.teamofsilicons.com`; `http://localhost:8589` locally) and serves no
 pages. People open pages on the account site (Next.js, `web/`) at `ACCOUNTS_PUBLIC_URL`
 (`https://accounts.teamofsilicons.com`; `http://localhost:8590` locally), which is also the token
-issuer. A browser only calls the site: the site's server passes `/api/v1/*` (to `/v1/*`), the
+issuer. A browser only calls the site: the site's server passes `/api/*` (to `/*`), the
 Google and Apple callbacks and `/.well-known/*` on to this service, so cookies and the CSRF
 `Origin` guard belong to the site's address, and `Set-Cookie` and `Location` headers pass through
 unchanged. Apps, the CLI and servers call this service itself.
@@ -77,8 +77,8 @@ visitors that would be the site's address, so the site names the visitor in
 `X-Accounts-Visitor-Address`, which counts only with the shared `ACCOUNTS_SITE_KEY` in
 `X-Accounts-Site-Key`.
 
-Saved links are never rewritten. The database keeps a photo's link as `{ACCOUNTS_PUBLIC_URL}/v1/photos/{id}`,
-and everything read from it shows `{SILICON_ACCOUNTS_BACKEND_URL}/v1/photos/{id}` (`accounts_core::pfp`).
+Saved links are never rewritten. The database keeps a photo's link as `{ACCOUNTS_PUBLIC_URL}/photos/{id}`,
+and everything read from it shows `{SILICON_ACCOUNTS_BACKEND_URL}/photos/{id}` (`accounts_core::pfp`).
 Accounts also keeps a copy of each interface's logo links for the sign-in page. Links with the old address of
 Silicon Interfaces are shown with `SILICON_INTERFACES_BACKEND_URL`.
 
@@ -87,9 +87,9 @@ The developer platform (Next.js, [silicon-developers](https://github.com/teamofs
 front of the same API: its Next server signs Carbons in through the account site's hosted
 pages as the first-party public client `developer` (PKCE S256, no secret; it may only return to
 `{SILICON_DEVELOPERS_URL}/auth/callback`) and calls `accounts-api` server to server with their
-tokens. Those tokens (`aud = developer`) only read the signed-in account (`GET /v1/me`,
-`GET /v1/session`) and list and manage its apps (`GET /v1/me/owned-apps`, `GET /v1/me/app-verifications`,
-`/v1/apps/{app_id}/…`); every other route answers 401 `token_wrong_audience`. `accounts-migrate` writes this
+tokens. Those tokens (`aud = developer`) only read the signed-in account (`GET /me`,
+`GET /session`) and list and manage its apps (`GET /me/owned-apps`, `GET /me/app-verifications`,
+`/apps/{app_id}/…`); every other route answers 401 `token_wrong_audience`. `accounts-migrate` writes this
 deployment's callback into the `developer` app's stored sign-in setup
 (`first_party::sync_developer_app`; the rule itself is applied in code).
 
@@ -97,7 +97,7 @@ deployment's callback into the `developer` app's stored sign-in setup
 |---|---|
 | `accounts-api` | the HTTP API (listens on `ACCOUNTS_BIND_ADDR`, default `127.0.0.1:8589`) and, with `ACCOUNTS_WORKER_ENABLED=true`, the background work |
 | `accounts-migrate` | applies the embedded migrations, printing every pending and applied version, and does the data steps of a new version, which need the settings; `--schema-only` leaves those out; `--check` only lists the migrations (exit 3 when some are pending) |
-| `accounts-seed` | `--fake-apps testkit/fake-apps.json [--force]`: loads the fake apps through `accounts_apps::seed_fake_apps` (the same upsert as `POST /v1/internal/apps/sync`) |
+| `accounts-seed` | `--fake-apps testkit/fake-apps.json [--force]`: loads the fake apps through `accounts_apps::seed_fake_apps` (the same upsert as `POST /internal/apps/sync`) |
 | `accounts-migrate-uuids` | `prepare` and `migrate`: the offline change of account UUIDs (`docs/operations/account-uuid-migration.md`) |
 
 ### Run it locally
@@ -141,7 +141,7 @@ pending migrations. On Ctrl-C / SIGTERM, at the same moment, it stops accepting 
 lets in-flight requests finish (30 s at most), and the worker stops claiming work and finishes the
 webhooks and emails it is sending (normally within one 10 s send timeout; anything still running
 after 20 s is cut off and, still claimed, retried by a node once its 60 s claim ends). The whole
-stop takes at most 30 s. Open event streams (`GET /v1/events/stream`) end at
+stop takes at most 30 s. Open event streams (`GET /events/stream`) end at
 once with `stream.closed` (`server_restarting`), so clients reconnect elsewhere with `Last-Event-ID`.
 
 ### Endpoints owned here
@@ -150,13 +150,13 @@ once with `stream.closed` (`server_restarting`), so clients reconnect elsewhere 
 |---|---|
 | `GET /healthz` | `200 ok` (liveness; no dependencies checked) |
 | `GET /readyz` | `200 {"database":"ok"}`, or `503` with an error object |
-| `GET /v1/meta` | name, version, environment, pages address (`public_url`), API address (`backend_url`), Silicon Apps URL, docs URL (`docs_url`, ACCOUNTS_DOCS_URL, default `https://developers.teamofsilicons.com/docs/accounts`), developer platform (`developer_url`, SILICON_DEVELOPERS_URL, default `https://developers.teamofsilicons.com`, `http://localhost:8600` outside production), managed providers, delivery mode |
-| `POST /v1/reports` | bug report (optional session; 5/hour per IP; message 1..10000 chars; `pr_url` https; `Idempotency-Key`) mailed to every `ACCOUNTS_REPORT_RECIPIENTS` address → `201 {"report_id","status":"queued","recipients":3}` |
-| `GET /openapi.json`, `GET /v1/openapi.json` | the OpenAPI 3.1 document (`openapi.json` in this crate, served without indentation; `tests/discovery.rs` keeps it equal to the routes) |
+| `GET /meta` | name, version, environment, pages address (`public_url`), API address (`backend_url`), Silicon Apps URL, docs URL (`docs_url`, ACCOUNTS_DOCS_URL, default `https://developers.teamofsilicons.com/docs/accounts`), developer platform (`developer_url`, SILICON_DEVELOPERS_URL, default `https://developers.teamofsilicons.com`, `http://localhost:8600` outside production), managed providers, delivery mode |
+| `POST /reports` | bug report (optional session; 5/hour per IP; message 1..10000 chars; `pr_url` https; `Idempotency-Key`) mailed to every `ACCOUNTS_REPORT_RECIPIENTS` address → `201 {"report_id","status":"queued","recipients":3}` |
+| `GET /openapi.json`, `GET /openapi.json` | the OpenAPI 3.1 document (`openapi.json` in this crate, served without indentation; `tests/discovery.rs` keeps it equal to the routes) |
 | `GET /.well-known/agent.json` | the A2A agent card |
-| `GET /v1/capabilities[?require=a,b]` | what this deployment supports; 422 `capabilities_missing` when a required one isn't |
-| `GET /v1/events/stream` | account events as Server-Sent Events (`routes::events`: feeds, resume, limits, `StreamHub`) |
-| `GET /v1/dev/outbox?to=&purpose=&limit=` | recorded messages with the parsed OTP `code`; only with `ACCOUNTS_EXPOSE_DEV_OUTBOX=true` outside production (production answers like an unknown route) |
+| `GET /capabilities[?require=a,b]` | what this deployment supports; 422 `capabilities_missing` when a required one isn't |
+| `GET /events/stream` | account events as Server-Sent Events (`routes::events`: feeds, resume, limits, `StreamHub`) |
+| `GET /dev/outbox?to=&purpose=&limit=` | recorded messages with the parsed OTP `code`; only with `ACCOUNTS_EXPOSE_DEV_OUTBOX=true` outside production (production answers like an unknown route) |
 | anything else | `404 route_not_found` JSON, with a hint that names the account site |
 
 ### Middleware (outermost first)
@@ -182,27 +182,27 @@ once with `stream.closed` (`server_restarting`), so clients reconnect elsewhere 
    `sa_telemetry` cookie older clients send are accepted and ignored.
 4. **Policy**: `X-Content-Type-Options: nosniff`, `Referrer-Policy`, HSTS when cookies are secure;
    HTML gets `HTML_CSP` (`frame-ancestors 'none'`) + `X-Frame-Options: DENY`; JSON gets
-   `default-src 'none'` and, under `/v1`, `Cache-Control: no-store` unless the handler set one.
-   CORS `*` only for `/v1/apps/{app_id}/public`, `/sdk/*`, `/.well-known/*`, the discovery documents
-   (`/openapi.json`, `/v1/openapi.json`, `/v1/capabilities`, `/v1/federation/providers`), the Interface
-   token calls (`/v1/interface-auth/token`, `/revoke`, `/introspect`) and `/v1/interface-accounts/me`
+   `default-src 'none'` and, for API routes, `Cache-Control: no-store` unless the handler set one.
+   CORS `*` only for `/apps/{app_id}/public`, `/sdk/*`, `/.well-known/*`, the discovery documents
+   (`/openapi.json`, `/openapi.json`, `/capabilities`, `/federation/providers`), the Interface
+   token calls (`/interface-auth/token`, `/revoke`, `/introspect`) and `/interface-accounts/me`
    with `/me/id` and `/me/photo` (`paths::is_public_cors_path`; preflights answered here); every other
    response leaves without CORS headers. Plain-text 4xx/5xx (axum's 405,
    framework rejections) are rewritten into `{"error":{"code","message","hint"}}`.
 5. **Version**: `Accounts-Version` on a request pins the API version (400 `unsupported_version`
    with the supported list for any other); every API answer names the version that served it.
 6. **Limits**: body limits by route — 64 KB default, 2 MB for the photo uploads
-   (`POST /v1/me/photo`, `/v1/me/silicons/{uuid}/photo`, `/v1/flows/{id}/signup/photo`,
-   `/v1/interface-accounts/me/photo`), 50 MB
-   (+64 KB envelope) `POST /v1/apps/{app_id}/imports`, 5 MB `POST /v1/internal/apps/sync`,
-   512 KB `PATCH /v1/apps/{app_id}/signin-config` (two inline logos of up to 128 KB) —
+   (`POST /me/photo`, `/me/silicons/{uuid}/photo`, `/flows/{id}/signup/photo`,
+   `/interface-accounts/me/photo`), 50 MB
+   (+64 KB envelope) `POST /apps/{app_id}/imports`, 5 MB `POST /internal/apps/sync`,
+   512 KB `PATCH /apps/{app_id}/signin-config` (two inline logos of up to 128 KB) —
    enforced on `Content-Length` and on the body stream (`413 payload_too_large`); time budgets
    30 s / 60 s (photo, sync) / 5 min (imports) → `503 request_timeout`.
 7. **Panic recovery**: a panicking handler becomes `500 internal` with `details.request_id`.
 
 Errors these layers make (413, 503 time budget, 500 panic, rewritten 405 / plain-text errors)
-use the API error object everywhere except `/v1/oauth/token`, `/v1/oauth/revoke` and
-`/v1/oauth/introspect`, which answer RFC 6749 bodies like their handlers do
+use the API error object everywhere except `/oauth/token`, `/oauth/revoke` and
+`/oauth/introspect`, which answer RFC 6749 bodies like their handlers do
 (`{"error":"invalid_request"|"temporarily_unavailable"|"server_error","error_description":"…"}`,
 same status, `Cache-Control: no-store`, the request id in the description of 5xx).
 
@@ -212,7 +212,7 @@ text is gzip-compressed when accepted (API JSON is not compressed).
 
 ### No telemetry
 
-Silicon Accounts records no telemetry. `POST /v1/telemetry/events` is gone (404; the released
+Silicon Accounts records no telemetry. `POST /telemetry/events` is gone (404; the released
 CLI ignores the answer). `ACCOUNTS_TELEMETRY_ENABLED`, `ACCOUNTS_TELEMETRY_TABLE_KEY`,
 `SPACE_STATION_HOME` and `SPACE_STATION_URL` are retired: `accounts-api` ignores them and logs a
 warning at boot for each one still set.

@@ -64,7 +64,7 @@ export const journey: Journey = {
     // 1. The named Carbon declines while the Silicon's STK is being checked.
     const stk1 = `stk-${hex("dec1")}`;
     const declined = await selfCreate(ctx, { id: `si:race-decline-${t}`, display_name: "Race decline", custodian: carbon.id, stk: stk1 });
-    const r1 = await race(ctx, declined.uuid, declined.id, stk1, () => asCarbon(env, carbon, "POST", `/v1/me/custodian-requests/${declined.requestId}/decline`, {}));
+    const r1 = await race(ctx, declined.uuid, declined.id, stk1, () => asCarbon(env, carbon, "POST", `/me/custodian-requests/${declined.requestId}/decline`, {}));
     results.check("declined meanwhile: the decline (204) and then the sign-in waited behind the Silicon's row", declined.status === 201 && r1.lined && r1.change.status === 204, `${declined.status} ${said(r1.change)}; waiting ${short(r1.waiting, 300)}`);
     results.check("…the right STK hears 403 custodian_declined ('declined on …'), not 401 invalid_credentials", r1.login.status === 403 && codeOf(r1.login) === "custodian_declined" && messageOf(r1.login).includes(`${declined.id} can't sign in: the Carbon it named as custodian declined on `), said(r1.login));
     results.check("…its si:id is free again", (await idAvailable(ctx, declined.id)).available === true);
@@ -73,17 +73,17 @@ export const journey: Journey = {
     const leaving = await signUpCarbon(env, "races-leaving");
     const stk2 = `stk-${hex("0f4a")}`;
     const orphan = await selfCreate(ctx, { id: `si:race-orphan-${t}`, display_name: "Race orphan", custodian: leaving.id, stk: stk2 });
-    const r2 = await race(ctx, orphan.uuid, orphan.id, stk2, () => asCarbon(env, leaving, "DELETE", "/v1/me", { confirm: leaving.id }));
+    const r2 = await race(ctx, orphan.uuid, orphan.id, stk2, () => asCarbon(env, leaving, "DELETE", "/me", { confirm: leaving.id }));
     results.check("its named Carbon deleted their account meanwhile: the deletion and then the sign-in waited behind the Silicon's row", orphan.status === 201 && r2.lined && (r2.change.status === 200 || r2.change.status === 204), `${orphan.status} ${said(r2.change)}; waiting ${short(r2.waiting, 300)}`);
     results.check("…the right STK hears 403 custodian_declined: the Carbon deleted their account before accepting", r2.login.status === 403 && codeOf(r2.login) === "custodian_declined" && /deleted their account before accepting/.test(messageOf(r2.login)), said(r2.login));
 
     // 3. Its custodian deletes the (active) Silicon while its STK is being checked.
     const stk3 = `stk-${hex("de1e")}`;
     const id3 = `si:race-deleted-${t}`;
-    const made3 = await asCarbon<Json>(env, carbon, "POST", "/v1/me/silicons", { id: id3, display_name: "Race deleted", stk: stk3 });
+    const made3 = await asCarbon<Json>(env, carbon, "POST", "/me/silicons", { id: id3, display_name: "Race deleted", stk: stk3 });
     const uuid3 = str(obj(made3.body.silicon).uuid);
     const before3 = await siliconLogin(ctx, id3, stk3);
-    const r3 = await race(ctx, uuid3, id3, stk3, () => asCarbon(env, carbon, "DELETE", `/v1/me/silicons/${uuid3}`, { confirm: id3 }));
+    const r3 = await race(ctx, uuid3, id3, stk3, () => asCarbon(env, carbon, "DELETE", `/me/silicons/${uuid3}`, { confirm: id3 }));
     const after3 = await record(env, uuid3);
     results.check("deleted by its custodian meanwhile: the deletion and then the sign-in waited behind the Silicon's row", made3.status === 201 && before3.status === 200 && r3.lined && (r3.change.status === 200 || r3.change.status === 204), `${made3.status} ${before3.status} ${said(r3.change)}; waiting ${short(r3.waiting, 300)}`);
     results.check("…the right STK hears 403 account_deleted ('was deleted on …'), not 401 invalid_credentials", r3.login.status === 403 && codeOf(r3.login) === "account_deleted" && messageOf(r3.login).includes(`${id3} belonged to a Silicon account that was deleted on `), said(r3.login));
@@ -92,10 +92,10 @@ export const journey: Journey = {
     // 4. Its custodian rotates the STK while the old one is being checked: the old STK is dead by the time it would win.
     const stk4 = `stk-${hex("a0a7")}`;
     const id4 = `si:race-rotated-${t}`;
-    const made4 = await asCarbon<Json>(env, carbon, "POST", "/v1/me/silicons", { id: id4, display_name: "Race rotated", stk: stk4 });
+    const made4 = await asCarbon<Json>(env, carbon, "POST", "/me/silicons", { id: id4, display_name: "Race rotated", stk: stk4 });
     const uuid4 = str(obj(made4.body.silicon).uuid);
     const before4 = await record(env, uuid4);
-    const r4 = await race(ctx, uuid4, id4, stk4, () => asCarbon(env, carbon, "POST", `/v1/me/silicons/${uuid4}/stk`, {}));
+    const r4 = await race(ctx, uuid4, id4, stk4, () => asCarbon(env, carbon, "POST", `/me/silicons/${uuid4}/stk`, {}));
     const fresh = str(obj(r4.change.body).stk);
     const after4 = await record(env, uuid4);
     results.check("rotated meanwhile: the rotation (a new STK) and then the sign-in with the old one waited behind the Silicon's row", made4.status === 201 && r4.lined && r4.change.status === 200 && /^stk-[0-9a-f]{12}$/.test(fresh), `${made4.status} ${r4.change.status}; waiting ${short(r4.waiting, 300)}`);

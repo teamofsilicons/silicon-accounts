@@ -1,4 +1,4 @@
-//! `DELETE /v1/me` (archive, then the sweep deletes after 10 days), and the reservation sweep.
+//! `DELETE /me` (archive, then the sweep deletes after 10 days), and the reservation sweep.
 
 use accounts_core::events::types;
 use accounts_core::models::{Provider, Scope};
@@ -17,7 +17,7 @@ async fn custodians_must_hand_over_their_silicons_first() {
     let id = carbon.handle.clone().expect("id");
     let r = call(
         &ctx,
-        Req::delete("/v1/me")
+        Req::delete("/me")
             .bearer(&token(&ctx, &carbon).await)
             .json(json!({ "confirm": id })),
     )
@@ -39,11 +39,11 @@ async fn deletion_must_be_confirmed_with_the_current_id() {
     let ctx = TestContext::new().await;
     let carbon = ctx.carbon().await;
     let tok = token(&ctx, &carbon).await;
-    let r = call(&ctx, Req::delete("/v1/me").bearer(&tok)).await;
+    let r = call(&ctx, Req::delete("/me").bearer(&tok)).await;
     assert_error(&r, 422, "confirmation_required");
     let r = call(
         &ctx,
-        Req::delete("/v1/me")
+        Req::delete("/me")
             .bearer(&tok)
             .json(json!({ "confirm": "c:someone-else" })),
     )
@@ -58,7 +58,7 @@ async fn deletion_must_be_confirmed_with_the_current_id() {
     let (silicon, _) = ctx.silicon(&carbon.uuid).await;
     let r = call(
         &ctx,
-        Req::delete("/v1/me")
+        Req::delete("/me")
             .bearer(&token(&ctx, &silicon).await)
             .json(json!({ "confirm": silicon.handle.clone().expect("id") })),
     )
@@ -98,7 +98,7 @@ async fn deleting_an_account_removes_it_everywhere() {
     let upload = call(
         &ctx,
         raw(
-            Req::post("/v1/me/photo").bearer(&cli),
+            Req::post("/me/photo").bearer(&cli),
             Some("image/png"),
             images::png(4, 4),
         ),
@@ -120,7 +120,7 @@ async fn deleting_an_account_removes_it_everywhere() {
 
     let r = call(
         &ctx,
-        Req::delete("/v1/me")
+        Req::delete("/me")
             .session(&ctx.state.settings, &cookie)
             .json(json!({ "confirm": old_id.to_uppercase() })),
     )
@@ -156,7 +156,7 @@ async fn deleting_an_account_removes_it_everywhere() {
     )
     .await;
     assert_eq!(live, 0);
-    assert_status(&call(&ctx, Req::get("/v1/me").bearer(&cli)).await, 401);
+    assert_status(&call(&ctx, Req::get("/me").bearer(&cli)).await, 401);
     assert!(events(&ctx, &app, types::ACCOUNT_DELETED).await.is_empty());
     erase(&ctx, &carbon.uuid).await;
 
@@ -220,27 +220,27 @@ async fn deleting_an_account_removes_it_everywhere() {
     // Every credential is dead, the photo is gone, lookups say deleted, the id is reserved.
     let r = call(
         &ctx,
-        Req::get("/v1/me").session(&ctx.state.settings, &cookie),
+        Req::get("/me").session(&ctx.state.settings, &cookie),
     )
     .await;
     assert_status(&r, 401);
-    let r = call(&ctx, Req::get("/v1/me").bearer(&cli)).await;
+    let r = call(&ctx, Req::get("/me").bearer(&cli)).await;
     assert_status(&r, 401);
-    let i = photo_url.find("/v1/photos/").expect("photo path");
+    let i = photo_url.find("/photos/").expect("photo path");
     let r = call(&ctx, Req::get(&photo_url[i..])).await;
     assert_error(&r, 404, "photo_not_found");
     let other = ctx.carbon().await;
     let other_tok = token(&ctx, &other).await;
     let r = call(
         &ctx,
-        Req::get(&format!("/v1/accounts/{}", carbon.uuid)).bearer(&other_tok),
+        Req::get(&format!("/accounts/{}", carbon.uuid)).bearer(&other_tok),
     )
     .await;
     assert_error(&r, 404, "account_deleted");
     let r = call(
         &ctx,
         Req::get(&format!(
-            "/v1/ids/available?id={}",
+            "/ids/available?id={}",
             old_id.replace(':', "%3A")
         )),
     )
@@ -279,7 +279,7 @@ async fn silicons_waiting_for_a_deleted_carbon_are_released() {
 
     let r = call(
         &ctx,
-        Req::delete("/v1/me")
+        Req::delete("/me")
             .bearer(&token(&ctx, &carbon).await)
             .json(json!({ "confirm": carbon.handle.clone().expect("id") })),
     )
@@ -355,7 +355,7 @@ async fn silicons_waiting_for_a_deleted_carbon_are_released() {
     let r = call(
         &ctx,
         Req::get(&format!(
-            "/v1/ids/available?id={}",
+            "/ids/available?id={}",
             waiting_id.replace(':', "%3A")
         )),
     )
@@ -408,7 +408,7 @@ async fn a_transfer_waiting_for_a_deleted_carbon_is_just_cancelled() {
 
     let r = call(
         &ctx,
-        Req::delete("/v1/me")
+        Req::delete("/me")
             .bearer(&token(&ctx, &leaving).await)
             .json(json!({ "confirm": leaving.handle.clone().expect("id") })),
     )
@@ -467,7 +467,7 @@ async fn apps_with_a_live_sign_in_hear_that_it_ended() {
 
     let r = call(
         &ctx,
-        Req::delete("/v1/me")
+        Req::delete("/me")
             .bearer(&token(&ctx, &carbon).await)
             .json(json!({ "confirm": carbon.handle })),
     )
@@ -501,13 +501,13 @@ async fn a_second_delete_in_flight_does_nothing() {
         .expect("lock");
     let by_token = call(
         &ctx,
-        Req::delete("/v1/me")
+        Req::delete("/me")
             .bearer(&tok)
             .json(json!({ "confirm": id })),
     );
     let by_cookie = call(
         &ctx,
-        Req::delete("/v1/me")
+        Req::delete("/me")
             .session(&ctx.state.settings, &cookie)
             .json(json!({ "confirm": id })),
     );
@@ -561,7 +561,7 @@ async fn a_confirmation_naming_an_id_changed_meanwhile_deletes_nothing() {
         .expect("lock");
     let delete = call(
         &ctx,
-        Req::delete("/v1/me")
+        Req::delete("/me")
             .bearer(&tok)
             .json(json!({ "confirm": old_id })),
     );
@@ -598,7 +598,7 @@ async fn deleting_keeps_a_photo_another_account_shows() {
     let tok = token(&ctx, &leaving).await;
     let upload = |side: u32| {
         raw(
-            Req::post("/v1/me/photo").bearer(&tok),
+            Req::post("/me/photo").bearer(&tok),
             Some("image/png"),
             images::png(side, side),
         )
@@ -621,14 +621,14 @@ async fn deleting_keeps_a_photo_another_account_shows() {
 
     let r = call(
         &ctx,
-        Req::delete("/v1/me")
+        Req::delete("/me")
             .bearer(&tok)
             .json(json!({ "confirm": leaving.handle.clone().expect("id") })),
     )
     .await;
     assert_status(&r, 204);
     erase(&ctx, &leaving.uuid).await;
-    let path = |url: &str| url[url.find("/v1/photos/").expect("photo path")..].to_string();
+    let path = |url: &str| url[url.find("/photos/").expect("photo path")..].to_string();
     assert_status(&call(&ctx, Req::get(&path(&given))).await, 200);
     assert_error(
         &call(&ctx, Req::get(&path(&own))).await,
@@ -646,7 +646,7 @@ async fn archived_accounts_wait_ten_days_unless_restored() {
     for c in [&staying, &leaving] {
         let r = call(
             &ctx,
-            Req::delete("/v1/me")
+            Req::delete("/me")
                 .bearer(&token(&ctx, c).await)
                 .json(json!({ "confirm": c.handle.clone().expect("id") })),
         )

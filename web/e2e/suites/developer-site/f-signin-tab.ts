@@ -12,9 +12,9 @@ import { addTag, appDetail, errorCode, ownerSignIn, patchConfig, restoreConfig, 
 
 const APP = "campus-connect";
 
-/** POST /v1/flows as a browser on the account site would (its Origin): does the app accept this redirect URI? */
+/** POST /flows as a browser on the account site would (its Origin): does the app accept this redirect URI? */
 async function startFlow(ctx: Ctx, redirectUri: string): Promise<{ status: number; code: string | undefined }> {
-  const answer = await api(ctx, "/v1/flows", { method: "POST", headers: { origin: ctx.env.site }, json: { app_id: APP, redirect_uri: redirectUri, state: `s-${tag()}` } });
+  const answer = await api(ctx, "/flows", { method: "POST", headers: { origin: ctx.env.site }, json: { app_id: APP, redirect_uri: redirectUri, state: `s-${tag()}` } });
   return { status: answer.status, code: errorCode(answer.body) };
 }
 
@@ -22,7 +22,7 @@ async function startFlow(ctx: Ctx, redirectUri: string): Promise<{ status: numbe
 async function hostedMethods(ctx: Ctx, label: string): Promise<{ emailTop: number | null; googleTop: number | null; phoneChoice: boolean; page: Page; close: () => Promise<void> }> {
   const context = await newContext(ctx.browser);
   const page = await context.newPage();
-  ctx.results.watch(page, label, [/status of 403 \(Forbidden\) @ .*\/v1\/flows\//]);
+  ctx.results.watch(page, label, [/status of 403 \(Forbidden\) @ .*\/\/flows\//]);
   await startAtApp(ctx.env, page, APP);
   const email = page.getByRole("textbox", { name: "Email" });
   await email.waitFor({ timeout: 30_000 });
@@ -152,7 +152,7 @@ export const journey: Journey = {
       // Who can sign in: sign up off refuses new accounts; remember-the-browser off hides "Continue as".
       const visitor = await newContext(browser);
       const visitorPage = await visitor.newPage();
-      results.watch(visitorPage, "signin-tab-visitor", [/status of 403 \(Forbidden\) @ .*\/v1\/flows\//]);
+      results.watch(visitorPage, "signin-tab-visitor", [/status of 403 \(Forbidden\) @ .*\/\/flows\//]);
       await signInOnSite(env, visitorPage, `ds-visitor-${tag()}@university.test`);
       await startAtApp(env, visitorPage, APP);
       const offered = await visitorPage.getByRole("button", { name: /^Continue as / }).waitFor({ timeout: 30_000 }).then(() => true, () => false);

@@ -659,7 +659,7 @@ impl Response {
                 self.what,
                 self.status.as_u16()
             ),
-            "Make sure the URL points at Silicon Accounts (GET /v1/meta answers with its version) and that this client is up to date with the service.",
+            "Make sure the URL points at Silicon Accounts (GET /meta answers with its version) and that this client is up to date with the service.",
         )
     }
 }
@@ -760,7 +760,7 @@ pub(crate) fn error_from_response(
         hint: Some(
             default_hint(status)
                 .unwrap_or(
-                    "Check that the URL points at Silicon Accounts (GET /v1/meta should answer).",
+                    "Check that the URL points at Silicon Accounts (GET /meta should answer).",
                 )
                 .to_owned(),
         ),
@@ -813,28 +813,28 @@ mod tests {
     #[test]
     fn endpoint_encodes_segments() {
         let client = AccountsClient::new("https://example.com/prefix").unwrap();
-        let url = client.endpoint(&["v1", "me", "emails", "a+b@x.com"]);
+        let url = client.endpoint(&["me", "emails", "a+b@x.com"]);
         assert_eq!(
             url.as_str(),
-            "https://example.com/prefix/v1/me/emails/a+b@x.com"
+            "https://example.com/prefix/me/emails/a+b@x.com"
         );
-        let url = client.endpoint(&["v1", "accounts", "by-id", "c:saket"]);
+        let url = client.endpoint(&["accounts", "by-id", "c:saket"]);
         assert_eq!(
             url.as_str(),
-            "https://example.com/prefix/v1/accounts/by-id/c:saket"
+            "https://example.com/prefix/accounts/by-id/c:saket"
         );
-        let url = client.endpoint(&["v1", "x", "a/b?c#d"]);
+        let url = client.endpoint(&["x", "a/b?c#d"]);
         assert_eq!(
             url.as_str(),
-            "https://example.com/prefix/v1/x/a%2Fb%3Fc%23d"
+            "https://example.com/prefix/x/a%2Fb%3Fc%23d"
         );
         let url = client.endpoint_with_query(
-            &["v1", "ids", "available"],
+            &["ids", "available"],
             &[("id", Some("c:a b".into())), ("x", None)],
         );
         assert_eq!(
             url.as_str(),
-            "https://example.com/prefix/v1/ids/available?id=c%3Aa+b"
+            "https://example.com/prefix/ids/available?id=c%3Aa+b"
         );
     }
 
@@ -847,7 +847,7 @@ mod tests {
             .max_retries(0)
             .build()
             .unwrap();
-        let request = Request::new(Method::GET, client.endpoint(&["v1", "me"]), Auth::None)
+        let request = Request::new(Method::GET, client.endpoint(&["me"]), Auth::None)
             .timeout(Duration::from_secs(1));
         let Err(err) = client.execute(request).await else {
             panic!("expected a timeout");
@@ -872,7 +872,7 @@ mod tests {
             StatusCode::TOO_MANY_REQUESTS,
             &headers,
             body,
-            "POST /v1/flows/x/email",
+            "POST /flows/x/email",
         );
         assert_eq!(err.code(), "rate_limited");
         assert_eq!(err.status(), Some(429));
@@ -891,7 +891,7 @@ mod tests {
             StatusCode::BAD_REQUEST,
             &headers,
             br#"{"error":"invalid_grant","error_description":"The refresh token was already used."}"#,
-            "POST /v1/oauth/token",
+            "POST /oauth/token",
         );
         assert_eq!(err.code(), "invalid_grant");
         assert!(err.is_unauthenticated());
@@ -904,7 +904,7 @@ mod tests {
             StatusCode::BAD_GATEWAY,
             &headers,
             b"<html>Bad gateway</html>",
-            "GET /v1/me",
+            "GET /me",
         );
         assert_eq!(err.code(), "http_502");
         assert!(err.message().contains("<html>Bad gateway</html>"), "{err}");

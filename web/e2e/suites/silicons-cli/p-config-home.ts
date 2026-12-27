@@ -53,7 +53,7 @@ export const journey: Journey = {
     results.check("`silicon-accounts config get home --json` agrees", got.code === 0 && got.json?.value === dir && got.json?.source === "config", said(got));
     const carbon = await signUpCarbon(env, "homes");
     const stk = `stk-40be${"0".repeat(8)}`;
-    await asCarbon<Json>(env, carbon, "POST", "/v1/me/silicons", { id: `si:homed-${t}`, display_name: "Homed", stk });
+    await asCarbon<Json>(env, carbon, "POST", "/me/silicons", { id: `si:homed-${t}`, display_name: "Homed", stk });
     const login = await run(["login", "--silicon", `si:homed-${t}`, "--stk-stdin", "--json"], { stdin: `${stk}\n` });
     results.check("a sign-in without --home lands in the configured home (session.json 600 inside a 700 .accounts)", login.code === 0 && existsSync(join(dir, ".accounts", "session.json")) && modeOf(join(dir, ".accounts", "session.json")) === "600" && modeOf(join(dir, ".accounts")) === "700" && !existsSync(join(base, ".accounts", "session.json")), said(login));
     const status = await run(["login", "status", "--json"]);

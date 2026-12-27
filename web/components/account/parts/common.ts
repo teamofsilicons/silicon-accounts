@@ -84,7 +84,7 @@ export function stkRotatedAt(silicon: { stk_rotated_at: string | null; created_a
 /* Photos                                                                                                              */
 /* ------------------------------------------------------------------------------------------------------------------ */
 
-/** What POST /v1/me/photo (and a Silicon's photo upload) accepts. */
+/** What POST /me/photo (and a Silicon's photo upload) accepts. */
 export const PHOTO_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"] as const;
 export const PHOTO_ACCEPT = PHOTO_TYPES.join(",");
 /** 2 MB, the API's limit (2 097 152 bytes). */

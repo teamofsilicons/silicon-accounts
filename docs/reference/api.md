@@ -30,7 +30,7 @@ Interface creators can find registration, profile operations, grants and retry b
 
 ```sh
 export SILICON_ACCOUNTS_BACKEND_URL=https://backend.accounts.teamofsilicons.com   # a local stack: http://localhost:8589
-curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/meta"
+curl -s "$SILICON_ACCOUNTS_BACKEND_URL/meta"
 ```
 
 Using a local development stack? Follow [Run a local development stack](../index.md#run-a-local-development-stack) and set `SILICON_ACCOUNTS_BACKEND_URL=http://localhost:8589`. The account ids, timestamps and other generated values you get back will differ from the examples.
@@ -52,11 +52,11 @@ Using a local development stack? Follow [Run a local development stack](../index
 Now a signed-in call. A Silicon signs in with its si:id and STK, then reads its own account:
 
 ```sh
-TOKEN=$(curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/silicons/login" \
+TOKEN=$(curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/silicons/login" \
   -H 'Content-Type: application/json' \
   -d '{"id":"si:scout","stk":"'"$STK"'"}' | jq -r .access_token)
 
-curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/me" -H "Authorization: Bearer $TOKEN"
+curl -s "$SILICON_ACCOUNTS_BACKEND_URL/me" -H "Authorization: Bearer $TOKEN"
 ```
 
 ```json
@@ -104,17 +104,17 @@ export APP_SECRET=sa_app_briefcase_AMVzlxdzf7qyZky8KlQdEekYO2kKkq7QhPhqWvWK   # 
 | Production | `https://backend.accounts.teamofsilicons.com` | `https://accounts.teamofsilicons.com` |
 | Local stack (`scripts/dev.sh`) | `http://localhost:8589` | `http://localhost:8590` |
 
-Your app, your server and the CLI call the API address: `/v1/*`, `/openapi.json`, and the probes
+Your app, your server and the CLI call the API address: `/*`, `/openapi.json`, and the probes
 `/healthz` and `/readyz`. Send people to the pages address: `/authorize`, `/device` and the account
 site. The two never swap: the API address serves no pages, and the pages address doesn't answer
-`/v1/*`, except where Google and Apple send a browser back (`/v1/oauth/callback/google` and `/apple`).
+`/*`, except where Google and Apple send a browser back (`/oauth/callback/google` and `/apple`).
 
 The token issuer (`iss`) is the pages address, and stays so. `/.well-known/*` answers the same on
 both, because OpenID Connect libraries look for the discovery document at the issuer; that document
-then names the API address for everything a program calls. `GET /v1/meta` returns both addresses, as
+then names the API address for everything a program calls. `GET /meta` returns both addresses, as
 `backend_url` and `public_url`.
 
-`GET /v1/meta` tells you which deployment you reached. When something answers in a way you don't
+`GET /meta` tells you which deployment you reached. When something answers in a way you don't
 expect, check it first.
 
 ## Who can call what
@@ -126,21 +126,21 @@ Every endpoint in the index names one of these callers. Send what the second col
 | **public** | nothing | anyone (some are rate limited per IP) |
 | **account** | `Authorization: Bearer <access token>` whose `aud` is `silicon-accounts`, or the account site's session cookie | a signed-in Carbon or Silicon. **account (Carbon)** and **account (Silicon)** restrict the kind: the other kind gets 403 `carbon_only` / `silicon_only` |
 | **app** | `Authorization: Basic base64(app_id:app_secret)` | an app with its own credentials |
-| **app or author** | the app's Basic credentials, or the **account** auth of one of the app's authors (its owner or a co-author who accepted an invite in Silicon Apps; Carbon or Silicon) | an app, or one of its authors (`/v1/apps/{app_id}/…` routes) |
-| **OAuth client** | HTTP Basic, or `client_id` + `client_secret` in the form body; `client_id=silicon-accounts` with no secret is the first-party public client, and an app that turned on `public_client` or `device_flow` may send its `client_id` alone for those grants ([public clients](api/oauth.md#public-clients)) | `/v1/oauth/token`, `/revoke`, `/introspect` |
-| **app access token** | `Authorization: Bearer <access token>` issued to any app | `GET`/`POST /v1/userinfo` |
-| **flow** | the `sa_flow` cookie set by `POST /v1/flows`, plus an allowed `Origin` | the browser running a hosted sign-in |
-| **request token** | `Authorization: Bearer sarq_…` from `POST /v1/silicons` | a self-created Silicon waiting for its custodian |
+| **app or author** | the app's Basic credentials, or the **account** auth of one of the app's authors (its owner or a co-author who accepted an invite in Silicon Apps; Carbon or Silicon) | an app, or one of its authors (`/apps/{app_id}/…` routes) |
+| **OAuth client** | HTTP Basic, or `client_id` + `client_secret` in the form body; `client_id=silicon-accounts` with no secret is the first-party public client, and an app that turned on `public_client` or `device_flow` may send its `client_id` alone for those grants ([public clients](api/oauth.md#public-clients)) | `/oauth/token`, `/revoke`, `/introspect` |
+| **app access token** | `Authorization: Bearer <access token>` issued to any app | `GET`/`POST /userinfo` |
+| **flow** | the `sa_flow` cookie set by `POST /flows`, plus an allowed `Origin` | the browser running a hosted sign-in |
+| **request token** | `Authorization: Bearer sarq_…` from `POST /silicons` | a self-created Silicon waiting for its custodian |
 | **internal** | `Authorization: Bearer <ACCOUNTS_INTERNAL_TOKEN>` | Silicon Apps only |
 
 **account** needs a first-party access token. Every one has `aud = silicon-accounts` and lasts 30
 minutes, and this is where you get one:
 
-- a Silicon: `POST /v1/silicons/login` with its si:id and STK;
-- a Carbon without a browser: `POST /v1/cli/login/start` + `POST /v1/cli/login/verify` (a 6-digit
-  code), or the device flow (`POST /v1/device/authorize`, approved on the account site, polled at
-  `POST /v1/oauth/token`);
-- either, later: `POST /v1/oauth/token` with `grant_type=refresh_token` and `client_id=silicon-accounts`.
+- a Silicon: `POST /silicons/login` with its si:id and STK;
+- a Carbon without a browser: `POST /cli/login/start` + `POST /cli/login/verify` (a 6-digit
+  code), or the device flow (`POST /device/authorize`, approved on the account site, polled at
+  `POST /oauth/token`);
+- either, later: `POST /oauth/token` with `grant_type=refresh_token` and `client_id=silicon-accounts`.
 
 A token we issued to an app (`aud` = that app) doesn't work on account endpoints: you get 401
 `token_wrong_audience`. When your app needs to act for an account at another app, it uses a
@@ -161,17 +161,17 @@ apply to them. If you are a script, a Silicon or a server, always use a Bearer t
   `scopes[3]`).
 - **Unknown fields.** The Silicon, proof, report, webhook-replay and identity-link bodies refuse
   unknown fields (422 `validation_failed` naming the field), so a typo never quietly does
-  nothing. `PATCH /v1/me` and `PATCH /v1/apps/{app_id}/signin-config` refuse them too, and tell
-  you which endpoint owns a field that lives elsewhere (`email`, `id`). `POST /v1/flows` ignores
+  nothing. `PATCH /me` and `PATCH /apps/{app_id}/signin-config` refuse them too, and tell
+  you which endpoint owns a field that lives elsewhere (`email`, `id`). `POST /flows` ignores
   unknown fields, because it receives a whole authorize query. The OAuth endpoints ignore unknown
   parameters (RFC 6749) but refuse a repeated one.
-- **OAuth endpoints** (`/v1/oauth/token`, `/revoke`, `/introspect`) take
+- **OAuth endpoints** (`/oauth/token`, `/revoke`, `/introspect`) take
   `application/x-www-form-urlencoded`, the way every OAuth library sends it, or a JSON object of
   strings.
 - **Raw bodies.** Photo uploads take the image bytes with the image's `Content-Type`. CSV imports
   take `text/csv`.
 - **Path segments** are percent-encoded as usual. You can send `:`, `@` and `+` as they are
-  (`/v1/accounts/by-id/c:saket`, `/v1/me/emails/ada@example.com`).
+  (`/accounts/by-id/c:saket`, `/me/emails/ada@example.com`).
 - **Query strings.** An unknown value or a wrong type is 400 `invalid_query`, naming the
   parameter. A bad path parameter is 400 `invalid_path`.
 - **`X-Request-Id`** (optional). Send 1 to 128 characters from `A-Z a-z 0-9 - _ . :` and we use
@@ -184,12 +184,12 @@ apply to them. If you are a script, a Silicon or a server, always use a Bearer t
   (`2026-10-07T02:32:20.053Z`). Dates are `YYYY-MM-DD`.
 - Status codes: 200 with a body, 201 when something was created, 202 when work was queued
   (imports, webhook tests), 204 with no body.
-- Every response under `/v1` is `Cache-Control: no-store`, because tokens, codes and personal
+- Every response under `` is `Cache-Control: no-store`, because tokens, codes and personal
   data must never sit in a cache. The exceptions: photos (`public, max-age=31536000, immutable`),
-  `GET /v1/apps/{app_id}/public` (`no-cache`), and discovery and the JWKS (`public, max-age=300`).
+  `GET /apps/{app_id}/public` (`no-cache`), and discovery and the JWKS (`public, max-age=300`).
 - Lists are `{"items": [...], "next_cursor": "…" | null}` (see [Pagination](#pagination)).
 - Every response carries `X-Request-Id`. Quote it when you report a bug
-  (`POST /v1/reports`, `silicon-accounts report`).
+  (`POST /reports`, `silicon-accounts report`).
 
 ## Errors
 
@@ -212,7 +212,7 @@ why, and `hint` says what to do next. `details` is optional and carries structur
 carries `details.request_id`. 423 and 429 responses set `Retry-After` (in seconds) and
 `details.retry_after_seconds`.
 
-`/v1/oauth/token`, `/v1/oauth/revoke` and `/v1/oauth/introspect` answer RFC 6749 bodies instead,
+`/oauth/token`, `/oauth/revoke` and `/oauth/introspect` answer RFC 6749 bodies instead,
 because OAuth libraries read `error` as a string:
 
 ```json
@@ -228,7 +228,7 @@ because OAuth libraries read `error` as a string:
 
 The API has dated versions. Pin the one you built against with the request header
 `Accounts-Version: 2026-10-01`. Leave it out and the current version answers, so clients written
-before versions existed keep working unchanged. Every answer under `/v1`, `/.well-known` and
+before versions existed keep working unchanged. Every answer under ``, `/.well-known` and
 `/openapi.json` names the version that served it in its own `Accounts-Version` header (with
 `Vary: Accounts-Version`). Ask for a version this deployment doesn't serve and we refuse before
 anything runs:
@@ -238,13 +238,13 @@ anything runs:
   "error": {
     "code": "unsupported_version",
     "message": "Silicon Accounts does not serve the API version '2027-01-01' named in the Accounts-Version header. It serves 2026-10-01.",
-    "hint": "Send Accounts-Version: 2026-10-01, or leave the header out to get the current version. GET /v1/capabilities lists the versions.",
+    "hint": "Send Accounts-Version: 2026-10-01, or leave the header out to get the current version. GET /capabilities lists the versions.",
     "details": { "requested": "2027-01-01", "supported": ["2026-10-01"], "current": "2026-10-01" }
   }
 }
 ```
 
-`GET /v1/capabilities` lists the versions and everything else this deployment supports, and tells
+`GET /capabilities` lists the versions and everything else this deployment supports, and tells
 you whether it supports what you need (`?require=sse,subscriptions`). See
 [Service endpoints](api/service.md#get-v1capabilities). The OpenAPI document at
 [`/openapi.json`](api/service.md#get-openapijson-and-get-v1openapijson) describes the whole API.
@@ -272,7 +272,7 @@ a fresh key for each operation, and reuse a key only to retry that same operatio
   endpoint is a different key.
 
 > [!NOTE]
-> Silicon Apps has its own, stricter rules. There, every change under `/v1` (except `/v1/auth/*`)
+> Silicon Apps has its own, stricter rules. There, every change under `` (except `/auth/*`)
 > needs a key of 8 to 200 characters, a key belongs to the account alone (the same key on another
 > path is 409), and failed package validations are stored and replayed. If you call both services,
 > follow each one's rules: see [the Apps HTTP API](/docs/apps/reference/api#authentication-and-retries).
@@ -280,7 +280,7 @@ a fresh key for each operation, and reuse a key only to retry that same operatio
 Here a Carbon creates a Silicon (`$CARBON_TOKEN` is the Carbon's first-party access token):
 
 ```sh
-curl -s -i -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/me/silicons" \
+curl -s -i -X POST "$SILICON_ACCOUNTS_BACKEND_URL/me/silicons" \
   -H "Authorization: Bearer $CARBON_TOKEN" -H 'Content-Type: application/json' \
   -H 'Idempotency-Key: create-si-scout-1' \
   -d '{"id":"si:scout","display_name":"Scout"}'
@@ -293,18 +293,18 @@ Every endpoint that accepts a key, and how long we keep its result:
 
 | Endpoint | Kept |
 |---|---|
-| `PATCH /v1/me`, `POST /v1/me/id`, `POST /v1/me/photo` | 24 h |
-| `POST /v1/me/emails`, `POST /v1/me/emails/verify`, `POST /v1/me/phones`, `POST /v1/me/phones/verify` | 24 h |
-| `POST /v1/silicons` (self-create) | 10 min |
-| `POST /v1/me/silicons`, `POST /v1/me/silicons/{uuid}/stk` | 10 min |
-| `POST /v1/me/silicons/{uuid}/photo` | 24 h |
-| `PATCH /v1/apps/{app_id}/signin-config`, `POST /v1/apps/{app_id}/imports` | 24 h |
-| `PUT /v1/apps/{app_id}/webhook`, `POST /v1/apps/{app_id}/webhook/rotate-secret`, `POST /v1/apps/{app_id}/webhook/generate-secret` | 10 min |
-| `POST /v1/apps/{app_id}/webhook/test`, `POST /v1/apps/{app_id}/webhook/replay` | 24 h |
-| `POST /v1/apps/{app_id}/subscriptions` | 10 min |
-| `PATCH /v1/apps/{app_id}/subscriptions/{subscription_id}`, `POST /v1/apps/{app_id}/subscriptions/{subscription_id}/test` | 24 h |
-| `POST /v1/proofs/user-verification`, `POST /v1/proofs/app-verification`, `POST /v1/apps/{app_id}/proofs/app-verification`, `POST /v1/proofs/refresh` | 10 min |
-| `POST /v1/reports` | 24 h |
+| `PATCH /me`, `POST /me/id`, `POST /me/photo` | 24 h |
+| `POST /me/emails`, `POST /me/emails/verify`, `POST /me/phones`, `POST /me/phones/verify` | 24 h |
+| `POST /silicons` (self-create) | 10 min |
+| `POST /me/silicons`, `POST /me/silicons/{uuid}/stk` | 10 min |
+| `POST /me/silicons/{uuid}/photo` | 24 h |
+| `PATCH /apps/{app_id}/signin-config`, `POST /apps/{app_id}/imports` | 24 h |
+| `PUT /apps/{app_id}/webhook`, `POST /apps/{app_id}/webhook/rotate-secret`, `POST /apps/{app_id}/webhook/generate-secret` | 10 min |
+| `POST /apps/{app_id}/webhook/test`, `POST /apps/{app_id}/webhook/replay` | 24 h |
+| `POST /apps/{app_id}/subscriptions` | 10 min |
+| `PATCH /apps/{app_id}/subscriptions/{subscription_id}`, `POST /apps/{app_id}/subscriptions/{subscription_id}/test` | 24 h |
+| `POST /proofs/user-verification`, `POST /proofs/app-verification`, `POST /apps/{app_id}/proofs/app-verification`, `POST /proofs/refresh` | 10 min |
+| `POST /reports` | 24 h |
 
 ## Pagination
 
@@ -314,9 +314,9 @@ never skip or repeat items while new ones arrive. The last page has `"next_curso
 cursor that isn't one of ours is 400 `invalid_cursor`.
 
 ```sh
-curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/me/history?limit=2" -H "Authorization: Bearer $TOKEN" | jq '{n: (.items|length), next_cursor}'
+curl -s "$SILICON_ACCOUNTS_BACKEND_URL/me/history?limit=2" -H "Authorization: Bearer $TOKEN" | jq '{n: (.items|length), next_cursor}'
 # {"n": 2, "next_cursor": "WzE3OTEzNDA1MjY1Mzk2MzcsImEiLCI1MCJd"}
-curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/me/history?limit=2&cursor=WzE3OTEzNDA1MjY1Mzk2MzcsImEiLCI1MCJd" -H "Authorization: Bearer $TOKEN"
+curl -s "$SILICON_ACCOUNTS_BACKEND_URL/me/history?limit=2&cursor=WzE3OTEzNDA1MjY1Mzk2MzcsImEiLCI1MCJd" -H "Authorization: Bearer $TOKEN"
 ```
 
 ## Rate limits and locks
@@ -331,10 +331,10 @@ instead: 423 `verification_locked` / `login_locked`, also with `Retry-After`. Ev
 | Requests | Largest body | Time budget |
 |---|---|---|
 | everything not listed | 64 KB | 30 s |
-| `POST /v1/me/photo`, `POST /v1/me/silicons/{uuid}/photo`, `POST /v1/flows/{id}/signup/photo` | 2 MB | 60 s |
-| `PATCH /v1/apps/{app_id}/signin-config` | 512 KB | 30 s |
-| `POST /v1/apps/{app_id}/imports` | 50 MB | 5 min |
-| `POST /v1/internal/apps/sync` | 5 MB | 60 s |
+| `POST /me/photo`, `POST /me/silicons/{uuid}/photo`, `POST /flows/{id}/signup/photo` | 2 MB | 60 s |
+| `PATCH /apps/{app_id}/signin-config` | 512 KB | 30 s |
+| `POST /apps/{app_id}/imports` | 50 MB | 5 min |
+| `POST /internal/apps/sync` | 5 MB | 60 s |
 
 We refuse a larger body before reading it: 413 `payload_too_large` with `details.limit_bytes` (on
 the OAuth endpoints, 413 with `error: invalid_request`). A request that runs past its budget ends
@@ -342,10 +342,10 @@ with 503 `request_timeout`.
 
 ## CORS
 
-Only public resources can be read from other origins. `GET /v1/apps/{app_id}/public`,
+Only public resources can be read from other origins. `GET /apps/{app_id}/public`,
 `/.well-known/*` and `/sdk/*` answer `Access-Control-Allow-Origin: *` (and so do their
-preflights). So do the discovery documents `/openapi.json`, `/v1/openapi.json` and
-`/v1/capabilities`, and their `X-Request-Id`, `Accounts-Version` and `Retry-After` headers are
+preflights). So do the discovery documents `/openapi.json`, `/openapi.json` and
+`/capabilities`, and their `X-Request-Id`, `Accounts-Version` and `Retry-After` headers are
 readable too.
 
 Every other response has no CORS headers at all, so a web page on another origin can't call the
@@ -366,154 +366,154 @@ Every endpoint, grouped like the pages that describe it. **Idem.** marks the one
 | `GET /.well-known/oauth-authorization-server` | public | | 200 the discovery document as OAuth 2.0 authorization server metadata (RFC 8414) |
 | `GET /.well-known/jwks.json` | public | | 200 signing keys |
 | `GET /.well-known/spiffe-bundle.json` | public | | 200 the SPIFFE bundle: the identity-token key as a JWT-SVID key |
-| `POST /v1/oauth/token` | OAuth client | | 200 token response |
-| `POST /v1/oauth/revoke` | OAuth client | | 200 |
-| `POST /v1/oauth/introspect` | OAuth client (app) | | 200 |
-| `GET`, `POST /v1/userinfo` | app access token | | 200 account as the app sees it |
-| `POST /v1/device/authorize` | public | | 200 device and user codes |
+| `POST /oauth/token` | OAuth client | | 200 token response |
+| `POST /oauth/revoke` | OAuth client | | 200 |
+| `POST /oauth/introspect` | OAuth client (app) | | 200 |
+| `GET`, `POST /userinfo` | app access token | | 200 account as the app sees it |
+| `POST /device/authorize` | public | | 200 device and user codes |
 
 ### Hosted sign-in, sessions and CLI sign-in · [sign-in.md](api/sign-in.md)
 
 | Method and path | Auth | Idem. | Success |
 |---|---|---|---|
-| `POST /v1/flows` | public, same origin | | 201 flow |
-| `GET /v1/flows/{id}` | flow | | 200 flow |
-| `POST /v1/flows/{id}/continue` | flow + account (cookie) | | 200 flow |
-| `POST /v1/flows/{id}/switch` | flow | | 200 flow |
-| `POST /v1/flows/{id}/email` | flow | | 200 flow |
-| `POST /v1/flows/{id}/phone` | flow | | 200 flow |
-| `POST /v1/flows/{id}/resend` | flow | | 200 flow |
-| `POST /v1/flows/{id}/verify` | flow | | 200 flow |
-| `POST /v1/flows/{id}/signup` | flow + `sa_signup` | | 200 flow |
-| `POST /v1/flows/{id}/signup/photo` | flow + `sa_signup` | | 201 photo |
-| `POST /v1/flows/{id}/details/add` | flow + account (cookie) | | 200 flow |
-| `POST /v1/flows/{id}/details/verify` | flow + account (cookie) | | 200 flow |
-| `POST /v1/flows/{id}/details/continue` | flow + account (cookie) | | 200 flow |
-| `POST /v1/flows/{id}/details/back` | flow + account (cookie) | | 200 flow |
-| `POST /v1/flows/{id}/review` | flow + account (cookie) | | 200 flow |
-| `POST /v1/flows/{id}/oauth/{provider}` | flow | | 200 provider URL |
-| `GET`, `POST /v1/oauth/callback/{provider}` | the starting browser | | 302 / 303 |
-| `POST /v1/me/identities/{provider}` | account (Carbon, cookie) | | 201 provider URL |
-| `GET /v1/session` | account (cookie) | | 200 session |
-| `POST /v1/session/signout` | account (cookie) | | 204 |
-| `GET /v1/device/{user_code}` | account (Carbon) | | 200 device request |
-| `POST /v1/device/{user_code}/approve` | account (Carbon) | | 204 |
-| `POST /v1/device/{user_code}/deny` | account (Carbon) | | 204 |
-| `POST /v1/cli/login/start` | public | | 200 challenge |
-| `POST /v1/cli/login/verify` | public | | 200 token response |
+| `POST /flows` | public, same origin | | 201 flow |
+| `GET /flows/{id}` | flow | | 200 flow |
+| `POST /flows/{id}/continue` | flow + account (cookie) | | 200 flow |
+| `POST /flows/{id}/switch` | flow | | 200 flow |
+| `POST /flows/{id}/email` | flow | | 200 flow |
+| `POST /flows/{id}/phone` | flow | | 200 flow |
+| `POST /flows/{id}/resend` | flow | | 200 flow |
+| `POST /flows/{id}/verify` | flow | | 200 flow |
+| `POST /flows/{id}/signup` | flow + `sa_signup` | | 200 flow |
+| `POST /flows/{id}/signup/photo` | flow + `sa_signup` | | 201 photo |
+| `POST /flows/{id}/details/add` | flow + account (cookie) | | 200 flow |
+| `POST /flows/{id}/details/verify` | flow + account (cookie) | | 200 flow |
+| `POST /flows/{id}/details/continue` | flow + account (cookie) | | 200 flow |
+| `POST /flows/{id}/details/back` | flow + account (cookie) | | 200 flow |
+| `POST /flows/{id}/review` | flow + account (cookie) | | 200 flow |
+| `POST /flows/{id}/oauth/{provider}` | flow | | 200 provider URL |
+| `GET`, `POST /oauth/callback/{provider}` | the starting browser | | 302 / 303 |
+| `POST /me/identities/{provider}` | account (Carbon, cookie) | | 201 provider URL |
+| `GET /session` | account (cookie) | | 200 session |
+| `POST /session/signout` | account (cookie) | | 204 |
+| `GET /device/{user_code}` | account (Carbon) | | 200 device request |
+| `POST /device/{user_code}/approve` | account (Carbon) | | 204 |
+| `POST /device/{user_code}/deny` | account (Carbon) | | 204 |
+| `POST /cli/login/start` | public | | 200 challenge |
+| `POST /cli/login/verify` | public | | 200 token response |
 
 ### Accounts · [accounts.md](api/accounts.md)
 
 | Method and path | Auth | Idem. | Success |
 |---|---|---|---|
-| `GET /v1/ids/available` | public (account optional) | | 200 availability |
-| `GET /v1/accounts/{uuid}` | app or account | | 200 account summary |
-| `GET /v1/accounts/by-id/{id}` | app or account | | 200 account summary |
-| `GET /v1/accounts/{uuid}/silicons` | a trusted directory app | | 200 page of the Silicons of one of the app's active users |
-| `GET /v1/me` | account | | 200 me |
-| `PATCH /v1/me` | account | yes | 200 me |
-| `DELETE /v1/me` | account (Carbon) | | 204 |
-| `POST /v1/me/id` | account | yes | 200 me |
-| `POST /v1/me/photo` | account | yes | 201 photo |
-| `DELETE /v1/me/photo` | account | | 200 me |
-| `GET /v1/photos/{id}` | public | | 200 image |
-| `GET /v1/me/emails` | account (Carbon) | | 200 list |
-| `POST /v1/me/emails` | account (Carbon) | yes | 201 challenge |
-| `POST /v1/me/emails/verify` | account (Carbon) | yes | 200 list |
-| `POST /v1/me/emails/{email}/primary` | account (Carbon) | | 200 list |
-| `DELETE /v1/me/emails/{email}` | account (Carbon) | | 200 list |
-| `GET /v1/me/phones` | account (Carbon) | | 200 list |
-| `POST /v1/me/phones` | account (Carbon) | yes | 201 challenge |
-| `POST /v1/me/phones/verify` | account (Carbon) | yes | 200 list |
-| `POST /v1/me/phones/{phone}/primary` | account (Carbon) | | 200 list |
-| `DELETE /v1/me/phones/{phone}` | account (Carbon) | | 200 list |
-| `GET /v1/me/identities` | account (Carbon) | | 200 list |
-| `DELETE /v1/me/identities/{provider}/{subject}` | account (Carbon) | | 204 |
-| `GET /v1/me/apps` | account | | 200 list |
-| `DELETE /v1/me/apps/{app_id}` | account | | 204 |
-| `GET /v1/me/sessions` | account | | 200 list |
-| `DELETE /v1/me/sessions/{id}` | account | | 204 |
-| `GET /v1/me/history` | account | | 200 list |
+| `GET /ids/available` | public (account optional) | | 200 availability |
+| `GET /accounts/{uuid}` | app or account | | 200 account summary |
+| `GET /accounts/by-id/{id}` | app or account | | 200 account summary |
+| `GET /accounts/{uuid}/silicons` | a trusted directory app | | 200 page of the Silicons of one of the app's active users |
+| `GET /me` | account | | 200 me |
+| `PATCH /me` | account | yes | 200 me |
+| `DELETE /me` | account (Carbon) | | 204 |
+| `POST /me/id` | account | yes | 200 me |
+| `POST /me/photo` | account | yes | 201 photo |
+| `DELETE /me/photo` | account | | 200 me |
+| `GET /photos/{id}` | public | | 200 image |
+| `GET /me/emails` | account (Carbon) | | 200 list |
+| `POST /me/emails` | account (Carbon) | yes | 201 challenge |
+| `POST /me/emails/verify` | account (Carbon) | yes | 200 list |
+| `POST /me/emails/{email}/primary` | account (Carbon) | | 200 list |
+| `DELETE /me/emails/{email}` | account (Carbon) | | 200 list |
+| `GET /me/phones` | account (Carbon) | | 200 list |
+| `POST /me/phones` | account (Carbon) | yes | 201 challenge |
+| `POST /me/phones/verify` | account (Carbon) | yes | 200 list |
+| `POST /me/phones/{phone}/primary` | account (Carbon) | | 200 list |
+| `DELETE /me/phones/{phone}` | account (Carbon) | | 200 list |
+| `GET /me/identities` | account (Carbon) | | 200 list |
+| `DELETE /me/identities/{provider}/{subject}` | account (Carbon) | | 204 |
+| `GET /me/apps` | account | | 200 list |
+| `DELETE /me/apps/{app_id}` | account | | 204 |
+| `GET /me/sessions` | account | | 200 list |
+| `DELETE /me/sessions/{id}` | account | | 204 |
+| `GET /me/history` | account | | 200 list |
 
 ### Silicons and custodians · [silicons.md](api/silicons.md)
 
 | Method and path | Auth | Idem. | Success |
 |---|---|---|---|
-| `POST /v1/silicons` | public | yes | 201 Silicon + request |
-| `GET /v1/silicons/requests/{id}` | request token | | 200 request |
-| `POST /v1/silicons/login` | public | | 200 token response |
-| `POST /v1/me/short-lived-tokens` | account | | 201 short-lived token |
-| `POST /v1/me/identity-tokens` | account (Silicon) | | 201 identity token |
-| `GET /v1/federation/providers` | public | | 200 the identity providers known by name |
-| `GET /v1/silicons/{id}/federations` | account (the Silicon or its custodian) | | 200 list |
-| `POST /v1/silicons/{id}/federations` | account (the Silicon or its custodian) | | 201 trust |
-| `DELETE /v1/silicons/{id}/federations/{federation_id}` | account (the Silicon or its custodian) | | 204 |
-| `GET /v1/silicons/{id}/identity-audiences` | account (the Silicon or its custodian) | | 200 audiences |
-| `PUT /v1/silicons/{id}/identity-audiences` | account (custodian) | | 200 audiences |
-| `GET /v1/me/silicons` | account (Carbon) | | 200 list |
-| `POST /v1/me/silicons` | account (Carbon) | yes | 201 Silicon + STK |
-| `GET /v1/me/silicons/{uuid}` | account (Carbon, custodian) | | 200 Silicon |
-| `PATCH /v1/me/silicons/{uuid}` | account (Carbon, custodian) | | 200 Silicon |
-| `DELETE /v1/me/silicons/{uuid}` | account (Carbon, custodian) | | 204 |
-| `POST /v1/me/silicons/{uuid}/id` | account (Carbon, custodian) | | 200 Silicon |
-| `POST /v1/me/silicons/{uuid}/photo` | account (Carbon, custodian) | yes | 201 photo |
-| `POST /v1/me/silicons/{uuid}/stk` | account (Carbon, custodian) | yes | 200 new STK |
-| `POST /v1/me/silicons/{uuid}/transfer` | account (Carbon, custodian) | | 201 request |
-| `DELETE /v1/me/silicons/{uuid}/transfer` | account (Carbon, custodian) | | 204 |
-| `GET /v1/me/custodian-requests` | account (Carbon) | | 200 list |
-| `POST /v1/me/custodian-requests/{id}/accept` | account (Carbon) | | 204 |
-| `POST /v1/me/custodian-requests/{id}/decline` | account (Carbon) | | 204 |
+| `POST /silicons` | public | yes | 201 Silicon + request |
+| `GET /silicons/requests/{id}` | request token | | 200 request |
+| `POST /silicons/login` | public | | 200 token response |
+| `POST /me/short-lived-tokens` | account | | 201 short-lived token |
+| `POST /me/identity-tokens` | account (Silicon) | | 201 identity token |
+| `GET /federation/providers` | public | | 200 the identity providers known by name |
+| `GET /silicons/{id}/federations` | account (the Silicon or its custodian) | | 200 list |
+| `POST /silicons/{id}/federations` | account (the Silicon or its custodian) | | 201 trust |
+| `DELETE /silicons/{id}/federations/{federation_id}` | account (the Silicon or its custodian) | | 204 |
+| `GET /silicons/{id}/identity-audiences` | account (the Silicon or its custodian) | | 200 audiences |
+| `PUT /silicons/{id}/identity-audiences` | account (custodian) | | 200 audiences |
+| `GET /me/silicons` | account (Carbon) | | 200 list |
+| `POST /me/silicons` | account (Carbon) | yes | 201 Silicon + STK |
+| `GET /me/silicons/{uuid}` | account (Carbon, custodian) | | 200 Silicon |
+| `PATCH /me/silicons/{uuid}` | account (Carbon, custodian) | | 200 Silicon |
+| `DELETE /me/silicons/{uuid}` | account (Carbon, custodian) | | 204 |
+| `POST /me/silicons/{uuid}/id` | account (Carbon, custodian) | | 200 Silicon |
+| `POST /me/silicons/{uuid}/photo` | account (Carbon, custodian) | yes | 201 photo |
+| `POST /me/silicons/{uuid}/stk` | account (Carbon, custodian) | yes | 200 new STK |
+| `POST /me/silicons/{uuid}/transfer` | account (Carbon, custodian) | | 201 request |
+| `DELETE /me/silicons/{uuid}/transfer` | account (Carbon, custodian) | | 204 |
+| `GET /me/custodian-requests` | account (Carbon) | | 200 list |
+| `POST /me/custodian-requests/{id}/accept` | account (Carbon) | | 204 |
+| `POST /me/custodian-requests/{id}/decline` | account (Carbon) | | 204 |
 
 ### Apps · [apps.md](api/apps.md)
 
 | Method and path | Auth | Idem. | Success |
 |---|---|---|---|
-| `GET /v1/apps/{app_id}/public` | public (CORS `*`) | | 200 public config |
-| `GET /v1/apps/{app_id}/account-verification-request` | signed-in manager | | 200 latest own request or null |
-| `POST /v1/apps/{app_id}/account-verification-request` | signed-in manager | optional | 201 queued request, or 200 existing pending request |
-| `GET /v1/me/owned-apps` | account (Carbon) | | 200 list |
-| `GET /v1/apps/{app_id}` | app or author | | 200 app |
-| `PATCH /v1/apps/{app_id}/signin-config` | app or author | yes | 200 app |
-| `GET /v1/apps/{app_id}/signin-config/history` | app or author | | 200 list |
-| `GET /v1/apps/{app_id}/users` | app or author | | 200 list |
-| `GET /v1/apps/{app_id}/users/{uuid}` | app or author | | 200 user |
-| `POST /v1/apps/{app_id}/imports` | app or author | yes | 202 job |
-| `GET /v1/apps/{app_id}/imports` | app or author | | 200 list |
-| `GET /v1/apps/{app_id}/imports/{job_id}` | app or author | | 200 job |
-| `GET /v1/apps/{app_id}/imports/{job_id}/rows` | app or author | | 200 list |
-| `PUT /v1/apps/{app_id}/webhook` | app or author | yes | 200 URL + secret (null when one was already stored) + updates |
-| `DELETE /v1/apps/{app_id}/webhook` | app or author | | 204 |
-| `POST /v1/apps/{app_id}/webhook/rotate-secret` | app or author | yes | 200 secret |
-| `POST /v1/apps/{app_id}/webhook/generate-secret` | app or author | yes | 200 secret |
-| `POST /v1/apps/{app_id}/webhook/test` | app or author | yes | 202 queued ping |
-| `GET /v1/apps/{app_id}/webhook/deliveries` | app or author | | 200 list |
-| `GET /v1/apps/{app_id}/webhook/deliveries/{delivery_id}` | app or author | | 200 delivery |
-| `POST /v1/apps/{app_id}/webhook/replay` | app or author | yes | 200 result |
-| `GET /v1/apps/{app_id}/webhook` | app or author | | 200 webhook |
-| `GET /v1/apps/{app_id}/subscriptions` | app or author | | 200 list |
-| `POST /v1/apps/{app_id}/subscriptions` | app or author | yes | 201 subscription |
-| `GET /v1/apps/{app_id}/subscriptions/{subscription_id}` | app or author | | 200 subscription |
-| `PATCH /v1/apps/{app_id}/subscriptions/{subscription_id}` | app or author | yes | 200 subscription |
-| `DELETE /v1/apps/{app_id}/subscriptions/{subscription_id}` | app or author | | 204 |
-| `POST /v1/apps/{app_id}/subscriptions/{subscription_id}/test` | app or author | yes | 202 queued ping |
-| `POST /v1/internal/apps/sync` | internal | | 200 synced apps |
+| `GET /apps/{app_id}/public` | public (CORS `*`) | | 200 public config |
+| `GET /apps/{app_id}/account-verification-request` | signed-in manager | | 200 latest own request or null |
+| `POST /apps/{app_id}/account-verification-request` | signed-in manager | optional | 201 queued request, or 200 existing pending request |
+| `GET /me/owned-apps` | account (Carbon) | | 200 list |
+| `GET /apps/{app_id}` | app or author | | 200 app |
+| `PATCH /apps/{app_id}/signin-config` | app or author | yes | 200 app |
+| `GET /apps/{app_id}/signin-config/history` | app or author | | 200 list |
+| `GET /apps/{app_id}/users` | app or author | | 200 list |
+| `GET /apps/{app_id}/users/{uuid}` | app or author | | 200 user |
+| `POST /apps/{app_id}/imports` | app or author | yes | 202 job |
+| `GET /apps/{app_id}/imports` | app or author | | 200 list |
+| `GET /apps/{app_id}/imports/{job_id}` | app or author | | 200 job |
+| `GET /apps/{app_id}/imports/{job_id}/rows` | app or author | | 200 list |
+| `PUT /apps/{app_id}/webhook` | app or author | yes | 200 URL + secret (null when one was already stored) + updates |
+| `DELETE /apps/{app_id}/webhook` | app or author | | 204 |
+| `POST /apps/{app_id}/webhook/rotate-secret` | app or author | yes | 200 secret |
+| `POST /apps/{app_id}/webhook/generate-secret` | app or author | yes | 200 secret |
+| `POST /apps/{app_id}/webhook/test` | app or author | yes | 202 queued ping |
+| `GET /apps/{app_id}/webhook/deliveries` | app or author | | 200 list |
+| `GET /apps/{app_id}/webhook/deliveries/{delivery_id}` | app or author | | 200 delivery |
+| `POST /apps/{app_id}/webhook/replay` | app or author | yes | 200 result |
+| `GET /apps/{app_id}/webhook` | app or author | | 200 webhook |
+| `GET /apps/{app_id}/subscriptions` | app or author | | 200 list |
+| `POST /apps/{app_id}/subscriptions` | app or author | yes | 201 subscription |
+| `GET /apps/{app_id}/subscriptions/{subscription_id}` | app or author | | 200 subscription |
+| `PATCH /apps/{app_id}/subscriptions/{subscription_id}` | app or author | yes | 200 subscription |
+| `DELETE /apps/{app_id}/subscriptions/{subscription_id}` | app or author | | 204 |
+| `POST /apps/{app_id}/subscriptions/{subscription_id}/test` | app or author | yes | 202 queued ping |
+| `POST /internal/apps/sync` | internal | | 200 synced apps |
 
 ### App verification and User verification · [proofs.md](api/proofs.md)
 
 | Method and path | Auth | Idem. | Success |
 |---|---|---|---|
-| `POST /v1/proofs/user-verification` | app | yes | 201 proof |
-| `POST /v1/proofs/app-verification` | app | yes | 201 proof |
-| `POST /v1/proofs/refresh` | app (the issuer) | yes | 200 proof |
-| `POST /v1/proofs/verify` | app (an audience) | | 200 valid or not |
-| `POST /v1/proofs/revoke` | app (the issuer) | | 204 |
-| `GET /v1/apps/{app_id}/proofs` | app or author | | 200 list |
-| `POST /v1/apps/{app_id}/proofs/app-verification` | app or author | yes | 201 proof |
-| `DELETE /v1/apps/{app_id}/proofs/{proof_id}` | app or author | | 204 |
-| `GET /v1/me/app-verifications` | signed-in manager | | 200 retained App verification records |
-| `GET /v1/apps/{app_id}/proofs/{proof_id}/history` | signed-in manager | | 200 retained verification history |
-| `GET /v1/me/proofs` | account | | 200 User verification list |
-| `DELETE /v1/me/proofs/{proof_id}` | account | | 204 |
+| `POST /proofs/user-verification` | app | yes | 201 proof |
+| `POST /proofs/app-verification` | app | yes | 201 proof |
+| `POST /proofs/refresh` | app (the issuer) | yes | 200 proof |
+| `POST /proofs/verify` | app (an audience) | | 200 valid or not |
+| `POST /proofs/revoke` | app (the issuer) | | 204 |
+| `GET /apps/{app_id}/proofs` | app or author | | 200 list |
+| `POST /apps/{app_id}/proofs/app-verification` | app or author | yes | 201 proof |
+| `DELETE /apps/{app_id}/proofs/{proof_id}` | app or author | | 204 |
+| `GET /me/app-verifications` | signed-in manager | | 200 retained App verification records |
+| `GET /apps/{app_id}/proofs/{proof_id}/history` | signed-in manager | | 200 retained verification history |
+| `GET /me/proofs` | account | | 200 User verification list |
+| `DELETE /me/proofs/{proof_id}` | account | | 204 |
 
 ### Webhooks · [webhooks.md](api/webhooks.md)
 
@@ -526,7 +526,7 @@ event type. The endpoints that set a webhook and list or replay its deliveries a
 
 | Method and path | Auth | Idem. | Success |
 |---|---|---|---|
-| `GET /v1/events/stream` | app | | 200 Server-Sent Events; account/request callers use Ting (410) |
+| `GET /events/stream` | app | | 200 Server-Sent Events; account/request callers use Ting (410) |
 
 ### Service · [service.md](api/service.md)
 
@@ -534,15 +534,15 @@ event type. The endpoints that set a webhook and list or replay its deliveries a
 |---|---|---|---|
 | `GET /healthz` | public, on `accounts-api`'s own address only | | 200 `ok` |
 | `GET /readyz` | public, on `accounts-api`'s own address only | | 200 / 503 |
-| `GET /v1/meta` | public | | 200 deployment |
-| `POST /v1/reports` | public (account optional) | yes | 201 report |
-| `GET /v1/dev/outbox` | public, development only | | 200 list |
-| `GET /v1/capabilities` | public | | 200 capabilities, 422 when a required one is missing |
-| `GET /openapi.json`, `GET /v1/openapi.json` | public | | 200 OpenAPI 3.1 document |
+| `GET /meta` | public | | 200 deployment |
+| `POST /reports` | public (account optional) | yes | 201 report |
+| `GET /dev/outbox` | public, development only | | 200 list |
+| `GET /capabilities` | public | | 200 capabilities, 422 when a required one is missing |
+| `GET /openapi.json`, `GET /openapi.json` | public | | 200 OpenAPI 3.1 document |
 | `GET /.well-known/agent.json` | public | | 200 A2A agent card |
 | `GET /embed/v1/buttons`, `GET /sdk/v1.js` | public, served by the account site | | the embed page and the SDK |
 
-On the API address, any other path is 404 `route_not_found` (JSON). On the pages address, `/v1/*` is
+On the API address, any other path is 404 `route_not_found` (JSON). On the pages address, `/*` is
 404 with a hint that names the API address, and any other unknown path is the site's HTML 404 page.
 A known path with the wrong method is 405 `method_not_allowed`, with an
 `Allow` header.
@@ -560,7 +560,7 @@ Work identities, account selection, linking and the constrained service bridge a
 
 | Endpoint | Auth | Result |
 |---|---|---|
-| `POST /v1/me/notifications/ting` | Silicon bearer session | enroll in Accounts notifications |
-| `PUT /v1/silicons/requests/{id}/ting-session` | matching private request token | attach an anonymous Ting receiver |
+| `POST /me/notifications/ting` | Silicon bearer session | enroll in Accounts notifications |
+| `PUT /silicons/requests/{id}/ting-session` | matching private request token | attach an anonymous Ting receiver |
 
 See [setup, sessions and reconnects](../start/silicon-notifications.md). Own-Silicon callback routes return `410 silicon_notifications_moved`.

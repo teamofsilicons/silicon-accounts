@@ -35,7 +35,7 @@ async fn with_local_ting() -> (TestContext, JoinHandle<std::io::Result<()>>) {
         .expect("listener");
     let mut settings = test_settings();
     settings.ting_url = format!("http://{}", listener.local_addr().expect("addr"));
-    let ting = Router::new().route("/v1/tings", post(|| async { StatusCode::CREATED }));
+    let ting = Router::new().route("/tings", post(|| async { StatusCode::CREATED }));
     let server = tokio::spawn(async move { axum::serve(listener, ting).await });
     (org_context(settings).await, server)
 }
@@ -56,7 +56,7 @@ async fn linked_account_notifications_go_to_the_configured_ting() {
     let r = call(
         &ctx,
         Req::post(&format!(
-            "/v1/internal/organizations/testorg/accounts/{}/notify-linked",
+            "/internal/organizations/testorg/accounts/{}/notify-linked",
             work.uuid
         ))
         .basic(organizations::APP_ID, SECRET)
@@ -76,7 +76,7 @@ async fn an_invitation_to_an_unknown_organization_is_not_found() {
     let ctx = org_context(test_settings()).await;
     let r = call(
         &ctx,
-        Req::post("/v1/internal/organizations/nobody/invitations")
+        Req::post("/internal/organizations/nobody/invitations")
             .basic(organizations::APP_ID, SECRET)
             .json(json!({
                 "invite_id": "inv1",
@@ -101,7 +101,7 @@ async fn invitation_notifications_go_to_the_configured_ting() {
         .expect("invitation");
     let r = call(
         &ctx,
-        Req::post("/v1/internal/organizations/testorg/invitations/inv1/notify")
+        Req::post("/internal/organizations/testorg/invitations/inv1/notify")
             .basic(organizations::APP_ID, SECRET)
             .json(json!({
                 "proof_token": "proof",
@@ -120,7 +120,7 @@ async fn system_mail_goes_only_to_the_configured_report_recipients() {
     settings.report_recipients = vec!["ops@example.com".into()];
     let ctx = org_context(settings).await;
     let send = |to: &str| {
-        Req::post("/v1/internal/organizations/system/mail")
+        Req::post("/internal/organizations/system/mail")
             .basic(organizations::APP_ID, SECRET)
             .json(json!({
                 "kind": "bug_report",

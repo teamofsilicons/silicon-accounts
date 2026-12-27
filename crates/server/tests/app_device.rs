@@ -17,7 +17,7 @@ async fn send(ctx: &TestContext, req: Req) -> Resp {
 async fn configure(ctx: &TestContext, app: &App, secret: &str, patch: Value) {
     let r = send(
         ctx,
-        Req::patch(&format!("/v1/apps/{}/signin-config", app.app_id))
+        Req::patch(&format!("/apps/{}/signin-config", app.app_id))
             .basic(&app.app_id, secret)
             .json(patch),
     )
@@ -26,7 +26,7 @@ async fn configure(ctx: &TestContext, app: &App, secret: &str, patch: Value) {
 }
 
 async fn start(ctx: &TestContext, body: Value) -> Resp {
-    send(ctx, Req::post("/v1/device/authorize").json(body)).await
+    send(ctx, Req::post("/device/authorize").json(body)).await
 }
 
 /// Polls as the public client `client_id` (no secret), past the 5-second interval.
@@ -35,7 +35,7 @@ async fn poll(ctx: &TestContext, client_id: &str, device_code: &str) -> Resp {
         .await;
     send(
         ctx,
-        Req::post("/v1/oauth/token").form(&[
+        Req::post("/oauth/token").form(&[
             ("grant_type", DEVICE_GRANT),
             ("device_code", device_code),
             ("client_id", client_id),
@@ -84,7 +84,7 @@ async fn an_apps_cli_signs_a_carbon_in_with_a_code() {
     // The approval page sees the app and what it will share.
     let r = send(
         &ctx,
-        site(&ctx, Req::get(&format!("/v1/device/{user_code}")), &cookie),
+        site(&ctx, Req::get(&format!("/device/{user_code}")), &cookie),
     )
     .await;
     assert_eq!(r.status, 200, "{}", r.json);
@@ -101,7 +101,7 @@ async fn an_apps_cli_signs_a_carbon_in_with_a_code() {
         &ctx,
         site(
             &ctx,
-            Req::post(&format!("/v1/device/{user_code}/approve")),
+            Req::post(&format!("/device/{user_code}/approve")),
             &cookie,
         ),
     )
@@ -153,7 +153,7 @@ async fn an_apps_cli_signs_a_carbon_in_with_a_code() {
     // The public tool refreshes with its client_id alone, and may not do what needs a secret.
     let r = send(
         &ctx,
-        Req::post("/v1/oauth/token").form(&[
+        Req::post("/oauth/token").form(&[
             ("grant_type", "refresh_token"),
             ("refresh_token", &refresh),
             ("client_id", &app.app_id),
@@ -163,7 +163,7 @@ async fn an_apps_cli_signs_a_carbon_in_with_a_code() {
     assert_eq!(r.status, 200, "{}", r.json);
     let r = send(
         &ctx,
-        Req::post("/v1/oauth/token").form(&[
+        Req::post("/oauth/token").form(&[
             ("grant_type", "slt"),
             ("slt", "slt_x"),
             ("client_id", &app.app_id),
@@ -173,7 +173,7 @@ async fn an_apps_cli_signs_a_carbon_in_with_a_code() {
     assert_eq!(r.json["error"], "unauthorized_client", "{}", r.json);
     let r = send(
         &ctx,
-        Req::post("/v1/oauth/introspect").form(&[("token", &access), ("client_id", &app.app_id)]),
+        Req::post("/oauth/introspect").form(&[("token", &access), ("client_id", &app.app_id)]),
     )
     .await;
     assert_eq!(r.json["error"], "invalid_client", "{}", r.json);
@@ -185,7 +185,7 @@ async fn an_apps_cli_signs_a_carbon_in_with_a_code() {
         .to_string();
     let r = send(
         &ctx,
-        Req::post("/v1/oauth/token")
+        Req::post("/oauth/token")
             .basic(&app.app_id, &secret)
             .form(&[("grant_type", DEVICE_GRANT), ("device_code", &device_code)]),
     )
@@ -208,7 +208,7 @@ async fn device_sign_ins_follow_the_apps_rules() {
     );
     let r = send(
         &ctx,
-        Req::post("/v1/oauth/token").form(&[
+        Req::post("/oauth/token").form(&[
             ("grant_type", DEVICE_GRANT),
             ("device_code", "sad_x"),
             ("client_id", &off.app_id),
@@ -222,7 +222,7 @@ async fn device_sign_ins_follow_the_apps_rules() {
     );
     let r = send(
         &ctx,
-        Req::post("/v1/device/authorize")
+        Req::post("/device/authorize")
             .basic(&off.app_id, "sa_app_wrong")
             .json(json!({})),
     )
@@ -256,7 +256,7 @@ async fn device_sign_ins_follow_the_apps_rules() {
         &ctx,
         site(
             &ctx,
-            Req::post(&format!("/v1/device/{user_code}/approve")),
+            Req::post(&format!("/device/{user_code}/approve")),
             &cookie,
         ),
     )
@@ -283,7 +283,7 @@ async fn device_sign_ins_follow_the_apps_rules() {
         &ctx,
         site(
             &ctx,
-            Req::post(&format!("/v1/device/{user_code}/approve")),
+            Req::post(&format!("/device/{user_code}/approve")),
             &phone_cookie,
         ),
     )
@@ -312,7 +312,7 @@ async fn device_sign_ins_follow_the_apps_rules() {
         &ctx,
         site(
             &ctx,
-            Req::post(&format!("/v1/device/{user_code}/approve")),
+            Req::post(&format!("/device/{user_code}/approve")),
             &student_cookie,
         ),
     )
@@ -337,7 +337,7 @@ async fn device_sign_ins_follow_the_apps_rules() {
         &ctx,
         site(
             &ctx,
-            Req::post(&format!("/v1/device/{user_code}/approve")),
+            Req::post(&format!("/device/{user_code}/approve")),
             &student_cookie,
         ),
     )
@@ -354,7 +354,7 @@ async fn device_sign_ins_follow_the_apps_rules() {
         &ctx,
         site(
             &ctx,
-            Req::post(&format!("/v1/device/{user_code}/deny")),
+            Req::post(&format!("/device/{user_code}/deny")),
             &student_cookie,
         ),
     )
@@ -371,7 +371,7 @@ async fn device_sign_ins_follow_the_apps_rules() {
         &ctx,
         site(
             &ctx,
-            Req::post(&format!("/v1/device/{user_code}/approve")),
+            Req::post(&format!("/device/{user_code}/approve")),
             &student_cookie,
         ),
     )
@@ -426,7 +426,7 @@ async fn public_clients_redeem_codes_only_with_pkce() {
             form.push(("code_verifier".into(), v.into()));
         }
         let pairs: Vec<(&str, &str)> = form.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
-        Req::post("/v1/oauth/token").form(&pairs)
+        Req::post("/oauth/token").form(&pairs)
     };
 
     // Without public_client the secret is required.

@@ -9,9 +9,9 @@
 //! - [`CarbonAuth`] / [`SiliconAuth`]: [`AccountAuth`] restricted by kind.
 //! - [`AppAuth`]: `Authorization: Basic base64(app_id:app_secret)`, verified against the stored
 //!   app on every request.
-//! - [`authenticate_client`]: client authentication for `/v1/oauth/*` (Basic or body fields,
+//! - [`authenticate_client`]: client authentication for `/oauth/*` (Basic or body fields,
 //!   plus the public first-party clients `silicon-accounts` and `developer`), with RFC 6749 errors.
-//! - [`AppOrOwner`]: for `/v1/apps/{app_id}/…` — the app's own credentials or an accepted
+//! - [`AppOrOwner`]: for `/apps/{app_id}/…` — the app's own credentials or an accepted
 //!   Carbon/Silicon author's session. Silicon Apps access tokens are accepted only on
 //!   these author routes, with a live membership in the Apps application.
 //!
@@ -19,15 +19,15 @@
 //!
 //! developers.teamofsilicons.com signs Carbons in as the first-party public client `developer`.
 //! Its access tokens act for the Carbon they belong to on exactly these routes
-//! ([`developer_audience_allowed`]): `GET /v1/me`, `GET /v1/session`, `GET /v1/me/owned-apps`,
-//! `GET /v1/me/app-verifications`, `GET /v1/apps/{app_id}/proofs/{proof_id}/history`,
-//! GET and POST `/v1/apps/{app_id}/account-verification-request`, and every owner route of an app ([`AppOrOwner`]: `/v1/apps/{app_id}/…` — details, sign-in
+//! ([`developer_audience_allowed`]): `GET /me`, `GET /session`, `GET /me/owned-apps`,
+//! `GET /me/app-verifications`, `GET /apps/{app_id}/proofs/{proof_id}/history`,
+//! GET and POST `/apps/{app_id}/account-verification-request`, and every owner route of an app ([`AppOrOwner`]: `/apps/{app_id}/…` — details, sign-in
 //! setup and its history, user base, imports, webhook and deliveries, proofs). Everywhere else
 //! they are refused with 401 `token_wrong_audience`, so a leaked developer-platform token can't
 //! change the account itself (ids, emails, Silicons, STKs, sessions, apps signed into).
 //! The two verification-history reads use first-party account authentication and then the
 //! same owner-or-accepted-author check; app credentials and Apps-scoped tokens cannot use them.
-//! `GET/POST /v1/apps/{app_id}/account-verification-request` also accepts first-party developer
+//! `GET/POST /apps/{app_id}/account-verification-request` also accepts first-party developer
 //! tokens, for that account's manual request after the same current app-management check.
 
 use axum::extract::{
@@ -107,12 +107,12 @@ fn unauthenticated() -> ApiError {
 /// Read-only identity and managed verification routes a developer token may use (GET/HEAD). The
 /// owner routes of apps accept it through [`AppOrOwner`].
 pub const DEVELOPER_READ_ROUTES: &[&str] = &[
-    "/v1/me",
-    "/v1/session",
-    "/v1/me/owned-apps",
-    "/v1/me/app-verifications",
-    "/v1/apps/{app_id}/proofs/{proof_id}/history",
-    "/v1/apps/{app_id}/account-verification-request",
+    "/me",
+    "/session",
+    "/me/owned-apps",
+    "/me/app-verifications",
+    "/apps/{app_id}/proofs/{proof_id}/history",
+    "/apps/{app_id}/account-verification-request",
 ];
 
 /// True when an access token issued to the developer platform (`aud = developer`) may act on
@@ -124,7 +124,7 @@ pub fn developer_audience_allowed(parts: &Parts) -> bool {
         && parts
             .extensions
             .get::<MatchedPath>()
-            .is_some_and(|p| p.as_str() == "/v1/apps/{app_id}/account-verification-request")
+            .is_some_and(|p| p.as_str() == "/apps/{app_id}/account-verification-request")
     {
         return true;
     }
@@ -147,7 +147,7 @@ fn wrong_audience(parts: &Parts, aud: &str, developer_allowed: bool) -> ApiError
         return ApiError::unauthenticated(
             "token_wrong_audience",
             format!(
-                "This access token was issued to the developer platform (aud '{}'), which may only read the signed-in account (GET /v1/me, GET /v1/session), list its managed apps and App verifications (GET /v1/me/owned-apps, GET /v1/me/app-verifications) and manage those apps (/v1/apps/{{app_id}}/…); it can't be used for {} {route}.",
+                "This access token was issued to the developer platform (aud '{}'), which may only read the signed-in account (GET /me, GET /session), list its managed apps and App verifications (GET /me/owned-apps, GET /me/app-verifications) and manage those apps (/apps/{{app_id}}/…); it can't be used for {} {route}.",
                 crate::DEVELOPER_APP_ID,
                 parts.method
             ),
@@ -211,7 +211,7 @@ async fn resolve(
                 && parts
                     .extensions
                     .get::<MatchedPath>()
-                    .is_some_and(|p| p.as_str().starts_with("/v1/apps/"));
+                    .is_some_and(|p| p.as_str().starts_with("/apps/"));
             if apps_owner_route {
                 let active: bool = sqlx::query_scalar("select exists(select 1 from memberships m join apps a on a.app_id=m.app_id where m.app_id='silicon-apps' and m.account_uuid=$1 and m.status='active' and a.status='active')")
                     .bind(&v.account.uuid).fetch_one(&mut *conn).await?;
@@ -349,7 +349,7 @@ where
                 "carbon_only",
                 format!("This endpoint is for Carbons, but you are signed in as the Silicon {}.", auth.account.display_id()),
             )
-            .hint("A Silicon manages itself through /v1/me; its custodian manages it through /v1/me/silicons."));
+            .hint("A Silicon manages itself through /me; its custodian manages it through /me/silicons."));
         }
         Ok(CarbonAuth(auth))
     }
@@ -383,7 +383,7 @@ where
                     auth.account.display_id()
                 ),
             )
-            .hint("Custodians manage their Silicons through /v1/me/silicons/{uuid}."));
+            .hint("Custodians manage their Silicons through /me/silicons/{uuid}."));
         }
         Ok(SiliconAuth(auth))
     }
@@ -463,7 +463,7 @@ where
     }
 }
 
-/// A client authenticated at `/v1/oauth/*`.
+/// A client authenticated at `/oauth/*`.
 #[derive(Debug, Clone)]
 pub struct ClientAuth {
     pub app: App,
@@ -565,7 +565,7 @@ pub enum AppActor {
     Owner(Box<Account>),
 }
 
-/// The app of a `/v1/apps/{app_id}/…` route, authorized by its own credentials or by its owner.
+/// The app of a `/apps/{app_id}/…` route, authorized by its own credentials or by its owner.
 #[derive(Debug, Clone)]
 pub struct AppOrOwner {
     pub app: App,
@@ -627,7 +627,7 @@ where
                         "app_mismatch",
                         format!("These credentials belong to the app '{}', but this URL is about the app '{app_id}'.", app.app_id),
                     )
-                    .hint(format!("Call /v1/apps/{}/… with these credentials, or use the credentials of '{app_id}'.", app.app_id)));
+                    .hint(format!("Call /apps/{}/… with these credentials, or use the credentials of '{app_id}'.", app.app_id)));
                 }
                 Ok(AppOrOwner {
                     app,

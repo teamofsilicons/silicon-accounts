@@ -127,9 +127,9 @@ export function asApp<T = unknown>(ctx: Ctx, appId: string, path: string, init: 
   return api<T>(ctx, path, { ...init, direct: true, headers });
 }
 
-/** POST /v1/oauth/token as a form, straight at accounts-api. */
+/** POST /oauth/token as a form, straight at accounts-api. */
 export function tokenCall<T = Record<string, unknown>>(ctx: Ctx, form: Record<string, string>): Promise<JsonAnswer<T>> {
-  return api<T>(ctx, "/v1/oauth/token", { method: "POST", direct: true, headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(form).toString() });
+  return api<T>(ctx, "/oauth/token", { method: "POST", direct: true, headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(form).toString() });
 }
 
 /** The API's error shape. */
@@ -176,7 +176,7 @@ export interface FlowStep {
   layout: string | null;
 }
 
-/** The sign-in setup as GET /v1/apps/{app_id} shows it (secrets masked to `client_secret_set` / `private_key_set`). */
+/** The sign-in setup as GET /apps/{app_id} shows it (secrets masked to `client_secret_set` / `private_key_set`). */
 export interface SigninConfigView {
   methods: Record<"email" | "phone" | "google" | "apple", boolean>;
   method_order: string[];
@@ -208,16 +208,16 @@ export interface AppDetailView {
   [key: string]: unknown;
 }
 
-/** GET /v1/apps/{app_id} as the app itself. */
+/** GET /apps/{app_id} as the app itself. */
 export async function appDetail(ctx: Ctx, appId: string): Promise<AppDetailView> {
-  const answer = await asApp<AppDetailView>(ctx, appId, `/v1/apps/${appId}`);
-  if (answer.status !== 200) throw new Error(`GET /v1/apps/${appId} answered ${answer.status}: ${JSON.stringify(answer.body).slice(0, 300)}`);
+  const answer = await asApp<AppDetailView>(ctx, appId, `/apps/${appId}`);
+  if (answer.status !== 200) throw new Error(`GET /apps/${appId} answered ${answer.status}: ${JSON.stringify(answer.body).slice(0, 300)}`);
   return answer.body;
 }
 
-/** PATCH /v1/apps/{app_id}/signin-config as the app itself (one Idempotency-Key per call). */
+/** PATCH /apps/{app_id}/signin-config as the app itself (one Idempotency-Key per call). */
 export function patchConfig(ctx: Ctx, appId: string, patch: Record<string, unknown>): Promise<JsonAnswer<AppDetailView>> {
-  return asApp<AppDetailView>(ctx, appId, `/v1/apps/${appId}/signin-config`, { method: "PATCH", json: patch, headers: { "idempotency-key": `ds-${Date.now()}-${tag()}` } });
+  return asApp<AppDetailView>(ctx, appId, `/apps/${appId}/signin-config`, { method: "PATCH", json: patch, headers: { "idempotency-key": `ds-${Date.now()}-${tag()}` } });
 }
 
 /**

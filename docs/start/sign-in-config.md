@@ -83,7 +83,7 @@ authors come from Silicon Apps, so they aren't part of this setup.
 ## 1. Read the current setup
 
 ```sh
-curl -s -u "$APP_ID:$APP_SECRET" "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$APP_ID"
+curl -s -u "$APP_ID:$APP_SECRET" "$SILICON_ACCOUNTS_BACKEND_URL/apps/$APP_ID"
 ```
 
 ```json
@@ -141,7 +141,7 @@ curl -s -X PATCH -u "$APP_ID:$APP_SECRET" \
   -H 'Content-Type: application/json' \
   -H 'Idempotency-Key: remind-signin-2' \
   -d '{"expected_version": 2, "methods": {"apple": true}, "optional_fields": ["timezone", "dob"]}' \
-  "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$APP_ID/signin-config"
+  "$SILICON_ACCOUNTS_BACKEND_URL/apps/$APP_ID/signin-config"
 ```
 
 You get the whole app back, as in step 1, with the new `config_version`. Here is how a patch
@@ -182,13 +182,13 @@ changed the setup since you read it, nothing is applied:
   "error": {
     "code": "config_version_conflict",
     "message": "The sign-in config of 'remind' is at version 2, but this change was made against version 1; someone else changed it in between.",
-    "hint": "GET /v1/apps/{app_id} for the current config and config_version, re-apply your change, and send it again.",
+    "hint": "GET /apps/{app_id} for the current config and config_version, re-apply your change, and send it again.",
     "details": {"current_version": 2, "expected_version": 1}
   }
 }
 ```
 
-That's a `409`. Read the setup again (`GET /v1/apps/remind`, or `silicon-accounts app config get`;
+That's a `409`. Read the setup again (`GET /apps/remind`, or `silicon-accounts app config get`;
 the hint prints `{app_id}` literally today, which is a known bug), re-apply your change to it, and
 send it with the new version. Without `expected_version`, the last writer wins.
 
@@ -265,7 +265,7 @@ those, and the next answer lists everything else.
 - `google`, `apple`: Sign in with Google or Apple. The provider's verified email signs the
   Carbon in to the account that has it, or starts a new one.
 
-The public view of your setup (`GET /v1/apps/{app_id}/public`, no credentials needed) lists the
+The public view of your setup (`GET /apps/{app_id}/public`, no credentials needed) lists the
 methods that will really show, in order. It leaves Google or Apple out when they can't work:
 managed mode on a deployment without managed credentials, or bring-your-own without a client id
 or Services ID. Silicons never use these methods. They sign in with their si:id and STK and hand
@@ -333,7 +333,7 @@ These are the sites that may show your sign-in in an iframe. They become the emb
 `frame-ancestors`, so a browser refuses to show `/embed/v1/buttons` (yours, or the SDK's
 `mountFrame`) on any other site. An origin is just `scheme://host[:port]`: `https`, or `http` on
 `localhost`/`127.0.0.1`/`[::1]`, with no path (we remove a trailing `/`). The list is public, in
-`GET /v1/apps/{app_id}/public`, because the browser needs it.
+`GET /apps/{app_id}/public`, because the browser needs it.
 
 It limits framing and nothing else. The [snippet](sdk.md)'s own buttons work on any page, listed
 or not, because they are that page's own elements, drawn from your public config (which any
@@ -503,7 +503,7 @@ VERSION  BY      AT                    CHANGES
 1        system  2026-10-07T02:28:23Z
 ```
 
-`GET /v1/apps/{app_id}/signin-config/history` gives you every change, newest first:
+`GET /apps/{app_id}/signin-config/history` gives you every change, newest first:
 
 ```json
 {
@@ -551,9 +551,9 @@ const base = process.env.SILICON_ACCOUNTS_BACKEND_URL ?? "https://backend.accoun
 const appId = process.env.APP_ID!;
 const auth = "Basic " + Buffer.from(`${appId}:${process.env.APP_SECRET}`).toString("base64");
 
-const current = await (await fetch(`${base}/v1/apps/${appId}`, { headers: { Authorization: auth } })).json();
+const current = await (await fetch(`${base}/apps/${appId}`, { headers: { Authorization: auth } })).json();
 
-const res = await fetch(`${base}/v1/apps/${appId}/signin-config`, {
+const res = await fetch(`${base}/apps/${appId}/signin-config`, {
   method: "PATCH",
   headers: { Authorization: auth, "Content-Type": "application/json" },
   body: JSON.stringify({

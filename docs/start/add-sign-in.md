@@ -27,7 +27,7 @@ export ACCOUNTS_APP_SECRET=sa_app_briefcase_…    # your app secret: server sid
 
 # 1. Register where sign-ins may come back to. Arrays replace: send the whole list.
 curl -s -X PATCH -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" \
-  "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$ACCOUNTS_APP_ID/signin-config" \
+  "$SILICON_ACCOUNTS_BACKEND_URL/apps/$ACCOUNTS_APP_ID/signin-config" \
   -H 'Content-Type: application/json' \
   -d '{"redirect_uris": ["http://localhost:3000/callback"]}'
 
@@ -39,7 +39,7 @@ curl -s -X PATCH -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" \
 # 3. Exchange the code from your server (single use, 2 minutes).
 CODE=sac_KjpuMF137oQt0PoSfQ_fhS7IdoE64Cs600N9PcasFhc    # from ?code= on your redirect URI
 CODE_VERIFIER=E15DM7MQnflo3tekdOzGQsyGGg_PvzC7c4SEUNCivQI # the PKCE verifier kept for this sign-in
-curl -s -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" "$SILICON_ACCOUNTS_BACKEND_URL/v1/oauth/token" \
+curl -s -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" "$SILICON_ACCOUNTS_BACKEND_URL/oauth/token" \
   -d grant_type=authorization_code -d "code=$CODE" \
   -d redirect_uri=http://localhost:3000/callback -d "code_verifier=$CODE_VERIFIER"
 ```
@@ -152,7 +152,7 @@ silicon-accounts login --app briefcase      # run by the Silicon: prints slt_…
 Your server exchanges it like a code, with your app's credentials:
 
 ```sh
-curl -s -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" "$SILICON_ACCOUNTS_BACKEND_URL/v1/oauth/token" \
+curl -s -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" "$SILICON_ACCOUNTS_BACKEND_URL/oauth/token" \
   -d grant_type=urn:silicon:params:oauth:grant-type:slt \
   -d slt=slt_EU9dimsSJbNOiICVwz_631KjzBStkrX80nwoV-9pHWQ
 ```
@@ -204,14 +204,14 @@ secret, because a secret shipped inside a CLI isn't secret.
 Turn it on once, as the app or one of its authors:
 
 ```sh
-curl -s -X PATCH "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$APP_ID/signin-config" -u "$APP_ID:$APP_SECRET" \
+curl -s -X PATCH "$SILICON_ACCOUNTS_BACKEND_URL/apps/$APP_ID/signin-config" -u "$APP_ID:$APP_SECRET" \
   -H 'Content-Type: application/json' -d '{"device_flow": true}'
 ```
 
 Then your tool starts a sign-in with your `app_id` and nothing else, and shows the code:
 
 ```sh
-curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/device/authorize" \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/device/authorize" \
   -d client_id="$APP_ID" -d scope=email -d client_label="notes CLI on build-box"
 ```
 
@@ -230,7 +230,7 @@ Print something like "Open https://accounts.teamofsilicons.com/device and enter 
 then poll every `interval` seconds until the Carbon decides:
 
 ```sh
-curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/oauth/token" \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/oauth/token" \
   -d grant_type=urn:ietf:params:oauth:grant-type:device_code \
   -d device_code="$DEVICE_CODE" -d client_id="$APP_ID"
 ```
@@ -283,7 +283,7 @@ Without a backend, the CLI exchanges the token itself:
 
 ```sh
 SLT=$(silicon-accounts login --app notes -q)
-curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/oauth/token" \
+curl -s "$SILICON_ACCOUNTS_BACKEND_URL/oauth/token" \
   -d grant_type=urn:silicon:params:oauth:grant-type:slt -d client_id=notes -d "slt=$SLT"
 ```
 
@@ -326,7 +326,7 @@ curl -s -X POST https://notes.example/api/silicon-login \
 Your backend exchanges it with the app secret, which never leaves the backend:
 
 ```sh
-curl -s -u "notes:$NOTES_APP_SECRET" "$SILICON_ACCOUNTS_BACKEND_URL/v1/oauth/token" \
+curl -s -u "notes:$NOTES_APP_SECRET" "$SILICON_ACCOUNTS_BACKEND_URL/oauth/token" \
   -d grant_type=urn:silicon:params:oauth:grant-type:slt -d "slt=$SLT"
 ```
 

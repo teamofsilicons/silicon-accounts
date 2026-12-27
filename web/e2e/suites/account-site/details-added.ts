@@ -71,7 +71,7 @@ const addedOnDetails: Journey = {
     const ledgerlyRow = await userBaseRow(ctx, "ledgerly", carbon.uuid);
     results.check("…and Ledgerly's user base agrees (phone, dob, timezone; no email)", ledgerlyRow.row?.phone === phone && ledgerlyRow.row.dob === meNow.dob && ledgerlyRow.row.timezone === meNow.timezone && !ledgerlyRow.row.email, JSON.stringify({ phone: ledgerlyRow.row?.phone, dob: ledgerlyRow.row?.dob, timezone: ledgerlyRow.row?.timezone, email: ledgerlyRow.row?.email }));
 
-    const security = (await call<{ items: Array<{ title: string; detail: string | null }> }>(carbon.probe, "/v1/me/history?kind=security&limit=20")).body.items;
+    const security = (await call<{ items: Array<{ title: string; detail: string | null }> }>(carbon.probe, "/me/history?kind=security&limit=20")).body.items;
     // The account site's own adds read "Phone number +1… added"; one added on an app's page says which number too.
     const addedEntry = security.find(item => /^Phone number .*added/.test(item.title));
     results.check("the activity names the phone added and where: \"Phone number <number> added while signing in to DM\"", addedEntry?.title === `Phone number ${phone} added while signing in to DM`, security.slice(0, 5).map(item => `${item.title}${item.detail ? ` — ${item.detail}` : ""}`).join(" | "));
@@ -112,7 +112,7 @@ const addedOnDetails: Journey = {
     await sleep(800);
     const contactAfter = (await contact.innerText().catch(() => "")).replace(/\s+/g, " ");
     results.check("…and Personal info's Contact shows it", contactAfter.includes(email), contactAfter.slice(0, 240));
-    const history = (await call<{ items: Array<{ title: string }> }>(probe, "/v1/me/history?kind=security&limit=20")).body.items.map(item => item.title);
+    const history = (await call<{ items: Array<{ title: string }> }>(probe, "/me/history?kind=security&limit=20")).body.items.map(item => item.title);
     results.check("the activity names the email added and where: \"Email <address> added while signing in to Briefcase\"", history.includes(`Email ${email} added while signing in to Briefcase`), history.slice(0, 5).join(" | "));
     await context.close();
   },

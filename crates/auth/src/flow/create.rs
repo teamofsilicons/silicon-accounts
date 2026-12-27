@@ -1,4 +1,4 @@
-//! `POST /v1/flows`: the SPA at `/authorize` turns the app's authorize request into a flow.
+//! `POST /flows`: the SPA at `/authorize` turns the app's authorize request into a flow.
 //!
 //! Errors about the app or the redirect URI are plain 400s (the hosted page shows them and
 //! never redirects to an unregistered URI). Once the redirect URI is known to be the app's,
@@ -94,7 +94,7 @@ fn request_error(
         .detail("redirect_to", redirect)
 }
 
-/// `POST /v1/flows` (public; same-origin): validates the authorize request, creates the flow
+/// `POST /flows` (public; same-origin): validates the authorize request, creates the flow
 /// (60 minutes), sets the `sa_flow` binding cookie and returns `201 {"flow": FlowView}`.
 pub async fn create_flow(
     State(state): State<AppState>,
@@ -202,7 +202,7 @@ pub async fn create_flow(
             )
         } else {
             format!(
-                "Register it in the app's sign-in setup (on developers.teamofsilicons.com, or PATCH /v1/apps/{app_id}/signin-config with redirect_uris), or use a registered URI."
+                "Register it in the app's sign-in setup (on developers.teamofsilicons.com, or PATCH /apps/{app_id}/signin-config with redirect_uris), or use a registered URI."
             )
         };
         return Err(ApiError::bad_request(
@@ -227,7 +227,7 @@ pub async fn create_flow(
             format!(
                 "response_type '{rt}' is not supported; Silicon Accounts only issues authorization codes (response_type=code)."
             ),
-            "Use response_type=code (or leave it out) and exchange the code at POST /v1/oauth/token.",
+            "Use response_type=code (or leave it out) and exchange the code at POST /oauth/token.",
             &redirect_uri,
             st,
         ));

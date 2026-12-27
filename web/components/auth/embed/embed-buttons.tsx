@@ -8,13 +8,13 @@
  *     title="Sign in with Silicon Accounts" style="border:0;width:100%"></iframe>
  *
  * The page reads the authorize parameters from its own query, loads the app's public sign-in config
- * (GET /v1/apps/{app_id}/public) and renders one button per enabled method in the app's branding ("Continue with
+ * (GET /apps/{app_id}/public) and renders one button per enabled method in the app's branding ("Continue with
  * Google"…, narrowed by `method=`), or with `buttons=intents` a "Sign in" and a "Sign up" button (narrowed by
  * `intent=`) that open our pages on every method. Each button is a plain link with target=_top, so it takes the whole
  * window to /authorize?…&method=<method> (or &intent=signup). `intent=signup` opens the sign-up version of our pages.
  * An email or phone in the query (login_hint) is never passed on: the Carbon types it on our pages. The page
  * reports its height to the parent as {type: "silicon-accounts:resize", height} so the iframe can fit it exactly
- * (sdk/v1.js resizes every such frame on the page). A broken embed URL or app shows a configuration error inside the
+ * (sdk.js resizes every such frame on the page). A broken embed URL or app shows a configuration error inside the
  * frame, in the server's own words, with a data-error-code.
  *
  * proxy.ts sends `frame-ancestors 'self' <the app's allowed_origins>` with this page ('none' when the app lists none),
@@ -90,11 +90,11 @@ async function readConfig(url: string): Promise<ConfigRead> {
 }
 
 /**
- * GET /v1/apps/{app_id}/public with a plain fetch, through this site like every call its pages make (the frame is this
+ * GET /apps/{app_id}/public with a plain fetch, through this site like every call its pages make (the frame is this
  * site's own page); errors keep the server's own code, message and hint.
  */
 async function loadApp(id: string): Promise<AppPublic> {
-  const url = apiPath(`/v1/apps/${encodeURIComponent(id)}/public`);
+  const url = apiPath(`/apps/${encodeURIComponent(id)}/public`);
   let read = await readConfig(url);
   for (const wait of NETWORK_RETRY_MS) {
     if (!read.cut) break;

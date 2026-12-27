@@ -47,14 +47,14 @@ fn login_checks_a_stored_session_before_reusing_it() {
     }
 
     // Alive: reused after the service confirmed it (verified), no second sign-in.
-    let logins = mock.count("POST", "/v1/silicons/login");
+    let logins = mock.count("POST", "/silicons/login");
     let again = silicon_login(&fresh, STK, &[]);
     assert!(again.status.success(), "{}", stderr(&again));
     let json = stdout_json(&again);
     assert_eq!(json["authenticated"], true);
     assert_eq!(json["verified"], true);
     assert_eq!(json["reused"], true);
-    assert_eq!(mock.count("POST", "/v1/silicons/login"), logins);
+    assert_eq!(mock.count("POST", "/silicons/login"), logins);
 
     // The custodian rotates the STK: every session from before is revoked.
     let rotated = "stk-00112233aabb";
@@ -67,7 +67,7 @@ fn login_checks_a_stored_session_before_reusing_it() {
     assert_eq!(json["authenticated"], true);
     assert_eq!(json["verified"], true);
     assert!(json.get("reused").is_none(), "{json}");
-    assert_eq!(mock.count("POST", "/v1/silicons/login"), logins + 1);
+    assert_eq!(mock.count("POST", "/silicons/login"), logins + 1);
     assert!(stderr(&output).is_empty() || !stderr(&output).contains("Already signed in"));
     let status = stdout_json(
         &fresh
@@ -104,7 +104,7 @@ fn login_where_the_session_was_revoked_elsewhere_starts_a_new_sign_in() {
         .unwrap();
     assert!(output.status.success(), "{}", stderr(&output));
     assert_eq!(stdout_json(&output)["reused"], true);
-    assert_eq!(mock.count("POST", "/v1/device/authorize"), 0);
+    assert_eq!(mock.count("POST", "/device/authorize"), 0);
 
     // Revoked from another terminal: a device code is shown and the new sign-in completes.
     mock.revoke_carbon_session();
@@ -122,7 +122,7 @@ fn login_where_the_session_was_revoked_elsewhere_starts_a_new_sign_in() {
     let json = stdout_json(&output);
     assert_eq!(json["authenticated"], true);
     assert_eq!(json["verified"], true);
-    assert_eq!(mock.count("POST", "/v1/device/authorize"), 1);
+    assert_eq!(mock.count("POST", "/device/authorize"), 1);
     let status = env
         .cmd()
         .args(["login", "status", "--json"])
@@ -160,7 +160,7 @@ fn a_silicon_and_its_custodian_see_and_replay_its_webhook_deliveries() {
     assert_eq!(page["items"][0]["created_at"], "2026-10-03T12:00:00.000Z");
     assert_eq!(page["items"][0]["next_attempt_at"], Value::Null);
     assert_eq!(
-        mock.queries("GET", "/v1/me/webhook/deliveries"),
+        mock.queries("GET", "/me/webhook/deliveries"),
         vec!["status=failed".to_owned()]
     );
     silicon
@@ -190,7 +190,7 @@ fn a_silicon_and_its_custodian_see_and_replay_its_webhook_deliveries() {
     assert_eq!(result["replayed"], json!(["d-1"]));
     assert_eq!(result["remaining"], 3);
     let sent: Value =
-        serde_json::from_str(&mock.requests("POST", "/v1/me/webhook/replay")[0].1).unwrap();
+        serde_json::from_str(&mock.requests("POST", "/me/webhook/replay")[0].1).unwrap();
     assert_eq!(sent, json!({ "status": "failed" }));
     silicon
         .cmd()
@@ -247,7 +247,7 @@ fn a_silicon_and_its_custodian_see_and_replay_its_webhook_deliveries() {
         .unwrap();
     assert!(output.status.success(), "{}", stderr(&output));
     let sent: Value =
-        serde_json::from_str(&mock.requests("POST", "/v1/me/silicons/b9Z/webhook/replay")[0].1)
+        serde_json::from_str(&mock.requests("POST", "/me/silicons/b9Z/webhook/replay")[0].1)
             .unwrap();
     assert_eq!(
         sent,
@@ -359,7 +359,7 @@ fn report_diagnostics_never_make_a_message_too_long() {
         .unwrap();
     assert!(output.status.success(), "{}", stderr(&output));
     assert_eq!(stdout_json(&output)["diagnostics_included"], false);
-    let sent: Value = serde_json::from_str(&mock.requests("POST", "/v1/reports")[0].1).unwrap();
+    let sent: Value = serde_json::from_str(&mock.requests("POST", "/reports")[0].1).unwrap();
     assert_eq!(sent["message"], typed.as_str());
 
     // A short one carries them.
@@ -370,7 +370,7 @@ fn report_diagnostics_never_make_a_message_too_long() {
         .unwrap();
     assert!(output.status.success(), "{}", stderr(&output));
     assert_eq!(stdout_json(&output)["diagnostics_included"], true);
-    let sent: Value = serde_json::from_str(&mock.requests("POST", "/v1/reports")[1].1).unwrap();
+    let sent: Value = serde_json::from_str(&mock.requests("POST", "/reports")[1].1).unwrap();
     assert!(
         sent["message"]
             .as_str()
@@ -395,7 +395,7 @@ fn report_diagnostics_never_make_a_message_too_long() {
         message.contains("10000") && message.contains("10001"),
         "{message}"
     );
-    assert_eq!(mock.count("POST", "/v1/reports"), 2);
+    assert_eq!(mock.count("POST", "/reports"), 2);
 }
 
 #[test]
@@ -453,7 +453,7 @@ fn silicon_app_owner_uses_session_without_secret_and_server_keeps_authority() {
         stdout_json(&missing)["error"]["code"],
         "app_credentials_required"
     );
-    assert_eq!(mock.count("GET", "/v1/apps/briefcase"), 0);
+    assert_eq!(mock.count("GET", "/apps/briefcase"), 0);
 
     assert!(silicon_login(&env, STK, &[]).status.success());
     mock.state.lock().unwrap().app_owner_session = true;
@@ -488,7 +488,7 @@ fn silicon_app_owner_uses_session_without_secret_and_server_keeps_authority() {
         after["signin_config"]["redirect_uris"],
         before["signin_config"]["redirect_uris"]
     );
-    let requests = mock.requests("PATCH", "/v1/apps/briefcase/signin-config");
+    let requests = mock.requests("PATCH", "/apps/briefcase/signin-config");
     assert_eq!(requests.len(), 1);
     assert_eq!(requests[0].0.as_deref(), Some("Bearer at-1"));
     assert_eq!(
@@ -509,7 +509,7 @@ fn silicon_app_owner_uses_session_without_secret_and_server_keeps_authority() {
     assert!(!denied.status.success());
     assert_eq!(stdout_json(&denied)["error"]["code"], "not_app_owner");
     assert!(mock.state.lock().unwrap().public_client);
-    assert_eq!(mock.count("PATCH", "/v1/apps/briefcase/signin-config"), 2);
+    assert_eq!(mock.count("PATCH", "/apps/briefcase/signin-config"), 2);
 }
 
 #[test]
@@ -617,7 +617,7 @@ fn custodians_manage_their_silicons_apps() {
             "Removed si:scout's access to briefcase",
         ));
     assert_eq!(
-        mock.count("DELETE", "/v1/me/silicons/si:scout/apps/briefcase"),
+        mock.count("DELETE", "/me/silicons/si:scout/apps/briefcase"),
         1
     );
     custodian
@@ -634,7 +634,7 @@ fn custodians_manage_their_silicons_apps() {
         .success()
         .stdout(predicate::str::contains("only for: briefcase, dm"));
     let (_, body) = mock
-        .requests("PUT", "/v1/me/silicons/si:scout/allowed-apps")
+        .requests("PUT", "/me/silicons/si:scout/allowed-apps")
         .pop()
         .unwrap();
     assert_eq!(
@@ -648,7 +648,7 @@ fn custodians_manage_their_silicons_apps() {
         .success()
         .stdout(predicate::str::contains("every app"));
     let (_, body) = mock
-        .requests("PUT", "/v1/me/silicons/si:scout/allowed-apps")
+        .requests("PUT", "/me/silicons/si:scout/allowed-apps")
         .pop()
         .unwrap();
     assert_eq!(
@@ -702,7 +702,7 @@ fn silicons_sign_in_with_a_key() {
         assert_eq!(mode, 0o600);
     }
     let (_, body) = mock
-        .requests("POST", "/v1/silicons/si:scout/keys")
+        .requests("POST", "/silicons/si:scout/keys")
         .pop()
         .unwrap();
     let sent: Value = serde_json::from_str(&body).unwrap();
@@ -721,7 +721,7 @@ fn silicons_sign_in_with_a_key() {
         .code(2)
         .stderr(predicate::str::contains("already exists"));
     // A private key passed as --public-key never leaves the machine.
-    let posted = mock.count("POST", "/v1/silicons/si:scout/keys");
+    let posted = mock.count("POST", "/silicons/si:scout/keys");
     custodian
         .cmd()
         .args(["silicon", "keys", "add", "si:scout", "--public-key"])
@@ -729,7 +729,7 @@ fn silicons_sign_in_with_a_key() {
         .assert()
         .code(2)
         .stderr(predicate::str::contains("private key"));
-    assert_eq!(mock.count("POST", "/v1/silicons/si:scout/keys"), posted);
+    assert_eq!(mock.count("POST", "/silicons/si:scout/keys"), posted);
     custodian
         .cmd()
         .args(["silicon", "keys", "list", "si:scout"])
@@ -748,7 +748,7 @@ fn silicons_sign_in_with_a_key() {
         .output()
         .unwrap();
     assert!(output.status.success(), "{}", stderr(&output));
-    let (_, body) = mock.requests("POST", "/v1/silicons/login").pop().unwrap();
+    let (_, body) = mock.requests("POST", "/silicons/login").pop().unwrap();
     let sent: Value = serde_json::from_str(&body).unwrap();
     assert!(sent.get("stk").is_none());
     assert!(
@@ -791,7 +791,7 @@ fn switching_to_a_linked_account_revokes_the_previous_session() {
         .output()
         .unwrap();
     assert!(output.status.success(), "{}", stderr(&output));
-    let revoked = mock.requests("POST", "/v1/oauth/revoke");
+    let revoked = mock.requests("POST", "/oauth/revoke");
     assert!(
         revoked.iter().any(|(_, body)| body.contains("sar_carbon")),
         "{revoked:?}"
@@ -809,7 +809,7 @@ fn linking_with_an_empty_token_sends_nothing() {
         .write_stdin("\n")
         .assert()
         .code(2);
-    assert_eq!(mock.count("POST", "/v1/me/linked-accounts/link"), 0);
+    assert_eq!(mock.count("POST", "/me/linked-accounts/link"), 0);
 }
 
 /// `silicon trust add` for the identity providers known by name: each flag builds the issuer
@@ -829,7 +829,7 @@ fn trusts_for_other_identity_providers_are_built_from_their_flags() {
             .output()
             .unwrap();
         let sent = mock
-            .requests("POST", "/v1/silicons/si:scout/federations")
+            .requests("POST", "/silicons/si:scout/federations")
             .pop()
             .map(|(_, body)| serde_json::from_str::<Value>(&body).unwrap())
             .unwrap_or(Value::Null);
@@ -946,7 +946,7 @@ fn trusts_for_other_identity_providers_are_built_from_their_flags() {
 
     // Refused before anything is sent: a whole tenant, Entra without its audience, two
     // sources at once, a principal where the flag already names the repository, no source.
-    let sent_so_far = mock.count("POST", "/v1/silicons/si:scout/federations");
+    let sent_so_far = mock.count("POST", "/silicons/si:scout/federations");
     for (args, needle) in [
         (vec!["--entra", tenant, "--audience", api], "--principal"),
         (vec!["--entra", tenant, "--principal", agent], "--audience"),
@@ -976,7 +976,7 @@ fn trusts_for_other_identity_providers_are_built_from_their_flags() {
     let (output, _) = add(&["--github", "acme/scout", "--okta", "acme.okta.com"]);
     assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
     assert_eq!(
-        mock.count("POST", "/v1/silicons/si:scout/federations"),
+        mock.count("POST", "/silicons/si:scout/federations"),
         sent_so_far
     );
 
@@ -1018,7 +1018,7 @@ fn a_silicon_gets_a_jwt_svid_with_the_spiffe_flag() {
         "eyJ.svid.sig"
     );
     let (_, body) = mock
-        .requests("POST", "/v1/me/identity-tokens")
+        .requests("POST", "/me/identity-tokens")
         .pop()
         .unwrap();
     let sent: Value = serde_json::from_str(&body).unwrap();
@@ -1031,7 +1031,7 @@ fn a_silicon_gets_a_jwt_svid_with_the_spiffe_flag() {
         .success()
         .stdout(predicate::str::contains("eyJ.identity.sig"));
     let (_, body) = mock
-        .requests("POST", "/v1/me/identity-tokens")
+        .requests("POST", "/me/identity-tokens")
         .pop()
         .unwrap();
     let sent: Value = serde_json::from_str(&body).unwrap();

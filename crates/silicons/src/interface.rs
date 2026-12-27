@@ -1,20 +1,20 @@
-//! The custodian's side for an interface, under `/v1/interface-accounts/me/silicons`.
+//! The custodian's side for an interface, under `/interface-accounts/me/silicons`.
 //!
-//! An interface can't use `/v1/me/silicons`: those routes take a first-party token or the
+//! An interface can't use `/me/silicons`: those routes take a first-party token or the
 //! account site's session, and an interface holds neither. Here it acts with the access token
 //! of the account management app that its user approved (`InterfaceGrant`), and only when the
 //! user also granted the optional scope `silicons.manage` on the consent screen.
 //!
 //! | endpoint | does |
 //! |---|---|
-//! | `GET /v1/interface-accounts/me/silicons` | the user's Silicons (paginated) |
-//! | `POST /v1/interface-accounts/me/silicons` (IDEMPOTENT) | create a Silicon with the user as custodian; the answer carries its STK once |
-//! | `GET /v1/interface-accounts/me/silicons/{uuid}` | one Silicon |
-//! | `PATCH /v1/interface-accounts/me/silicons/{uuid}` | display name, timezone, photo |
-//! | `POST /v1/interface-accounts/me/silicons/{uuid}/stk` (IDEMPOTENT) | rotate its STK |
-//! | `DELETE /v1/interface-accounts/me/silicons/{uuid}` `{"confirm"}` | delete it |
+//! | `GET /interface-accounts/me/silicons` | the user's Silicons (paginated) |
+//! | `POST /interface-accounts/me/silicons` (IDEMPOTENT) | create a Silicon with the user as custodian; the answer carries its STK once |
+//! | `GET /interface-accounts/me/silicons/{uuid}` | one Silicon |
+//! | `PATCH /interface-accounts/me/silicons/{uuid}` | display name, timezone, photo |
+//! | `POST /interface-accounts/me/silicons/{uuid}/stk` (IDEMPOTENT) | rotate its STK |
+//! | `DELETE /interface-accounts/me/silicons/{uuid}` `{"confirm"}` | delete it |
 //!
-//! Bodies, answers and errors are those of the matching `/v1/me/silicons` route: each handler
+//! Bodies, answers and errors are those of the matching `/me/silicons` route: each handler
 //! here checks the grant and then runs that route's handler as the Carbon. Changing a Silicon's
 //! id, transferring it, its photo upload and its apps stay on the account site.
 
@@ -37,13 +37,13 @@ use crate::views::SiliconItem;
 
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/v1/interface-accounts/me/silicons", get(list).post(create))
+        .route("/interface-accounts/me/silicons", get(list).post(create))
         .route(
-            "/v1/interface-accounts/me/silicons/{uuid}",
+            "/interface-accounts/me/silicons/{uuid}",
             get(show).patch(update).delete(delete),
         )
         .route(
-            "/v1/interface-accounts/me/silicons/{uuid}/stk",
+            "/interface-accounts/me/silicons/{uuid}/stk",
             post(rotate_stk),
         )
 }

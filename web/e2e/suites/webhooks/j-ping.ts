@@ -39,7 +39,7 @@ export const journey: Journey = {
   timeoutMs: 5 * 60_000,
   async run(ctx) {
     const { env, results } = ctx;
-    const path = `/v1/apps/${APP}/webhook/test`;
+    const path = `/apps/${APP}/webhook/test`;
     const journeyStart = Date.now() - 1000;
     const pingsSinceStart = async () => (await sqlRows<{ n: number }>(env, `select count(*)::int as n from webhook_events where target_id = '${APP}' and type = 'ping' and occurred_at > to_timestamp(${journeyStart / 1000})`))[0]?.n ?? 0;
 
@@ -68,8 +68,8 @@ export const journey: Journey = {
     const byDeveloper = await bearerCall<{ event_id?: string }>(env, dev.accessToken, "POST", path);
     const devArrived = byDeveloper.body.event_id ? await waitEvent(env, APP, { type: "ping", event_id: byDeveloper.body.event_id }) : null;
     results.check("the owner's developer-platform token (aud=developer, as the developer site's BFF sends it): 202, and the fake app gets that ping", byDeveloper.status === 202 && !!devArrived, `${byDeveloper.status} ${short(byDeveloper.body, 200)}`);
-    const devList = await bearerCall<{ items?: Delivery[] }>(env, dev.accessToken, "GET", `/v1/apps/${APP}/webhook/deliveries?limit=5`);
-    const devForeign = await bearerCall<{ error?: { code?: string } }>(env, dev.accessToken, "POST", "/v1/apps/pixel-studio/webhook/test");
+    const devList = await bearerCall<{ items?: Delivery[] }>(env, dev.accessToken, "GET", `/apps/${APP}/webhook/deliveries?limit=5`);
+    const devForeign = await bearerCall<{ error?: { code?: string } }>(env, dev.accessToken, "POST", "/apps/pixel-studio/webhook/test");
     checkEq(results, "…it lists the app's deliveries (200), and is refused on an app the Carbon doesn't own (403 not_app_owner)", [devList.status, (devList.body.items?.length ?? 0) > 0, devForeign.status, devForeign.body.error?.code], [200, true, 403, "not_app_owner"]);
 
     // ---- everyone else is refused ---------------------------------------------------------------------------------------
@@ -93,17 +93,17 @@ export const journey: Journey = {
     checkEq(results, "…the fake app got it exactly once", (await inboxEvents(env, APP, { event_id: once.body.event_id })).items.map(item => item.deliveries), [1]);
 
     // ---- no webhook ------------------------------------------------------------------------------------------------------
-    const none = await appCall<{ error?: { code?: string; hint?: string } }>(env, "quill-docs", "POST", "/v1/apps/quill-docs/webhook/test");
-    results.check("an app without a webhook: 409 webhook_not_set with a hint to set one", none.status === 409 && none.body.error?.code === "webhook_not_set" && /PUT \/v1\/apps\/.*\/webhook/.test(none.body.error.hint ?? ""), `${none.status} ${short(none.body, 200)}`);
+    const none = await appCall<{ error?: { code?: string; hint?: string } }>(env, "quill-docs", "POST", "/apps/quill-docs/webhook/test");
+    results.check("an app without a webhook: 409 webhook_not_set with a hint to set one", none.status === 409 && none.body.error?.code === "webhook_not_set" && /PUT \/apps\/.*\/webhook/.test(none.body.error.hint ?? ""), `${none.status} ${short(none.body, 200)}`);
 
     // ---- listing: the app's own deliveries, newest first, cursors, filter -------------------------------------------------
     const fresh: string[] = [];
     for (let i = 0; i < 5; i++) fresh.unshift(must("ping", await appCall<{ delivery_id: string }>(env, APP, "POST", path), 202).body.delivery_id);
-    await until(async () => (await Promise.all(fresh.map(id => appCall<Delivery>(env, APP, "GET", `/v1/apps/${APP}/webhook/deliveries/${id}`)))).every(answer => answer.body.status === "delivered"), 20_000);
+    await until(async () => (await Promise.all(fresh.map(id => appCall<Delivery>(env, APP, "GET", `/apps/${APP}/webhook/deliveries/${id}`)))).every(answer => answer.body.status === "delivered"), 20_000);
     const pages: Delivery[][] = [];
     let cursor: string | null = null;
     for (let page = 0; page < 3; page++) {
-      const answer: { items: Delivery[]; next_cursor: string | null } = must("list", await appCall<{ items: Delivery[]; next_cursor: string | null }>(env, APP, "GET", `/v1/apps/${APP}/webhook/deliveries?limit=2${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`), 200).body;
+      const answer: { items: Delivery[]; next_cursor: string | null } = must("list", await appCall<{ items: Delivery[]; next_cursor: string | null }>(env, APP, "GET", `/apps/${APP}/webhook/deliveries?limit=2${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`), 200).body;
       pages.push(answer.items);
       cursor = answer.next_cursor;
       if (!cursor) break;
@@ -111,14 +111,14 @@ export const journey: Journey = {
     const listed = pages.flat().map(item => item.id);
     checkEq(results, "listing with limit=2: pages of 2 with a next_cursor, newest first, no repeats (the 5 newest pings first)", { sizes: pages.map(page => page.length), first5: listed.slice(0, 5), unique: new Set(listed).size === listed.length }, { sizes: [2, 2, 2], first5: fresh, unique: true });
     checkEq(results, "a listed delivery has exactly the documented fields", Object.keys(pages[0]?.[0] ?? {}).sort(), LIST_KEYS);
-    const onlyDelivered = must("delivered only", await appCall<{ items: Delivery[] }>(env, APP, "GET", `/v1/apps/${APP}/webhook/deliveries?status=delivered&limit=50`), 200).body.items;
+    const onlyDelivered = must("delivered only", await appCall<{ items: Delivery[] }>(env, APP, "GET", `/apps/${APP}/webhook/deliveries?status=delivered&limit=50`), 200).body.items;
     results.check("?status=delivered lists only delivered ones", onlyDelivered.length > 0 && onlyDelivered.every(item => item.status === "delivered"), `${onlyDelivered.length}`);
-    const badFilter = await appCall<{ error?: { code?: string; message?: string } }>(env, APP, "GET", `/v1/apps/${APP}/webhook/deliveries?status=lost`);
+    const badFilter = await appCall<{ error?: { code?: string; message?: string } }>(env, APP, "GET", `/apps/${APP}/webhook/deliveries?status=lost`);
     results.check("an unknown status filter is refused, naming the allowed values", (badFilter.status === 400 || badFilter.status === 422) && /pending, delivered, failed/.test(JSON.stringify(badFilter.body)), `${badFilter.status} ${short(badFilter.body, 200)}`);
-    const crossList = await appCall<{ error?: { code?: string } }>(env, APP, "GET", "/v1/apps/pixel-studio/webhook/deliveries");
-    const ownerElsewhere = await owner.call<{ error?: { code?: string } }>("GET", "/v1/apps/pixel-studio/webhook/deliveries");
+    const crossList = await appCall<{ error?: { code?: string } }>(env, APP, "GET", "/apps/pixel-studio/webhook/deliveries");
+    const ownerElsewhere = await owner.call<{ error?: { code?: string } }>("GET", "/apps/pixel-studio/webhook/deliveries");
     checkEq(results, "another app's deliveries: 403 app_mismatch for the app, 403 not_app_owner for this app's owner", [crossList.status, crossList.body.error?.code, ownerElsewhere.status, ownerElsewhere.body.error?.code], [403, "app_mismatch", 403, "not_app_owner"]);
-    const ownerList = await owner.call<{ items?: Delivery[] }>("GET", `/v1/apps/${APP}/webhook/deliveries?limit=5`);
+    const ownerList = await owner.call<{ items?: Delivery[] }>("GET", `/apps/${APP}/webhook/deliveries?limit=5`);
     results.check("the owner can list the app's deliveries on the site", ownerList.status === 200 && (ownerList.body.items?.length ?? 0) > 0, String(ownerList.status));
 
     // ---- a burst --------------------------------------------------------------------------------------------------------

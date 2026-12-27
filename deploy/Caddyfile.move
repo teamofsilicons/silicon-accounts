@@ -13,7 +13,7 @@ backend.accounts.teamofsilicons.com {
 			redir {uri} 308
 		}
 	}
-	@apiTrailing path_regexp apiTrailing ^(/(?:v1|\.well-known)(?:/.*)?)/$
+	@apiTrailing path_regexp apiTrailing ^(/\.well-known(?:/.*)?)/$
 	handle @apiTrailing {
 		route {
 			uri strip_suffix /
@@ -21,13 +21,13 @@ backend.accounts.teamofsilicons.com {
 		}
 	}
 	# Apps mail bridge 82c621d.
-	handle /v1/internal/apps/mail {
+	handle /internal/apps/mail {
 		reverse_proxy 127.0.0.1:18598 {
 			header_up X-Forwarded-For {remote_host}
 		}
 	}
 	# The event stream is flushed as it is written: Server-Sent Events must not wait in a buffer.
-	handle /v1/events/stream {
+	handle /events/stream {
 		reverse_proxy 127.0.0.1:8589 {
 			header_up X-Forwarded-For {remote_host}
 			flush_interval -1
@@ -47,7 +47,7 @@ backend.accounts.teamofsilicons.com {
 }
 
 accounts.teamofsilicons.com {
-	# Repeated or trailing slashes are redirected, as the Next.js site in front of the API did.
+	# Repeated or trailing slashes are redirected, as the hosted site does.
 	@doubled expression `{http.request.uri.path}.contains("//")`
 	handle @doubled {
 		route {
@@ -55,7 +55,7 @@ accounts.teamofsilicons.com {
 			redir {uri} 308
 		}
 	}
-	@apiTrailing path_regexp apiTrailing ^(/(?:v1|\.well-known)(?:/.*)?)/$
+	@apiTrailing path_regexp apiTrailing ^(/api(?:/.*)?|/\.well-known(?:/.*)?)/$
 	handle @apiTrailing {
 		route {
 			uri strip_suffix /
@@ -63,7 +63,7 @@ accounts.teamofsilicons.com {
 		}
 	}
 	# Apps mail bridge 82c621d, keep other requests on hosted sign-in.
-	handle /v1/internal/apps/mail {
+	handle /internal/apps/mail {
 		reverse_proxy 127.0.0.1:18598 {
 			header_up X-Forwarded-For {remote_host}
 		}
@@ -74,31 +74,20 @@ accounts.teamofsilicons.com {
 	}
 	# The event stream goes straight to the API and is flushed as it is written (Server-Sent
 	# Events must not wait in a buffer); the OpenAPI document lives on the API too.
-	@api_direct path /v1/events/stream /openapi.json
+	@api_direct path /events/stream /openapi.json
 	handle @api_direct {
 		reverse_proxy 127.0.0.1:8589 {
 			header_up X-Forwarded-For {remote_host}
 			flush_interval -1
 		}
 	}
-	# The API. Sign-in, tokens and every product's calls never leave this server.
-	@api {
-		path /v1 /v1/* /.well-known/*
-		not path /.well-known/security.txt
-	}
+	# The hosted pages call /api/*. Strip that site-local prefix before forwarding root API paths.
+	@api path /api /api/* /.well-known/*
 	handle @api {
 		encode {
 			gzip
 			minimum_length 1024
 		}
-		reverse_proxy 127.0.0.1:8589 {
-			header_up X-Forwarded-For {remote_host}
-		}
-	}
-	# The new pages call /api/v1/*. Those calls are answered here: through Vercel they would arrive without the sign-in
-	# cookies' values (see below), and every visitor would share this host's address.
-	@page_calls path /api/v1/*
-	handle @page_calls {
 		uri strip_prefix /api
 		reverse_proxy 127.0.0.1:8589 {
 			header_up X-Forwarded-For {remote_host}

@@ -143,7 +143,7 @@ export const journey: Journey = {
       // Short enough for the page's check (2048 characters), too long for the server's once the é are encoded (%C3%A9).
       const overlong = `${env.apps}/hooks/${"é".repeat(400)}`;
       await field.fill(overlong);
-      // The page saves through the developer site's BFF: PUT /api/accounts/apps/<app>/webhook → the API's PUT /v1/apps/<app>/webhook.
+      // The page saves through the developer site's BFF: PUT /api/accounts/apps/<app>/webhook → the API's PUT /apps/<app>/webhook.
       const answered = page.waitForResponse(response => response.url() === `${env.developer}/api/accounts/apps/${APP}/webhook` && response.request().method() === "PUT", { timeout: 15_000 }).catch(() => null);
       await tab.getByRole("button", { name: "Save the new URL" }).click();
       const response = await answered;
@@ -185,7 +185,7 @@ export const journey: Journey = {
       // ---- Remove webhook with a delivery pending ----------------------------------------------------------------------------
       await setFaults(env, sink, 1000, 500);
       let since = Date.now();
-      must("a member renames", await stays.visitor.call("PATCH", "/v1/me", { json: { display_name: `WH Uni ${uid()}` } }), 200);
+      must("a member renames", await stays.visitor.call("PATCH", "/me", { json: { display_name: `WH Uni ${uid()}` } }), 200);
       const [held] = await storedEvents(env, { account: stays.uuid, type: "account.updated", target: APP, afterMs: since - 1 });
       if (!held) throw new Error(`no account.updated was stored for ${APP}`);
       const firstAttempt = await waitAttempts(env, held.delivery_id, 1);
@@ -229,14 +229,14 @@ export const journey: Journey = {
       // ---- a delivery the app may no longer receive -------------------------------------------------------------------------
       await setFaults(env, APP, 1000, 500);
       since = Date.now();
-      must("the other member renames", await leaves.visitor.call("PATCH", "/v1/me", { json: { display_name: `WH Uni ${uid()}` } }), 200);
+      must("the other member renames", await leaves.visitor.call("PATCH", "/me", { json: { display_name: `WH Uni ${uid()}` } }), 200);
       const [withheld] = await storedEvents(env, { account: leaves.uuid, type: "account.updated", target: APP, afterMs: since - 1 });
       if (!withheld) throw new Error(`no account.updated was stored for ${APP}`);
       await waitAttempts(env, withheld.delivery_id, 1);
       await ageDelivery(env, withheld.delivery_id, 72);
       const gaveUp = await waitAttempts(env, withheld.delivery_id, 2);
       await setFaults(env, APP, 0);
-      must("the other member removes the app's access", await leaves.visitor.call("DELETE", `/v1/me/apps/${APP}`), [200, 204]);
+      must("the other member removes the app's access", await leaves.visitor.call("DELETE", `/me/apps/${APP}`), [200, 204]);
       const removed = await waitEvent(env, APP, { type: "membership.access_removed", uuid: leaves.uuid });
       results.check("setup: the member's account.updated failed for good, then it removed the app's access (the app was told)", gaveUp?.status === "failed" && !!removed, short(gaveUp));
       await tab.getByRole("button", { name: "Refresh deliveries" }).click();

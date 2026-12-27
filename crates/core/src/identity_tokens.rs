@@ -461,7 +461,7 @@ mod tests {
         assert!(validate_audience("", issuer).is_err());
         assert!(validate_audience("a b.c", issuer).is_err());
         assert!(validate_audience(issuer, issuer).is_err());
-        assert!(validate_audience(&format!("{issuer}/v1/oauth/token"), issuer).is_err());
+        assert!(validate_audience(&format!("{issuer}/oauth/token"), issuer).is_err());
         assert!(validate_audience(&"a.".repeat(300), issuer).is_err());
     }
 

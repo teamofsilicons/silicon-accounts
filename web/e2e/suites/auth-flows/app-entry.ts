@@ -74,18 +74,18 @@ const hinted: Journey = {
     const beforeApi = await lastSeq(env);
     const started = await startSignIn(b, "briefcase", { loginHint: apiEmail, method: "email", extra: { email: apiEmail, phone } });
     results.check(
-      "POST /v1/flows with login_hint, method=email and email/phone fields → a flow waiting at choose_method with no challenge, the hint nowhere in it",
+      "POST /flows with login_hint, method=email and email/phone fields → a flow waiting at choose_method with no challenge, the hint nowhere in it",
       started.reply.status === 201 && started.flow?.step === "choose_method" && started.flow.challenge === null && !started.reply.text.includes(apiEmail) && !started.reply.text.includes(phone),
       `${started.reply.status} step=${started.flow?.step} challenge=${JSON.stringify(started.flow?.challenge)}`,
     );
     await sleep(500);
     results.check("…and nothing was sent to the address", (await messagesTo(env, apiEmail, beforeApi)) === 0);
     const appOrigin = new URL(env.apps).origin;
-    const crossSite = await b.call("POST", `/v1/flows/${started.flow.id}/email`, { json: { email: apiEmail }, origin: appOrigin });
+    const crossSite = await b.call("POST", `/flows/${started.flow.id}/email`, { json: { email: apiEmail }, origin: appOrigin });
     results.check(`the app's own page (Origin ${appOrigin}) asking for a code in a flow → 403 origin_not_allowed`, crossSite.status === 403 && errorCode(crossSite) === "origin_not_allowed", brief(crossSite));
-    const crossSitePhone = await b.call("POST", `/v1/flows/${started.flow.id}/phone`, { json: { phone }, origin: appOrigin });
+    const crossSitePhone = await b.call("POST", `/flows/${started.flow.id}/phone`, { json: { phone }, origin: appOrigin });
     results.check("…the same for a text message", crossSitePhone.status === 403 && errorCode(crossSitePhone) === "origin_not_allowed", brief(crossSitePhone));
-    const crossCreate = await b.call("POST", "/v1/flows", { json: { app_id: "briefcase", redirect_uri: started.redirectUri, state: "x" }, origin: appOrigin });
+    const crossCreate = await b.call("POST", "/flows", { json: { app_id: "briefcase", redirect_uri: started.redirectUri, state: "x" }, origin: appOrigin });
     results.check("…and it cannot even create the flow from its page (403 origin_not_allowed): only our /authorize page does", crossCreate.status === 403 && errorCode(crossCreate) === "origin_not_allowed", brief(crossCreate));
     await sleep(500);
     results.check("…and none of it sent anything", (await messagesTo(env, apiEmail, beforeApi)) === 0 && (await messagesTo(env, phone, beforeApi)) === 0);
@@ -101,7 +101,7 @@ const intents: Journey = {
     const context = await newContext(browser);
     const page = await context.newPage();
     // The link mistakes answer 400 (the page shows why and offers "Back to the app").
-    results.watch(page, "intents", [/status of 400 .*\/v1\/flows\b/]);
+    results.watch(page, "intents", [/status of 400 .*\/flows\b/]);
 
     // The app's "Create an account" button: the sign-up version of the methods page.
     const href = await startAtApp(env, page, "briefcase", { intent: "signup" });

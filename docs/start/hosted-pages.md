@@ -76,7 +76,7 @@ createServer(async (req, res) => {
     if (!started || cookieState !== state || Date.now() - started.startedAt > 60 * 60_000) {
       return send(res, 400, "This sign-in was not started in this browser (or it expired). Start again at /login.");
     }
-    const response = await fetch(new URL("/v1/oauth/token", ACCOUNTS_BACKEND_URL), {
+    const response = await fetch(new URL("/oauth/token", ACCOUNTS_BACKEND_URL), {
       method: "POST",
       headers: {
         Authorization: `Basic ${Buffer.from(`${APP_ID}:${APP_SECRET}`).toString("base64")}`,
@@ -197,7 +197,7 @@ stops there: an unknown `app_id` (`unknown_app`), a disabled app (`app_disabled`
 From your server, once, within 2 minutes:
 
 ```sh
-curl -s -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" "$SILICON_ACCOUNTS_BACKEND_URL/v1/oauth/token" \
+curl -s -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" "$SILICON_ACCOUNTS_BACKEND_URL/oauth/token" \
   -d grant_type=authorization_code -d "code=$CODE" \
   -d redirect_uri=http://localhost:3000/callback -d "code_verifier=$CODE_VERIFIER"
 ```
@@ -329,12 +329,12 @@ So the address you register *at the provider* is our callback, never your own:
 
 | Provider | Register at the provider | Then send |
 |---|---|---|
-| Google | An OAuth client of type "Web application" with the authorized redirect URI `https://accounts.teamofsilicons.com/v1/oauth/callback/google` | `{"google": {"mode": "byo", "client_id": "…apps.googleusercontent.com", "client_secret": "GOCSPX-…"}}` |
-| Apple | A Services ID with Sign in with Apple, domain `accounts.teamofsilicons.com`, return URL `https://accounts.teamofsilicons.com/v1/oauth/callback/apple`, and a Sign in with Apple key (`.p8`) | `{"apple": {"mode": "byo", "services_id": "com.example.signin", "team_id": "ABCDE12345", "key_id": "XYZ9876543", "private_key": "-----BEGIN PRIVATE KEY-----\n…"}}` |
+| Google | An OAuth client of type "Web application" with the authorized redirect URI `https://accounts.teamofsilicons.com/oauth/callback/google` | `{"google": {"mode": "byo", "client_id": "…apps.googleusercontent.com", "client_secret": "GOCSPX-…"}}` |
+| Apple | A Services ID with Sign in with Apple, domain `accounts.teamofsilicons.com`, return URL `https://accounts.teamofsilicons.com/oauth/callback/apple`, and a Sign in with Apple key (`.p8`) | `{"apple": {"mode": "byo", "services_id": "com.example.signin", "team_id": "ABCDE12345", "key_id": "XYZ9876543", "private_key": "-----BEGIN PRIVATE KEY-----\n…"}}` |
 
 ```sh
 curl -s -X PATCH -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" \
-  "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$ACCOUNTS_APP_ID/signin-config" -H 'Content-Type: application/json' \
+  "$SILICON_ACCOUNTS_BACKEND_URL/apps/$ACCOUNTS_APP_ID/signin-config" -H 'Content-Type: application/json' \
   -d '{"methods": {"google": true},
        "google": {"mode": "byo", "client_id": "525053125706-….apps.googleusercontent.com", "client_secret": "GOCSPX-…"}}'
 ```

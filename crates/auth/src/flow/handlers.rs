@@ -1,4 +1,4 @@
-//! `GET /v1/flows/{id}` and the method steps: continue as the browser's account, switch
+//! `GET /flows/{id}` and the method steps: continue as the browser's account, switch
 //! account, send an email/phone code, resend it, verify it.
 
 use accounts_core::delivery;
@@ -86,7 +86,7 @@ pub fn method_not_enabled(state: &AppState, fa: &FlowApp, method: Method) -> Api
 
 // ----------------------------------------------------------------------------- GET
 
-/// `GET /v1/flows/{id}` (flow). Also claims a Google/Apple outcome the provider callback left
+/// `GET /flows/{id}` (flow). Also claims a Google/Apple outcome the provider callback left
 /// on the flow: this is where the browser session or sign-up cookie is set (see
 /// [`model::Pending`]). A flow on a details page that no longer exists (the app changed its
 /// flow meanwhile) moves on here ([`details::repair`]).
@@ -245,7 +245,7 @@ pub async fn claim_pending(
 
 // ----------------------------------------------------------------------------- continue / switch
 
-/// `POST /v1/flows/{id}/continue` (flow + session): sign in as the browser's account.
+/// `POST /flows/{id}/continue` (flow + session): sign in as the browser's account.
 pub async fn continue_as(
     State(state): State<AppState>,
     meta: ClientMeta,
@@ -327,7 +327,7 @@ pub async fn continue_as(
     Ok(response)
 }
 
-/// `POST /v1/flows/{id}/switch` (flow): forget the chosen account; back to `choose_method`
+/// `POST /flows/{id}/switch` (flow): forget the chosen account; back to `choose_method`
 /// without offering the browser's account again.
 pub async fn switch_account(
     State(state): State<AppState>,
@@ -380,13 +380,13 @@ pub async fn switch_account(
 
 // ----------------------------------------------------------------------------- codes
 
-/// `POST /v1/flows/{id}/email` body.
+/// `POST /flows/{id}/email` body.
 #[derive(Debug, Deserialize, Serialize)]
 pub struct EmailBody {
     pub email: String,
 }
 
-/// `POST /v1/flows/{id}/phone` body (`country` = ISO 3166 code for local numbers).
+/// `POST /flows/{id}/phone` body (`country` = ISO 3166 code for local numbers).
 #[derive(Debug, Deserialize, Serialize)]
 pub struct PhoneBody {
     pub phone: String,
@@ -394,7 +394,7 @@ pub struct PhoneBody {
     pub country: Option<String>,
 }
 
-/// `POST /v1/flows/{id}/email` (flow): sends a 6-digit sign-in code by email.
+/// `POST /flows/{id}/email` (flow): sends a 6-digit sign-in code by email.
 pub async fn send_email_code(
     State(state): State<AppState>,
     meta: ClientMeta,
@@ -414,7 +414,7 @@ pub async fn send_email_code(
     .await
 }
 
-/// `POST /v1/flows/{id}/phone` (flow): sends a 6-digit sign-in code by SMS.
+/// `POST /flows/{id}/phone` (flow): sends a 6-digit sign-in code by SMS.
 pub async fn send_phone_code(
     State(state): State<AppState>,
     meta: ClientMeta,
@@ -504,7 +504,7 @@ async fn send_signin_code(
     Ok(response)
 }
 
-/// `POST /v1/flows/{id}/resend` (flow): a new code to the same destination (the previous one
+/// `POST /flows/{id}/resend` (flow): a new code to the same destination (the previous one
 /// stops working; counts toward the send limit). Works for the sign-in code and for the code
 /// adding a missing email or phone on a details page.
 pub async fn resend_code(
@@ -523,7 +523,7 @@ pub async fn resend_code(
             format!("Sign-in flow '{}' hasn't sent a code yet, so there is nothing to resend.", flow.id),
         )
         .hint(format!(
-            "Send a code first: POST /v1/flows/{id}/details/add with {{\"email\": …}} or {{\"phone\": …}}."
+            "Send a code first: POST /flows/{id}/details/add with {{\"email\": …}} or {{\"phone\": …}}."
         )));
     };
     let fa = FlowApp::load_for_flow(&mut tx, &state.settings, &flow).await?;
@@ -574,7 +574,7 @@ pub struct CodeBody {
     pub code: String,
 }
 
-/// `POST /v1/flows/{id}/verify` (flow): checks the sign-in code.
+/// `POST /flows/{id}/verify` (flow): checks the sign-in code.
 ///
 /// Errors from the code: 422 `invalid_code` (`details.remaining_attempts`), 423
 /// `verification_locked` (`Retry-After`), 410 `code_expired`, 409 `code_already_used`. The
@@ -636,7 +636,7 @@ pub async fn verify_code(
             "flow_changed",
             format!("Sign-in flow '{id}' changed while the code was being checked (another tab?)."),
         )
-        .hint(format!("GET /v1/flows/{id} to see where it is now.")));
+        .hint(format!("GET /flows/{id} to see where it is now.")));
     }
     let fa = FlowApp::load_for_flow(&mut tx, &state.settings, &flow).await?;
     if let Err(e) = fa.ensure_active() {

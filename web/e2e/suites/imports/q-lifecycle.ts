@@ -52,7 +52,7 @@ export const journeys: Journey[] = [{
     const page = await context.newPage();
     results.watch(page, "imports-deleted");
     await signInOnSite(env, page, email);
-    const me = (await page.evaluate(async () => (await (await fetch("/api/v1/me")).json()) as { uuid?: string; id?: string })) ?? {};
+    const me = (await page.evaluate(async () => (await (await fetch("/api/me")).json()) as { uuid?: string; id?: string })) ?? {};
     const uuid = me.uuid ?? "";
     const oldId = me.id ?? "";
     const row = { external_id: `del-${t}`, email, display_name: "Del From The CRM", username: oldId.replace(/^c:/, "") };
@@ -60,7 +60,7 @@ export const journeys: Journey[] = [{
     results.check("legacy-crm's import matches the Carbon by email (an imported membership on their account)", first.outcome === "matched" && first.account_uuid === uuid, describeRow(first));
 
     // The Carbon deletes their account.
-    const deleted = await page.evaluate(async confirm => (await fetch("/api/v1/me", { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ confirm }) })).status, oldId);
+    const deleted = await page.evaluate(async confirm => (await fetch("/api/me", { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ confirm }) })).status, oldId);
     const [gone] = await rowsOf<{ status: string; handle: string | null; emails: number; reserved: boolean }>(env, `select a.status, a.handle,
         (select count(*)::int from account_emails where account_uuid = a.uuid) as emails,
         exists (select 1 from handle_reservations r where r.handle = ${lit(oldId)} and r.reserved_until > now()) as reserved
@@ -68,7 +68,7 @@ export const journeys: Journey[] = [{
     results.check("the Carbon deletes their account: deleted, no id, no email left, the old id reserved", deleted === 204 && gone?.status === "deleted" && gone.handle === null && gone.emails === 0 && gone.reserved === true, `${deleted} ${JSON.stringify(gone)}`);
     await context.close();
 
-    const history = await appCall<AppUser>(ctx, crm, `/v1/apps/legacy-crm/users/${uuid}`);
+    const history = await appCall<AppUser>(ctx, crm, `/apps/legacy-crm/users/${uuid}`);
     results.check("legacy-crm's user base keeps them as history: status deleted, nothing about the person but its own records (external id)", history.status === 200 && history.body.status === "deleted" && !history.body.email && history.body.id === null && history.body.external_id === `del-${t}`, JSON.stringify(history.body).slice(0, 300));
 
     // legacy-crm imports the same person again, as a nightly re-import of its users would.
@@ -93,7 +93,7 @@ export const journeys: Journey[] = [{
     if (fresh) {
       results.check("the new account is a different uuid, unclaimed, and does not get the deleted account's id while it is reserved (10 days)", fresh.uuid !== uuid && fresh.status === "unclaimed" && fresh.handle !== oldId, JSON.stringify(fresh));
       const [both] = [...(await accountsByUuid(env, [fresh.uuid])).values()];
-      results.check("…with an imported membership of its own; the deleted one stays history", both?.membership?.status === "imported" && (await appCall<AppUser>(ctx, crm, `/v1/apps/legacy-crm/users/${uuid}`)).body.status === "deleted", JSON.stringify(both?.membership).slice(0, 200));
+      results.check("…with an imported membership of its own; the deleted one stays history", both?.membership?.status === "imported" && (await appCall<AppUser>(ctx, crm, `/apps/legacy-crm/users/${uuid}`)).body.status === "deleted", JSON.stringify(both?.membership).slice(0, 200));
     }
     const sent = await messagesAfter(env, seq);
     results.check("the re-import sent no email or SMS", sent.length === 0, sent.map(item => `${item.channel} to ${item.to}`).join(", ") || "nothing captured");
@@ -115,7 +115,7 @@ export const journeys: Journey[] = [{
     const victimPage = await victimContext.newPage();
     results.watch(victimPage, "imports-takeover-victim");
     await signInOnSite(env, victimPage, victim);
-    const me = (await victimPage.evaluate(async () => (await (await fetch("/api/v1/me")).json()) as { uuid?: string })) ?? {};
+    const me = (await victimPage.evaluate(async () => (await (await fetch("/api/me")).json()) as { uuid?: string })) ?? {};
     const victimUuid = me.uuid ?? "";
     await victimContext.close();
 

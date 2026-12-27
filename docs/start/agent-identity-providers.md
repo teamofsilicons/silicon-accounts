@@ -29,7 +29,7 @@ silicon-accounts login --silicon si:scout --federated env:ENTRA_TOKEN
 ```
 
 This is the same exchange a CI job uses ([Run a Silicon in CI and the cloud](ci-and-cloud.md)): RFC
-8693 token exchange at `POST /v1/oauth/token`. The difference is who signs the token. This guide
+8693 token exchange at `POST /oauth/token`. The difference is who signs the token. This guide
 has the setup for each provider we know by name:
 
 | Provider | What signs in | The flag | `--principal` is |
@@ -68,7 +68,7 @@ The CLI lists what we know about each provider, and so does the API. Neither nee
 
 ```sh
 silicon-accounts silicon trust providers
-curl -s https://backend.accounts.teamofsilicons.com/v1/federation/providers
+curl -s https://backend.accounts.teamofsilicons.com/federation/providers
 ```
 
 ## Microsoft Entra
@@ -102,7 +102,7 @@ API_OBJECT_ID=5d4c3b2a-9999-4888-8777-666655554444
 az ad app update --id "$API_CLIENT_ID" --identifier-uris "api://$API_CLIENT_ID"
 
 az rest --method PATCH \
-  --uri "https://graph.microsoft.com/v1.0/applications/$API_OBJECT_ID" \
+  --uri "https://graph.microsoft.com.0/applications/$API_OBJECT_ID" \
   --headers 'Content-Type=application/json' \
   --body '{"api":{"requestedAccessTokenVersion":2}}'
 
@@ -161,7 +161,7 @@ refuse those. You can add more conditions with `--claim`, for example `--claim a
 Over HTTP:
 
 ```sh
-curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/silicons/si:scout/federations" -H "Authorization: Bearer $TOKEN" \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/silicons/si:scout/federations" -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"issuer":"https://login.microsoftonline.com/TENANT_ID/v2.0","audience":"API_CLIENT_ID","conditions":{"oid":"AGENT_OBJECT_ID"}}'
 ```
@@ -202,7 +202,7 @@ silicon-accounts login --silicon si:scout --federated env:ENTRA_TOKEN
 Or over HTTP:
 
 ```sh
-curl -s -X POST https://backend.accounts.teamofsilicons.com/v1/oauth/token \
+curl -s -X POST https://backend.accounts.teamofsilicons.com/oauth/token \
   -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
   --data-urlencode subject_token="$ENTRA_TOKEN" \
   -d subject_token_type=urn:ietf:params:oauth:token-type:jwt \
@@ -278,7 +278,7 @@ authorization server, or an org on its own domain, pass the whole issuer:
 ### 3. Get a token and sign in
 
 ```sh
-export OKTA_TOKEN=$(curl -s -X POST https://acme.okta.com/oauth2/default/v1/token \
+export OKTA_TOKEN=$(curl -s -X POST https://acme.okta.com/oauth2/default/token \
   -u "$OKTA_CLIENT_ID:$OKTA_CLIENT_SECRET" \
   -d grant_type=client_credentials -d scope=silicon.signin | jq -r .access_token)
 
@@ -329,7 +329,7 @@ metadata server gives the token:
 
 ```sh
 export GOOGLE_TOKEN=$(curl -s -H 'Metadata-Flavor: Google' \
-  "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity?audience=https://accounts.teamofsilicons.com")
+  "http://metadata.google.internal/computeMetadata/instance/service-accounts/default/identity?audience=https://accounts.teamofsilicons.com")
 
 silicon-accounts login --silicon si:scout --federated env:GOOGLE_TOKEN
 ```
@@ -358,7 +358,7 @@ An agent with its own identity on Google Cloud (an agent on Agent Runtime deploy
 
 ```sh
 silicon-accounts silicon trust add si:scout \
-  --issuer https://sts.googleapis.com/v1/organizations/ORGANIZATION_ID/locations/global/workloadIdentityPools/TRUST_DOMAIN \
+  --issuer https://sts.googleapis.com/organizations/ORGANIZATION_ID/locations/global/workloadIdentityPools/TRUST_DOMAIN \
   --principal spiffe://TRUST_DOMAIN/resources/aiplatform/projects/PROJECT_NUMBER/locations/LOCATION/reasoningEngines/AGENT_ID
 ```
 

@@ -6,7 +6,7 @@
  *   #x                     → #x                          (this page)
  *   ../crates/cli/README.md → https://github.com/…/blob/main/crates/cli/README.md   (a file outside docs/)
  *   https://…, mailto:…    → unchanged                   (another site)
- *   /v1/meta               → /v1/meta                    (an address on this site)
+ *   /meta               → /meta                    (an address on this site)
  *
  * A link to a .md file inside docs/ that does not exist is "missing": the checker reports it and the page shows the
  * text without a link.

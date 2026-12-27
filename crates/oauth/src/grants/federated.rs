@@ -29,7 +29,7 @@ pub(crate) async fn exchange(
 ) -> Result<TokenExchangeResponse, OAuthError> {
     if opt(params.actor_token.as_deref()).is_some() {
         return Err(OAuthError::invalid_request(
-            "actor_token is not supported: a token exchange here signs the Silicon itself in, nobody acts for it. To act for an account at another app, get a User verification proof (POST /v1/proofs/user-verification).",
+            "actor_token is not supported: a token exchange here signs the Silicon itself in, nobody acts for it. To act for an account at another app, get a User verification proof (POST /proofs/user-verification).",
         ));
     }
     let subject_token = opt(params.subject_token.as_deref()).ok_or_else(|| {
@@ -41,7 +41,7 @@ pub(crate) async fn exchange(
         Some(TOKEN_TYPE_JWT | TOKEN_TYPE_ID_TOKEN) => {}
         Some(other) if other.ends_with(":access_token") || other.ends_with(":refresh_token") => {
             return Err(OAuthError::invalid_request(format!(
-                "subject_token_type '{other}' is not accepted: a token exchange here takes an outside OIDC token ({TOKEN_TYPE_JWT} or {TOKEN_TYPE_ID_TOKEN}). To act for an account at another app, get a User verification proof (POST /v1/proofs/user-verification) with the account's access token."
+                "subject_token_type '{other}' is not accepted: a token exchange here takes an outside OIDC token ({TOKEN_TYPE_JWT} or {TOKEN_TYPE_ID_TOKEN}). To act for an account at another app, get a User verification proof (POST /proofs/user-verification) with the account's access token."
             )));
         }
         Some(other) => {

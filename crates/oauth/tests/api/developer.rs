@@ -8,11 +8,11 @@ use crate::common::*;
 
 const DEVELOPER: &str = "developer";
 
-/// `POST /v1/oauth/token` as the developer platform (no secret).
+/// `POST /oauth/token` as the developer platform (no secret).
 fn developer_token_req(form: &[(&str, &str)]) -> Req {
     let mut pairs = form.to_vec();
     pairs.push(("client_id", DEVELOPER));
-    Req::post("/v1/oauth/token").form(&pairs)
+    Req::post("/oauth/token").form(&pairs)
 }
 
 async fn redeem(ctx: &TestContext, code: &str, verifier: Option<&str>) -> Resp {
@@ -112,7 +112,7 @@ async fn the_developer_platform_signs_in_with_pkce_and_no_secret() {
     let r = ctx
         .call(
             router(),
-            Req::post("/v1/oauth/revoke")
+            Req::post("/oauth/revoke")
                 .form(&[("token", next.as_str()), ("client_id", DEVELOPER)]),
         )
         .await;
@@ -136,7 +136,7 @@ async fn the_developer_platform_signs_in_with_pkce_and_no_secret() {
     let r = ctx
         .call(
             router(),
-            Req::post("/v1/oauth/revoke").form(&[
+            Req::post("/oauth/revoke").form(&[
                 ("token", cli.refresh_token.as_str()),
                 ("client_id", DEVELOPER),
             ]),
@@ -240,7 +240,7 @@ async fn the_developer_client_only_has_its_own_grants() {
     let r = ctx
         .call(
             router(),
-            Req::post("/v1/oauth/token").form(&[
+            Req::post("/oauth/token").form(&[
                 ("grant_type", "refresh_token"),
                 ("refresh_token", "sar_x"),
                 ("client_id", DEVELOPER),
@@ -253,7 +253,7 @@ async fn the_developer_client_only_has_its_own_grants() {
     let r = ctx
         .call(
             router(),
-            Req::post("/v1/oauth/introspect").form(&[("token", "sar_x"), ("client_id", DEVELOPER)]),
+            Req::post("/oauth/introspect").form(&[("token", "sar_x"), ("client_id", DEVELOPER)]),
         )
         .await;
     assert_eq!(r.status.as_u16(), 401, "{}", r.json);

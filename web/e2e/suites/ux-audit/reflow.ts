@@ -159,7 +159,7 @@ export const journeys: Journey[] = [
         await reflow(ctx, page, findings, "hosted-ledgerly-step1-adding-phone");
         const held: Route[] = [];
         const site = new URL(env.site).origin;
-        const isStart = (url: URL) => url.origin === site && /^\/api\/v1\/flows\/[^/]+\/oauth\/(google|apple)$/.test(url.pathname);
+        const isStart = (url: URL) => url.origin === site && /^\/api\/flows\/[^/]+\/oauth\/(google|apple)$/.test(url.pathname);
         await context.route(isStart, route => (route.request().method() === "POST" ? void held.push(route) : void route.continue()));
         await startAtApp(env, page, "acme-notes", { method: "google" });
         for (let i = 0; i < 100 && !held.length; i++) await sleep(100);

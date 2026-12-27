@@ -16,7 +16,7 @@ to bottom, and share one server:
     @story("A Carbon renames itself")
     def rename(t):
         ada = t.carbon("ada")                     # signed up and signed in; the same one every time
-        me = t.call("PATCH /v1/me", ada, body={"display_name": "Ada L."})
+        me = t.call("PATCH /me", ada, body={"display_name": "Ada L."})
         t.check(me["display_name"] == "Ada L.", "the new name is there")
 
 `t.call(call, who, ...)` takes the call as openapi.json writes it. Values for its path go in by name
@@ -529,15 +529,15 @@ class Test:
 
     def code(self, address):
         """The newest code sent to an email address or phone number, from the development outbox."""
-        items = self.call("GET /v1/dev/outbox", query={"limit": 1, "to": address}, probe=False)["items"]
+        items = self.call("GET /dev/outbox", query={"limit": 1, "to": address}, probe=False)["items"]
         self.check(items, f"a code for {address} in the outbox")
         return items[0]["code"]
 
     def flow(self, browser, email, app="notes-api", redirect=REDIRECT, **more):
         """Starts a hosted sign-in for an email address and goes on until something is asked that
         isn't the code, the sign-up form, details or the review. Returns the finished flow."""
-        flow = self.call("POST /v1/flows", browser, body={"app_id": app, "redirect_uri": redirect, "state": "s1", **more}, probe=False)["flow"]
-        step = lambda name, body: self.call(f"POST /v1/flows/{{id}}/{name}", browser, id=flow["id"], body=body, probe=False)["flow"]
+        flow = self.call("POST /flows", browser, body={"app_id": app, "redirect_uri": redirect, "state": "s1", **more}, probe=False)["flow"]
+        step = lambda name, body: self.call(f"POST /flows/{{id}}/{name}", browser, id=flow["id"], body=body, probe=False)["flow"]
         flow = step("email", {"email": email})
         flow = step("verify", {"code": self.code(email)})
         for _ in range(8):
@@ -561,11 +561,11 @@ class Test:
             b = self.people[name] = Browser()
             b.email = f"{name}@example.test"
             self.flow(b, b.email)
-            me = self.call("GET /v1/me", b, probe=False)
+            me = self.call("GET /me", b, probe=False)
             b.uuid, b.id = me["uuid"], me["id"]
             b.knows = (b.uuid, b.id, b.email)
-            started = self.call("POST /v1/cli/login/start", b, body={"email": b.email}, probe=False)
-            signed_in = self.call("POST /v1/cli/login/verify", b, probe=False,
+            started = self.call("POST /cli/login/start", b, body={"email": b.email}, probe=False)
+            signed_in = self.call("POST /cli/login/verify", b, probe=False,
                                   body={"challenge_id": started["challenge_id"], "code": self.code(b.email)})
             b.token = Token(signed_in["access_token"], knows=b.knows)
             b.token.refresh = signed_in.get("refresh_token")
@@ -588,7 +588,7 @@ class Test:
                 **more,
             }
             service = Service(os.environ["ACCOUNTS_INTERNAL_TOKEN"])
-            self.call("POST /v1/internal/apps/sync", service, body={"apps": [app]}, probe=False)
+            self.call("POST /internal/apps/sync", service, body={"apps": [app]}, probe=False)
             self.apps[app_id] = App(app_id, secret)
             if app_id != "stranger-app":
                 self.apps[app_id].stranger = self.app("stranger-app")
@@ -596,7 +596,7 @@ class Test:
 
     def tokens(self, who, app):
         """An app's tokens for a Carbon who is signed in to the site already."""
-        flow = self.call("POST /v1/flows", who, body={"app_id": app.id, "redirect_uri": REDIRECT, "state": "s1"}, probe=False)["flow"]
+        flow = self.call("POST /flows", who, body={"app_id": app.id, "redirect_uri": REDIRECT, "state": "s1"}, probe=False)["flow"]
         for _ in range(8):
             if flow["step"] == "complete":
                 break
@@ -606,9 +606,9 @@ class Test:
                 "review": ("review", {"approve": True}),
             }.get(flow["step"], (None, None))
             self.check(step, "a step a signed-in Carbon can take", flow)
-            flow = self.call(f"POST /v1/flows/{{id}}/{step}", who, id=flow["id"], body=body, probe=False)["flow"]
+            flow = self.call(f"POST /flows/{{id}}/{step}", who, id=flow["id"], body=body, probe=False)["flow"]
         code = urllib.parse.parse_qs(urllib.parse.urlparse(flow["redirect_to"]).query)["code"][0]
-        return self.call("POST /v1/oauth/token", app, probe=False,
+        return self.call("POST /oauth/token", app, probe=False,
                          form={"grant_type": "authorization_code", "code": code, "redirect_uri": REDIRECT})
 
     # Other services.

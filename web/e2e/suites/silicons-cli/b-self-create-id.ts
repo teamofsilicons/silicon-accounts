@@ -74,16 +74,16 @@ export const journey: Journey = {
     // 2. While it waits.
     const token = str(event?.request_token);
     const polled = await requestStatus(ctx, requestId, token);
-    results.check("GET /v1/silicons/requests/{id} with the request token: pending", polled.status === 200 && polled.body.status === "pending" && polled.body.custodian === carbon.id && obj(polled.body.silicon).status === "pending_custodian", short(polled.body));
+    results.check("GET /silicons/requests/{id} with the request token: pending", polled.status === 200 && polled.body.status === "pending" && polled.body.custodian === carbon.id && obj(polled.body.silicon).status === "pending_custodian", short(polled.body));
     const badToken = await requestStatus(ctx, requestId, "sarq_not-the-token");
-    const noToken = await json<Json>(`${env.site}/api/v1/silicons/requests/${requestId}`);
+    const noToken = await json<Json>(`${env.site}/api/silicons/requests/${requestId}`);
     results.check("…another token gets 404, no token 401 (nobody else can watch the request)", badToken.status === 404 && noToken.status === 401 && obj(noToken.body.error).code === "request_token_required", `${badToken.status} ${noToken.status}`);
     const early = await loginSilicon(env, freshDir(), sid, stk);
     const earlyError = obj(early.json?.error);
     results.check("it can't sign in yet: exit 3, custodian_pending with the request to poll", early.code === 3 && earlyError.code === "custodian_pending" && obj(earlyError.details).request_id === requestId, said(early));
     const held = await idAvailable(ctx, sid);
     results.check("its si:id is held while it waits", held.available === false, short(held));
-    const incoming = await asCarbon<Json>(env, carbon, "GET", "/v1/me/custodian-requests");
+    const incoming = await asCarbon<Json>(env, carbon, "GET", "/me/custodian-requests");
     const listed = ((obj(incoming.body).items ?? []) as Json[]).find(item => item.id === requestId);
     results.check("the Carbon sees the request (initial, the Silicon, addressed to its c:id)", listed?.kind === "initial" && obj(listed.silicon).id === sid && obj(listed.to).id === carbon.id, short(listed));
     const mail = await until(async () => {
@@ -121,16 +121,16 @@ export const journey: Journey = {
     await shot(env, page, "scli-wait-02-accepted");
 
     // 4. After the decision.
-    const again = await asCarbon<Json>(env, carbon, "POST", `/v1/me/custodian-requests/${requestId}/accept`, {});
-    const declineAfter = await asCarbon<Json>(env, carbon, "POST", `/v1/me/custodian-requests/${requestId}/decline`, {});
+    const again = await asCarbon<Json>(env, carbon, "POST", `/me/custodian-requests/${requestId}/accept`, {});
+    const declineAfter = await asCarbon<Json>(env, carbon, "POST", `/me/custodian-requests/${requestId}/decline`, {});
     results.check("accepting or declining it again: 409 custodian_request_not_pending", again.status === 409 && errorCode(again.body) === "custodian_request_not_pending" && declineAfter.status === 409, `${again.status} ${declineAfter.status}`);
     const decided = await requestStatus(ctx, requestId, token);
     results.check("the request reads accepted, with its decision time", decided.body.status === "accepted" && !!decided.body.decided_at, short(decided.body));
-    const mine = await asCarbon<Json>(env, carbon, "GET", "/v1/me/silicons");
+    const mine = await asCarbon<Json>(env, carbon, "GET", "/me/silicons");
     results.check("it is now in the Carbon's Silicons, active", ((obj(mine.body).items ?? []) as Json[]).some(item => item.id === sid && item.status === "active"));
-    const waiting = await asCarbon<Json>(env, carbon, "GET", "/v1/me/custodian-requests");
+    const waiting = await asCarbon<Json>(env, carbon, "GET", "/me/custodian-requests");
     results.check("…and no longer waiting for the Carbon", !((obj(waiting.body).items ?? []) as Json[]).some(item => item.id === requestId));
-    const carbonHistory = await asCarbon<Json>(env, carbon, "GET", "/v1/me/history?kind=custodian");
+    const carbonHistory = await asCarbon<Json>(env, carbon, "GET", "/me/history?kind=custodian");
     const titles = ((obj(carbonHistory.body).items ?? []) as Json[]).map(item => str(item.title));
     results.check("the Carbon's history: asked, then became the custodian", titles.includes(`Became the custodian of ${sid}`) && titles.includes(`${sid} asked you to be its custodian`), short(titles));
     const siliconHistory = await accounts(env, ["history", "--json"], { home });

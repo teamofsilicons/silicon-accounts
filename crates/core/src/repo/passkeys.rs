@@ -145,7 +145,7 @@ fn not_found(id: Uuid) -> ApiError {
         "passkey_not_found",
         format!("No passkey '{id}' is on your account."),
     )
-    .hint("List your passkeys with GET /v1/me/passkeys.")
+    .hint("List your passkeys with GET /me/passkeys.")
 }
 
 /// Renames one of the account's passkeys. Error: 404 `passkey_not_found`.
@@ -240,6 +240,6 @@ pub async fn take_registration(conn: &mut PgConnection, account_uuid: &str) -> A
             "passkey_registration_expired",
             "Adding this passkey took too long, or it was started somewhere else.",
         )
-        .hint("Start again with POST /v1/me/passkeys/options.")
+        .hint("Start again with POST /me/passkeys/options.")
     })
 }

@@ -353,7 +353,7 @@ pub async fn create_silicon(
     Ok(account)
 }
 
-/// Result of `GET /v1/ids/available`.
+/// Result of `GET /ids/available`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct IdAvailability {
     pub id: String,
@@ -1063,7 +1063,7 @@ pub struct ArchivedAccount {
     pub message_id: Option<Uuid>,
 }
 
-/// A Carbon deletes its own account (`DELETE /v1/me`): it is archived for [`ARCHIVE_DAYS`]
+/// A Carbon deletes its own account (`DELETE /me`): it is archived for [`ARCHIVE_DAYS`]
 /// first. Status `archived`, `version` bumps, browser sessions and token families
 /// (`account_archived`) are revoked, and its primary email (when verified) is told. Its id,
 /// emails, phones, Google/Apple links and app memberships stay. Each app with a live sign-in
@@ -1439,7 +1439,7 @@ fn custodian_of_silicons(carbon: &Account, silicons: &[Account]) -> ApiError {
             ids.join(", ")
         ),
     )
-    .hint("Transfer each Silicon to another Carbon (POST /v1/me/silicons/{uuid}/transfer, accepted by them) or delete it (DELETE /v1/me/silicons/{uuid}), then delete the account.")
+    .hint("Transfer each Silicon to another Carbon (POST /me/silicons/{uuid}/transfer, accepted by them) or delete it (DELETE /me/silicons/{uuid}), then delete the account.")
     .detail("silicons", serde_json::to_value(summaries).unwrap_or_default())
 }
 

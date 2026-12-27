@@ -1,4 +1,4 @@
-//! POST /v1/oauth/introspect (RFC 7662).
+//! POST /oauth/introspect (RFC 7662).
 
 use accounts_core::jwt::AccessTokenInput;
 use accounts_core::models::{AccountKind, Scope};
@@ -11,7 +11,7 @@ use crate::common::*;
 async fn introspect(ctx: &TestContext, app_id: &str, secret: &str, token: &str) -> Resp {
     ctx.call(
         router(),
-        Req::post("/v1/oauth/introspect")
+        Req::post("/oauth/introspect")
             .basic(app_id, secret)
             .form(&[("token", token)]),
     )
@@ -220,7 +220,7 @@ async fn introspection_needs_the_apps_credentials_and_a_token() {
     let r = ctx
         .call(
             router(),
-            Req::post("/v1/oauth/introspect").form(&[
+            Req::post("/oauth/introspect").form(&[
                 ("token", first_party.access_token.as_str()),
                 ("client_id", "silicon-accounts"),
             ]),
@@ -230,14 +230,14 @@ async fn introspection_needs_the_apps_credentials_and_a_token() {
     let r = ctx
         .call(
             router(),
-            Req::post("/v1/oauth/introspect").form(&[("token", "sar_x")]),
+            Req::post("/oauth/introspect").form(&[("token", "sar_x")]),
         )
         .await;
     assert_oauth_error(&r, 401, "invalid_client", "not authenticated");
     let r = ctx
         .call(
             router(),
-            Req::post("/v1/oauth/introspect")
+            Req::post("/oauth/introspect")
                 .basic(&app.app_id, &secret)
                 .form(&[("token_type_hint", "access_token")]),
         )
@@ -248,7 +248,7 @@ async fn introspection_needs_the_apps_credentials_and_a_token() {
     let r = ctx
         .call(
             router(),
-            Req::post("/v1/oauth/introspect").form(&[
+            Req::post("/oauth/introspect").form(&[
                 ("token", s(&tokens, "access_token")),
                 ("client_id", app.app_id.as_str()),
                 ("client_secret", secret.as_str()),

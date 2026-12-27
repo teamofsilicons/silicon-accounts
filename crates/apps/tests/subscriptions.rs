@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 const HOOK: &str = "http://127.0.0.1:8593/subs/webhooks";
 
 fn base(a: &OwnedApp) -> String {
-    format!("/v1/apps/{}/subscriptions", a.app_id)
+    format!("/apps/{}/subscriptions", a.app_id)
 }
 
 /// (type, subscription delivery or "legacy", has a delivery row) of every event recorded for an
@@ -135,7 +135,7 @@ async fn webhook_subscriptions_pick_updates_and_filter_deliveries() {
     // It is the app's webhook: the webhook resource shows it, and there is only one.
     let w = call(
         &ctx,
-        Req::get(&format!("/v1/apps/{}/webhook", a.app_id)).basic(&a.app_id, &a.secret),
+        Req::get(&format!("/apps/{}/webhook", a.app_id)).basic(&a.app_id, &a.secret),
     )
     .await;
     assert_eq!(w.json["url"], HOOK);
@@ -274,7 +274,7 @@ async fn webhook_subscriptions_pick_updates_and_filter_deliveries() {
     assert_eq!(r.status, 204);
     let w = call(
         &ctx,
-        Req::get(&format!("/v1/apps/{}/webhook", a.app_id)).basic(&a.app_id, &a.secret),
+        Req::get(&format!("/apps/{}/webhook", a.app_id)).basic(&a.app_id, &a.secret),
     )
     .await;
     assert_eq!(w.json["url"], Value::Null);
@@ -312,7 +312,7 @@ async fn webhooks_set_up_before_subscriptions_keep_every_event() {
     // PUT /webhook with events (what Silicon Apps sends) sets the same subscription's updates.
     let r = call(
         &ctx,
-        Req::put(&format!("/v1/apps/{}/webhook", a.app_id))
+        Req::put(&format!("/apps/{}/webhook", a.app_id))
             .basic(&a.app_id, &a.secret)
             .json(json!({"url": HOOK, "events": ["id_change"], "preserve_secret": true})),
     )
@@ -328,7 +328,7 @@ async fn webhooks_set_up_before_subscriptions_keep_every_event() {
     // DELETE /webhook removes the subscription.
     let r = call(
         &ctx,
-        Req::delete(&format!("/v1/apps/{}/webhook", a.app_id)).basic(&a.app_id, &a.secret),
+        Req::delete(&format!("/apps/{}/webhook", a.app_id)).basic(&a.app_id, &a.secret),
     )
     .await;
     assert_eq!(r.status, 204);
@@ -361,7 +361,7 @@ async fn stream_subscriptions_record_without_deliveries() {
     assert!(r.json.get("secret").is_none());
     assert_eq!(
         r.json["stream_url"],
-        ctx.state.settings.backend("/v1/events/stream")
+        ctx.state.settings.backend("/events/stream")
     );
     let dup = call(
         &ctx,

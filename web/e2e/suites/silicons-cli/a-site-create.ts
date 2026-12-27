@@ -34,7 +34,7 @@ export const journey: Journey = {
     await drawer.getByText(`${sid} is available.`).first().waitFor({ timeout: 30_000 });
     await drawer.getByRole("button", { name: "Continue", exact: true }).click();
     await drawer.getByRole("button", { name: "Continue", exact: true }).click({ timeout: 10_000 });
-    const created = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/v1/me/silicons", { timeout: 30_000 }).catch(() => null);
+    const created = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/me/silicons", { timeout: 30_000 }).catch(() => null);
     // Create Silicon ignores a press right after its step opens (ARRIVAL_PAUSE: a double-click never creates one).
     await sleep(900);
     await drawer.getByRole("button", { name: "Create Silicon", exact: true }).click({ timeout: 10_000 });
@@ -47,11 +47,11 @@ export const journey: Journey = {
     results.check("…with the command the Silicon signs in with", main.includes(`silicon-accounts login --silicon ${sid} --stk-stdin`), main.includes(sid) ? "the reveal card names the Silicon" : "no reveal card");
 
     // The service keeps only the hash: no read of the Silicon returns the STK.
-    const list = await asCarbon<Json>(env, carbon, "GET", "/v1/me/silicons");
+    const list = await asCarbon<Json>(env, carbon, "GET", "/me/silicons");
     const items = (Array.isArray(obj(list.body).items) ? obj(list.body).items : []) as Json[];
     const mine = items.find(item => item.id === sid);
     results.check("the custodian's list has it, active, with the Carbon as custodian (shown as its c:id)", mine?.status === "active" && obj(mine?.custodian).id === carbon.id && obj(mine?.custodian).uuid === carbon.uuid, short(mine));
-    const shown = await asCarbon<Json>(env, carbon, "GET", `/v1/me/silicons/${encodeURIComponent(sid)}`);
+    const shown = await asCarbon<Json>(env, carbon, "GET", `/me/silicons/${encodeURIComponent(sid)}`);
     const anyRead = JSON.stringify([list.body, shown.body]);
     results.check("no later read of the Silicon carries its STK (list, show)", shown.status === 200 && !!stk && !anyRead.includes(stk) && !/"stk"\s*:/.test(anyRead), `show ${shown.status}`);
     results.check("its date of birth is the day the account was created", !!mine && str(mine.dob) === str(mine.created_at).slice(0, 10), `dob ${str(mine?.dob)}, created ${str(mine?.created_at)}`);
@@ -83,14 +83,14 @@ export const journey: Journey = {
     const history = await accounts(env, ["history", "--kind", "custodian", "--json"], { home });
     const entries = (Array.isArray(history.json?.items) ? history.json?.items : []) as Json[];
     results.check("the Silicon's history says who created it and became its custodian", entries.some(entry => obj(entry.meta).kind === "created_by_custodian" && str(entry.title).includes(carbon.id)), short(entries.map(entry => entry.title)));
-    const carbonHistory = await asCarbon<Json>(env, carbon, "GET", "/v1/me/history?kind=custodian");
+    const carbonHistory = await asCarbon<Json>(env, carbon, "GET", "/me/history?kind=custodian");
     const carbonEntries = (Array.isArray(obj(carbonHistory.body).items) ? obj(carbonHistory.body).items : []) as Json[];
     results.check("the Carbon's history lists the Silicon it created", carbonEntries.some(entry => str(entry.title) === `Created the Silicon ${sid}`), short(carbonEntries.map(entry => entry.title)));
 
     // 4. A chosen STK: 7 and 33 hex digits are refused before anything is sent; 32 is accepted and never echoed.
     const posts: string[] = [];
     page.on("request", request => {
-      if (request.method() === "POST" && new URL(request.url()).pathname === "/api/v1/me/silicons") posts.push(request.url());
+      if (request.method() === "POST" && new URL(request.url()).pathname === "/api/me/silicons") posts.push(request.url());
     });
     const own = `own-${t}`;
     await page.goto(`${env.site}/silicons/new`);
@@ -115,7 +115,7 @@ export const journey: Journey = {
     results.check("…without sending anything", posts.length === 0, `${posts.length} create requests`);
     const chosen = `stk-${"0123456789abcdef".repeat(2)}`;
     await stkField.fill(chosen.toUpperCase().replace("STK-", "stk-"));
-    const second = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/v1/me/silicons", { timeout: 30_000 }).catch(() => null);
+    const second = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/me/silicons", { timeout: 30_000 }).catch(() => null);
     // Create Silicon ignores a press right after its step opens (ARRIVAL_PAUSE: a double-click never creates one).
     await sleep(900);
     await drawer.getByRole("button", { name: "Create Silicon", exact: true }).click();

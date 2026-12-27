@@ -1,4 +1,4 @@
-//! `POST /v1/me/id`: reservation, reclaim, errors and webhooks.
+//! `POST /me/id`: reservation, reclaim, errors and webhooks.
 
 use accounts_core::events::types;
 use accounts_core::models::Scope;
@@ -47,7 +47,7 @@ async fn changing_the_id_reserves_the_old_one_for_its_owner() {
 
     let r = call(
         &ctx,
-        Req::post("/v1/me/id")
+        Req::post("/me/id")
             .bearer(&tok)
             .json(json!({ "id": format!("C:{}", second.to_uppercase()) })),
     )
@@ -87,7 +87,7 @@ async fn changing_the_id_reserves_the_old_one_for_its_owner() {
     let other = ctx.carbon().await;
     let r = call(
         &ctx,
-        Req::post("/v1/me/id")
+        Req::post("/me/id")
             .bearer(&token(&ctx, &other).await)
             .json(json!({ "id": format!("c:{first}") })),
     )
@@ -102,7 +102,7 @@ async fn changing_the_id_reserves_the_old_one_for_its_owner() {
     // The previous owner takes it back; that reservation disappears and the newer id is reserved.
     let r = call(
         &ctx,
-        Req::post("/v1/me/id")
+        Req::post("/me/id")
             .bearer(&tok)
             .json(json!({ "id": format!("c:{first}") })),
     )
@@ -144,7 +144,7 @@ async fn id_change_errors_are_precise() {
     let carbon = ctx.carbon().await;
     let tok = token(&ctx, &carbon).await;
     let post = |id: Value| {
-        Req::post("/v1/me/id")
+        Req::post("/me/id")
             .bearer(&tok)
             .json(json!({ "id": id }))
     };
@@ -171,7 +171,7 @@ async fn id_change_errors_are_precise() {
             .as_array()
             .is_some_and(|s| !s.is_empty())
     );
-    let r = call(&ctx, Req::post("/v1/me/id").bearer(&tok).json(json!({}))).await;
+    let r = call(&ctx, Req::post("/me/id").bearer(&tok).json(json!({}))).await;
     assert_error(&r, 422, "validation_failed");
 
     // A bare handle gets the account's prefix; the same id again is a no-op.
@@ -184,7 +184,7 @@ async fn id_change_errors_are_precise() {
     assert_status(&r, 200);
     assert_eq!(r.json["version"], version);
 
-    let unauth = call(&ctx, Req::post("/v1/me/id").json(json!({"id": "c:x-y-z"}))).await;
+    let unauth = call(&ctx, Req::post("/me/id").json(json!({"id": "c:x-y-z"}))).await;
     assert_error(&unauth, 401, "unauthenticated");
 }
 
@@ -199,7 +199,7 @@ async fn a_silicon_changes_its_own_id() {
 
     let r = call(
         &ctx,
-        Req::post("/v1/me/id")
+        Req::post("/me/id")
             .bearer(&token(&ctx, &silicon).await)
             .header("idempotency-key", "rename-1")
             .json(json!({ "id": new_handle })),
@@ -229,7 +229,7 @@ async fn an_account_changes_its_id_at_most_five_times_a_day() {
     let tok = token(&ctx, &carbon).await;
     let base = format!("h{}", rand_suffix());
     let post = |id: String| {
-        Req::post("/v1/me/id")
+        Req::post("/me/id")
             .bearer(&tok)
             .json(json!({ "id": id }))
     };
@@ -305,7 +305,7 @@ async fn a_silicons_id_budget_counts_its_custodians_changes() {
     let carbon = ctx.carbon().await;
     let (silicon, _) = ctx.silicon(&carbon.uuid).await;
     let base = format!("s{}", rand_suffix());
-    // The custodian renames it five times (as POST /v1/me/silicons/{uuid}/id does).
+    // The custodian renames it five times (as POST /me/silicons/{uuid}/id does).
     let mut conn = ctx.conn().await;
     for i in 0..5 {
         let id = accounts_core::ids::AccountId::new(
@@ -320,7 +320,7 @@ async fn a_silicons_id_budget_counts_its_custodians_changes() {
     drop(conn);
     let r = call(
         &ctx,
-        Req::post("/v1/me/id")
+        Req::post("/me/id")
             .bearer(&token(&ctx, &silicon).await)
             .json(json!({ "id": format!("{base}-own") })),
     )

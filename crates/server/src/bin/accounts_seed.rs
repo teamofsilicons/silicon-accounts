@@ -1,7 +1,7 @@
 //! `accounts-seed`: loads the fake apps (the stand-in for Silicon Apps) into the database.
 //!
 //! Usage: `accounts-seed --fake-apps testkit/fake-apps.json [--force]`. The file is the
-//! `POST /v1/internal/apps/sync` body (`{"apps":[…]}` or a bare array). Apps are upserted through
+//! `POST /internal/apps/sync` body (`{"apps":[…]}` or a bare array). Apps are upserted through
 //! the same code as that endpoint: missing owners are created, existing apps keep their app id,
 //! their user base and their sign-in setup, and each app's `signin_defaults` and webhook are
 //! applied only when the app is first created — unless `--force`, which re-applies them.

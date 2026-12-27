@@ -4,9 +4,9 @@
 //!
 //! | endpoint | who | what |
 //! |---|---|---|
-//! | `GET /v1/silicons/{id}/identity-audiences` | the Silicon, or its custodian | `{"silicon", "audiences"}` |
-//! | `PUT /v1/silicons/{id}/identity-audiences` | its custodian | `{"audiences": [..]}` replaces the list (`[]` = none) |
-//! | `POST /v1/me/identity-tokens` | a signed-in Silicon | `{"audience", "ttl_seconds"?, "subject_format"?}` → 201 `{"identity_token", …}` |
+//! | `GET /silicons/{id}/identity-audiences` | the Silicon, or its custodian | `{"silicon", "audiences"}` |
+//! | `PUT /silicons/{id}/identity-audiences` | its custodian | `{"audiences": [..]}` replaces the list (`[]` = none) |
+//! | `POST /me/identity-tokens` | a signed-in Silicon | `{"audience", "ttl_seconds"?, "subject_format"?}` → 201 `{"identity_token", …}` |
 //!
 //! `subject_format` is `uuid` (the default: `sub` is the Silicon's uuid, what AWS, Google
 //! Cloud and Microsoft Entra match on) or `spiffe` (`sub` is its SPIFFE ID,
@@ -62,7 +62,7 @@ fn audiences_view(silicon: &Account, audiences: &[String]) -> Value {
     })
 }
 
-/// `GET /v1/silicons/{id}/identity-audiences`.
+/// `GET /silicons/{id}/identity-audiences`.
 pub(crate) async fn get_audiences(
     State(state): State<AppState>,
     me: AccountAuth,
@@ -80,7 +80,7 @@ pub(crate) struct AudiencesBody {
     audiences: Vec<String>,
 }
 
-/// `PUT /v1/silicons/{id}/identity-audiences` (the custodian only).
+/// `PUT /silicons/{id}/identity-audiences` (the custodian only).
 pub(crate) async fn set_audiences(
     State(state): State<AppState>,
     me: AccountAuth,
@@ -166,7 +166,7 @@ pub(crate) struct IdentityTokenBody {
     subject_format: Option<String>,
 }
 
-/// `POST /v1/me/identity-tokens`.
+/// `POST /me/identity-tokens`.
 pub(crate) async fn issue(
     State(state): State<AppState>,
     me: AccountAuth,

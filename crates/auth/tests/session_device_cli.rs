@@ -19,7 +19,7 @@ async fn session_describes_the_signed_in_browser() {
     let r = ctx
         .call(
             router(),
-            Req::get("/v1/session").session(&ctx.state.settings, &cookie),
+            Req::get("/session").session(&ctx.state.settings, &cookie),
         )
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
@@ -31,13 +31,13 @@ async fn session_describes_the_signed_in_browser() {
     );
     assert_eq!(r.headers["cache-control"], "no-store");
 
-    let r = ctx.call(router(), Req::get("/v1/session")).await;
+    let r = ctx.call(router(), Req::get("/session")).await;
     assert_eq!(r.status, 401);
     assert_eq!(r.error_code(), Some("unauthenticated"));
 
     let token = ctx.first_party_tokens(&carbon).await.access_token;
     let r = ctx
-        .call(router(), Req::get("/v1/session").bearer(&token))
+        .call(router(), Req::get("/session").bearer(&token))
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
     assert_eq!(r.json["session"]["kind"], "token");
@@ -53,7 +53,7 @@ async fn signing_out_revokes_the_session_and_clears_cookies() {
     let r = ctx
         .call(
             router(),
-            Req::post("/v1/session/signout").header("cookie", &format!("sa_session={cookie}")),
+            Req::post("/session/signout").header("cookie", &format!("sa_session={cookie}")),
         )
         .await;
     assert_eq!(r.status, 403, "a cookie sign-out needs the site's Origin");
@@ -62,7 +62,7 @@ async fn signing_out_revokes_the_session_and_clears_cookies() {
     let r = ctx
         .call(
             router(),
-            Req::post("/v1/session/signout").session(&ctx.state.settings, &cookie),
+            Req::post("/session/signout").session(&ctx.state.settings, &cookie),
         )
         .await;
     assert_eq!(r.status, 204, "{}", r.json);
@@ -85,7 +85,7 @@ async fn signing_out_revokes_the_session_and_clears_cookies() {
     let r = ctx
         .call(
             router(),
-            Req::get("/v1/session").session(&ctx.state.settings, &cookie),
+            Req::get("/session").session(&ctx.state.settings, &cookie),
         )
         .await;
     assert_eq!(r.status, 401);
@@ -93,7 +93,7 @@ async fn signing_out_revokes_the_session_and_clears_cookies() {
     let r = ctx
         .call(
             router(),
-            Req::post("/v1/session/signout").session(&ctx.state.settings, &cookie),
+            Req::post("/session/signout").session(&ctx.state.settings, &cookie),
         )
         .await;
     assert_eq!(r.status, 401, "already signed out");
@@ -104,11 +104,11 @@ async fn signing_out_revokes_the_session_and_clears_cookies() {
 
     let token = ctx.first_party_tokens(&carbon).await.access_token;
     let r = ctx
-        .call(router(), Req::post("/v1/session/signout").bearer(&token))
+        .call(router(), Req::post("/session/signout").bearer(&token))
         .await;
     assert_eq!(r.status, 204);
     let r = ctx
-        .call(router(), Req::get("/v1/session").bearer(&token))
+        .call(router(), Req::get("/session").bearer(&token))
         .await;
     assert_eq!(r.status, 401);
     assert_eq!(r.error_code(), Some("token_revoked"));
@@ -140,7 +140,7 @@ async fn a_foreign_page_cannot_clear_the_browsers_cookies() {
     // Clearing cookies there would let any website sign its visitors out of the account site
     // and drop a sign-up in progress. Only the site's own pages may clear them.
     let ctx = TestContext::new().await;
-    let signout = || Req::post("/v1/session/signout");
+    let signout = || Req::post("/session/signout");
     for (label, req) in [
         (
             "a foreign origin",
@@ -221,7 +221,7 @@ async fn a_foreign_page_cannot_clear_the_browsers_cookies() {
         "{:?}",
         cleared_cookies(&r)
     );
-    let r = b.get(&ctx, &format!("/v1/flows/{id}")).await;
+    let r = b.get(&ctx, &format!("/flows/{id}")).await;
     assert_eq!(
         r.json["flow"]["step"], "signup",
         "the sign-up goes on: {}",
@@ -260,7 +260,7 @@ async fn signing_out_ends_a_pending_sign_up_in_that_browser() {
     assert_eq!(r.json["flow"]["step"], "signup");
     let cookie = ctx.browser_session(&carbon).await;
     b.cookies.insert("sa_session".into(), cookie);
-    let r = b.post(&ctx, "/v1/session/signout", json!({})).await;
+    let r = b.post(&ctx, "/session/signout", json!({})).await;
     assert_eq!(r.status, 204);
     let live = scalar_i64(
         &ctx,
@@ -289,7 +289,7 @@ async fn carbons_approve_or_deny_cli_device_sign_ins() {
         .expect("device")
     };
     let path = format!(
-        "/v1/device/{}",
+        "/device/{}",
         start.user_code.to_lowercase().replace('-', "")
     );
     let r = ctx
@@ -306,7 +306,7 @@ async fn carbons_approve_or_deny_cli_device_sign_ins() {
     let r = ctx
         .call(
             router(),
-            Req::get("/v1/device/WDJB-MJHT").session(&ctx.state.settings, &cookie),
+            Req::get("/device/WDJB-MJHT").session(&ctx.state.settings, &cookie),
         )
         .await;
     assert_eq!(r.status, 404);
@@ -321,7 +321,7 @@ async fn carbons_approve_or_deny_cli_device_sign_ins() {
     assert_eq!(r.status, 403);
     assert_eq!(r.error_code(), Some("carbon_only"));
 
-    let approve = format!("/v1/device/{}/approve", start.user_code);
+    let approve = format!("/device/{}/approve", start.user_code);
     let r = ctx
         .call(
             router(),
@@ -375,7 +375,7 @@ async fn carbons_approve_or_deny_cli_device_sign_ins() {
     let r = ctx
         .call(
             router(),
-            Req::post(&format!("/v1/device/{}/deny", denied.user_code)).bearer(&token),
+            Req::post(&format!("/device/{}/deny", denied.user_code)).bearer(&token),
         )
         .await;
     assert_eq!(r.status, 204);
@@ -394,14 +394,14 @@ async fn carbons_approve_or_deny_cli_device_sign_ins() {
     let r = ctx
         .call(
             router(),
-            Req::get(&format!("/v1/device/{}", late.user_code)).bearer(&token),
+            Req::get(&format!("/device/{}", late.user_code)).bearer(&token),
         )
         .await;
     assert_eq!(r.json["status"], "expired");
     let r = ctx
         .call(
             router(),
-            Req::post(&format!("/v1/device/{}/approve", late.user_code)).bearer(&token),
+            Req::post(&format!("/device/{}/approve", late.user_code)).bearer(&token),
         )
         .await;
     assert_eq!(r.status, 410);
@@ -418,7 +418,7 @@ async fn cli_code_sign_in_returns_first_party_tokens() {
     let r = ctx
         .call(
             router(),
-            Req::post("/v1/cli/login/start").json(json!({"email": email.to_uppercase()})),
+            Req::post("/cli/login/start").json(json!({"email": email.to_uppercase()})),
         )
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
@@ -437,7 +437,7 @@ async fn cli_code_sign_in_returns_first_party_tokens() {
     let r = ctx
         .call(
             router(),
-            Req::post("/v1/cli/login/verify")
+            Req::post("/cli/login/verify")
                 .json(json!({"challenge_id": challenge_id, "code": wrong})),
         )
         .await;
@@ -448,7 +448,7 @@ async fn cli_code_sign_in_returns_first_party_tokens() {
     let r = ctx
         .call(
             router(),
-            Req::post("/v1/cli/login/verify").json(json!({"challenge_id": challenge_id, "code": code, "client_label": "silicon-accounts CLI on mac"})),
+            Req::post("/cli/login/verify").json(json!({"challenge_id": challenge_id, "code": code, "client_label": "silicon-accounts CLI on mac"})),
         )
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
@@ -483,7 +483,7 @@ async fn cli_code_sign_in_returns_first_party_tokens() {
     let r = ctx
         .call(
             router(),
-            Req::post("/v1/cli/login/verify")
+            Req::post("/cli/login/verify")
                 .json(json!({"challenge_id": challenge_id, "code": code})),
         )
         .await;
@@ -505,7 +505,7 @@ async fn cli_code_sign_in_is_only_for_existing_active_carbons() {
         let r = ctx
             .call(
                 router(),
-                Req::post("/v1/cli/login/start").json(json!({"email": email})),
+                Req::post("/cli/login/start").json(json!({"email": email})),
             )
             .await;
         assert_eq!(r.status, 404, "{}", r.json);
@@ -521,19 +521,19 @@ async fn cli_code_sign_in_is_only_for_existing_active_carbons() {
     let r = ctx
         .call(
             router(),
-            Req::post("/v1/cli/login/start")
+            Req::post("/cli/login/start")
                 .json(json!({"email": "a@b.test", "phone": "+14155550100"})),
         )
         .await;
     assert_eq!(r.status, 400);
     let r = ctx
-        .call(router(), Req::post("/v1/cli/login/start").json(json!({})))
+        .call(router(), Req::post("/cli/login/start").json(json!({})))
         .await;
     assert_eq!(r.status, 400);
     let r = ctx
         .call(
             router(),
-            Req::post("/v1/cli/login/verify")
+            Req::post("/cli/login/verify")
                 .json(json!({"challenge_id": "nope", "code": "123456"})),
         )
         .await;
@@ -554,7 +554,7 @@ async fn cli_code_sign_in_by_phone_and_its_send_limit() {
         let r = ctx
             .call(
                 router(),
-                Req::post("/v1/cli/login/start")
+                Req::post("/cli/login/start")
                     .json(json!({"phone": "98765 43210", "country": "IN"})),
             )
             .await;
@@ -564,7 +564,7 @@ async fn cli_code_sign_in_by_phone_and_its_send_limit() {
     let r = ctx
         .call(
             router(),
-            Req::post("/v1/cli/login/start").json(json!({"phone": "+919876543210"})),
+            Req::post("/cli/login/start").json(json!({"phone": "+919876543210"})),
         )
         .await;
     assert_eq!(r.status, 429);
@@ -586,14 +586,14 @@ async fn cli_code_sign_in_needs_a_verified_address_of_the_account() {
     let r = email_and_verify(&ctx, &mut v, &id, &victim).await;
     assert_eq!(r.json["flow"]["step"], "signup", "{}", r.json);
     let r = v
-        .post(&ctx, &format!("/v1/flows/{id}/signup"), json!({}))
+        .post(&ctx, &format!("/flows/{id}/signup"), json!({}))
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
     assert_eq!(emails_of(&ctx, &uuid).await, vec![(victim, true)]);
     let r = ctx
         .call(
             router(),
-            Req::post("/v1/cli/login/start").json(json!({"email": attacker})),
+            Req::post("/cli/login/start").json(json!({"email": attacker})),
         )
         .await;
     assert_eq!(r.status, 404, "{}", r.json);
@@ -607,7 +607,7 @@ async fn cli_code_sign_in_needs_a_verified_address_of_the_account() {
     let r = ctx
         .call(
             router(),
-            Req::post("/v1/cli/login/start").json(json!({"email": stranger})),
+            Req::post("/cli/login/start").json(json!({"email": stranger})),
         )
         .await;
     assert_eq!(r.status, 404, "{}", r.json);
@@ -629,7 +629,7 @@ async fn cli_code_sign_in_needs_a_verified_address_of_the_account() {
     let r = ctx
         .call(
             router(),
-            Req::post("/v1/cli/login/start").json(json!({"email": second})),
+            Req::post("/cli/login/start").json(json!({"email": second})),
         )
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
@@ -642,7 +642,7 @@ async fn cli_code_sign_in_needs_a_verified_address_of_the_account() {
     let r = ctx
         .call(
             router(),
-            Req::post("/v1/cli/login/verify")
+            Req::post("/cli/login/verify")
                 .json(json!({"challenge_id": challenge_id, "code": code})),
         )
         .await;
@@ -665,7 +665,7 @@ async fn a_cli_code_lockout_shows_in_the_accounts_sign_in_history() {
     let r = ctx
         .call(
             router(),
-            Req::post("/v1/cli/login/start").json(json!({"email": email})),
+            Req::post("/cli/login/start").json(json!({"email": email})),
         )
         .await;
     let challenge_id = r.json["challenge_id"].as_str().expect("id").to_string();
@@ -675,7 +675,7 @@ async fn a_cli_code_lockout_shows_in_the_accounts_sign_in_history() {
         let r = ctx
             .call(
                 router(),
-                Req::post("/v1/cli/login/verify")
+                Req::post("/cli/login/verify")
                     .json(json!({"challenge_id": challenge_id, "code": wrong})),
             )
             .await;
@@ -685,7 +685,7 @@ async fn a_cli_code_lockout_shows_in_the_accounts_sign_in_history() {
     let r = ctx
         .call(
             router(),
-            Req::post("/v1/cli/login/verify")
+            Req::post("/cli/login/verify")
                 .json(json!({"challenge_id": challenge_id, "code": code})),
         )
         .await;
@@ -722,7 +722,7 @@ async fn cli_restores_an_archived_carbon_with_a_new_verified_phone_code() {
     let sent = ctx
         .call(
             router(),
-            Req::post("/v1/cli/login/start").json(json!({"phone":phone})),
+            Req::post("/cli/login/start").json(json!({"phone":phone})),
         )
         .await;
     assert_eq!(sent.status, 200, "{}", sent.json);
@@ -730,7 +730,7 @@ async fn cli_restores_an_archived_carbon_with_a_new_verified_phone_code() {
     let verified = ctx
         .call(
             router(),
-            Req::post("/v1/cli/login/verify")
+            Req::post("/cli/login/verify")
                 .json(json!({"challenge_id":sent.json["challenge_id"],"code":code})),
         )
         .await;

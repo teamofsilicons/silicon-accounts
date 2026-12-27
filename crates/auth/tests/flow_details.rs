@@ -237,7 +237,7 @@ async fn a_flow_walks_its_pages_in_order_and_reviews_before_finishing() {
 
     // Back from the review page keeps the answers.
     let r = b
-        .post(&ctx, &format!("/v1/flows/{id}/details/back"), json!({}))
+        .post(&ctx, &format!("/flows/{id}/details/back"), json!({}))
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
     assert_eq!(r.json["flow"]["details"]["id"], "about-you");
@@ -247,11 +247,11 @@ async fn a_flow_walks_its_pages_in_order_and_reviews_before_finishing() {
         "the tick is kept"
     );
     let r = b
-        .post(&ctx, &format!("/v1/flows/{id}/details/back"), json!({}))
+        .post(&ctx, &format!("/flows/{id}/details/back"), json!({}))
         .await;
     assert_eq!(r.json["flow"]["details"]["id"], "contact");
     let r = b
-        .post(&ctx, &format!("/v1/flows/{id}/details/back"), json!({}))
+        .post(&ctx, &format!("/flows/{id}/details/back"), json!({}))
         .await;
     assert_eq!(r.status, 409);
     assert_eq!(r.error_code(), Some("no_previous_page"));
@@ -259,7 +259,7 @@ async fn a_flow_walks_its_pages_in_order_and_reviews_before_finishing() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/review"),
+            &format!("/flows/{id}/review"),
             json!({"approve": true}),
         )
         .await;
@@ -384,7 +384,7 @@ async fn cancelling_sends_access_denied_back() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/review"),
+            &format!("/flows/{id}/review"),
             json!({"approve": false}),
         )
         .await;
@@ -438,7 +438,7 @@ async fn a_missing_required_phone_is_added_on_its_page_with_a_code() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/details/verify"),
+            &format!("/flows/{id}/details/verify"),
             json!({"code": "123456"}),
         )
         .await;
@@ -447,20 +447,20 @@ async fn a_missing_required_phone_is_added_on_its_page_with_a_code() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/details/add"),
+            &format!("/flows/{id}/details/add"),
             json!({"email": random_email("x")}),
         )
         .await;
     assert_eq!(r.status, 409);
     assert_eq!(r.error_code(), Some("detail_not_on_page"));
     let r = b
-        .post(&ctx, &format!("/v1/flows/{id}/details/add"), json!({}))
+        .post(&ctx, &format!("/flows/{id}/details/add"), json!({}))
         .await;
     assert_eq!(r.status, 422, "{}", r.json);
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/details/add"),
+            &format!("/flows/{id}/details/add"),
             json!({"phone": "+14155550100"}),
         )
         .await;
@@ -470,7 +470,7 @@ async fn a_missing_required_phone_is_added_on_its_page_with_a_code() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/details/add"),
+            &format!("/flows/{id}/details/add"),
             json!({"phone": "(415) 555-0101", "country": "US"}),
         )
         .await;
@@ -479,7 +479,7 @@ async fn a_missing_required_phone_is_added_on_its_page_with_a_code() {
     let outbox = ctx.outbox("+14155550101").await;
     assert_eq!(outbox[0].0, "otp_requirement");
     let r = b
-        .post(&ctx, &format!("/v1/flows/{id}/resend"), json!({}))
+        .post(&ctx, &format!("/flows/{id}/resend"), json!({}))
         .await;
     assert_eq!(
         r.status, 200,
@@ -491,7 +491,7 @@ async fn a_missing_required_phone_is_added_on_its_page_with_a_code() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/details/verify"),
+            &format!("/flows/{id}/details/verify"),
             json!({"code": wrong}),
         )
         .await;
@@ -500,7 +500,7 @@ async fn a_missing_required_phone_is_added_on_its_page_with_a_code() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/details/verify"),
+            &format!("/flows/{id}/details/verify"),
             json!({"code": code}),
         )
         .await;
@@ -567,7 +567,7 @@ async fn adding_a_detail_counts_toward_the_account_sites_add_limits() {
         let r = b
             .post(
                 &ctx,
-                &format!("/v1/flows/{id}/details/add"),
+                &format!("/flows/{id}/details/add"),
                 json!({"phone": taken}),
             )
             .await;
@@ -581,7 +581,7 @@ async fn adding_a_detail_counts_toward_the_account_sites_add_limits() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/details/add"),
+            &format!("/flows/{id}/details/add"),
             json!({"phone": taken}),
         )
         .await;
@@ -618,7 +618,7 @@ async fn an_optional_email_added_on_the_page_starts_ticked() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/phone"),
+            &format!("/flows/{id}/phone"),
             json!({"phone": phone}),
         )
         .await;
@@ -627,7 +627,7 @@ async fn an_optional_email_added_on_the_page_starts_ticked() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/verify"),
+            &format!("/flows/{id}/verify"),
             json!({"code": code}),
         )
         .await;
@@ -643,7 +643,7 @@ async fn an_optional_email_added_on_the_page_starts_ticked() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/details/add"),
+            &format!("/flows/{id}/details/add"),
             json!({"email": email}),
         )
         .await;
@@ -652,7 +652,7 @@ async fn an_optional_email_added_on_the_page_starts_ticked() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/details/verify"),
+            &format!("/flows/{id}/details/verify"),
             json!({"code": code}),
         )
         .await;
@@ -719,14 +719,14 @@ async fn a_requirement_lost_before_approving_sends_the_flow_back_to_its_page() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/review"),
+            &format!("/flows/{id}/review"),
             json!({"approve": true}),
         )
         .await;
     assert_eq!(r.status, 409);
     assert_eq!(r.error_code(), Some("requirements_missing"));
     assert_eq!(r.json["error"]["details"]["missing"], json!(["email"]));
-    let r = b.get(&ctx, &format!("/v1/flows/{id}")).await;
+    let r = b.get(&ctx, &format!("/flows/{id}")).await;
     assert_eq!(r.json["flow"]["step"], "details");
     assert_eq!(r.json["flow"]["details"]["id"], "contact");
     assert_eq!(
@@ -759,7 +759,7 @@ async fn the_browsers_account_is_offered_and_continues_in_one_click() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{}/continue", id_of(&f)),
+            &format!("/flows/{}/continue", id_of(&f)),
             json!({}),
         )
         .await;
@@ -794,7 +794,7 @@ async fn the_browsers_account_is_offered_and_continues_in_one_click() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{}/continue", id_of(&f)),
+            &format!("/flows/{}/continue", id_of(&f)),
             json!({}),
         )
         .await;
@@ -807,7 +807,7 @@ async fn the_browsers_account_is_offered_and_continues_in_one_click() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{}/continue", id_of(&f)),
+            &format!("/flows/{}/continue", id_of(&f)),
             json!({}),
         )
         .await;
@@ -818,7 +818,7 @@ async fn the_browsers_account_is_offered_and_continues_in_one_click() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{}/continue", id_of(&f)),
+            &format!("/flows/{}/continue", id_of(&f)),
             json!({}),
         )
         .await;
@@ -828,7 +828,7 @@ async fn the_browsers_account_is_offered_and_continues_in_one_click() {
     // "Use another account" works on the details page too.
     let f = new_flow(&ctx, &mut b, &campus.app_id, json!({})).await;
     let r = b
-        .post(&ctx, &format!("/v1/flows/{}/switch", id_of(&f)), json!({}))
+        .post(&ctx, &format!("/flows/{}/switch", id_of(&f)), json!({}))
         .await;
     assert_eq!(r.status, 200);
     assert_eq!(r.json["flow"]["step"], "choose_method");
@@ -842,7 +842,7 @@ async fn the_browsers_account_is_offered_and_continues_in_one_click() {
     let r = email_and_verify(&ctx, &mut b, &fid, &email_of(&carbon)).await;
     assert_eq!(r.json["flow"]["step"], "details");
     let r = b
-        .post(&ctx, &format!("/v1/flows/{fid}/switch"), json!({}))
+        .post(&ctx, &format!("/flows/{fid}/switch"), json!({}))
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
     assert_eq!(r.json["flow"]["step"], "choose_method");
@@ -854,7 +854,7 @@ async fn the_browsers_account_is_offered_and_continues_in_one_click() {
     let r = fresh
         .post(
             &ctx,
-            &format!("/v1/flows/{}/continue", id_of(&f)),
+            &format!("/flows/{}/continue", id_of(&f)),
             json!({}),
         )
         .await;
@@ -935,7 +935,7 @@ async fn a_silicons_session_is_never_offered_or_continued() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{}/continue", id_of(&f)),
+            &format!("/flows/{}/continue", id_of(&f)),
             json!({}),
         )
         .await;
@@ -978,7 +978,7 @@ fn new_marks(flow: &Value) -> Vec<(String, bool)> {
 async fn continue_as(ctx: &TestContext, b: &mut Browser, app_id: &str) -> (String, Value) {
     let id = id_of(&new_flow(ctx, b, app_id, json!({})).await);
     let r = b
-        .post(ctx, &format!("/v1/flows/{id}/continue"), json!({}))
+        .post(ctx, &format!("/flows/{id}/continue"), json!({}))
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
     (id, r.json["flow"].clone())
@@ -1178,7 +1178,7 @@ async fn a_detail_added_elsewhere_shows_on_waiting_pages() {
     for _ in 0..2 {
         let id = id_of(&new_flow(&ctx, &mut b, &app.app_id, json!({})).await);
         let r = b
-            .post(&ctx, &format!("/v1/flows/{id}/continue"), json!({}))
+            .post(&ctx, &format!("/flows/{id}/continue"), json!({}))
             .await;
         assert_eq!(r.json["flow"]["step"], "details", "{}", r.json);
         waiting.push(id);
@@ -1187,7 +1187,7 @@ async fn a_detail_added_elsewhere_shows_on_waiting_pages() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id1}/details/add"),
+            &format!("/flows/{id1}/details/add"),
             json!({"phone": "+14155550177"}),
         )
         .await;
@@ -1196,7 +1196,7 @@ async fn a_detail_added_elsewhere_shows_on_waiting_pages() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id1}/details/verify"),
+            &format!("/flows/{id1}/details/verify"),
             json!({"code": code}),
         )
         .await;
@@ -1205,7 +1205,7 @@ async fn a_detail_added_elsewhere_shows_on_waiting_pages() {
         vec![row("phone", "required", true, false)]
     );
     // Tab 2 shows it when it looks again, and continues.
-    let r = b.get(&ctx, &format!("/v1/flows/{}", waiting[0])).await;
+    let r = b.get(&ctx, &format!("/flows/{}", waiting[0])).await;
     assert_eq!(r.status, 200, "{}", r.json);
     assert_eq!(
         page_fields(&r.json["flow"]),
@@ -1218,7 +1218,7 @@ async fn a_detail_added_elsewhere_shows_on_waiting_pages() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{}/details/add", waiting[1]),
+            &format!("/flows/{}/details/add", waiting[1]),
             json!({"phone": "+14155550178"}),
         )
         .await;
@@ -1248,7 +1248,7 @@ async fn pages_follow_the_apps_flow_when_it_changes_mid_sign_in() {
     set_config(&ctx, &app.app_id, json!({"flow": null})).await;
     let mut signed_out = b.clone();
     signed_out.cookies.remove("sa_session");
-    let r = signed_out.get(&ctx, &format!("/v1/flows/{id}")).await;
+    let r = signed_out.get(&ctx, &format!("/flows/{id}")).await;
     assert_eq!(r.status, 200, "{}", r.json);
     assert_eq!(
         r.json["flow"]["details"]["id"], "details",
@@ -1257,7 +1257,7 @@ async fn pages_follow_the_apps_flow_when_it_changes_mid_sign_in() {
     let r = continue_page(&ctx, &mut b, &id, &[]).await;
     assert_eq!(r.status, 409, "the page the request was made on is gone");
     assert_eq!(r.error_code(), Some("flow_changed"));
-    let r = b.get(&ctx, &format!("/v1/flows/{id}")).await;
+    let r = b.get(&ctx, &format!("/flows/{id}")).await;
     assert_eq!(r.json["flow"]["details"]["id"], "details", "{}", r.json);
     assert_eq!(
         page_fields(&r.json["flow"]),
@@ -1309,7 +1309,7 @@ async fn codes_carry_when_the_carbon_actually_authenticated() {
     let f = new_flow(&ctx, &mut b, &second.app_id, json!({})).await;
     b.post(
         &ctx,
-        &format!("/v1/flows/{}/continue", id_of(&f)),
+        &format!("/flows/{}/continue", id_of(&f)),
         json!({}),
     )
     .await;

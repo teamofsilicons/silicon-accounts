@@ -18,29 +18,29 @@ use uuid::Uuid;
 const CELLS: &str = "silicon-cells";
 pub(crate) fn router() -> Router<AppState> {
     Router::new()
-        .route("/v1/internal/cells/author", post(author))
+        .route("/internal/cells/author", post(author))
         .route(
-            "/v1/internal/cells/interfaces/{interface}/authorize",
+            "/internal/cells/interfaces/{interface}/authorize",
             post(interface_broker_authorize),
         )
-        .route("/v1/internal/cells/apps/{app}", post(app_info))
+        .route("/internal/cells/apps/{app}", post(app_info))
         .route(
-            "/v1/internal/cells/links/{cell}/{app}",
+            "/internal/cells/links/{cell}/{app}",
             put(link).delete(unlink),
         )
         .route(
-            "/v1/internal/cells/links/{cell}/{app}/callback",
+            "/internal/cells/links/{cell}/{app}/callback",
             put(update_callback),
         )
         .route(
-            "/v1/internal/cells/links/{cell}/{app}/token",
+            "/internal/cells/links/{cell}/{app}/token",
             post(exchange),
         )
         .route(
-            "/v1/internal/cells/links/{cell}/{app}/introspect",
+            "/internal/cells/links/{cell}/{app}/introspect",
             post(introspect),
         )
-        .route("/v1/internal/cells/links/{cell}/{app}/revoke", post(revoke))
+        .route("/internal/cells/links/{cell}/{app}/revoke", post(revoke))
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

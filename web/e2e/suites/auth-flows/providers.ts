@@ -46,7 +46,7 @@ async function signupPrefill(page: Page): Promise<{ name: string; text: string }
 
 /** Starts the provider leg of a flow at the API and plays the browser at the mock provider and back. */
 async function providerLeg(b: Browserish, flowId: string, provider: "google" | "apple", select: { email?: string; name?: string; error?: string }) {
-  const go = await b.post<{ authorize_url?: string }>(`/v1/flows/${flowId}/oauth/${provider}`);
+  const go = await b.post<{ authorize_url?: string }>(`/flows/${flowId}/oauth/${provider}`);
   const authorizeUrl = go.body?.authorize_url ?? "";
   const outcome = authorizeUrl ? await providerAuthorize(authorizeUrl, select) : null;
   const delivered = outcome && outcome.kind !== "chooser" && outcome.kind !== "error" ? await deliverAnswer(b, outcome) : null;
@@ -75,7 +75,7 @@ const google: Journey = {
     results.check("Google was asked with the managed client id", authorize?.client_id === CLIENT_IDS.managedGoogle, String(authorize?.client_id));
     results.check("…for a code with PKCE S256, a state and a nonce", p.response_type === "code" && p.code_challenge_method === "S256" && p.state_present === true && p.nonce_present === true, JSON.stringify(p));
     results.check("…scope \"openid email profile\", prompt select_account (interface's setup)", p.scope === "openid email profile" && p.prompt === "select_account", JSON.stringify(p));
-    results.check("…returning to the site's own callback", p.redirect_uri === `${env.site}/v1/oauth/callback/google`, String(p.redirect_uri));
+    results.check("…returning to the site's own callback", p.redirect_uri === `${env.site}/oauth/callback/google`, String(p.redirect_uri));
     const prefill = await signupPrefill(page);
     results.check("the sign-up page is prefilled with the Google name and shows its email", prefill.name === name && prefill.text.includes(email), `${prefill.name} | ${prefill.text.slice(0, 160)}`);
     await finishSignup(env, page, "interface", "auth-flows-google-01");
@@ -163,12 +163,12 @@ const googleByo: Journey = {
     // At the API: the authorize URL itself.
     const b = new Browserish(env, ctx.ip);
     const s = await startSignIn(b, "acme-notes");
-    const go = await b.post<{ authorize_url?: string }>(`/v1/flows/${s.flow.id}/oauth/google`);
+    const go = await b.post<{ authorize_url?: string }>(`/flows/${s.flow.id}/oauth/google`);
     const url = new URL(go.body?.authorize_url ?? "http://invalid.invalid/");
     results.check("acme's authorize URL: its client id, S256, nonce, state bound to the flow", url.searchParams.get("client_id") === CLIENT_IDS.acmeGoogle && url.searchParams.get("code_challenge_method") === "S256" && !!url.searchParams.get("nonce") && (url.searchParams.get("state") ?? "").startsWith(`${s.flow.id}.`), url.toString().slice(0, 200));
-    const apple = await b.post(`/v1/flows/${s.flow.id}/oauth/apple`);
+    const apple = await b.post(`/flows/${s.flow.id}/oauth/apple`);
     results.check("Apple on acme-notes (not enabled) → 403 method_not_enabled", apple.status === 403 && errorCode(apple) === "method_not_enabled", brief(apple));
-    const bogus = await b.post(`/v1/flows/${s.flow.id}/oauth/facebook`);
+    const bogus = await b.post(`/flows/${s.flow.id}/oauth/facebook`);
     results.check("an unknown provider → 404 unknown_provider", bogus.status === 404 && errorCode(bogus) === "unknown_provider", brief(bogus));
   },
 };
@@ -231,7 +231,7 @@ const googleApi: Journey = {
     // The answer delivered by another browser (a forwarded Google link) is discarded and the flow says why.
     const victim = new Browserish(env, ctx.ip);
     const vs = await startSignIn(victim, "briefcase");
-    const go = await victim.post<{ authorize_url?: string }>(`/v1/flows/${vs.flow.id}/oauth/google`);
+    const go = await victim.post<{ authorize_url?: string }>(`/flows/${vs.flow.id}/oauth/google`);
     const outcome = await providerAuthorize(go.body?.authorize_url ?? "", { email: `elsewhere.${t}@gmail.test` });
     const attacker = new Browserish(env, ctx.ip);
     const elsewhere = outcome.kind === "redirect" ? await attacker.call("GET", outcome.location, { headers: { accept: "text/html" } }) : null;
@@ -240,7 +240,7 @@ const googleApi: Journey = {
     results.check("…the starting browser's flow says the answer arrived elsewhere", after.body.flow?.error?.code === "provider_answer_elsewhere" && after.body.flow.step === "choose_method", JSON.stringify(after.body.flow?.error));
     const late = outcome.kind === "redirect" ? await victim.call("GET", outcome.location, { headers: { accept: "text/html" } }) : null;
     results.check("…and the discarded answer can't be replayed in the right browser (400 invalid_state)", late?.status === 400 && /invalid_state/.test(late.text), `${late?.status}`);
-    const nostate = await victim.call("GET", `${env.site}/v1/oauth/callback/google?code=x`, { headers: { accept: "application/json" } });
+    const nostate = await victim.call("GET", `${env.site}/oauth/callback/google?code=x`, { headers: { accept: "application/json" } });
     results.check("a callback without state → 400 invalid_state (JSON when asked)", nostate.status === 400 && errorCode(nostate) === "invalid_state", brief(nostate));
   },
 };
@@ -278,12 +278,12 @@ const apple: Journey = {
     const b = new Browserish(env, ctx.ip);
     const s = await startSignIn(b, "waveform");
     await registerIdentity(env, { provider: "apple", email: `ada.apple.${t}@icloud.test`, given_name: "Ada", family_name: `Byron ${t}` });
-    const go = await b.post<{ authorize_url?: string }>(`/v1/flows/${s.flow.id}/oauth/apple`);
+    const go = await b.post<{ authorize_url?: string }>(`/flows/${s.flow.id}/oauth/apple`);
     const first = await providerAuthorize(go.body?.authorize_url ?? "", { email: `ada.apple.${t}@icloud.test` });
     results.check("Apple answers with a form_post carrying code, state and the first-time user JSON", first.kind === "form_post" && !!first.fields.code && !!first.fields.state && /"firstName":"Ada"/.test(first.fields.user ?? ""), first.kind === "form_post" ? Object.keys(first.fields).join(",") : first.kind);
     if (first.kind === "form_post") {
       const posted = await b.call("POST", first.action, { form: first.fields, origin: env.oidc, cookies: false, headers: { accept: "text/html" } });
-      results.check("the cookie-less cross-site POST → 303 to a same-site GET with a one-time ticket", posted.status === 303 && /\/v1\/oauth\/callback\/apple\?ticket=/.test(posted.location ?? ""), `${posted.status} ${posted.location}`);
+      results.check("the cookie-less cross-site POST → 303 to a same-site GET with a one-time ticket", posted.status === 303 && /\/oauth\/callback\/apple\?ticket=/.test(posted.location ?? ""), `${posted.status} ${posted.location}`);
       const again = await b.call("POST", first.action, { form: first.fields, origin: env.oidc, cookies: false, headers: { accept: "application/json" } });
       results.check("the same form_post again → 400 invalid_state (already received)", again.status === 400 && errorCode(again) === "invalid_state", brief(again));
       const stranger = new Browserish(env, ctx.ip);

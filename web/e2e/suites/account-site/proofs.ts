@@ -58,9 +58,9 @@ const proofs: Journey = {
     results.check("DM is not its audience: exactly {valid:false, expires_at:null}", notAudience.valid === false && notAudience.expires_at === null && Object.keys(notAudience).length === 2, JSON.stringify(notAudience));
 
     // The page lists the three User verification proofs, nothing about the App verification one.
-    const mine = async () => (await call<{ items: MyProof[] }>(probe, "/v1/me/proofs?limit=200")).body.items;
+    const mine = async () => (await call<{ items: MyProof[] }>(probe, "/me/proofs?limit=200")).body.items;
     const listed = await mine();
-    results.check("/v1/me/proofs lists exactly the three User verification proofs (no App verification)", listed.length === 3 && [ids.read, ids.write, ids.message].every(id => listed.some(item => item.proof_id === id)), listed.map(item => `${item.issuing_app.app_id}→${item.receiving_app.app_id}`).join(", "));
+    results.check("/me/proofs lists exactly the three User verification proofs (no App verification)", listed.length === 3 && [ids.read, ids.write, ids.message].every(id => listed.some(item => item.proof_id === id)), listed.map(item => `${item.issuing_app.app_id}→${item.receiving_app.app_id}`).join(", "));
     const started = Date.now();
     await page.goto(`${env.site}/proofs`);
     // Permissions between apps (2026-11-12): an "Active" list and, once any has ended, an "Ended" list; each row is
@@ -81,7 +81,7 @@ const proofs: Journey = {
     results.check("the read permission's row: what it may do and when it ends, and Stop", readText.includes("May do files.read") && / ends /.test(readText) && (await readCard.getByRole("button", { name: "Stop Briefcase acting in Commit" }).count()) === 1, readText.slice(0, 260));
 
     // Stop the read permission on the page: Commit's next verify fails, the write proof stays valid.
-    const revokeSent = requestSent(page, "DELETE", `/v1/me/proofs/${ids.read}`);
+    const revokeSent = requestSent(page, "DELETE", `/me/proofs/${ids.read}`);
     await readCard.getByRole("button", { name: "Stop Briefcase acting in Commit" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Stop", exact: true }).click({ timeout: 10_000 });
     const afterRevoke = await until(async () => verify("commit", tokens.read), value => value.valid === false, 10_000);
@@ -92,7 +92,7 @@ const proofs: Journey = {
     results.check("the proof is revoked by the account", revoked?.status === "revoked" && revoked.revoke_reason === "revoked_by_account", JSON.stringify(revoked && { status: revoked.status, reason: revoked.revoke_reason }));
     // Proofs follow the sign-in token logic: Briefcase holds each proof's refresh token. The revoked one's no longer
     // gets a new proof token; the write proof's still does, and the new token verifies.
-    const refreshProof = (token: string) => api<{ proof_token?: string; error?: { code?: string } }>(ctx, "/v1/proofs/refresh", { method: "POST", json: { proof_refresh_token: token }, headers: { authorization: appAuth("briefcase") } });
+    const refreshProof = (token: string) => api<{ proof_token?: string; error?: { code?: string } }>(ctx, "/proofs/refresh", { method: "POST", json: { proof_refresh_token: token }, headers: { authorization: appAuth("briefcase") } });
     const deadRefresh = await refreshProof(read.body?.proof_refresh_token ?? "");
     const liveRefresh = await refreshProof(write.body?.proof_refresh_token ?? "");
     const fresh = liveRefresh.body.proof_token ? await verify("commit", liveRefresh.body.proof_token) : {};
@@ -112,11 +112,11 @@ const proofs: Journey = {
     results.check("after expiry: 1 active (DM), 2 ended", (await active.getByRole("listitem").count()) === 1 && (await ended.getByRole("listitem").count()) === 2);
     const endedAgain = (await ended.innerText()).replace(/\s+/g, " ");
     results.check("the expired permission says Expired", /Expired · /.test(endedAgain), endedAgain.slice(0, 200));
-    results.check("/v1/me/proofs says expired", (await mine()).find(item => item.proof_id === ids.write)?.status === "expired");
+    results.check("/me/proofs says expired", (await mine()).find(item => item.proof_id === ids.write)?.status === "expired");
 
     // The DM proof ends with Briefcase's access.
     results.check("before the removal DM verifies its proof", (await verify("dm", tokens.message)).valid === true);
-    const removed = await call(probe, "/v1/me/apps/briefcase", { method: "DELETE" });
+    const removed = await call(probe, "/me/apps/briefcase", { method: "DELETE" });
     const cascaded = await verify("dm", tokens.message);
     results.check("removing Briefcase's access ends the proofs it holds: DM's verify fails", removed.status === 204 && cascaded.valid === false && cascaded.expires_at === null, `${removed.status} ${JSON.stringify(cascaded)}`);
     const third = (await mine()).find(item => item.proof_id === ids.message);
@@ -130,10 +130,10 @@ const proofs: Journey = {
     results.check("no active permission left: the empty state says so", (await page.locator("main").innerText()).includes("No app is acting for you") && (await active.count()) === 0);
 
     // The API: a proof that is not this account's (or does not exist) can't be revoked.
-    const missing = await call(probe, "/v1/me/proofs/01890000-0000-7000-8000-000000000000", { method: "DELETE" });
+    const missing = await call(probe, "/me/proofs/01890000-0000-7000-8000-000000000000", { method: "DELETE" });
     results.check("revoking a proof that is not this account's: 404", missing.status === 404, `${missing.status} ${codeOf(missing.body)}`);
 
-    const titles = (await call<{ items: Array<{ title: string; detail: string | null }> }>(probe, "/v1/me/history?kind=proof&limit=50")).body.items.map(item => `${item.title} — ${item.detail ?? ""}`);
+    const titles = (await call<{ items: Array<{ title: string; detail: string | null }> }>(probe, "/me/history?kind=proof&limit=50")).body.items.map(item => `${item.title} — ${item.detail ?? ""}`);
     results.check("history: each proof issued", titles.filter(text => text.startsWith("Briefcase got a proof to act for you at Commit")).length === 2 && titles.some(text => text.startsWith("Briefcase got a proof to act for you at DM")), titles.join(" | ").slice(0, 400));
     results.check("history: the revocation by the Carbon", titles.some(text => text.startsWith("Proof for Briefcase to act for you at Commit revoked") && /Revoked by you/.test(text)), titles.join(" | ").slice(0, 400));
     await carbon.context.close();

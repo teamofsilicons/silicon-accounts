@@ -32,7 +32,7 @@ export const journey: Journey = {
     const carbon = await signUpCarbon(env, "epipe");
     const sid = `si:epipe-${t}`;
     const stk = `stk-e9${"1fe".repeat(4)}0`;
-    const made = await asCarbon(env, carbon, "POST", "/v1/me/silicons", { id: sid, display_name: `Epipe ${t}`, stk });
+    const made = await asCarbon(env, carbon, "POST", "/me/silicons", { id: sid, display_name: `Epipe ${t}`, stk });
     const signedIn = freshDir();
     const login = await loginSilicon(env, signedIn, sid, stk);
     results.check("setup: a Silicon (made by its custodian) signed in to a CLI home", made.status === 201 && login.code === 0, `${made.status} ${said(login)}`);

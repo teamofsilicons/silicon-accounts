@@ -27,7 +27,7 @@ fn discovery(mock: &Mock, site: &str) -> Reply {
         json!({
             "issuer": site,
             "authorization_endpoint": format!("{site}/authorize"),
-            "token_endpoint": format!("{}/v1/oauth/token", mock.url),
+            "token_endpoint": format!("{}/oauth/token", mock.url),
             "jwks_uri": format!("{}/.well-known/jwks.json", mock.url),
         }),
     )
@@ -98,14 +98,14 @@ async fn a_company_sets_only_the_backend_address() {
     // A signed assertion is for this Accounts by name, so no other Accounts accepts it.
     mock.on(
         "POST",
-        "/v1/silicons/login",
+        "/silicons/login",
         Reply::json(200, json!({ "access_token": "at", "expires_in": 1800 })),
     );
     client
         .silicon_login_with_key("si:scout", &SiliconSigningKey::generate(), None, None)
         .await
         .unwrap();
-    let body = mock.requests_to("POST", "/v1/silicons/login")[0].json();
+    let body = mock.requests_to("POST", "/silicons/login")[0].json();
     let claims = body["assertion"].as_str().unwrap().split('.').nth(1);
     let claims: Value =
         serde_json::from_slice(&URL_SAFE_NO_PAD.decode(claims.unwrap()).unwrap()).unwrap();

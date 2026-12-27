@@ -39,7 +39,7 @@ export const journey: Journey = {
     const key = `scli-gone-${t}`;
     const waiting = await selfCreate(ctx, { id: `si:orphan-${t}`, display_name: "Orphan", custodian: named.id, webhook_url: sinkUrl(env, key) });
     await setSinkSecret(env, key, waiting.webhookSecret);
-    const deleted = await asCarbon<Json>(env, named, "DELETE", "/v1/me", { confirm: named.id });
+    const deleted = await asCarbon<Json>(env, named, "DELETE", "/me", { confirm: named.id });
     results.check("the named Carbon deletes its account (nothing in its custody yet)", deleted.status === 200 || deleted.status === 204, `${deleted.status} ${short(deleted.body)}`);
     const hook = await waitSink(env, key, "silicon.custodian.declined", event => dataOf(event).request_id === waiting.requestId);
     results.check("the waiting Silicon hears silicon.custodian.declined, reason custodian_account_deleted, released", dataOf(hook).reason === "custodian_account_deleted" && dataOf(hook).released === true && dataOf(hook).custodian === named.id, short(hook?.payload, 240));
@@ -83,7 +83,7 @@ export const journey: Journey = {
     results.check("its si:id is held for 10 days (reserved)", held.available === false && held.reason === "reserved", short(held));
     const list = await accounts(env, ["silicon", "list", "--json"], { home: homeK });
     results.check("it is gone from the custodian's list", list.code === 0 && !((list.json?.items ?? []) as Json[]).some(item => item.id === sid), said(list));
-    const history = await asCarbon<Json>(env, keeper, "GET", "/v1/me/history");
+    const history = await asCarbon<Json>(env, keeper, "GET", "/me/history");
     results.check("the custodian's history records the deletion", ((obj(history.body).items ?? []) as Json[]).some(item => item.title === `Silicon ${sid} deleted`), short(((obj(history.body).items ?? []) as Json[]).map(item => item.title)));
     const leave = await accounts(env, ["delete-account", "--confirm", keeper.id, "--json"], { home: homeK });
     results.check("with no Silicon left in its care, the custodian can delete its own account", leave.code === 0, said(leave));

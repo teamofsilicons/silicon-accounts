@@ -12,14 +12,14 @@ do the `silicon-accounts` command line tool, the developer site and any standard
 
 | Address | What it does |
 |---|---|
-| `POST /v1/oauth/token` | gives tokens for a code, a refresh token, a short-lived token (SLT), a device code, a Silicon's key-signed assertion or a trusted outside token |
-| `POST /v1/oauth/revoke` | ends the sign-in behind a token |
-| `POST /v1/oauth/introspect` | tells an app if one of its tokens is live right now |
-| `GET` or `POST /v1/userinfo` | the account, as the token's app may see it |
-| `POST /v1/device/authorize` | starts a sign-in on another device, for the command line tool and for apps that turned this on |
+| `POST /oauth/token` | gives tokens for a code, a refresh token, a short-lived token (SLT), a device code, a Silicon's key-signed assertion or a trusted outside token |
+| `POST /oauth/revoke` | ends the sign-in behind a token |
+| `POST /oauth/introspect` | tells an app if one of its tokens is live right now |
+| `GET` or `POST /userinfo` | the account, as the token's app may see it |
+| `POST /device/authorize` | starts a sign-in on another device, for the command line tool and for apps that turned this on |
 | `/.well-known/openid-configuration`, `/.well-known/oauth-authorization-server` | what the server supports |
 | `/.well-known/jwks.json`, `/.well-known/spiffe-bundle.json` | the public keys for checking tokens |
-| `/v1/internal/cells/*` | only for the `silicon-cells` service: linking a Cell to an app |
+| `/internal/cells/*` | only for the `silicon-cells` service: linking a Cell to an app |
 
 A token request, from start to end:
 
@@ -67,6 +67,6 @@ history.
 - Using a code twice also ends the sign-in that the first use started.
 - Three kinds of client need no secret: the command line tool (`silicon-accounts`), the developer site (`developer`,
   with PKCE) and apps that turned on `device_flow` or `public_client`.
-- `/v1/userinfo` and introspection stop accepting an access token the second it ends. There is no grace time.
+- `/userinfo` and introspection stop accepting an access token the second it ends. There is no grace time.
 - Removing an app's access, changing a Silicon's STK or deleting an account ends its sign-ins at once. The grants lock
   the same rows, so no token slips through in between.

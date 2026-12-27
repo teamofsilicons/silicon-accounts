@@ -1,7 +1,7 @@
 /**
  * Query keys for every cached API read, in one place so any page can invalidate what it changed:
  *
- *   queryClient.invalidateQueries({ queryKey: queryKeys.me.root })            // everything under /v1/me
+ *   queryClient.invalidateQueries({ queryKey: queryKeys.me.root })            // everything under /me
  *   queryClient.setQueryData(queryKeys.flow(flow.id), flow)
  */
 import type { HistoryKind } from "../api/types";

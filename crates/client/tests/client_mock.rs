@@ -30,7 +30,7 @@ async fn decodes_api_errors_with_hint_details_and_request_id() {
     let mock = Mock::start().await;
     mock.on(
         "POST",
-        "/v1/silicons/login",
+        "/silicons/login",
         Reply::json(
             403,
             json!({"error": {"code": "custodian_pending",
@@ -52,7 +52,7 @@ async fn decodes_api_errors_with_hint_details_and_request_id() {
         err.to_string(),
         "Silicon si:scout can't sign in yet: its custodian c:saket hasn't accepted the request. Hint: Wait for c:saket to accept on accounts.teamofsilicons.com."
     );
-    let sent = &mock.requests_to("POST", "/v1/silicons/login")[0];
+    let sent = &mock.requests_to("POST", "/silicons/login")[0];
     assert_eq!(
         sent.json(),
         json!({"id": "si:scout", "stk": "stk-0123456789ab", "client_label": "test"})
@@ -61,7 +61,7 @@ async fn decodes_api_errors_with_hint_details_and_request_id() {
     // 422 with field errors, 429 with Retry-After.
     mock.on(
         "PATCH",
-        "/v1/me",
+        "/me",
         Reply::json(422, json!({"error": {"code": "validation_failed", "message": "The profile is invalid.", "details": {"fields": {"timezone": "`Mars/Base` is not an IANA timezone"}}}})),
     );
     let session = client.with_token("tok");
@@ -82,7 +82,7 @@ async fn decodes_api_errors_with_hint_details_and_request_id() {
 
     mock.on(
         "POST",
-        "/v1/cli/login/start",
+        "/cli/login/start",
         Reply::json(429, json!({"error": {"code": "rate_limited", "message": "Too many codes.", "hint": "Wait."}})).header("retry-after", "120"),
     );
     let err = client
@@ -97,7 +97,7 @@ async fn oauth_errors_and_foreign_bodies_are_typed() {
     let mock = Mock::start().await;
     mock.on(
         "POST",
-        "/v1/oauth/token",
+        "/oauth/token",
         Reply::json(400, json!({"error": "invalid_grant", "error_description": "The refresh token sar_… was already used; the whole family is now revoked."})),
     );
     let client = AccountsClient::new(&mock.url).unwrap();
@@ -106,7 +106,7 @@ async fn oauth_errors_and_foreign_bodies_are_typed() {
     assert_eq!(oauth.error, "invalid_grant");
     assert!(err.is_unauthenticated());
     assert!(err.to_string().contains("already used"));
-    let form = mock.requests_to("POST", "/v1/oauth/token")[0].form();
+    let form = mock.requests_to("POST", "/oauth/token")[0].form();
     assert_eq!(
         form.get("grant_type").map(String::as_str),
         Some("refresh_token")
@@ -119,7 +119,7 @@ async fn oauth_errors_and_foreign_bodies_are_typed() {
     // A proxy page instead of the API: GETs are retried, then reported precisely.
     mock.on(
         "GET",
-        "/v1/meta",
+        "/meta",
         Reply::text(502, "<html><body>Bad Gateway</body></html>"),
     );
     let client = AccountsClient::builder()
@@ -131,7 +131,7 @@ async fn oauth_errors_and_foreign_bodies_are_typed() {
     assert_eq!(err.code(), "http_502");
     assert!(err.message().contains("Bad Gateway"), "{err}");
     assert_eq!(
-        mock.requests_to("GET", "/v1/meta").len(),
+        mock.requests_to("GET", "/meta").len(),
         2,
         "one retry for a GET"
     );
@@ -142,22 +142,22 @@ async fn transient_failures_are_retried_only_when_safe() {
     let mock = Mock::start().await;
     mock.on(
         "GET",
-        "/v1/me",
+        "/me",
         Reply::json(
             503,
             json!({"error": {"code": "unavailable", "message": "Starting up."}}),
         ),
     );
-    mock.on("GET", "/v1/me", Reply::json(200, json!({"uuid": "a8K", "kind": "carbon", "id": "c:saket", "display_name": "Saket", "pfp_url": "", "timezone": "UTC", "status": "active"})));
+    mock.on("GET", "/me", Reply::json(200, json!({"uuid": "a8K", "kind": "carbon", "id": "c:saket", "display_name": "Saket", "pfp_url": "", "timezone": "UTC", "status": "active"})));
     let client = AccountsClient::new(&mock.url).unwrap();
     let me = client.with_token("t").me().await.unwrap();
     assert_eq!(me.id, "c:saket");
-    assert_eq!(mock.requests_to("GET", "/v1/me").len(), 2);
+    assert_eq!(mock.requests_to("GET", "/me").len(), 2);
 
     // POST without an idempotency key is never retried on a 503.
     mock.on(
         "POST",
-        "/v1/me/short-lived-tokens",
+        "/me/short-lived-tokens",
         Reply::json(
             503,
             json!({"error": {"code": "unavailable", "message": "Starting up."}}),
@@ -170,7 +170,7 @@ async fn transient_failures_are_retried_only_when_safe() {
         .unwrap_err();
     assert_eq!(err.status(), Some(503));
     assert_eq!(
-        mock.requests_to("POST", "/v1/me/short-lived-tokens").len(),
+        mock.requests_to("POST", "/me/short-lived-tokens").len(),
         1
     );
 }
@@ -213,7 +213,7 @@ async fn device_poll_maps_every_state() {
         let mock = Mock::start().await;
         mock.on(
             "POST",
-            "/v1/oauth/token",
+            "/oauth/token",
             Reply::json(400, json!({"error": error, "error_description": "x"})),
         );
         let client = AccountsClient::new(&mock.url).unwrap();
@@ -232,7 +232,7 @@ async fn device_poll_maps_every_state() {
     }
     mock.on(
         "POST",
-        "/v1/oauth/token",
+        "/oauth/token",
         Reply::json(400, json!({"error": "invalid_client"})),
     );
     assert!(client.device_poll("sad_x").await.is_err());
@@ -243,18 +243,18 @@ async fn waits_for_device_approval() {
     let mock = Mock::start().await;
     mock.on(
         "POST",
-        "/v1/device/authorize",
+        "/device/authorize",
         Reply::json(200, json!({"device_code": "sad_dev", "user_code": "WDJB-MJHT", "verification_uri": format!("{}/device", "http://x"),
             "verification_uri_complete": "http://x/device?code=WDJB-MJHT", "expires_in": 600, "interval": 1})),
     );
     mock.on(
         "POST",
-        "/v1/oauth/token",
+        "/oauth/token",
         Reply::json(400, json!({"error": "authorization_pending"})),
     );
     mock.on(
         "POST",
-        "/v1/oauth/token",
+        "/oauth/token",
         Reply::json(200, token_body("b9Z")),
     );
     let client = AccountsClient::new(&mock.url).unwrap();
@@ -287,7 +287,7 @@ async fn waits_for_device_approval() {
     let denied = Mock::start().await;
     denied.on(
         "POST",
-        "/v1/oauth/token",
+        "/oauth/token",
         Reply::json(400, json!({"error": "access_denied"})),
     );
     let client = AccountsClient::new(&denied.url).unwrap();
@@ -306,7 +306,7 @@ async fn idempotency_keys_and_telemetry_opt_out_are_sent() {
     let mock = Mock::start().await;
     mock.on(
         "POST",
-        "/v1/silicons",
+        "/silicons",
         Reply::json(201, json!({
             "silicon": {"uuid": "b9Z", "kind": "silicon", "id": "si:scout", "display_name": "Scout", "pfp_url": "", "timezone": "UTC", "status": "pending_custodian"},
             "stk": "stk-0123456789ab",
@@ -336,7 +336,7 @@ async fn idempotency_keys_and_telemetry_opt_out_are_sent() {
         !format!("{created:?}").contains("stk-0123456789ab"),
         "Debug must not leak the STK"
     );
-    let sent = &mock.requests_to("POST", "/v1/silicons")[0];
+    let sent = &mock.requests_to("POST", "/silicons")[0];
     assert_eq!(sent.header("idempotency-key"), Some("key-123"));
     assert_eq!(sent.header("x-accounts-telemetry"), Some("off"));
     assert_eq!(
@@ -358,7 +358,7 @@ async fn idempotency_keys_and_telemetry_opt_out_are_sent() {
         .await
         .unwrap_err();
     assert_eq!(err.code(), "invalid_input");
-    assert!(mock.requests_to("POST", "/v1/me/silicons").is_empty());
+    assert!(mock.requests_to("POST", "/me/silicons").is_empty());
 }
 
 /// The telemetry API is kept as deprecated no-ops: it builds, sends nothing and never turns the
@@ -367,10 +367,10 @@ async fn idempotency_keys_and_telemetry_opt_out_are_sent() {
 #[allow(deprecated)]
 async fn telemetry_api_is_a_deprecated_no_op() {
     let mock = Mock::start().await;
-    mock.on("POST", "/v1/telemetry/events", Reply::empty(202));
+    mock.on("POST", "/telemetry/events", Reply::empty(202));
     mock.on(
         "GET",
-        "/v1/meta",
+        "/meta",
         Reply::json(200, json!({"service": "silicon-accounts"})),
     );
     let client = AccountsClient::builder()
@@ -388,9 +388,9 @@ async fn telemetry_api_is_a_deprecated_no_op() {
         data: serde_json::Value::Null,
     };
     client.send_telemetry(&[event]).await.unwrap();
-    assert!(mock.requests_to("POST", "/v1/telemetry/events").is_empty());
+    assert!(mock.requests_to("POST", "/telemetry/events").is_empty());
     let _ = client.meta().await;
-    let sent = &mock.requests_to("GET", "/v1/meta")[0];
+    let sent = &mock.requests_to("GET", "/meta")[0];
     assert_eq!(
         sent.header(silicon_accounts_client::TELEMETRY_HEADER),
         Some("off")
@@ -403,14 +403,14 @@ async fn app_credentials_proofs_and_owner_mode() {
     let mock = Mock::start().await;
     mock.on(
         "POST",
-        "/v1/proofs/verify",
+        "/proofs/verify",
         Reply::json(200, json!({"valid": true, "proof_id": "p1", "kind": "user_verification", "expires_at": "2026-10-06T12:30:00.000Z",
             "issuing_app": {"app_id": "dm", "name": "DM"}, "receiving_app": {"app_id": "briefcase", "name": "Briefcase"},
             "user": {"uuid": "a8K", "id": "c:saket", "kind": "carbon", "membership_id": "dm:a8K"}, "scopes": ["files.write"]})),
     );
     mock.on(
         "POST",
-        "/v1/proofs/verify",
+        "/proofs/verify",
         Reply::json(200, json!({"valid": false, "expires_at": null})),
     );
     let client = AccountsClient::new(&mock.url).unwrap();
@@ -426,7 +426,7 @@ async fn app_credentials_proofs_and_owner_mode() {
         app.verify_proof("sap_token").await.unwrap(),
         ProofVerification::Invalid
     );
-    let sent = &mock.requests_to("POST", "/v1/proofs/verify")[0];
+    let sent = &mock.requests_to("POST", "/proofs/verify")[0];
     // base64("briefcase:sa_app_briefcase_secret")
     assert_eq!(
         sent.header("authorization"),
@@ -437,7 +437,7 @@ async fn app_credentials_proofs_and_owner_mode() {
     // Owner mode: app-or-owner endpoints use the owner's bearer token…
     mock.on(
         "POST",
-        "/v1/apps/briefcase/proofs/app-verification",
+        "/apps/briefcase/proofs/app-verification",
         Reply::json(201, json!({"proof_id": "p2", "kind": "app_verification", "proof_token": "sap_app_verification", "expires_at": "2026-10-06T12:30:00.000Z",
             "proof_refresh_token": "sapr_app_verification", "issuing_app": "briefcase", "receiving_app": "remind", "user": null, "scopes": []})),
     );
@@ -454,7 +454,7 @@ async fn app_credentials_proofs_and_owner_mode() {
         .await
         .unwrap();
     assert_eq!(issued.receiving_app.as_deref(), Some("remind"));
-    let sent = &mock.requests_to("POST", "/v1/apps/briefcase/proofs/app-verification")[0];
+    let sent = &mock.requests_to("POST", "/apps/briefcase/proofs/app-verification")[0];
     assert_eq!(sent.header("authorization"), Some("Bearer owner-token"));
     assert_eq!(sent.json(), json!({"receiving_app": "remind"}));
     // An app verification proof is for exactly one app: several are refused before anything is sent.
@@ -472,7 +472,7 @@ async fn app_credentials_proofs_and_owner_mode() {
         assert_eq!(err.code(), "invalid_input", "{several}: {err}");
     }
     assert_eq!(
-        mock.requests_to("POST", "/v1/apps/briefcase/proofs/app-verification")
+        mock.requests_to("POST", "/apps/briefcase/proofs/app-verification")
             .len(),
         1
     );
@@ -500,17 +500,17 @@ async fn imports_upload_csv_and_wait_with_progress() {
     };
     mock.on(
         "POST",
-        "/v1/apps/legacy-crm/imports",
+        "/apps/legacy-crm/imports",
         Reply::json(202, json!({"job": job("queued", 0)})),
     );
     mock.on(
         "GET",
-        "/v1/apps/legacy-crm/imports/job-1",
+        "/apps/legacy-crm/imports/job-1",
         Reply::json(200, json!({"job": job("running", 2)})),
     );
     mock.on(
         "GET",
-        "/v1/apps/legacy-crm/imports/job-1",
+        "/apps/legacy-crm/imports/job-1",
         Reply::json(200, job("completed", 4)),
     );
     let client = AccountsClient::new(&mock.url).unwrap();
@@ -529,7 +529,7 @@ async fn imports_upload_csv_and_wait_with_progress() {
         .await
         .unwrap();
     assert_eq!(started.status, "queued");
-    let sent = &mock.requests_to("POST", "/v1/apps/legacy-crm/imports")[0];
+    let sent = &mock.requests_to("POST", "/apps/legacy-crm/imports")[0];
     assert_eq!(sent.header("content-type"), Some("text/csv"));
     assert_eq!(sent.header("idempotency-key"), Some("imp-1"));
     let query = sent.query.clone().unwrap();
@@ -568,7 +568,7 @@ async fn imports_over_50_mb_are_refused_before_anything_is_sent() {
     let mock = Mock::start().await;
     mock.on(
         "POST",
-        "/v1/apps/legacy-crm/imports",
+        "/apps/legacy-crm/imports",
         Reply::json(
             202,
             json!({"job": {"id": "job-1", "status": "queued", "format": "csv", "total_rows": 1, "processed_rows": 0}}),
@@ -633,7 +633,7 @@ async fn imports_over_50_mb_are_refused_before_anything_is_sent() {
         .await
         .unwrap();
     assert_eq!(job.id, "job-1");
-    let sent = mock.requests_to("POST", "/v1/apps/legacy-crm/imports");
+    let sent = mock.requests_to("POST", "/apps/legacy-crm/imports");
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0].body.len(), MAX_IMPORT_BYTES);
 }
@@ -644,12 +644,12 @@ async fn waits_for_custodian_and_tolerates_list_shapes() {
     let status = |s: &str| json!({"id": "req-1", "status": s, "expires_at": "2026-10-20T10:00:00.000Z", "decided_at": null, "silicon": {"uuid": "b9Z", "id": "si:scout", "status": "pending_custodian"}});
     mock.on(
         "GET",
-        "/v1/silicons/requests/req-1",
+        "/silicons/requests/req-1",
         Reply::json(200, status("pending")),
     );
     mock.on(
         "GET",
-        "/v1/silicons/requests/req-1",
+        "/silicons/requests/req-1",
         Reply::json(
             500,
             json!({"error": {"code": "internal", "message": "boom"}}),
@@ -657,7 +657,7 @@ async fn waits_for_custodian_and_tolerates_list_shapes() {
     );
     mock.on(
         "GET",
-        "/v1/silicons/requests/req-1",
+        "/silicons/requests/req-1",
         Reply::json(200, status("accepted")),
     );
     let client = AccountsClient::builder()
@@ -682,21 +682,21 @@ async fn waits_for_custodian_and_tolerates_list_shapes() {
     assert!(decided.is_accepted());
     assert_eq!(transient, 1);
     assert_eq!(
-        mock.requests_to("GET", "/v1/silicons/requests/req-1")[0].header("authorization"),
+        mock.requests_to("GET", "/silicons/requests/req-1")[0].header("authorization"),
         Some("Bearer sarq_x")
     );
 
     // Lists may come bare, under `items`, or under their own name.
     mock.on(
         "GET",
-        "/v1/me/emails",
+        "/me/emails",
         Reply::json(200, json!([{"email": "a@b.test", "is_primary": true}])),
     );
     let emails = client.with_token("t").emails().await.unwrap();
     assert_eq!(emails[0].email, "a@b.test");
     mock.on(
         "GET",
-        "/v1/me/phones",
+        "/me/phones",
         Reply::json(
             200,
             json!({"phones": [{"phone": "+15550001111", "is_primary": true}]}),
@@ -708,7 +708,7 @@ async fn waits_for_custodian_and_tolerates_list_shapes() {
     );
     mock.on(
         "GET",
-        "/v1/me/silicons",
+        "/me/silicons",
         Reply::json(200, json!({"items": [
             {"uuid": "b9Z", "kind": "silicon", "id": "si:scout", "display_name": "Scout", "pfp_url": "", "timezone": "UTC", "status": "active", "pending_transfer": null},
             {"silicon": {"uuid": "c1A", "kind": "silicon", "id": "si:helper", "display_name": "Helper", "pfp_url": "", "timezone": "UTC", "status": "active"},
@@ -725,10 +725,10 @@ async fn waits_for_custodian_and_tolerates_list_shapes() {
     );
 
     // A response that doesn't match is a precise decode error, not a panic.
-    mock.on("GET", "/v1/meta", Reply::json(200, json!("not meta")));
+    mock.on("GET", "/meta", Reply::json(200, json!("not meta")));
     let err = client.meta().await.unwrap_err();
     assert_eq!(err.code(), "unexpected_response");
-    assert!(err.message().contains("GET /v1/meta"), "{err}");
+    assert!(err.message().contains("GET /meta"), "{err}");
 }
 
 #[tokio::test]
@@ -737,7 +737,7 @@ async fn list_helpers_follow_cursors() {
     let app = |id: &str| json!({"app": {"app_id": id, "name": id}, "membership_id": format!("{id}:a8K"), "status": "active", "granted_scopes": ["profile"]});
     mock.on(
         "GET",
-        "/v1/me/apps",
+        "/me/apps",
         Reply::json(
             200,
             json!({"items": [app("briefcase")], "next_cursor": "c2"}),
@@ -745,14 +745,14 @@ async fn list_helpers_follow_cursors() {
     );
     mock.on(
         "GET",
-        "/v1/me/apps",
+        "/me/apps",
         Reply::json(200, json!({"items": [app("remind")], "next_cursor": null})),
     );
     let client = AccountsClient::new(&mock.url).unwrap();
     let apps = client.with_token("t").apps().await.unwrap();
     let ids: Vec<&str> = apps.iter().map(|a| a.app.app_id.as_str()).collect();
     assert_eq!(ids, vec!["briefcase", "remind"]);
-    let calls = mock.requests_to("GET", "/v1/me/apps");
+    let calls = mock.requests_to("GET", "/me/apps");
     assert_eq!(calls.len(), 2);
     assert_eq!(calls[0].query.as_deref(), Some("limit=200"));
     assert_eq!(calls[1].query.as_deref(), Some("limit=200&cursor=c2"));
@@ -764,18 +764,18 @@ async fn app_device_flow_uses_the_app_id_without_a_secret() {
     let mock = Mock::start().await;
     mock.on(
         "POST",
-        "/v1/device/authorize",
+        "/device/authorize",
         Reply::json(200, json!({"device_code": "sad_app", "user_code": "WDJB-MJHT", "verification_uri": "http://x/device",
             "verification_uri_complete": "http://x/device?code=WDJB-MJHT", "expires_in": 600, "interval": 5})),
     );
     mock.on(
         "POST",
-        "/v1/oauth/token",
+        "/oauth/token",
         Reply::json(400, json!({"error": "authorization_pending"})),
     );
     mock.on(
         "POST",
-        "/v1/oauth/token",
+        "/oauth/token",
         Reply::json(200, token_body("b9Z")),
     );
     let client = AccountsClient::new(&mock.url).unwrap();
@@ -830,12 +830,12 @@ async fn keyed_refresh_retries_preserve_operation_and_client_authentication() {
     let mock = Mock::start().await;
     mock.on(
         "POST",
-        "/v1/oauth/token",
+        "/oauth/token",
         Reply::text(502, "lost upstream reply"),
     );
     mock.on(
         "POST",
-        "/v1/oauth/token",
+        "/oauth/token",
         Reply::json(200, token_body("a1")),
     );
     let client = AccountsClient::builder()
@@ -848,7 +848,7 @@ async fn keyed_refresh_retries_preserve_operation_and_client_authentication() {
         .refresh_with_key("sar_old", "saved-key")
         .await
         .unwrap();
-    let requests = mock.requests_to("POST", "/v1/oauth/token");
+    let requests = mock.requests_to("POST", "/oauth/token");
     assert_eq!(requests.len(), 2);
     assert_eq!(requests[0].body, requests[1].body);
     for request in &requests {
@@ -873,7 +873,7 @@ async fn keyed_refresh_retries_preserve_operation_and_client_authentication() {
         .refresh_app_public_client_with_key("notes", "sar_notes", "notes-key")
         .await
         .unwrap();
-    let requests = mock.requests_to("POST", "/v1/oauth/token");
+    let requests = mock.requests_to("POST", "/oauth/token");
     for (request, (app, key)) in requests[2..].iter().zip([
         ("silicon-accounts", "first-key"),
         ("developer", "dev-key"),
@@ -888,7 +888,7 @@ async fn keyed_refresh_retries_preserve_operation_and_client_authentication() {
 #[tokio::test]
 async fn recovery_conflicts_are_not_unauthenticated_and_do_not_rotate_keys() {
     let mock = Mock::start().await;
-    mock.on("POST", "/v1/oauth/token", Reply::json(409, json!({"error":"refresh_in_progress", "error_description":"Retry the original operation."})).header("retry-after", "1"));
+    mock.on("POST", "/oauth/token", Reply::json(409, json!({"error":"refresh_in_progress", "error_description":"Retry the original operation."})).header("retry-after", "1"));
     let client = AccountsClient::new(&mock.url).unwrap();
     let err = client
         .refresh_first_party_with_key("sar_old", "persisted")
@@ -897,7 +897,7 @@ async fn recovery_conflicts_are_not_unauthenticated_and_do_not_rotate_keys() {
     assert_eq!(err.code(), "refresh_in_progress");
     assert!(!err.is_unauthenticated());
     assert_eq!(err.retry_after(), Some(Duration::from_secs(1)));
-    assert_eq!(mock.requests_to("POST", "/v1/oauth/token").len(), 1);
+    assert_eq!(mock.requests_to("POST", "/oauth/token").len(), 1);
 }
 
 #[test]
@@ -955,7 +955,7 @@ async fn redirects_are_not_followed() {
     let elsewhere = format!("{}/elsewhere", mock.url);
     mock.on(
         "POST",
-        "/v1/silicons/login",
+        "/silicons/login",
         Reply::empty(308).header("location", &elsewhere),
     );
     let err = AccountsClient::new(&mock.url)

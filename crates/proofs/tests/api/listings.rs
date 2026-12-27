@@ -1,4 +1,4 @@
-//! `GET /v1/apps/{app_id}/proofs` and `GET /v1/me/proofs`: shapes, statuses (stored and
+//! `GET /apps/{app_id}/proofs` and `GET /me/proofs`: shapes, statuses (stored and
 //! derived), filters, pagination, access rules. Plus the token sweep.
 
 use accounts_core::test_support::Req;
@@ -37,7 +37,7 @@ async fn an_app_lists_what_it_issued() {
     )
     .await;
 
-    let path = format!("/v1/apps/{}/proofs", w.dm.app_id);
+    let path = format!("/apps/{}/proofs", w.dm.app_id);
     let r = w
         .call(Req::get(&path).basic(&w.dm.app_id, &w.dm_secret))
         .await;
@@ -146,7 +146,7 @@ async fn app_listing_access_rules() {
     let (app, secret) = w.ctx.app_owned("commit", Some(&owner.uuid)).await;
     w.app_verification_as(&app, &secret, json!({"receiving_app": w.briefcase.app_id}))
         .await;
-    let path = format!("/v1/apps/{}/proofs", app.app_id);
+    let path = format!("/apps/{}/proofs", app.app_id);
 
     let cookie = w.ctx.browser_session(&owner).await;
     let r = w
@@ -177,7 +177,7 @@ async fn listings_paginate_with_a_stable_cursor() {
         issued.push(proof_id(&w.issue_user_verification().await));
     }
     issued.reverse(); // newest first
-    let base = format!("/v1/apps/{}/proofs?limit=2", w.dm.app_id);
+    let base = format!("/apps/{}/proofs?limit=2", w.dm.app_id);
     let mut seen = Vec::new();
     let mut cursor: Option<String> = None;
     for page in 0..3 {
@@ -238,14 +238,14 @@ async fn listings_paginate_with_a_stable_cursor() {
         ))
         .await;
 
-    // Same for /v1/me/proofs.
+    // Same for /me/proofs.
     let fp = w.ctx.first_party_tokens(&w.carbon).await;
     let mut seen = Vec::new();
     let mut cursor: Option<String> = None;
     loop {
         let path = match &cursor {
-            Some(c) => format!("/v1/me/proofs?limit=3&cursor={c}"),
-            None => "/v1/me/proofs?limit=3".to_string(),
+            Some(c) => format!("/me/proofs?limit=3&cursor={c}"),
+            None => "/me/proofs?limit=3".to_string(),
         };
         let r = w.call(Req::get(&path).bearer(&fp.access_token)).await;
         assert_eq!(r.status, 200, "{}", r.json);
@@ -311,7 +311,7 @@ async fn an_account_sees_its_user_verification_proofs_with_honest_statuses() {
 
     let cookie = w.ctx.browser_session(&w.carbon).await;
     let r = w
-        .call(Req::get("/v1/me/proofs").session(&w.ctx.state.settings, &cookie))
+        .call(Req::get("/me/proofs").session(&w.ctx.state.settings, &cookie))
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
     let list = items(&r.json);
@@ -340,7 +340,7 @@ async fn an_account_sees_its_user_verification_proofs_with_honest_statuses() {
 
     // Status filter.
     let r = w
-        .call(Req::get("/v1/me/proofs?status=active").session(&w.ctx.state.settings, &cookie))
+        .call(Req::get("/me/proofs?status=active").session(&w.ctx.state.settings, &cookie))
         .await;
     let only = items(&r.json);
     assert_eq!(only.len(), 1);
@@ -355,7 +355,7 @@ async fn an_account_sees_its_user_verification_proofs_with_honest_statuses() {
         ))
         .await;
     let r = w
-        .call(Req::get("/v1/me/proofs?status=revoked").session(&w.ctx.state.settings, &cookie))
+        .call(Req::get("/me/proofs?status=revoked").session(&w.ctx.state.settings, &cookie))
         .await;
     let revoked_now = items(&r.json);
     assert_eq!(revoked_now.len(), 2, "{}", r.json);
@@ -365,7 +365,7 @@ async fn an_account_sees_its_user_verification_proofs_with_honest_statuses() {
     // The app sees the same.
     let r = w
         .call(
-            Req::get(&format!("/v1/apps/{}/proofs?status=active", w.dm.app_id))
+            Req::get(&format!("/apps/{}/proofs?status=active", w.dm.app_id))
                 .basic(&w.dm.app_id, &w.dm_secret),
         )
         .await;
@@ -377,11 +377,11 @@ async fn an_account_sees_its_user_verification_proofs_with_honest_statuses() {
 
     // A bad status value is refused; no session → 401.
     let r = w
-        .call(Req::get("/v1/me/proofs?status=gone").session(&w.ctx.state.settings, &cookie))
+        .call(Req::get("/me/proofs?status=gone").session(&w.ctx.state.settings, &cookie))
         .await;
     assert_eq!(r.status, 400);
     assert_eq!(r.error_code(), Some("invalid_query"));
-    let r = w.call(Req::get("/v1/me/proofs")).await;
+    let r = w.call(Req::get("/me/proofs")).await;
     assert_eq!(r.status, 401);
 }
 
@@ -389,13 +389,13 @@ async fn an_account_sees_its_user_verification_proofs_with_honest_statuses() {
 async fn both_listings(w: &World, cookie: &str, id: &str) -> (Value, Value) {
     let r = w
         .call(
-            Req::get(&format!("/v1/apps/{}/proofs", w.dm.app_id)).basic(&w.dm.app_id, &w.dm_secret),
+            Req::get(&format!("/apps/{}/proofs", w.dm.app_id)).basic(&w.dm.app_id, &w.dm_secret),
         )
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
     let app = find(&items(&r.json), id).clone();
     let r = w
-        .call(Req::get("/v1/me/proofs").session(&w.ctx.state.settings, cookie))
+        .call(Req::get("/me/proofs").session(&w.ctx.state.settings, cookie))
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
     let mine = find(&items(&r.json), id).clone();
@@ -439,7 +439,7 @@ async fn membership_and_account_ends_are_derived_live() {
     assert_eq!(end_of(&mine), expected);
     let r = w
         .call(
-            Req::get(&format!("/v1/apps/{}/proofs?status=revoked", w.dm.app_id))
+            Req::get(&format!("/apps/{}/proofs?status=revoked", w.dm.app_id))
                 .basic(&w.dm.app_id, &w.dm_secret),
         )
         .await;
@@ -494,7 +494,7 @@ async fn membership_and_account_ends_are_derived_live() {
     .await;
     let r = w
         .call(
-            Req::get(&format!("/v1/apps/{}/proofs", w.dm.app_id)).basic(&w.dm.app_id, &w.dm_secret),
+            Req::get(&format!("/apps/{}/proofs", w.dm.app_id)).basic(&w.dm.app_id, &w.dm_secret),
         )
         .await;
     assert_eq!(
@@ -537,12 +537,12 @@ async fn a_silicon_sees_its_proofs_too() {
     assert_eq!(p.status, 201);
     let fp = w.ctx.first_party_tokens(&si).await;
     let r = w
-        .call(Req::get("/v1/me/proofs").bearer(&fp.access_token))
+        .call(Req::get("/me/proofs").bearer(&fp.access_token))
         .await;
     assert_eq!(r.status, 200);
     assert_eq!(items(&r.json).len(), 1);
     let r = w
-        .call(Req::delete(&format!("/v1/me/proofs/{}", proof_id(&p.json))).bearer(&fp.access_token))
+        .call(Req::delete(&format!("/me/proofs/{}", proof_id(&p.json))).bearer(&fp.access_token))
         .await;
     assert_eq!(r.status, 204);
 }

@@ -46,7 +46,7 @@ export const journey: Journey = {
     /** Renames the Carbon and returns the new account.updated delivery for the app. */
     const rename = async () => {
       const since = Date.now();
-      must("rename", await carbon.visitor.call("PATCH", "/v1/me", { json: { display_name: `WH Retry ${uid()}` } }), 200);
+      must("rename", await carbon.visitor.call("PATCH", "/me", { json: { display_name: `WH Retry ${uid()}` } }), 200);
       const [row] = await storedEvents(env, { account: carbon.uuid, type: "account.updated", target: APP, afterMs: since - 1 });
       if (!row) throw new Error("no account.updated was stored for interface");
       return row;
@@ -95,7 +95,7 @@ export const journey: Journey = {
       }
 
       // ---- the endpoint refuses connections; the app points its webhook back ---------------------------------------------
-      must("point the webhook at a closed port", await appCall(env, APP, "PUT", `/v1/apps/${APP}/webhook`, { json: { url: "http://127.0.0.1:9/closed" } }), 200);
+      must("point the webhook at a closed port", await appCall(env, APP, "PUT", `/apps/${APP}/webhook`, { json: { url: "http://127.0.0.1:9/closed" } }), 200);
       const lost = await rename();
       await waitAttempts(env, lost.delivery_id, 1);
       const lostDetail = await getDelivery(env, APP, lost.delivery_id);

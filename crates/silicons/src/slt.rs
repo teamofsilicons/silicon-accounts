@@ -1,4 +1,4 @@
-//! `POST /v1/me/short-lived-tokens`: a signed-in Carbon or Silicon gets a single-use token
+//! `POST /me/short-lived-tokens`: a signed-in Carbon or Silicon gets a single-use token
 //! (`slt_…`, 2 minutes, bound to one app) that the app exchanges for the account's tokens. This
 //! is how a Silicon signs into an app: it never sees the app's sign-in page.
 //!
@@ -9,7 +9,7 @@
 //!   missing), plus optional fields the Carbon already granted this app on its consent screen.
 //!   An app restricted to some email domains only lets in Carbons with a verified email there.
 //!
-//! A Silicon whose custodian set an allow-list (`/v1/me/silicons/{uuid}/allowed-apps`) only gets
+//! A Silicon whose custodian set an allow-list (`/me/silicons/{uuid}/allowed-apps`) only gets
 //! tokens for the apps on it: 403 `app_not_allowed` otherwise.
 //!
 //! The token is stored under a share lock on the account row with the session re-checked
@@ -39,7 +39,7 @@ use sqlx::PgConnection;
 use crate::common::lock_live_session;
 use crate::history::Actor;
 
-/// `POST /v1/me/short-lived-tokens` body.
+/// `POST /me/short-lived-tokens` body.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SltBody {
@@ -47,7 +47,7 @@ pub struct SltBody {
     pub account_uuid: Option<String>,
 }
 
-/// `POST /v1/me/short-lived-tokens`.
+/// `POST /me/short-lived-tokens`.
 pub async fn create(
     State(state): State<AppState>,
     auth: AccountAuth,

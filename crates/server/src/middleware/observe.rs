@@ -3,7 +3,7 @@
 //! Each request runs inside a `request` span (method, route, request id), so every log line a
 //! handler writes carries the request id. When it finishes, one line is logged with the method,
 //! the route template, the status and the duration. Only route templates are logged
-//! (`/v1/flows/{id}/verify`), never raw paths or query strings, which can carry ids and OAuth
+//! (`/flows/{id}/verify`), never raw paths or query strings, which can carry ids and OAuth
 //! codes. Health probes log at debug level.
 //!
 //! The `X-Accounts-Telemetry` header and the `sa_telemetry` cookie that older clients and the
@@ -18,6 +18,7 @@ use axum::response::Response;
 use tracing::Instrument as _;
 
 use crate::paths;
+use crate::routes::health;
 
 /// The route label: the matched template, or what kind of unmatched request it was.
 fn route_label(matched: Option<&MatchedPath>, path: &str) -> String {
@@ -42,6 +43,9 @@ pub async fn observe(req: Request, next: Next) -> Response {
     let quiet = paths::is_health_path(&path);
     let span = tracing::info_span!("request", %method, route = %route, request_id = %request_id);
     let response = next.run(req).instrument(span).await;
+    if path != "/health" && path != "/healthz" && path != "/readyz" {
+        health::record(&format!("{method} {route}"));
+    }
     let status = response.status().as_u16();
     let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
     if quiet {
@@ -60,7 +64,7 @@ mod tests {
 
     #[test]
     fn labels_never_carry_raw_paths() {
-        assert_eq!(route_label(None, "/v1/nope/abc"), "(no route)");
+        assert_eq!(route_label(None, "/nope/abc"), "(no route)");
         assert_eq!(
             route_label(None, "/authorize/flow/xyz"),
             "(not an API path)"

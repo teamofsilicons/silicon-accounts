@@ -1,11 +1,11 @@
 //! App identity routes:
 //!
-//! - `GET /v1/apps/{app_id}/public` (public, `Access-Control-Allow-Origin: *`): what the embed
+//! - `GET /apps/{app_id}/public` (public, `Access-Control-Allow-Origin: *`): what the embed
 //!   buttons and the SDK need to render an app's sign-in buttons, including the
 //!   `allowed_origins` that may frame the embed (the account site turns them into the embed
 //!   page's `frame-ancestors`; a CSP is public anyway).
-//! - `GET /v1/me/owned-apps` (Carbon session): the apps the Carbon owns.
-//! - `GET /v1/apps/{app_id}` (app or owner): the app, its sign-in setup with secrets masked,
+//! - `GET /me/owned-apps` (Carbon session): the apps the Carbon owns.
+//! - `GET /apps/{app_id}` (app or owner): the app, its sign-in setup with secrets masked,
 //!   its webhook (secret masked) and user base statistics.
 
 use accounts_core::http::pagination::paginate;
@@ -28,12 +28,12 @@ use crate::util::{from_micros, micros};
 
 pub(crate) fn router() -> Router<AppState> {
     Router::new()
-        .route("/v1/apps/{app_id}/public", get(public_config))
-        .route("/v1/me/owned-apps", get(owned_apps))
-        .route("/v1/apps/{app_id}", get(app_details))
+        .route("/apps/{app_id}/public", get(public_config))
+        .route("/me/owned-apps", get(owned_apps))
+        .route("/apps/{app_id}", get(app_details))
 }
 
-/// `GET /v1/apps/{app_id}/public`. Errors carry the CORS header too, so a cross-origin embed can
+/// `GET /apps/{app_id}/public`. Errors carry the CORS header too, so a cross-origin embed can
 /// read why it failed.
 async fn public_config(State(state): State<AppState>, Path(app_id): Path<String>) -> Response {
     let mut response = match public_body(&state, &app_id).await {
@@ -68,14 +68,14 @@ async fn public_body(state: &AppState, app_id: &str) -> ApiResult<Value> {
     }))
 }
 
-/// Query of `GET /v1/me/owned-apps`.
+/// Query of `GET /me/owned-apps`.
 #[derive(Debug, Default, Deserialize)]
 struct OwnedQuery {
     limit: Option<i64>,
     cursor: Option<String>,
 }
 
-/// One item of `GET /v1/me/owned-apps`.
+/// One item of `GET /me/owned-apps`.
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
 pub struct OwnedApp {
     pub organization_id: Option<String>,
@@ -201,7 +201,7 @@ pub(crate) async fn masked_config(
     })
 }
 
-/// The `GET /v1/apps/{app_id}` body (also returned by `PATCH …/signin-config`).
+/// The `GET /apps/{app_id}` body (also returned by `PATCH …/signin-config`).
 pub(crate) async fn details_body(conn: &mut PgConnection, app: &App) -> ApiResult<Value> {
     // Re-read the app: a PATCH changed it after the extractor read it.
     let app = apps_repo::get(conn, &app.app_id)

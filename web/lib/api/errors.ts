@@ -116,7 +116,7 @@ export class ApiError extends Error {
   }
 
   /**
-   * `details.redirect_to` on /v1/flows errors raised after the redirect URI was validated (invalid_scope,
+   * `details.redirect_to` on /flows errors raised after the redirect URI was validated (invalid_scope,
    * method_not_enabled…): the RFC 6749 error redirect back to the app. Absent for unknown_app,
    * redirect_uri_not_registered and app_disabled, which must never redirect.
    */

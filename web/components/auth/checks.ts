@@ -4,7 +4,7 @@
  * purpose. Screenshots of the same pages are in ./screens.ts.
  *
  *   pnpm -C web exec tsx components/auth/checks.ts --base http://localhost:8590
- *        mock API (the browser's /v1 calls answered by scripts/mock with ./mocks/flows.ts), against any running site
+ *        mock API (the browser's  calls answered by scripts/mock with ./mocks/flows.ts), against any running site
  *   … --engine webkit                    the same in WebKit (Safari)
  *   … --only phone                       checks whose name contains "phone"
  *   pnpm -C web exec tsx components/auth/checks.ts --live http://localhost:8590
@@ -73,7 +73,7 @@ export interface MockCheck {
 }
 
 const heading = (page: Page, name: string | RegExp) => page.getByRole("heading", { level: 1, name });
-const routeFlow = (make: () => FlowView): MockRoute => ["GET /v1/flows/:id", () => flowJson(make())];
+const routeFlow = (make: () => FlowView): MockRoute => ["GET /flows/:id", () => flowJson(make())];
 const isoIn = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
 const doc = (body: string, style = "margin:0;padding:24px;background:#ffffff") =>
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>App</title></head><body style="${style}">${body}</body></html>`;
@@ -268,18 +268,18 @@ function png(): Buffer {
 }
 
 let sdkBundle: Promise<string> | undefined;
-/** sdk/v1.ts built the way `pnpm build:sdk` ships it (one IIFE), so the checks always run the current source. */
+/** sdk.ts built the way `pnpm build:sdk` ships it (one IIFE), so the checks always run the current source. */
 function sdkCode(): Promise<string> {
   sdkBundle ??= esbuild
-    .build({ entryPoints: [join(webRoot, "sdk/v1.ts")], bundle: true, write: false, format: "iife", globalName: "SiliconAccountsSdk", platform: "browser", target: ["es2019"], minify: true, define: { __ACCOUNTS_WEB_VERSION__: JSON.stringify("checks") }, logLevel: "error" })
+    .build({ entryPoints: [join(webRoot, "sdk.ts")], bundle: true, write: false, format: "iife", globalName: "SiliconAccountsSdk", platform: "browser", target: ["es2019"], minify: true, define: { __ACCOUNTS_WEB_VERSION__: JSON.stringify("checks") }, logLevel: "error" })
     .then(result => result.outputFiles[0]?.text ?? "");
   return sdkBundle;
 }
 
-/** Serves the current SDK at {base}/sdk/v1.js for this context. */
+/** Serves the current SDK at {base}/sdk.js for this context. */
 async function serveSdk(context: BrowserContext, base: string): Promise<void> {
   const code = await sdkCode();
-  await context.route(`${base}/sdk/v1.js`, route => route.fulfill({ status: 200, contentType: "text/javascript", headers: { "access-control-allow-origin": "*" }, body: code }));
+  await context.route(`${base}/sdk.js`, route => route.fulfill({ status: 200, contentType: "text/javascript", headers: { "access-control-allow-origin": "*" }, body: code }));
 }
 
 /**
@@ -362,14 +362,14 @@ const hostedChecks: MockCheck[] = [
     as: "carbon", width: 320,
     path: "/interface-authorize?interface_id=potato&redirect_uri=https%3A%2F%2Fpotato.example%2Fcallback&state=s1&code_challenge=sample&code_challenge_method=S256",
     routes: [
-      ["POST /v1/interface-auth/flows", () => ({ json: {
+      ["POST /interface-auth/flows", () => ({ json: {
         flow_id: "if_sample", interface: { interface_id: "potato", name: "Potato", logo_url: null, branding: {} },
         apps: [
           { app_id: "profile", name: "Profile", logo_url: null, description: "Manage your account and keep your profile up to date across every app.", scopes: ["profile"], optional_scopes: ["email", "phone", "account_profile.write", "silicons.manage"] },
           { app_id: "dm", name: "DM", logo_url: "/icons/dm/web/icon-192-maskable.png", scopes: ["profile", "dob"], optional_scopes: [] },
         ], consent_required: true,
       } })],
-      ["POST /v1/interface-auth/flows/:id/decision", () => ({ json: { redirect_to: "https://potato.example/callback?code=sample" } })],
+      ["POST /interface-auth/flows/:id/decision", () => ({ json: { redirect_to: "https://potato.example/callback?code=sample" } })],
     ],
     run: async ({ page }) => {
       const box = (name: string) => page.getByRole("checkbox", { name, exact: true });
@@ -455,7 +455,7 @@ const hostedChecks: MockCheck[] = [
   {
     name: "verify: only the last three attempts show a warning",
     path: flowPath("briefcase", "verify_code"),
-    routes: [["POST /v1/flows/:id/verify", () => apiError(422, "invalid_code", "Wrong code", undefined, { remaining_attempts: 3 })]],
+    routes: [["POST /flows/:id/verify", () => apiError(422, "invalid_code", "Wrong code", undefined, { remaining_attempts: 3 })]],
     run: async ({ page }) => {
       await page.getByRole("textbox", { name: /digit 1 of 6/ }).click();
       await page.keyboard.type("111111");
@@ -468,8 +468,8 @@ const hostedChecks: MockCheck[] = [
     // The checks run on localhost (--base), the RP ID the options name.
     routes: () => [
       routeFlow(passkeyFlow),
-      ["POST /v1/flows/:id/passkey/options", () => ({ json: { challenge: randomBytes(32).toString("base64url"), rpId: "localhost", timeout: 60_000, userVerification: "preferred" } })],
-      ["POST /v1/flows/:id/passkey", () => flowJson(sampleFlow(appOf("briefcase"), "details"))],
+      ["POST /flows/:id/passkey/options", () => ({ json: { challenge: randomBytes(32).toString("base64url"), rpId: "localhost", timeout: 60_000, userVerification: "preferred" } })],
+      ["POST /flows/:id/passkey", () => flowJson(sampleFlow(appOf("briefcase"), "details"))],
     ],
     run: async ({ page, base }) => {
       const credentialId = await virtualPasskey(page, base);
@@ -499,14 +499,14 @@ const hostedChecks: MockCheck[] = [
       const button = new Promise<void>(resolve => (buttonArrived = resolve));
       return [
         routeFlow(passkeyFlow),
-        ["POST /v1/flows/:id/passkey/options", async () => {
+        ["POST /flows/:id/passkey/options", async () => {
           const challenge = randomBytes(32).toString("base64url");
           if (issued.push(challenge) === 1) await Promise.race([button, new Promise(resolve => setTimeout(resolve, 3000))]);
           else buttonArrived();
           latest = challenge;
           return { json: { challenge, rpId: "localhost", timeout: 60_000, userVerification: "preferred" } };
         }],
-        ["POST /v1/flows/:id/passkey", ({ body }) => {
+        ["POST /flows/:id/passkey", ({ body }) => {
           const json = (body as { credential?: { response?: { clientDataJSON?: string } } }).credential?.response?.clientDataJSON ?? "";
           const signed = (JSON.parse(Buffer.from(json, "base64url").toString("utf8")) as { challenge?: string }).challenge;
           if (signed !== latest) return apiError(401, "passkey_invalid", "This passkey couldn't be checked, so it didn't sign you in.", "Try again, or sign in another way.");
@@ -534,8 +534,8 @@ const hostedChecks: MockCheck[] = [
       let refused = false;
       return [
         routeFlow(() => (refused ? { ...passkeyFlow(), error: { code: "passkey_unknown", message: "This passkey isn't on any Silicon Accounts account, or it was removed.", hint: "Sign in another way, then add a passkey under Security on the account site." } } as FlowView : passkeyFlow())),
-        ["POST /v1/flows/:id/passkey/options", () => ({ json: { challenge: randomBytes(32).toString("base64url"), rpId: "localhost", timeout: 60_000, userVerification: "preferred" } })],
-        ["POST /v1/flows/:id/passkey", () => {
+        ["POST /flows/:id/passkey/options", () => ({ json: { challenge: randomBytes(32).toString("base64url"), rpId: "localhost", timeout: 60_000, userVerification: "preferred" } })],
+        ["POST /flows/:id/passkey", () => {
           refused = true;
           return apiError(401, "passkey_unknown", "This passkey isn't on any Silicon Accounts account, or it was removed.", "Sign in another way, then add a passkey under Security on the account site.");
         }],
@@ -567,7 +567,7 @@ const hostedChecks: MockCheck[] = [
       let calls = 0;
       // One stored flow, as the server keeps it: a re-read returns the same challenge.
       const stored = sampleFlow(appOf("campus-connect"), "verify_code");
-      return [routeFlow(() => stored), ["POST /v1/flows/:id/email", () => (++calls === 1
+      return [routeFlow(() => stored), ["POST /flows/:id/email", () => (++calls === 1
         ? apiError(403, "email_domain_not_allowed", "Campus Connect only accepts email addresses at university.test; gmail.test is not one of them.", "Sign in with an email address at university.test.")
         : apiError(403, "method_not_enabled", "Campus Connect doesn't offer sign-in with email; it offers google.", "Use one of the methods in FlowView.methods."))]];
     },
@@ -579,7 +579,7 @@ const hostedChecks: MockCheck[] = [
       await page.getByRole("button", { name: "Send Code" }).click();
       await expect(page.getByText(/only accepts email addresses at university\.test/).first()).toBeVisible();
       await expect(heading(page, "Request a new code")).toBeVisible();
-      const reads = () => requests.filter(request => request.method === "GET" && request.path.startsWith("/v1/flows/")).length;
+      const reads = () => requests.filter(request => request.method === "GET" && request.path.startsWith("/flows/")).length;
       // The server refused before touching the flow: nothing to read again.
       expect(reads()).toBe(1);
       // A refusal after which the flow is read again (its methods changed) keeps the field and its error too.
@@ -593,7 +593,7 @@ const hostedChecks: MockCheck[] = [
   {
     name: "methods: a new failure is shown instead of the error the flow came back with",
     path: flowPath("briefcase", "provider_cancelled"),
-    routes: [["POST /v1/flows/:id/oauth/:provider", () => apiError(503, "provider_not_configured", "Sign in with Apple isn't available: this Silicon Accounts has no managed Apple setup (ACCOUNTS_APPLE_SERVICES_ID, _TEAM_ID, _KEY_ID and _PRIVATE_KEY are not all set).", "Use another sign-in method. The app can also bring its own Apple setup (apple.mode = byo).")]],
+    routes: [["POST /flows/:id/oauth/:provider", () => apiError(503, "provider_not_configured", "Sign in with Apple isn't available: this Silicon Accounts has no managed Apple setup (ACCOUNTS_APPLE_SERVICES_ID, _TEAM_ID, _KEY_ID and _PRIVATE_KEY are not all set).", "Use another sign-in method. The app can also bring its own Apple setup (apple.mode = byo).")]],
     run: async ({ page }) => {
       const alert = page.locator("[data-error-code]");
       await expect(alert).toHaveAttribute("data-error-code", "provider_cancelled");
@@ -612,8 +612,8 @@ const hostedChecks: MockCheck[] = [
   {
     name: "methods: method=google that cannot open Google (not set up, then offline) says why, as a press of the button does",
     routes: [
-      ["GET /v1/flows/:id", ({ params }) => flowJson(sampleFlow(appOf((params.id ?? "").split("~")[0] ?? "commit"), "choose_method", { method_hint: "google" }))],
-      ["POST /v1/flows/:id/oauth/:provider", () => apiError(503, "provider_not_configured", "Sign in with Google isn't available: this Silicon Accounts has no managed Google setup (ACCOUNTS_GOOGLE_CLIENT_ID and ACCOUNTS_GOOGLE_CLIENT_SECRET are not set).", "Use another sign-in method. The app can also bring its own Google setup (google.mode = byo).")],
+      ["GET /flows/:id", ({ params }) => flowJson(sampleFlow(appOf((params.id ?? "").split("~")[0] ?? "commit"), "choose_method", { method_hint: "google" }))],
+      ["POST /flows/:id/oauth/:provider", () => apiError(503, "provider_not_configured", "Sign in with Google isn't available: this Silicon Accounts has no managed Google setup (ACCOUNTS_GOOGLE_CLIENT_ID and ACCOUNTS_GOOGLE_CLIENT_SECRET are not set).", "Use another sign-in method. The app can also bring its own Google setup (google.mode = byo).")],
     ],
     run: async ({ page, base, requests }) => {
       await page.goto(`${base}${flowPath("commit", "choose_method")}`);
@@ -626,7 +626,7 @@ const hostedChecks: MockCheck[] = [
       await expect(page.getByRole("button", { name: "Continue to Google" })).toBeEnabled();
       await expect(page.getByRole("button", { name: "Other ways to sign in" })).toBeVisible();
       // The network is down when it starts (another flow: each opens Google once).
-      await page.route("**/v1/flows/*/oauth/google", route => route.abort("internetdisconnected"));
+      await page.route("**/flows/*/oauth/google", route => route.abort("internetdisconnected"));
       await page.goto(`${base}${flowPath("briefcase", "choose_method")}`);
       await expect(page.locator('[data-error-code="network_error"]')).toContainText("Silicon Accounts is unreachable");
       await expect(page.getByRole("button", { name: "Continue to Google" })).toBeEnabled();
@@ -650,12 +650,12 @@ const hostedChecks: MockCheck[] = [
   {
     name: "details: signed out in another tab, the page says so in plain words and offers to sign in again",
     path: flowPath("briefcase", "details"),
-    routes: [["POST /v1/flows/:id/details/continue", ({ params }) => apiError(401, "session_required", `This browser is no longer signed in (it signed out, or the session expired), so sign-in flow '${params.id}' can't continue for its account.`, `Call POST /v1/flows/${params.id}/switch and sign in again.`)]],
+    routes: [["POST /flows/:id/details/continue", ({ params }) => apiError(401, "session_required", `This browser is no longer signed in (it signed out, or the session expired), so sign-in flow '${params.id}' can't continue for its account.`, `Call POST /flows/${params.id}/switch and sign in again.`)]],
     run: async ({ page, requests }) => {
       await page.getByRole("button", { name: "Share and continue" }).click();
       const alert = page.locator('[data-error-code="session_required"]');
       await expect(alert).toContainText("You were signed out");
-      await expect(alert).not.toContainText("/v1/");
+      await expect(alert).not.toContainText("/");
       await expect(alert).not.toContainText("flow '");
       await alert.getByRole("button", { name: "Sign In Again" }).click();
       await expect(heading(page, "Sign in to Briefcase")).toBeVisible();
@@ -665,7 +665,7 @@ const hostedChecks: MockCheck[] = [
   {
     name: "details: adding a required phone after signing out in another tab offers to sign in again instead of blaming the number",
     path: flowPath("dm", "details_missing"),
-    routes: [["POST /v1/flows/:id/details/add", ({ params }) => apiError(401, "session_required", `This browser is no longer signed in (it signed out, or the session expired), so sign-in flow '${params.id}' can't continue for its account.`, `Call POST /v1/flows/${params.id}/switch and sign in again.`)]],
+    routes: [["POST /flows/:id/details/add", ({ params }) => apiError(401, "session_required", `This browser is no longer signed in (it signed out, or the session expired), so sign-in flow '${params.id}' can't continue for its account.`, `Call POST /flows/${params.id}/switch and sign in again.`)]],
     run: async ({ page }) => {
       await expect(page.getByText("Add your phone number", { exact: true })).toBeVisible();
       await page.getByRole("textbox", { name: "Phone number" }).click();
@@ -673,7 +673,7 @@ const hostedChecks: MockCheck[] = [
       await page.getByRole("button", { name: "Send Code" }).click();
       const alert = page.locator('[data-error-code="session_required"]');
       await expect(alert).toContainText("You were signed out");
-      await expect(page.getByText(/\/v1\//)).toHaveCount(0);
+      await expect(page.getByText(/\\//)).toHaveCount(0);
       await alert.getByRole("button", { name: "Sign In Again" }).click();
       await expect(heading(page, "Sign in to DM")).toBeVisible();
     },
@@ -885,7 +885,7 @@ const hostedChecks: MockCheck[] = [
       let expired = false;
       return [
         routeFlow(() => (expired ? sampleFlow(appOf("briefcase"), "choose_method", { error: { code: "signup_expired", message, hint } }) : sampleFlow(appOf("briefcase"), "signup"))),
-        ["POST /v1/flows/:id/signup", () => {
+        ["POST /flows/:id/signup", () => {
           expired = true;
           return apiError(410, "signup_expired", message, hint);
         }],
@@ -915,7 +915,7 @@ const hostedChecks: MockCheck[] = [
           return { ...flow, signup: flow.signup ? { ...flow.signup, email: "uxa.default.lfmko9byhscr2tq@example.test" } : null };
         },
       };
-      return [["GET /v1/flows/:id", ({ params }) => flowJson((flows[(params.id ?? "").split("~")[1] ?? ""] ?? flows.details_step1!)())]];
+      return [["GET /flows/:id", ({ params }) => flowJson((flows[(params.id ?? "").split("~")[1] ?? ""] ?? flows.details_step1!)())]];
     },
     run: async ({ page, base }) => {
       /** The row's text lines (photo or icon, text, action) that hide part of their words; anything sticking out. */
@@ -956,7 +956,7 @@ const hostedChecks: MockCheck[] = [
       await page.getByRole("button", { name: "Not you? Use another account" }).click();
       await expect(heading(page, "Sign in to Briefcase")).toBeVisible();
       const posts = requests.filter(request => request.method === "POST").map(request => request.path);
-      expect(posts).toEqual(["/v1/flows/briefcase~signup/switch"]);
+      expect(posts).toEqual(["/flows/briefcase~signup/switch"]);
     },
   },
   {
@@ -981,7 +981,7 @@ const hostedChecks: MockCheck[] = [
     path: flowPath("briefcase", "verify_code"),
     routes: [
       routeFlow(() => sampleFlow(appOf("briefcase"), "verify_code", { challenge: { channel: "email", destination: "s***@gmail.com", expires_at: isoIn(-1), resend_available_at: isoIn(-2) } })),
-      ["POST /v1/flows/:id/resend", () => flowJson(sampleFlow(appOf("briefcase"), "verify_code"))],
+      ["POST /flows/:id/resend", () => flowJson(sampleFlow(appOf("briefcase"), "verify_code"))],
     ],
     run: async ({ page }) => {
       await expect(page.getByText(/We sent a 6 digit code/)).toBeVisible();
@@ -1169,7 +1169,7 @@ const hostedChecks: MockCheck[] = [
       await expect(heading(page, "Securely signed into Briefcase")).toHaveCSS("font-family", /allo/i);
       await expect(page.getByRole("link", { name: "Continue to Briefcase" })).toHaveCSS("font-family", /allo/i);
       await expect(page.getByRole("link", { name: "Silicon Accounts" })).toHaveCSS("font-family", /allo/i);
-      await expect.poll(() => requests.filter(request => request.path === "/v1/__sample-callback").length, { timeout: 8000 }).toBe(1);
+      await expect.poll(() => requests.filter(request => request.path === "/__sample-callback").length, { timeout: 8000 }).toBe(1);
       const id = "briefcase~complete";
       expect(await page.evaluate(key => sessionStorage.getItem(key), `silicon-accounts:flow-redirected:${id}`)).not.toBeNull();
       await page.reload({ waitUntil: "networkidle" });
@@ -1184,7 +1184,7 @@ const hostedChecks: MockCheck[] = [
       const problem = page.locator("[data-problem]");
       await expect(problem).toHaveAttribute("data-problem", "redirect_uri_not_registered");
       await expect(problem.locator("p").filter({ hasText: "PATCH" })).toHaveCount(0);
-      const details = page.getByRole("definition", { includeHidden: true }).filter({ hasText: "PATCH /v1/apps/briefcase/signin-config" });
+      const details = page.getByRole("definition", { includeHidden: true }).filter({ hasText: "PATCH /apps/briefcase/signin-config" });
       await expect(details).toHaveCount(1);
       await page.waitForTimeout(500);
       expect(page.url().startsWith(base)).toBe(true);
@@ -1196,7 +1196,7 @@ const hostedChecks: MockCheck[] = [
     name: "problems: any other mistake in the app's link reads in plain words with a way out; the server's own words are for developers",
     routes: () => {
       let calls = 0;
-      return [["POST /v1/flows", () => (++calls === 1
+      return [["POST /flows", () => (++calls === 1
         ? apiError(400, "invalid_scope", "The scope parameter is invalid: unknown scope(s) 'wallet'; supported scopes are profile, email, phone, dob, timezone, openid, offline_access.", "Request only supported scopes, e.g. scope=openid email.", { redirect_to: `${APP_ORIGIN}/briefcase/callback?error=invalid_scope&state=s2` })
         : apiError(400, "invalid_request", "redirect_uri is required: the app must say where to send the result.", "Add redirect_uri=<one of the app's registered redirect URIs> to the authorize URL."))]];
     },
@@ -1222,13 +1222,13 @@ const hostedChecks: MockCheck[] = [
   {
     name: "problems: an expired flow offers to start again with the same /authorize query",
     path: flowPath("acme-notes", "choose_method"),
-    routes: [["GET /v1/flows/:id", ({ params }) => (params.id === "acme-notes~choose_method" ? apiError(410, "flow_expired", "Sign-in flow 'acme-notes~choose_method' expired at 2026-10-06T10:41:00.000Z; flows last 60 minutes.", "Start the sign-in again from the app.") : flowJson(sampleFlow(appOf("acme-notes"), "choose_method")))]],
+    routes: [["GET /flows/:id", ({ params }) => (params.id === "acme-notes~choose_method" ? apiError(410, "flow_expired", "Sign-in flow 'acme-notes~choose_method' expired at 2026-10-06T10:41:00.000Z; flows last 60 minutes.", "Start the sign-in again from the app.") : flowJson(sampleFlow(appOf("acme-notes"), "choose_method")))]],
     run: async ({ page, requests }) => {
       await page.evaluate(() => sessionStorage.setItem("silicon-accounts:flow-query:acme-notes~choose_method", "app_id=acme-notes&redirect_uri=http%3A%2F%2F127.0.0.1%3A8593%2Facme-notes%2Fcallback&state=abc"));
       await page.reload({ waitUntil: "networkidle" });
       await expect(heading(page, "This sign-in expired")).toBeVisible();
       await page.getByRole("button", { name: "Start again" }).click();
-      const created = () => requests.filter(request => request.method === "POST" && request.path === "/v1/flows");
+      const created = () => requests.filter(request => request.method === "POST" && request.path === "/flows");
       await expect.poll(() => created().length).toBe(1);
       expect((created()[0]?.body as Record<string, unknown> | undefined)?.state).toBe("abc");
       expect((created()[0]?.body as Record<string, unknown> | undefined)?.app_id).toBe("acme-notes");
@@ -1240,7 +1240,7 @@ const hostedChecks: MockCheck[] = [
     run: async ({ page, base, requests }) => {
       const storedReturn = async () => {
         await expect(page).toHaveURL(/\/authorize\/flow\//);
-        const created = requests.filter(request => request.method === "POST" && request.path === "/v1/flows").at(-1);
+        const created = requests.filter(request => request.method === "POST" && request.path === "/flows").at(-1);
         const body = (created?.body ?? {}) as Record<string, unknown>;
         expect(String(body.redirect_uri)).toBe(`${base}/sign-in`);
         const state = String(body.state ?? "");
@@ -1277,7 +1277,7 @@ const hostedChecks: MockCheck[] = [
       await expect(page).toHaveURL(/\/authorize\/flow\//);
       await expect(heading(page, "Sign in to Silicon Accounts")).toBeVisible();
       await expect(page.getByText(/evil\.example|800 555/)).toHaveCount(0);
-      expect(requests.filter(request => request.method === "POST" && request.path === "/v1/flows")).toHaveLength(1);
+      expect(requests.filter(request => request.method === "POST" && request.path === "/flows")).toHaveLength(1);
       // This browser's own sign-in that ended: fixed words for its code, never the address's description or code.
       await page.evaluate(() => sessionStorage.setItem("silicon-accounts:return:st-mine", "/apps"));
       await visit("st-mine");
@@ -1296,7 +1296,7 @@ const deviceChecks: MockCheck[] = [
     name: "device: only this page's own approval says the terminal is signed in as this Carbon",
     path: "/device?code=WDJB-MJHT",
     as: "carbon",
-    routes: [["GET /v1/device/:code", ({ params }) => ({ json: { user_code: params.code, client_label: "silicon-accounts CLI on saket-mbp", device_os: "macos", device_timezone: "Asia/Kolkata", created_at: isoIn(-2), expires_at: isoIn(8), status: "approved" } })]],
+    routes: [["GET /device/:code", ({ params }) => ({ json: { user_code: params.code, client_label: "silicon-accounts CLI on saket-mbp", device_os: "macos", device_timezone: "Asia/Kolkata", created_at: isoIn(-2), expires_at: isoIn(8), status: "approved" } })]],
     run: async ({ page }) => {
       await expect(heading(page, "This sign-in was already approved")).toBeVisible();
       await expect(page.getByText("Your terminal is signed in")).toHaveCount(0);
@@ -1318,7 +1318,7 @@ const deviceChecks: MockCheck[] = [
     path: "/device?code=WDJB-MJHT",
     as: "carbon",
     width: 390,
-    routes: [["GET /v1/device/:code", ({ params }) => ({ json: { user_code: params.code, client_label: LONG_LABEL, created_at: isoIn(-1), expires_at: isoIn(9), status: "pending" } })]],
+    routes: [["GET /device/:code", ({ params }) => ({ json: { user_code: params.code, client_label: LONG_LABEL, created_at: isoIn(-1), expires_at: isoIn(9), status: "pending" } })]],
     run: async ({ page }) => {
       await expect(heading(page, "Approve this sign-in")).toBeVisible();
       await expect(page.getByRole("button", { name: "Deny" })).toHaveAttribute("data-variant", "soft");
@@ -1348,7 +1348,7 @@ const deviceChecks: MockCheck[] = [
     as: "carbon",
     routes: () => {
       const expiresAt = isoIn(0.1);
-      return [["GET /v1/device/:code", ({ params }) => ({ json: { user_code: params.code, client_label: "silicon-accounts CLI on saket-mbp", device_os: "macos", device_timezone: "Asia/Kolkata", created_at: isoIn(-9.9), expires_at: expiresAt, status: "pending" } })]];
+      return [["GET /device/:code", ({ params }) => ({ json: { user_code: params.code, client_label: "silicon-accounts CLI on saket-mbp", device_os: "macos", device_timezone: "Asia/Kolkata", created_at: isoIn(-9.9), expires_at: expiresAt, status: "pending" } })]];
     },
     run: async ({ page }) => {
       await expect(heading(page, "Approve this sign-in")).toBeVisible();
@@ -1378,7 +1378,7 @@ const deviceChecks: MockCheck[] = [
     as: "signed-out",
     run: async ({ page, requests }) => {
       await expect(page).toHaveURL(/\/authorize\/flow\//);
-      const created = requests.filter(request => request.method === "POST" && request.path === "/v1/flows").at(-1);
+      const created = requests.filter(request => request.method === "POST" && request.path === "/flows").at(-1);
       const state = String((created?.body as Record<string, unknown> | undefined)?.state ?? "");
       expect(await page.evaluate(key => sessionStorage.getItem(key), `silicon-accounts:return:${state}`)).toBe("/device?code=WDJB-MJHT");
     },
@@ -1390,17 +1390,17 @@ const deviceChecks: MockCheck[] = [
 /* ------------------------------------------------------------------------------------------------------------------ */
 
 const sdkTag = (base: string, appOrigin: string, attributes = "", appId = "briefcase") =>
-  `<div id="sa" style="width:360px"></div><script src="${base}/sdk/v1.js" data-app-id="${appId}" data-redirect-uri="${appOrigin}/${appId}/callback" data-target="#sa" ${attributes}></script>`;
+  `<div id="sa" style="width:360px"></div><script src="${base}/sdk.js" data-app-id="${appId}" data-redirect-uri="${appOrigin}/${appId}/callback" data-target="#sa" ${attributes}></script>`;
 
 /** The start of briefcase's public config: an answer whose body was cut off on its way (headers said 200). */
 const CUT_CONFIG = '{"app_id":"briefcase","name":"Briefcase","methods":["email"';
-/** GET /v1/apps/briefcase/public answering 200 with a cut-off body the first `times` times, then as usual. */
+/** GET /apps/briefcase/public answering 200 with a cut-off body the first `times` times, then as usual. */
 const cutConfig = (times: number): MockRoute[] => {
   let left = times;
-  return [["GET /v1/apps/:appId/public", () => (left-- > 0 ? { status: 200, text: CUT_CONFIG, headers: { "content-type": "application/json", "access-control-allow-origin": "*" } } : null)]];
+  return [["GET /apps/:appId/public", () => (left-- > 0 ? { status: 200, text: CUT_CONFIG, headers: { "content-type": "application/json", "access-control-allow-origin": "*" } } : null)]];
 };
 /** A read of briefcase's public config: through the site from the embed, from the backend's address by the SDK. */
-const isConfigRead = (url: string | URL) => /^(\/api)?\/v1\/apps\/briefcase\/public$/.test(new URL(url).pathname);
+const isConfigRead = (url: string | URL) => /^(\/api)?\\/apps\/briefcase\/public$/.test(new URL(url).pathname);
 /** Counts the page's (and its frames') reads of briefcase's public config from now on. */
 function configReads(page: Page): () => number {
   let count = 0;
@@ -1463,7 +1463,7 @@ const embedChecks: MockCheck[] = [
         await page.route(isConfigRead, route => {
           if (!first) return route.fallback();
           first = false;
-          return route.continue({ url: `${stall.url}/v1/apps/briefcase/public` });
+          return route.continue({ url: `${stall.url}/apps/briefcase/public` });
         });
         const query = new URLSearchParams({ app_id: "briefcase", redirect_uri: `${appOrigin}/briefcase/callback`, state: "st-race", theme: "light" });
         const away = host("/__checks/embed-race-away", doc("<p>The hosted sign-in would be here.</p>"));
@@ -1731,8 +1731,8 @@ const liveChecks: LiveCheck[] = [
       await page.getByRole("textbox", { name: "Your name" }).fill("Web Auth Tester");
       await page.getByRole("button", { name: "Create account" }).click();
       await expect(heading(page, "Share your details with Briefcase")).toBeVisible({ timeout: 10_000 });
-      const me = (await page.evaluate(async () => (await fetch("/api/v1/me", { credentials: "include" })).json())) as { pfp_url: string; id: string; display_name: string; timezone: string };
-      expect(me.pfp_url).toContain("/v1/photos/");
+      const me = (await page.evaluate(async () => (await fetch("/api/me", { credentials: "include" })).json())) as { pfp_url: string; id: string; display_name: string; timezone: string };
+      expect(me.pfp_url).toContain("/photos/");
       expect(me.id).toBe(chosen);
       expect(me.display_name).toBe("Web Auth Tester");
       expect(me.timezone).toBe("Asia/Kolkata");
@@ -1773,7 +1773,7 @@ const liveChecks: LiveCheck[] = [
       await page.getByRole("button", { name: "Start messaging" }).click();
       await page.waitForURL(url => url.origin === env.appOrigin, { timeout: 8000 });
       expect(new URL(page.url()).searchParams.get("state")).toBe("st-live-2");
-      const me = (await (await needCarbon().context.request.get(`${env.base}/api/v1/me`)).json()) as { phones: Array<{ phone: string }> };
+      const me = (await (await needCarbon().context.request.get(`${env.base}/api/me`)).json()) as { phones: Array<{ phone: string }> };
       expect(me.phones.map(entry => entry.phone)).toContain(phone);
     },
   },
@@ -1838,12 +1838,12 @@ const liveChecks: LiveCheck[] = [
       await signUpByEmail(env, page, "briefcase");
       await expect(heading(page, "Share your details with Briefcase")).toBeVisible({ timeout: 10_000 });
       // Another tab signs out.
-      const status = await page.evaluate(async () => (await fetch("/api/v1/session/signout", { method: "POST", headers: { "content-type": "application/json" }, body: "{}", credentials: "include" })).status);
+      const status = await page.evaluate(async () => (await fetch("/api/session/signout", { method: "POST", headers: { "content-type": "application/json" }, body: "{}", credentials: "include" })).status);
       expect(status).toBe(204);
       await page.getByRole("button", { name: "Share and continue" }).click();
       const alert = page.locator('[data-error-code="session_required"]');
       await expect(alert).toContainText("You were signed out");
-      await expect(alert).not.toContainText("/v1/");
+      await expect(alert).not.toContainText("/");
       await alert.getByRole("button", { name: "Sign in again" }).click();
       await expect(heading(page, "Sign in to Briefcase")).toBeVisible();
       await expect(page.getByRole("textbox", { name: "Email" })).toBeVisible();
@@ -1941,7 +1941,7 @@ const liveChecks: LiveCheck[] = [
     name: "device approval: approve, then the terminal gets its token and a reload says the code was used",
     run: async env => {
       const { page } = needCarbon();
-      const started = await fetch(`${env.base}/api/v1/device/authorize`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_label: "silicon-accounts CLI on live-test", device_os: "macos", device_timezone: "Asia/Kolkata" }) });
+      const started = await fetch(`${env.base}/api/device/authorize`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_label: "silicon-accounts CLI on live-test", device_os: "macos", device_timezone: "Asia/Kolkata" }) });
       const auth = (await started.json()) as { device_code: string; user_code: string };
       await page.goto(`${env.base}/device`);
       await page.getByRole("textbox", { name: "Code from your terminal" }).fill(auth.user_code.replace("-", "").toLowerCase());
@@ -1952,7 +1952,7 @@ const liveChecks: LiveCheck[] = [
       await expect(page.getByText("Asia/Kolkata", { exact: true })).toBeVisible();
       await page.getByRole("button", { name: "Approve sign-in" }).click();
       await expect(heading(page, "Your terminal is signed in")).toBeVisible();
-      const token = await fetch(`${env.base}/api/v1/oauth/token`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:device_code", device_code: auth.device_code, client_id: "silicon-accounts" }) });
+      const token = await fetch(`${env.base}/api/oauth/token`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:device_code", device_code: auth.device_code, client_id: "silicon-accounts" }) });
       expect(((await token.json()) as { access_token?: string }).access_token).toBeTruthy();
       await page.reload();
       await expect(heading(page, "This code was already used")).toBeVisible();
@@ -1961,7 +1961,7 @@ const liveChecks: LiveCheck[] = [
   {
     name: "/device signed out: sign in (a new Carbon), then back on /device with the code to approve",
     run: async env => {
-      const started = await fetch(`${env.base}/api/v1/device/authorize`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_label: "silicon-accounts CLI on a fresh laptop" }) });
+      const started = await fetch(`${env.base}/api/device/authorize`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_label: "silicon-accounts CLI on a fresh laptop" }) });
       const auth = (await started.json()) as { user_code: string };
       const { context, page } = await env.open();
       await page.goto(`${env.base}/device?code=${auth.user_code}`);
@@ -2010,21 +2010,21 @@ const liveChecks: LiveCheck[] = [
       await page.keyboard.type(await env.code(email, sentAt));
       await expect(heading(page, /^Welcome to /)).toBeVisible();
       // Simulate a previous upload in this live signup session before the browser reloads.
-      const upload = await page.request.post(env.base + "/api/v1/flows/" + flowIdOf(page) + "/signup/photo", {
+      const upload = await page.request.post(env.base + "/api/flows/" + flowIdOf(page) + "/signup/photo", {
         headers: { "content-type": "image/png", origin: env.base }, data: png(),
       });
       expect(upload.ok()).toBe(true);
       await page.reload();
       await expect(heading(page, "Welcome to Briefcase")).toBeVisible();
-      const saved = page.locator('main img[src*="/v1/photos/"]');
+      const saved = page.locator('main img[src*="/photos/"]');
       await expect(saved).toHaveCount(1);
       const previous = await saved.getAttribute("src");
       await page.getByRole("button", { name: "Change Avatar" }).click();
-      await expect(page.locator('main img[src*="/v1/photos/"]')).toHaveCount(0);
+      await expect(page.locator('main img[src*="/photos/"]')).toHaveCount(0);
       await page.getByRole("button", { name: "Create account" }).click();
       await expect(heading(page, "Share your details with Briefcase")).toBeVisible({ timeout: 10_000 });
-      const me = (await page.evaluate(async () => (await fetch("/api/v1/me", { credentials: "include" })).json())) as { pfp_url: string };
-      expect(me.pfp_url).toContain("/v1/photos/");
+      const me = (await page.evaluate(async () => (await fetch("/api/me", { credentials: "include" })).json())) as { pfp_url: string };
+      expect(me.pfp_url).toContain("/photos/");
       expect(me.pfp_url).not.toEqual(previous);
       await context.close();
     },
@@ -2044,8 +2044,8 @@ const liveChecks: LiveCheck[] = [
       await page.getByRole("button", { name: "Change Avatar" }).click();
       await page.getByRole("button", { name: "Create account" }).click();
       await expect(heading(page, "Share your details with Briefcase")).toBeVisible({ timeout: 10_000 });
-      const me = (await page.evaluate(async () => (await fetch("/api/v1/me", { credentials: "include" })).json())) as { pfp_url: string };
-      expect(me.pfp_url).toContain("/v1/photos/");
+      const me = (await page.evaluate(async () => (await fetch("/api/me", { credentials: "include" })).json())) as { pfp_url: string };
+      expect(me.pfp_url).toContain("/photos/");
       await context.close();
     },
   },
@@ -2101,7 +2101,7 @@ const liveChecks: LiveCheck[] = [
       const query = new URLSearchParams({ app_id: "briefcase", redirect_uri: `${env.appOrigin}/briefcase/callback`, state: "st-frame", theme: "light" });
       const pages = {
         "/__checks/embed": doc(`<script>window.heights=[];addEventListener("message",function(e){if(e.data&&e.data.type==="silicon-accounts:resize")heights.push(e.data.height)})</script><iframe id="embed" title="Sign in" src="${env.base}/embed/v1/buttons?${query}" style="width:360px;border:0"></iframe>`),
-        "/__checks/mount": doc(`<div id="mount"></div><script src="${env.base}/sdk/v1.js"></script><script>window.SiliconAccounts.mountFrame("#mount",{appId:"briefcase",redirectUri:"${env.appOrigin}/briefcase/callback",pkce:"S256"}).then(function(m){window.mounted=m.iframe.src})</script>`),
+        "/__checks/mount": doc(`<div id="mount"></div><script src="${env.base}/sdk.js"></script><script>window.SiliconAccounts.mountFrame("#mount",{appId:"briefcase",redirectUri:"${env.appOrigin}/briefcase/callback",pkce:"S256"}).then(function(m){window.mounted=m.iframe.src})</script>`),
       };
       await env.patchConfig("spacestation", { allowed_origins: [] });
       const { context, page } = await env.open({ pages });
@@ -2131,8 +2131,8 @@ const liveChecks: LiveCheck[] = [
     name: "sdk end to end: state + PKCE in sessionStorage, handleCallback, the code exchanged with the verifier",
     run: async env => {
       const pages = {
-        "/__checks/sdk": doc(`<div id="sa"></div><script src="${env.base}/sdk/v1.js" data-app-id="briefcase" data-redirect-uri="${env.appOrigin}/briefcase/callback" data-target="#sa" data-pkce="S256" data-scope="openid email" data-method="email"></script>`),
-        "/briefcase/callback": doc(`<pre id="out"></pre><script src="${env.base}/sdk/v1.js"></script><script>try{document.getElementById("out").textContent=JSON.stringify(window.SiliconAccounts.handleCallback())}catch(e){document.getElementById("out").textContent="ERR "+e.code+" "+e.message}</script>`),
+        "/__checks/sdk": doc(`<div id="sa"></div><script src="${env.base}/sdk.js" data-app-id="briefcase" data-redirect-uri="${env.appOrigin}/briefcase/callback" data-target="#sa" data-pkce="S256" data-scope="openid email" data-method="email"></script>`),
+        "/briefcase/callback": doc(`<pre id="out"></pre><script src="${env.base}/sdk.js"></script><script>try{document.getElementById("out").textContent=JSON.stringify(window.SiliconAccounts.handleCallback())}catch(e){document.getElementById("out").textContent="ERR "+e.code+" "+e.message}</script>`),
       };
       const { context, page } = await env.open({ pages });
       try {
@@ -2158,7 +2158,7 @@ const liveChecks: LiveCheck[] = [
         const out = (await page.locator("#out").textContent()) ?? "";
         expect(out.startsWith("ERR")).toBe(false);
         const result = JSON.parse(out) as { code: string; codeVerifier: string; nonce: string; redirectUri: string };
-        const exchanged = await fetch(`${env.base}/api/v1/oauth/token`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", authorization: `Basic ${Buffer.from(`briefcase:${env.secret("briefcase")}`).toString("base64")}` }, body: new URLSearchParams({ grant_type: "authorization_code", code: result.code, redirect_uri: result.redirectUri, code_verifier: result.codeVerifier }) });
+        const exchanged = await fetch(`${env.base}/api/oauth/token`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", authorization: `Basic ${Buffer.from(`briefcase:${env.secret("briefcase")}`).toString("base64")}` }, body: new URLSearchParams({ grant_type: "authorization_code", code: result.code, redirect_uri: result.redirectUri, code_verifier: result.codeVerifier }) });
         const body = (await exchanged.json()) as { access_token?: string; id_token?: string };
         expect(body.access_token).toBeTruthy();
         const claims = JSON.parse(Buffer.from(body.id_token?.split(".")[1] ?? "", "base64url").toString()) as { nonce?: string };
@@ -2196,7 +2196,7 @@ const liveChecks: LiveCheck[] = [
       const id = flowIdOf(page);
       const statuses = await page.evaluate(async ({ id, email }) => {
         const out: number[] = [];
-        for (let i = 0; i < 10; i++) out.push((await fetch(`/api/v1/flows/${id}/email`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email }), credentials: "include" })).status);
+        for (let i = 0; i < 10; i++) out.push((await fetch(`/api/flows/${id}/email`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email }), credentials: "include" })).status);
         return out;
       }, { id, email });
       expect(statuses.every(code => code === 200)).toBe(true);
@@ -2223,7 +2223,7 @@ const liveChecks: LiveCheck[] = [
       const wrong = real === "123456" ? "654321" : "123456";
       const id = flowIdOf(page);
       await page.evaluate(async ({ id, wrong }) => {
-        for (let i = 0; i < 9; i++) await fetch(`/api/v1/flows/${id}/verify`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: wrong }), credentials: "include" });
+        for (let i = 0; i < 9; i++) await fetch(`/api/flows/${id}/verify`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: wrong }), credentials: "include" });
       }, { id, wrong });
       await page.getByRole("textbox", { name: /digit 1 of 6/ }).click();
       await page.keyboard.type(wrong);
@@ -2239,12 +2239,12 @@ const liveChecks: LiveCheck[] = [
       const auth = `Basic ${Buffer.from(`legacy-crm:${env.secret("legacy-crm")}`).toString("base64")}`;
       const email = `imported+${rand()}@example.test`;
       const handle = `imp-${rand()}`;
-      const created = await fetch(`${env.base}/api/v1/apps/legacy-crm/imports`, { method: "POST", headers: { "content-type": "application/json", authorization: auth }, body: JSON.stringify({ rows: [{ email, display_name: "Ivy Imported", username: handle, timezone: "Europe/London", dob: "1990-04-05", external_id: `crm-${rand()}` }], options: { default_country: "US" } }) });
+      const created = await fetch(`${env.base}/api/apps/legacy-crm/imports`, { method: "POST", headers: { "content-type": "application/json", authorization: auth }, body: JSON.stringify({ rows: [{ email, display_name: "Ivy Imported", username: handle, timezone: "Europe/London", dob: "1990-04-05", external_id: `crm-${rand()}` }], options: { default_country: "US" } }) });
       const job = (await created.json()) as { job?: { id: string }; id?: string };
       const jobId = job.job?.id ?? job.id;
       expect(jobId).toBeTruthy();
       for (let i = 0; i < 40; i++) {
-        const state = (await (await fetch(`${env.base}/api/v1/apps/legacy-crm/imports/${jobId}`, { headers: { authorization: auth } })).json()) as { job?: { status: string }; status?: string };
+        const state = (await (await fetch(`${env.base}/api/apps/legacy-crm/imports/${jobId}`, { headers: { authorization: auth } })).json()) as { job?: { status: string }; status?: string };
         const status = state.job?.status ?? state.status;
         if (status === "completed" || status === "failed") break;
         await new Promise(done => setTimeout(done, 250));
@@ -2263,7 +2263,7 @@ const liveChecks: LiveCheck[] = [
       await expect(heading(page, "Share your details with Legacy CRM")).toBeVisible({ timeout: 8000 });
       await page.getByRole("button", { name: "Share and continue" }).click();
       await page.waitForURL(url => url.origin === env.appOrigin, { timeout: 8000 });
-      const me = (await (await context.request.get(`${env.base}/api/v1/me`)).json()) as { id: string; status: string };
+      const me = (await (await context.request.get(`${env.base}/api/me`)).json()) as { id: string; status: string };
       expect(me).toMatchObject({ id: `c:${handle}`, status: "active" });
       await context.close();
     },
@@ -2291,7 +2291,7 @@ async function shootFailure(name: string, pages: Page[]): Promise<void> {
 }
 
 /**
- * Console errors that are not failures: requests a check makes fail on purpose (and a signed-out GET /v1/session),
+ * Console errors that are not failures: requests a check makes fail on purpose (and a signed-out GET /session),
  * and next dev's hot-reload socket inside frames of other origins.
  */
 const expectedConsole = (text: string) => text.startsWith("Failed to load resource") || /WebSocket connection to '[^']*\/_next\/(webpack-)?hmr/.test(text);
@@ -2411,8 +2411,8 @@ async function runLiveChecks(selected: LiveCheck[], base: string, engine: "chrom
     },
     code: async (to, after) => {
       for (let attempt = 0; attempt < 60; attempt++) {
-        const response = await fetch(`${base}/api/v1/dev/outbox?to=${encodeURIComponent(to)}&limit=5`);
-        if (!response.ok) throw new Error(`GET /v1/dev/outbox answered ${response.status}: start the API with ACCOUNTS_EXPOSE_DEV_OUTBOX=true.`);
+        const response = await fetch(`${base}/api/dev/outbox?to=${encodeURIComponent(to)}&limit=5`);
+        if (!response.ok) throw new Error(`GET /dev/outbox answered ${response.status}: start the API with ACCOUNTS_EXPOSE_DEV_OUTBOX=true.`);
         const body = (await response.json()) as { items: Array<{ code: string | null; created_at: string }> };
         const fresh = body.items.find(item => item.code && Date.parse(item.created_at) > after);
         if (fresh?.code) return fresh.code;
@@ -2425,7 +2425,7 @@ async function runLiveChecks(selected: LiveCheck[], base: string, engine: "chrom
       if (!response.ok) throw new Error(`mock-oidc ${path} answered ${response.status}: ${await response.text()}`);
     },
     patchConfig: async (appId, patch) => {
-      const response = await fetch(`${base}/api/v1/apps/${appId}/signin-config`, { method: "PATCH", headers: { "content-type": "application/json", authorization: `Basic ${Buffer.from(`${appId}:${secret(appId)}`).toString("base64")}` }, body: JSON.stringify(patch) });
+      const response = await fetch(`${base}/api/apps/${appId}/signin-config`, { method: "PATCH", headers: { "content-type": "application/json", authorization: `Basic ${Buffer.from(`${appId}:${secret(appId)}`).toString("base64")}` }, body: JSON.stringify(patch) });
       if (!response.ok) throw new Error(`PATCH ${appId} sign-in setup answered ${response.status}: ${await response.text()}`);
     },
     secret,

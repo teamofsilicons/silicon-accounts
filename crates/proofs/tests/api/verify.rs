@@ -1,4 +1,4 @@
-//! `POST /v1/proofs/verify`: exact shapes, audience, expiry, and every cascade.
+//! `POST /proofs/verify`: exact shapes, audience, expiry, and every cascade.
 
 use accounts_core::models::Scope;
 use accounts_core::test_support::Req;
@@ -106,7 +106,7 @@ async fn anything_else_is_exactly_invalid() {
     // Bad requests (not answers): missing field → 422, no credentials → 401.
     let r = w
         .call(
-            Req::post("/v1/proofs/verify")
+            Req::post("/proofs/verify")
                 .basic(&w.briefcase.app_id, &w.briefcase_secret)
                 .json(json!({})),
         )
@@ -114,12 +114,12 @@ async fn anything_else_is_exactly_invalid() {
     assert_eq!(r.status, 422);
     assert!(r.json["error"]["details"]["fields"]["proof_token"].is_string());
     let r = w
-        .call(Req::post("/v1/proofs/verify").json(json!({"proof_token": t})))
+        .call(Req::post("/proofs/verify").json(json!({"proof_token": t})))
         .await;
     assert_eq!(r.status, 401);
     let r = w
         .call(
-            Req::post("/v1/proofs/verify")
+            Req::post("/proofs/verify")
                 .basic(&w.briefcase.app_id, "sa_app_wrong")
                 .json(json!({"proof_token": t})),
         )

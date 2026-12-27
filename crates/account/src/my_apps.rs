@@ -43,7 +43,7 @@ struct Row {
     last_active_at: Option<OffsetDateTime>,
 }
 
-/// One app in `GET /v1/me/apps`.
+/// One app in `GET /me/apps`.
 #[derive(Debug, Serialize)]
 pub(crate) struct MyApp {
     app: AppSummary,
@@ -73,7 +73,7 @@ pub(crate) struct MyApp {
 /// (`developer`). They are never apps the account signed into.
 const FIRST_PARTY_APPS: [&str; 2] = [FIRST_PARTY_APP_ID, DEVELOPER_APP_ID];
 
-/// `GET /v1/me/apps?limit&cursor&status` → `{"items":[MyApp…],"next_cursor"}`, most recently
+/// `GET /me/apps?limit&cursor&status` → `{"items":[MyApp…],"next_cursor"}`, most recently
 /// used first. The first-party apps (the account site and CLI, the developer platform) are not
 /// listed.
 pub(crate) async fn list(
@@ -175,25 +175,25 @@ pub(crate) async fn list(
 
 /// 400 `first_party_app` for Silicon Accounts' own apps (`silicon-accounts`, `developer`): they are not
 /// apps the account signed into, so there is no access to remove. What they hold are sessions of
-/// Silicon Accounts itself, which `DELETE /v1/me/sessions/{id}` signs out.
+/// Silicon Accounts itself, which `DELETE /me/sessions/{id}` signs out.
 fn first_party_refusal(app_id: &str) -> ApiError {
     let refusal = if app_id == DEVELOPER_APP_ID {
         ApiError::bad_request(
             "first_party_app",
             "The developer platform (developers.teamofsilicons.com, app_id 'developer') is part of Silicon Accounts, not an app you signed into, so it has no access to your account to remove.",
         )
-        .hint("To sign the developer site out, revoke its sign-in with DELETE /v1/me/sessions/{id} (GET /v1/me/sessions lists it with kind developer).")
+        .hint("To sign the developer site out, revoke its sign-in with DELETE /me/sessions/{id} (GET /me/sessions lists it with kind developer).")
     } else {
         ApiError::bad_request(
             "first_party_app",
             "Silicon Accounts itself (the account site and the silicon-accounts CLI) can't lose access to your account.",
         )
-        .hint("To sign out a browser or CLI, revoke it with DELETE /v1/me/sessions/{id} (list them with GET /v1/me/sessions).")
+        .hint("To sign out a browser or CLI, revoke it with DELETE /me/sessions/{id} (list them with GET /me/sessions).")
     };
     refusal.detail("app_id", app_id)
 }
 
-/// `DELETE /v1/me/apps/{app_id}` → 204. Removes the app's access: its sign-ins (token families)
+/// `DELETE /me/apps/{app_id}` → 204. Removes the app's access: its sign-ins (token families)
 /// for this account are revoked, the User verification proofs it issued about this account are revoked, the
 /// membership becomes `access_removed`, and the app gets `membership.access_removed`. Removing
 /// access that is already removed changes nothing (no second webhook). Silicon Accounts' own apps
@@ -226,7 +226,7 @@ pub(crate) async fn remove_access(
                     clip(&app_id, 60)
                 ),
             )
-            .hint("List the apps you've signed into with GET /v1/me/apps."));
+            .hint("List the apps you've signed into with GET /me/apps."));
         }
         Some(MembershipStatus::AccessRemoved) => {
             tx.commit().await?;

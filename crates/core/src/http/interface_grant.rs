@@ -1,6 +1,6 @@
 //! [`InterfaceGrant`]: an access token for the account management app
 //! ([`crate::PROFILE_APP_ID`]) that an interface obtained for the user through verified
-//! interface auth. It is the only credential the `/v1/interface-accounts/me…` routes accept:
+//! interface auth. It is the only credential the `/interface-accounts/me…` routes accept:
 //! first-party tokens, session cookies and tokens of other apps are refused.
 //!
 //! The grant is live only while all of these hold: the token family belongs to an interface

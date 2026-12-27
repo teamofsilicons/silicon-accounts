@@ -25,7 +25,7 @@ test("robots.txt welcomes crawlers to public pages, names AI crawlers, keeps pri
   for (const agent of [...AI_CRAWLERS, "*"]) assert.match(robots, new RegExp(`^User-agent: ${agent.replace("*", "\\*")}$`, "m"));
   assert.match(robots, /^Allow: \/$/m);
   for (const path of DISALLOWED) assert.match(robots, new RegExp(`^Disallow: ${path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "m"));
-  for (const path of ["/apps", "/silicons", "/proofs", "/settings", "/sign-in", "/authorize", "/device", "/embed/", "/v1/", "/api/"]) assert.ok(DISALLOWED.includes(path), path);
+  for (const path of ["/apps", "/silicons", "/proofs", "/settings", "/sign-in", "/authorize", "/device", "/embed/", "/", "/api/"]) assert.ok(DISALLOWED.includes(path), path);
   // The public documents agents need stay open.
   for (const open of ["/poweruser", "/enterprise", "/pricing", "/guides/", "/llms.txt", "/llms-full.txt", "/.well-known/", "/sitemap.xml"]) {
     assert.ok(!DISALLOWED.some(path => open.startsWith(path)), open);

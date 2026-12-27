@@ -68,7 +68,7 @@ pub struct RequestSilicon {
     pub status: String,
 }
 
-/// `GET /v1/silicons/requests/{id}`: the request as the Silicon polling it sees it.
+/// `GET /silicons/requests/{id}`: the request as the Silicon polling it sees it.
 #[derive(Debug, Clone, Serialize)]
 pub struct RequestStatusView {
     pub id: String,

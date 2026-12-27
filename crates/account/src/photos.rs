@@ -1,5 +1,5 @@
-//! Profile photos: `POST /v1/me/photo` (raw image body, at most 2 MB), `DELETE /v1/me/photo`
-//! (back to the default Iris photo) and the public `GET /v1/photos/{id}`.
+//! Profile photos: `POST /me/photo` (raw image body, at most 2 MB), `DELETE /me/photo`
+//! (back to the default Iris photo) and the public `GET /photos/{id}`.
 //!
 //! Uploads nobody shows are deleted (core's `repo::photos::prune`): uploading a new photo,
 //! switching `pfp_url` away or removing the photo deletes the account's older uploads, so storage
@@ -41,10 +41,10 @@ pub const PHOTO_UPLOADS_PER_HOUR: Limit = photo_upload::UPLOADS_PER_HOUR;
 /// `Cache-Control` of served photos: a photo id never changes content.
 const PHOTO_CACHE_CONTROL: &str = "public, max-age=31536000, immutable";
 
-/// `POST /v1/me/photo` — the body is the raw image (Content-Type image/png, image/jpeg,
+/// `POST /me/photo` — the body is the raw image (Content-Type image/png, image/jpeg,
 /// image/webp or image/gif; at most 2 MB). The bytes must really be that format; dimensions
 /// are capped (see [`accounts_core::image`]). Sets the account's `pfp_url` to
-/// `{BACKEND_URL}/v1/photos/{photo_id}` and notifies apps (`account.updated`, field pfp_url).
+/// `{BACKEND_URL}/photos/{photo_id}` and notifies apps (`account.updated`, field pfp_url).
 /// 201 `{"pfp_url","photo":{…},"me":Me}`. Accepts `Idempotency-Key`.
 pub(crate) async fn upload(
     State(state): State<AppState>,
@@ -54,9 +54,9 @@ pub(crate) async fn upload(
     headers: HeaderMap,
     body: Body,
 ) -> Result<Response, ApiError> {
-    let upload = photo_upload::read(&headers, body, "/v1/me/photo").await?;
+    let upload = photo_upload::read(&headers, body, "/me/photo").await?;
     let fingerprint = upload.fingerprint();
-    let scope = idem_scope(me.uuid(), "POST", "/v1/me/photo");
+    let scope = idem_scope(me.uuid(), "POST", "/me/photo");
     idempotency::run(
         &state,
         key.as_deref(),
@@ -84,7 +84,7 @@ pub(crate) async fn upload(
     .await
 }
 
-/// `DELETE /v1/me/photo` — back to the default Iris photo; uploaded photos are deleted.
+/// `DELETE /me/photo` — back to the default Iris photo; uploaded photos are deleted.
 /// Returns Me.
 pub(super) async fn apply_upload(
     conn: &mut sqlx::PgConnection,
@@ -178,10 +178,10 @@ fn photo_not_found(id: &str) -> ApiError {
             crate::util::clip(id, 60)
         ),
     )
-    .hint("Read the current pfp_url again: GET /v1/me for your own account; an app reads its user's from GET /v1/apps/{app_id}/users/{uuid} or the account.updated webhook.")
+    .hint("Read the current pfp_url again: GET /me for your own account; an app reads its user's from GET /apps/{app_id}/users/{uuid} or the account.updated webhook.")
 }
 
-/// `GET /v1/photos/{id}` — public. Serves the stored bytes with their type, immutable caching,
+/// `GET /photos/{id}` — public. Serves the stored bytes with their type, immutable caching,
 /// an `ETag` (answers `If-None-Match` with 304) and headers that keep browsers from treating the
 /// bytes as anything but an image. A revalidation (304) only checks that the photo still
 /// exists; the bytes (up to 2 MB) are read from the database only for a 200.

@@ -30,7 +30,7 @@ export const journey: Journey = {
     // 2. Signed in as a Silicon.
     const carbon = await signUpCarbon(env, "status");
     const stk = `stk-57a7${"5".repeat(8)}`;
-    const made = await asCarbon<Json>(env, carbon, "POST", "/v1/me/silicons", { id: `si:status-${t}`, display_name: `Status ${t}`, stk });
+    const made = await asCarbon<Json>(env, carbon, "POST", "/me/silicons", { id: `si:status-${t}`, display_name: `Status ${t}`, stk });
     const uuid = str(obj(obj(made.body).silicon).uuid);
     await loginSilicon(env, home, `si:status-${t}`, stk);
     const inStatus = await accounts(env, ["login", "status", "--json"], { home });
@@ -96,7 +96,7 @@ export const journey: Journey = {
       },
     });
     const shown = await until(async () => deviceEvent, 15_000, 100);
-    if (shown) await asCarbon(env, carbon, "POST", `/v1/device/${str(shown.user_code)}/approve`, {});
+    if (shown) await asCarbon(env, carbon, "POST", `/device/${str(shown.user_code)}/approve`, {});
     const reloggedIn = await relogin;
     const statusD = await accounts(env, ["login", "status", "--json"], { home: homeD });
     results.check(
@@ -119,14 +119,14 @@ export const journey: Journey = {
     results.check("--offline knows a session whose refresh token has run out has ended (exit 1)", offlineEnded.code === 0 && offlineEnded.json?.reason === "session_ended", said(offlineEnded));
 
     // 7. The account's history tells the CLI sign-ins apart from browsers.
-    const history = await asCarbon<Json>(env, carbon, "GET", "/v1/me/history?kind=signin");
+    const history = await asCarbon<Json>(env, carbon, "GET", "/me/history?kind=signin");
     const cliSignins = ((obj(history.body).items ?? []) as Json[]).filter(item => str(obj(item.meta).user_agent).startsWith("accounts-cli/"));
     results.check(
       "the history names a CLI sign-in's client as the CLI ('from 127.0.0.1 · silicon-accounts CLI <version>'), not as 'A browser'",
       cliSignins.length >= 2 && cliSignins.every(item => /^from \S+ · silicon-accounts CLI \d+\.\d+\.\d+$/.test(str(item.detail)) && !/browser/i.test(str(item.detail))),
       short(cliSignins.map(item => [item.title, item.detail, obj(item.meta).user_agent])),
     );
-    const security = await asCarbon<Json>(env, carbon, "GET", "/v1/me/history?kind=security");
+    const security = await asCarbon<Json>(env, carbon, "GET", "/me/history?kind=security");
     const created = ((obj(security.body).items ?? []) as Json[]).filter(item => item.title === "New CLI sign-in");
     results.check("…and each new CLI sign-in is listed with its label and how it signed in ('… · with an email code')", created.filter(item => / · with an email code$/.test(str(item.detail))).length >= 3 && created.every(item => / · with /.test(str(item.detail))), short(created.map(item => item.detail)));
     results.check("the Silicon's own history names its STK sign-in from the CLI the same way", siliconSignin?.title === "Signed in to Silicon Accounts with the STK" && /^from \S+ · silicon-accounts CLI \d+\.\d+\.\d+$/.test(str(siliconSignin?.detail)), short(siliconSignin));

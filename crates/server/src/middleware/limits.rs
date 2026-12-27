@@ -47,7 +47,7 @@ pub fn payload_too_large(method: &Method, path: &str, declared: Option<u64>) -> 
         RouteClass::Default if paths::is_oauth_rfc6749_path(path) => {
             "OAuth requests are small form posts: send only the parameters the request needs."
         }
-        RouteClass::Default => "Send a smaller body: most endpoints accept at most 64 KB (POST /v1/me/photo takes 2 MB, POST /v1/apps/{app_id}/imports 50 MB).",
+        RouteClass::Default => "Send a smaller body: most endpoints accept at most 64 KB (POST /me/photo takes 2 MB, POST /apps/{app_id}/imports 50 MB).",
         RouteClass::PhotoUpload => "Upload a smaller image (at most 2 MB): resize or compress it first.",
         RouteClass::Import => "Split the import into files of at most 50 MB and 100,000 rows each.",
         RouteClass::InternalSync => "Sync the apps in smaller batches (at most 5 MB per request).",
@@ -115,22 +115,22 @@ mod tests {
     fn import_413s_state_the_real_limit_not_the_read_allowance() {
         let e = payload_too_large(
             &Method::POST,
-            "/v1/apps/legacy-crm/imports",
+            "/apps/legacy-crm/imports",
             Some(53_477_376),
         );
         assert_eq!(
             e.message,
-            "The request body is 53477376 bytes, but POST /v1/apps/legacy-crm/imports accepts at most 50 MB (52428800 bytes)."
+            "The request body is 53477376 bytes, but POST /apps/legacy-crm/imports accepts at most 50 MB (52428800 bytes)."
         );
         assert_eq!(e.details["limit_bytes"], 52_428_800);
         assert_eq!(
             e.details["max_bytes"], 52_428_800,
             "the import's own 413 key"
         );
-        let streamed = payload_too_large(&Method::POST, "/v1/apps/legacy-crm/imports", None);
+        let streamed = payload_too_large(&Method::POST, "/apps/legacy-crm/imports", None);
         assert_eq!(streamed.details["limit_bytes"], 52_428_800);
 
-        let other = payload_too_large(&Method::POST, "/v1/reports", Some(70_000));
+        let other = payload_too_large(&Method::POST, "/reports", Some(70_000));
         assert_eq!(other.details["limit_bytes"], 65_536);
         assert!(other.details.get("max_bytes").is_none());
         assert!(

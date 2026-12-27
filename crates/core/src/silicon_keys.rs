@@ -7,8 +7,8 @@
 //!
 //! **Assertions.** A compact JWS signed with the private key (`alg` `EdDSA`), with:
 //! - `iss` and `sub`: the Silicon (its si:id or uuid; both the same);
-//! - `aud`: the token endpoint (`{backend_url}/v1/oauth/token`); the sign-in endpoint
-//!   (`{backend_url}/v1/silicons/login`) and the issuer (`{public_url}`) are accepted too;
+//! - `aud`: the token endpoint (`{backend_url}/oauth/token`); the sign-in endpoint
+//!   (`{backend_url}/silicons/login`) and the issuer (`{public_url}`) are accepted too;
 //! - `exp`: at most 5 minutes after `iat` (or after now when there is no `iat`), not passed;
 //! - `jti`: unique, 1 to 200 characters; each assertion works once;
 //! - `kid` in the header (optional): the key's id; without it every live key is tried.
@@ -140,7 +140,7 @@ struct Header {
 
 fn invalid(message: impl Into<String>) -> ApiError {
     ApiError::unauthenticated("invalid_assertion", message).hint(
-        "Sign a fresh JWT with the Silicon's registered Ed25519 key: header {\"alg\":\"EdDSA\",\"kid\":\"<key id>\"}, claims iss and sub = the si:id, aud = <public URL>/v1/oauth/token, exp at most 5 minutes ahead, a new jti every time.",
+        "Sign a fresh JWT with the Silicon's registered Ed25519 key: header {\"alg\":\"EdDSA\",\"kid\":\"<key id>\"}, claims iss and sub = the si:id, aud = <public URL>/oauth/token, exp at most 5 minutes ahead, a new jti every time.",
     )
 }
 
@@ -324,14 +324,14 @@ impl SiliconKey {
 pub fn audiences(settings: &crate::Settings) -> Vec<String> {
     let issuer = settings.issuer().trim_end_matches('/').to_string();
     vec![
-        settings.backend("/v1/oauth/token"),
-        settings.backend("/v1/silicons/login"),
+        settings.backend("/oauth/token"),
+        settings.backend("/silicons/login"),
         issuer,
     ]
 }
 
 /// Signs a Silicon in with an assertion (see the module docs) and returns first-party tokens
-/// (origin `silicon_login`, `aud = silicon-accounts`), like `POST /v1/silicons/login` with an
+/// (origin `silicon_login`, `aud = silicon-accounts`), like `POST /silicons/login` with an
 /// STK. The sign-in is recorded (method `silicon_key`), the key's `last_used_at` set, and the
 /// token family linked to the key, so revoking the key ends it.
 ///
@@ -485,7 +485,7 @@ mod tests {
         )
     }
 
-    const AUD: &str = "https://accounts.example/v1/oauth/token";
+    const AUD: &str = "https://accounts.example/oauth/token";
 
     #[test]
     fn keys_parse_in_every_form() {

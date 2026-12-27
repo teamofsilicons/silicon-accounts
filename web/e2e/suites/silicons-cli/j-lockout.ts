@@ -16,7 +16,7 @@ export const journey: Journey = {
     const t = tag();
     const carbon = await signUpCarbon(env, "lockout");
     const make = async (handle: string, stk: string) => {
-      const made = await asCarbon<Json>(env, carbon, "POST", "/v1/me/silicons", { id: `si:${handle}`, display_name: handle, stk });
+      const made = await asCarbon<Json>(env, carbon, "POST", "/me/silicons", { id: `si:${handle}`, display_name: handle, stk });
       return str(obj(obj(made.body).silicon).uuid);
     };
     const sid = `si:locked-${t}`;

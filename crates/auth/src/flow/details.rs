@@ -499,7 +499,7 @@ fn requirements_missing(
         ),
     )
     .hint(format!(
-        "Add it on this page: POST /v1/flows/{}/details/add with {{\"{first}\": …}}, then POST /v1/flows/{}/details/verify with the 6-digit code.",
+        "Add it on this page: POST /flows/{}/details/add with {{\"{first}\": …}}, then POST /flows/{}/details/verify with the 6-digit code.",
         flow.id, flow.id
     ))
     .detail("missing", names)
@@ -806,7 +806,7 @@ pub async fn review_view(
 
 // ----------------------------------------------------------------------------- endpoints
 
-/// `POST /v1/flows/{id}/details/add`: `{"email": "…"}` or `{"phone": "…", "country"?: "US"}`.
+/// `POST /flows/{id}/details/add`: `{"email": "…"}` or `{"phone": "…", "country"?: "US"}`.
 #[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
 pub struct AddBody {
@@ -816,7 +816,7 @@ pub struct AddBody {
     pub country: Option<String>,
 }
 
-/// `POST /v1/flows/{id}/details/continue`: `{"share": ["timezone"]}`.
+/// `POST /flows/{id}/details/continue`: `{"share": ["timezone"]}`.
 #[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
 pub struct ContinueBody {
@@ -825,7 +825,7 @@ pub struct ContinueBody {
     pub share: Vec<String>,
 }
 
-/// `POST /v1/flows/{id}/review`: `{"approve": true}`.
+/// `POST /flows/{id}/review`: `{"approve": true}`.
 #[derive(Debug, Deserialize, Serialize)]
 pub struct ReviewBody {
     pub approve: bool,
@@ -881,7 +881,7 @@ fn page_moved(flow: &Flow) -> ApiError {
         ),
     )
     .hint(format!(
-        "GET /v1/flows/{} shows the page it is on now.",
+        "GET /flows/{} shows the page it is on now.",
         flow.id
     ))
 }
@@ -915,7 +915,7 @@ fn tick_if_optional(flow: &mut Flow, step: Option<&PlanStep>, field: ContactFiel
     }
 }
 
-/// `POST /v1/flows/{id}/details/add` (flow + session): sends a 6-digit code to add a missing
+/// `POST /flows/{id}/details/add` (flow + session): sends a 6-digit code to add a missing
 /// email or phone of the page on screen (required or optional). When the account already has
 /// it (added in another tab or on the account site), nothing is sent and the page shows it.
 ///
@@ -1065,7 +1065,7 @@ pub async fn add_detail(
     Ok(response)
 }
 
-/// `POST /v1/flows/{id}/details/verify` (flow + session): checks the code sent by
+/// `POST /flows/{id}/details/verify` (flow + session): checks the code sent by
 /// `…/details/add` and adds the email or phone, verified, to the account (its primary when it
 /// has none verified). The flow stays on the page, which now shows it (an optional detail
 /// added this way starts ticked).
@@ -1091,7 +1091,7 @@ pub async fn verify_detail(
                 format!("Sign-in flow '{id}' hasn't sent a code for a missing detail yet."),
             )
             .hint(format!(
-                "Send one first: POST /v1/flows/{id}/details/add with {{\"email\": …}} or {{\"phone\": …}}."
+                "Send one first: POST /flows/{id}/details/add with {{\"email\": …}} or {{\"phone\": …}}."
             )));
         };
         let account = browser::require_flow_account(&mut conn, &state, &headers, &flow).await?;
@@ -1123,7 +1123,7 @@ pub async fn verify_detail(
             "flow_changed",
             format!("Sign-in flow '{id}' changed while the code was being checked (another tab?)."),
         )
-        .hint(format!("GET /v1/flows/{id} to see where it is now.")));
+        .hint(format!("GET /flows/{id} to see where it is now.")));
     }
     let fa = FlowApp::load_for_flow(&mut tx, &state.settings, &flow).await?;
     fa.ensure_active()?;
@@ -1171,7 +1171,7 @@ pub async fn verify_detail(
     Ok(response)
 }
 
-/// `POST /v1/flows/{id}/details/continue` (flow + session): `share` = the optional details of
+/// `POST /flows/{id}/details/continue` (flow + session): `share` = the optional details of
 /// this page the Carbon ticked. Records the answers and moves to the next page, the review
 /// page, or completes (the authorization code, as before).
 ///
@@ -1227,7 +1227,7 @@ pub async fn continue_details(
             Some(FieldMode::Optional) if !standing.has(field) => fields.add(
                 path,
                 format!(
-                    "'{field}' can't be shared yet: {} has no verified {} on the account; add it first (POST /v1/flows/{id}/details/add) or leave it unticked",
+                    "'{field}' can't be shared yet: {} has no verified {} on the account; add it first (POST /flows/{id}/details/add) or leave it unticked",
                     account.display_id(),
                     kind_of(field).map(|k| k.noun()).unwrap_or("value")
                 ),
@@ -1281,7 +1281,7 @@ pub async fn continue_details(
     Ok(response)
 }
 
-/// `POST /v1/flows/{id}/details/back` (flow + session): the previous page (from the review
+/// `POST /flows/{id}/details/back` (flow + session): the previous page (from the review
 /// page: the last details page). The Carbon's answers are kept.
 ///
 /// Errors: 409 `no_previous_page` on the first page.
@@ -1324,7 +1324,7 @@ pub async fn back(
             format!("Sign-in flow '{id}' is on its first page, so there is no page to go back to."),
         )
         .hint(format!(
-            "Continue (POST /v1/flows/{id}/details/continue), or cancel with POST /v1/flows/{id}/review {{\"approve\": false}}."
+            "Continue (POST /flows/{id}/details/continue), or cancel with POST /flows/{id}/review {{\"approve\": false}}."
         )));
     };
     flow.extras.details.done.retain(|d| *d != previous);
@@ -1338,7 +1338,7 @@ pub async fn back(
     Ok(response)
 }
 
-/// `POST /v1/flows/{id}/review` (flow + session): `{"approve": true}` on the review page
+/// `POST /flows/{id}/review` (flow + session): `{"approve": true}` on the review page
 /// completes the sign-in (the authorization code, as before); `{"approve": false}` on the
 /// review page or any details page cancels it: `redirect_to = redirect_uri?error=access_denied`.
 ///

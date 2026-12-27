@@ -66,8 +66,8 @@ const pages: Journey = {
     const issue = async () => (await postJson<{ body?: { proof_id?: string } }>(`${env.apps}/briefcase/actions/issue-user_verification`, { uuid, receiving_app: "commit", scopes: ["files.read"] })).body.body?.proof_id ?? "";
     const kept = await issue();
     const ended = await issue();
-    const revoked = await call(probe, `/v1/me/proofs/${ended}`, { method: "DELETE" });
-    const removed = await call(probe, "/v1/me/apps/commit", { method: "DELETE" });
+    const revoked = await call(probe, `/me/proofs/${ended}`, { method: "DELETE" });
+    const removed = await call(probe, "/me/apps/commit", { method: "DELETE" });
     const me = await getMe(probe);
     results.check("setup: two emails, a phone number, Briefcase and Commit (Commit's access removed), one proof active and one ended", email.status === 200 && phone.status === 200 && briefcase?.uuid === uuid && commit?.uuid === uuid && !!kept && revoked.status === 204 && removed.status === 204 && me.emails.length === 2 && me.phones.length === 1, `${email.status} ${phone.status} ${revoked.status} ${removed.status}`);
 

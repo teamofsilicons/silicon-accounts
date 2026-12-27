@@ -78,7 +78,7 @@ export function useAccount(uuid: string | null) {
   return useQuery({ queryKey: queryKeys.account(uuid ?? ""), queryFn: () => api.accounts.get(uuid ?? ""), enabled: !!uuid, staleTime: 5 * 60_000 });
 }
 
-/** `DELETE /v1/me`; `confirm` is your c:id. On success the session is gone: leave with a full load to "/". */
+/** `DELETE /me`; `confirm` is your c:id. On success the session is gone: leave with a full load to "/". */
 export function useDeleteAccount() {
   return useMutation<null, ApiError, string>({
     mutationFn: confirm => api.me.deleteAccount(confirm),
@@ -184,7 +184,7 @@ export function useUnlinkIdentity() {
 /* Apps, sessions, history and proofs                                                                                  */
 /* ------------------------------------------------------------------------------------------------------------------ */
 
-/** Several apps' public details (name, logo, homepage; `GET /v1/apps/{app_id}/public`), for Home's popular apps. */
+/** Several apps' public details (name, logo, homepage; `GET /apps/{app_id}/public`), for Home's popular apps. */
 export function usePublicApps(appIds: readonly string[]) {
   return useQueries({
     queries: appIds.map(appId => ({

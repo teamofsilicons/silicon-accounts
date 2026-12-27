@@ -15,7 +15,7 @@ use crate::model::{
     MIN_ACCESS_TTL_SECONDS,
 };
 
-/// `POST /v1/proofs/user-verification`. `Debug` never prints the subject token.
+/// `POST /proofs/user-verification`. `Debug` never prints the subject token.
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct IssueUserVerificationBody {
@@ -29,7 +29,7 @@ pub struct IssueUserVerificationBody {
     pub access_ttl_seconds: Option<i64>,
 }
 
-/// `POST /v1/proofs/app-verification` and `POST /v1/apps/{app_id}/proofs/app-verification`:
+/// `POST /proofs/app-verification` and `POST /apps/{app_id}/proofs/app-verification`:
 /// `{"receiving_app": "remind", "scopes"?, "access_ttl_seconds"?}`.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -100,7 +100,7 @@ pub fn app_verification_single_app(endpoint: &str, audiences: &Value) -> ApiErro
     e
 }
 
-/// `POST /v1/proofs/refresh`. `Debug` never prints the refresh token.
+/// `POST /proofs/refresh`. `Debug` never prints the refresh token.
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct RefreshBody {
@@ -109,14 +109,14 @@ pub struct RefreshBody {
     pub access_ttl_seconds: Option<i64>,
 }
 
-/// `POST /v1/proofs/verify`. `Debug` never prints the proof token.
+/// `POST /proofs/verify`. `Debug` never prints the proof token.
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct VerifyBody {
     pub proof_token: String,
 }
 
-/// `POST /v1/proofs/revoke`: exactly one of the three. `Debug` never prints tokens.
+/// `POST /proofs/revoke`: exactly one of the three. `Debug` never prints tokens.
 #[derive(Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RevokeBody {
@@ -431,7 +431,7 @@ mod tests {
         let mut f = FieldErrors::new();
         assert_eq!(
             body(serde_json::json!({"receiving_app": " Remind"}))
-                .receiving_app("/v1/proofs/app-verification", &mut f)
+                .receiving_app("/proofs/app-verification", &mut f)
                 .expect("ok"),
             Some("remind".to_string())
         );
@@ -440,7 +440,7 @@ mod tests {
         let mut f = FieldErrors::new();
         assert_eq!(
             body(serde_json::json!({}))
-                .receiving_app("/v1/proofs/app-verification", &mut f)
+                .receiving_app("/proofs/app-verification", &mut f)
                 .expect("no error"),
             None
         );
@@ -451,7 +451,7 @@ mod tests {
 
         let mut f = FieldErrors::new();
         body(serde_json::json!({"receiving_app": "Not An App!"}))
-            .receiving_app("/v1/proofs/app-verification", &mut f)
+            .receiving_app("/proofs/app-verification", &mut f)
             .expect("no error");
         assert!(
             f.get("receiving_app")
@@ -466,7 +466,7 @@ mod tests {
         ] {
             let mut f = FieldErrors::new();
             let e = body(serde_json::json!({"audiences": audiences, "receiving_app": "remind"}))
-                .receiving_app("/v1/apps/commit/proofs/app-verification", &mut f)
+                .receiving_app("/apps/commit/proofs/app-verification", &mut f)
                 .expect_err("audiences are refused");
             assert_eq!(e.code, "app_verification_single_app");
             assert_eq!(e.status.as_u16(), 422);
@@ -474,7 +474,7 @@ mod tests {
             assert!(
                 e.hint
                     .as_deref()
-                    .is_some_and(|h| h.contains("POST /v1/apps/commit/proofs/app-verification")),
+                    .is_some_and(|h| h.contains("POST /apps/commit/proofs/app-verification")),
                 "{:?}",
                 e.hint
             );

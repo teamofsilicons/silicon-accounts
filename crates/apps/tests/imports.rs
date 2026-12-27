@@ -9,14 +9,14 @@ use common::{all_rows, call, codes, owned_app, raw, run_jobs, testkit};
 use serde_json::{Value, json};
 
 fn import_json(app_id: &str, secret: &str, rows: Value, options: Value) -> Req {
-    Req::post(&format!("/v1/apps/{app_id}/imports"))
+    Req::post(&format!("/apps/{app_id}/imports"))
         .basic(app_id, secret)
         .json(json!({"rows": rows, "options": options}))
 }
 
 fn import_csv(app_id: &str, secret: &str, query: &str, csv: &str) -> Req {
     raw(
-        Req::post(&format!("/v1/apps/{app_id}/imports?{query}")).basic(app_id, secret),
+        Req::post(&format!("/apps/{app_id}/imports?{query}")).basic(app_id, secret),
         "text/csv",
         csv.as_bytes().to_vec(),
     )
@@ -25,7 +25,7 @@ fn import_csv(app_id: &str, secret: &str, query: &str, csv: &str) -> Req {
 async fn get_job(ctx: &TestContext, app_id: &str, secret: &str, id: &str) -> Value {
     let r = call(
         ctx,
-        Req::get(&format!("/v1/apps/{app_id}/imports/{id}")).basic(app_id, secret),
+        Req::get(&format!("/apps/{app_id}/imports/{id}")).basic(app_id, secret),
     )
     .await;
     assert_eq!(r.status, 200, "{}", r.json);
@@ -210,7 +210,7 @@ async fn json_import_creates_unclaimed_carbons_and_matches_existing_ones() {
     // The user base shows the imported values.
     let r = call(
         &ctx,
-        Req::get(&format!("/v1/apps/{}/users?status=imported", a.app_id))
+        Req::get(&format!("/apps/{}/users?status=imported", a.app_id))
             .basic(&a.app_id, &a.secret),
     )
     .await;
@@ -226,7 +226,7 @@ async fn json_import_creates_unclaimed_carbons_and_matches_existing_ones() {
     // Listing jobs.
     let r = call(
         &ctx,
-        Req::get(&format!("/v1/apps/{}/imports", a.app_id)).session(&ctx.state.settings, &a.cookie),
+        Req::get(&format!("/apps/{}/imports", a.app_id)).session(&ctx.state.settings, &a.cookie),
     )
     .await;
     assert_eq!(r.status, 200);
@@ -312,7 +312,7 @@ async fn csv_import_rules_and_row_filters() {
 
     // Row filters and pagination.
     let base = format!(
-        "/v1/apps/{}/imports/{}/rows",
+        "/apps/{}/imports/{}/rows",
         a.app_id,
         job["id"].as_str().unwrap_or_default()
     );
@@ -364,7 +364,7 @@ async fn unknown_columns_are_refused_unless_ignored() {
     let r = call(
         &ctx,
         raw(
-            Req::post(&format!("/v1/apps/{}/imports", a.app_id)).basic(&a.app_id, &a.secret),
+            Req::post(&format!("/apps/{}/imports", a.app_id)).basic(&a.app_id, &a.secret),
             "text/csv",
             csv.clone(),
         ),
@@ -393,7 +393,7 @@ async fn unknown_columns_are_refused_unless_ignored() {
         &a.secret,
         raw(
             Req::post(&format!(
-                "/v1/apps/{}/imports?ignore_unknown_columns=true",
+                "/apps/{}/imports?ignore_unknown_columns=true",
                 a.app_id
             ))
             .basic(&a.app_id, &a.secret),
@@ -703,7 +703,7 @@ async fn request_level_errors_are_precise() {
     let ctx = TestContext::new().await;
     let a = owned_app(&ctx, "req").await;
     let other = owned_app(&ctx, "req-o").await;
-    let url = format!("/v1/apps/{}/imports", a.app_id);
+    let url = format!("/apps/{}/imports", a.app_id);
     let send = |ct: &str, body: &str| {
         raw(
             Req::post(&url).basic(&a.app_id, &a.secret),
@@ -814,7 +814,7 @@ async fn request_level_errors_are_precise() {
     let id = r.json["job"]["id"].as_str().expect("id").to_string();
     let r = call(
         &ctx,
-        Req::get(&format!("/v1/apps/{}/imports/{id}", other.app_id))
+        Req::get(&format!("/apps/{}/imports/{id}", other.app_id))
             .basic(&other.app_id, &other.secret),
     )
     .await;
@@ -822,7 +822,7 @@ async fn request_level_errors_are_precise() {
     assert_eq!(r.error_code(), Some("import_not_found"));
     let r = call(
         &ctx,
-        Req::get(&format!("/v1/apps/{}/imports/not-a-uuid/rows", a.app_id))
+        Req::get(&format!("/apps/{}/imports/not-a-uuid/rows", a.app_id))
             .basic(&a.app_id, &a.secret),
     )
     .await;

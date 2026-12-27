@@ -28,15 +28,15 @@ The whole exchange, as it ran on a local stack (tokens shortened):
 
 ```
 # dm holds si:scout's access token at dm, and asks for a proof to act at briefcase
-POST /v1/proofs/user-verification     (as dm)         {"subject_token":"eyJ…","receiving_app":"briefcase","scopes":["files.write"],"access_ttl_seconds":600}
+POST /proofs/user-verification     (as dm)         {"subject_token":"eyJ…","receiving_app":"briefcase","scopes":["files.write"],"access_ttl_seconds":600}
 → 201 {"proof_id":"01a11435-333a-…","proof_token":"sap_OMGt…","expires_at":"2026-10-07T02:43:13.274Z","proof_refresh_token":"sapr_i4mi…",…}
 
 # dm calls briefcase with "Authorization: Proof sap_OMGt…"; briefcase asks Silicon Accounts
-POST /v1/proofs/verify  (as briefcase)  {"proof_token":"sap_OMGt…"}
+POST /proofs/verify  (as briefcase)  {"proof_token":"sap_OMGt…"}
 → 200 {"valid":true,"kind":"user_verification","issuing_app":{"app_id":"dm",…},"user":{"uuid":"4143123f-b494-481c-adbf-c14b14cfccc0","id":"si:scout",…},"scopes":["files.write"],…}
 
 # the same token, checked by remind, which the proof doesn't name
-POST /v1/proofs/verify  (as remind)     {"proof_token":"sap_OMGt…"}
+POST /proofs/verify  (as remind)     {"proof_token":"sap_OMGt…"}
 → 200 {"valid":false,"expires_at":null}
 ```
 
@@ -60,7 +60,7 @@ A proof follows the same token logic as a sign-in:
 | looks like | `sap_` + 43 characters | `sapr_` + 43 characters |
 | who sees it | the issuing app, and every receiving app it is sent to | the issuing app only |
 | lives | 60 to 1800 seconds, default 1800 (`access_ttl_seconds`) | as long as the proof: at most 900 days |
-| used for | `POST /v1/proofs/verify` | `POST /v1/proofs/refresh` (rotates on every use) |
+| used for | `POST /proofs/verify` | `POST /proofs/refresh` (rotates on every use) |
 
 Why short proof tokens: a proof token travels to another app, into its logs, caches and error reports, so a short life limits what a leaked one is worth. Why a refresh token: the issuing app can keep acting for months without asking the account again, while each token that leaves the issuing app stays short-lived.
 
@@ -73,7 +73,7 @@ Two things to design around:
 
 ## Verification is a live call
 
-Proof tokens are random strings, not signed JWTs, so a receiving app can't check one offline. It asks `POST /v1/proofs/verify` with its own app credentials, which costs one network call per check. In return:
+Proof tokens are random strings, not signed JWTs, so a receiving app can't check one offline. It asks `POST /proofs/verify` with its own app credentials, which costs one network call per check. In return:
 
 - **Revocation is immediate.** There is no window where a revoked proof still verifies somewhere.
 - **The whole grant is checked every time.** A User verification proof is only as good as the sign-in, the membership and the account behind it, and we read those live on each verification instead of copying them into the token.
@@ -141,9 +141,9 @@ If any link ends, the proof ends with it, at once, everywhere. The proof also ne
 
 | what happened | verify says | refresh says (issuing app) | listings show |
 |---|---|---|---|
-| the issuing app revoked the proof (`POST /v1/proofs/revoke`, or `DELETE /v1/apps/{app_id}/proofs/{id}`) | `valid: false` | `410 proof_revoked`, reason `revoked_by_app` | `revoked`, `revoked_by_app` |
-| one of the issuing app's authors revoked it (`DELETE /v1/apps/{app_id}/proofs/{id}` with their session) | `valid: false` | `410 proof_revoked`, `revoked_by_owner` | `revoked`, `revoked_by_owner` |
-| the account revoked it (`DELETE /v1/me/proofs/{id}`, `silicon-accounts proofs revoke`, the account site) | `valid: false` | `410 proof_revoked`, `revoked_by_account` | `revoked`, `revoked_by_account` |
+| the issuing app revoked the proof (`POST /proofs/revoke`, or `DELETE /apps/{app_id}/proofs/{id}`) | `valid: false` | `410 proof_revoked`, reason `revoked_by_app` | `revoked`, `revoked_by_app` |
+| one of the issuing app's authors revoked it (`DELETE /apps/{app_id}/proofs/{id}` with their session) | `valid: false` | `410 proof_revoked`, `revoked_by_owner` | `revoked`, `revoked_by_owner` |
+| the account revoked it (`DELETE /me/proofs/{id}`, `silicon-accounts proofs revoke`, the account site) | `valid: false` | `410 proof_revoked`, `revoked_by_account` | `revoked`, `revoked_by_account` |
 | a used proof refresh token was presented again | `valid: false` | `400 proof_refresh_token_reused`, then `410 proof_revoked`, `refresh_token_reuse` | `revoked`, `refresh_token_reuse` |
 | the sign-in behind it was revoked: the issuing app revoked the account's token (`membership.signed_out`, `app_revoked`), a custodian rotated the Silicon's STK (`stk_rotated`), the app reused a sign-in refresh token or an authorization code | `valid: false` | `410 proof_revoked`, `sign_in_revoked` (with when and why) | `revoked`, `sign_in_revoked` |
 | the account removed the issuing app's access (`membership.access_removed`) | `valid: false` | `410 proof_revoked`, `access_removed` | `revoked`, `access_removed` |
@@ -161,15 +161,15 @@ App verification proofs stand only on themselves and the issuing app. They end w
 
 | action | User verification | App verification |
 |---|---|---|
-| issue | the issuing app, with its credentials and the account's access token | the issuing app with its credentials, or one of its authors through the App verification page (`POST /v1/apps/{app_id}/proofs/app-verification` with their session) |
+| issue | the issuing app, with its credentials and the account's access token | the issuing app with its credentials, or one of its authors through the App verification page (`POST /apps/{app_id}/proofs/app-verification` with their session) |
 | verify | only the receiving app | only the receiving app (an app verification proof is for exactly one app; one proof per app) |
 | refresh | only the issuing app | only the issuing app |
 | revoke | the issuing app (by `proof_id`, `proof_token` or `proof_refresh_token`), its authors (by id), and the account it speaks for (by id) | the issuing app and its authors |
-| list | the issuing app and its authors (`GET /v1/apps/{app_id}/proofs`); the account (`GET /v1/me/proofs`) | the issuing app and its authors |
+| list | the issuing app and its authors (`GET /apps/{app_id}/proofs`); the account (`GET /me/proofs`) | the issuing app and its authors |
 
 A receiving app can't revoke a proof. If it stops trusting one, it simply stops accepting it; revoking is the issuing app's job.
 
-The account's view matters most for User verification. Every Carbon and Silicon sees each User verification proof issued on its behalf (`GET /v1/me/proofs`, `silicon-accounts proofs list`, the account site) and can revoke any of them. Issued and revoked proofs also show up in the account's history (`GET /v1/me/history?kind=proof`), for example "DM got a proof to act for you at Briefcase". Refreshes don't, because a proof refreshes every few minutes for up to 900 days and would drown the history.
+The account's view matters most for User verification. Every Carbon and Silicon sees each User verification proof issued on its behalf (`GET /me/proofs`, `silicon-accounts proofs list`, the account site) and can revoke any of them. Issued and revoked proofs also show up in the account's history (`GET /me/history?kind=proof`), for example "DM got a proof to act for you at Briefcase". Refreshes don't, because a proof refreshes every few minutes for up to 900 days and would drown the history.
 
 ## Scopes are yours
 
@@ -177,7 +177,7 @@ Scopes are strings your apps define, and we carry them as they are: at most 20 d
 
 ## Idempotent issuing
 
-`POST /v1/proofs/user-verification`, `POST /v1/proofs/app-verification` and `POST /v1/apps/{app_id}/proofs/app-verification` take an `Idempotency-Key` header, and `POST /v1/proofs/refresh` accepts one. A retry with the same key and the same body within 10 minutes returns the first response again, with the header `idempotent-replayed: true`, instead of issuing a second proof (or, for a refresh, instead of presenting a used refresh token and revoking the proof). The same key with a different body is `409 idempotency_key_reused`. The stored response holds the tokens, so we keep it encrypted.
+`POST /proofs/user-verification`, `POST /proofs/app-verification` and `POST /apps/{app_id}/proofs/app-verification` take an `Idempotency-Key` header, and `POST /proofs/refresh` accepts one. A retry with the same key and the same body within 10 minutes returns the first response again, with the header `idempotent-replayed: true`, instead of issuing a second proof (or, for a refresh, instead of presenting a used refresh token and revoking the proof). The same key with a different body is `409 idempotency_key_reused`. The stored response holds the tokens, so we keep it encrypted.
 
 A replay returns the original answer even if that proof has ended since. Use a new key for each new logical request, and the same key only to retry.
 

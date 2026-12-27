@@ -48,9 +48,9 @@ export const journey: Journey = {
     );
     // `silicon-accounts app new` points at where apps are made and set up, the developer site's address coming from the service.
     const meta = await accounts(env, ["app", "new", "--no-browser", "--json"], { home });
-    const served = obj((await json<Json>(`${env.site}/api/v1/meta`)).body);
+    const served = obj((await json<Json>(`${env.site}/api/meta`)).body);
     results.check(
-      "`silicon-accounts app new --no-browser --json`: Silicon Apps' URL, and the developer platform's from GET /v1/meta (this stack's developer site), nothing opened",
+      "`silicon-accounts app new --no-browser --json`: Silicon Apps' URL, and the developer platform's from GET /meta (this stack's developer site), nothing opened",
       meta.code === 0 && meta.json?.developer_url === env.developer && served.developer_url === env.developer && str(meta.json?.silicon_apps_url).startsWith("https://") && meta.json?.opened === false,
       `${said(meta)} | meta developer_url ${short(served.developer_url)}`,
     );

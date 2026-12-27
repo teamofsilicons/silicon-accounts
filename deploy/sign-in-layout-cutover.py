@@ -70,9 +70,9 @@ def get(url):
 
 def check_web(port):
     base = 'http://127.0.0.1:%d' % port
-    for path in ('/v1/meta', '/', '/sign-in', '/device', '/interface-authorize'):
+    for path in ('/meta', '/', '/sign-in', '/device', '/interface-authorize'):
         healthy(base + path)
-    status, body = get(base + '/v1/oauth/callback/google')
+    status, body = get(base + '/oauth/callback/google')
     assert status == 400 and b'main>a{flex:none' in body and b'id="callback-error"' in body
     for name in ('sdk/v1.js', 'sdk/signin-v1.woff2', manifest['motion_chunk']):
         path = name.replace('.next/static/', '_next/static/')
@@ -81,7 +81,7 @@ def check_web(port):
             name if name.startswith('.next/') else 'public/' + name)], 'Incorrect asset: ' + name
 
 
-HEALTH = ('http://127.0.0.1:8589/readyz', 'http://127.0.0.1:8590/v1/meta', 'http://127.0.0.1:8590/',
+HEALTH = ('http://127.0.0.1:8589/readyz', 'http://127.0.0.1:8590/meta', 'http://127.0.0.1:8590/',
           'http://127.0.0.1:8600/auth/session')
 UNITS = ('accounts-api', 'accounts-web')
 
@@ -126,7 +126,7 @@ def reload_proxy(before, after):
 def check_public():
     # Pin the connection to this machine while checking the normal TLS hostname.
     host = 'accounts.teamofsilicons.com'
-    for path in ('/readyz', '/v1/meta', '/sign-in', '/interface-authorize'):
+    for path in ('/readyz', '/meta', '/sign-in', '/interface-authorize'):
         output = run('curl', '--silent', '--show-error', '--fail', '--noproxy', '*', '--max-time', '12',
                      '--resolve', host + ':443:127.0.0.1', '--output', '/dev/null', '--write-out', '%{http_code}',
                      'https://' + host + path, capture_output=True)

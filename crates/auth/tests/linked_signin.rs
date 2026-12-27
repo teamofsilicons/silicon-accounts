@@ -65,7 +65,7 @@ async fn select(
 ) -> accounts_core::test_support::Resp {
     b.post(
         ctx,
-        &format!("/v1/flows/{}/select-account", id_of(flow)),
+        &format!("/flows/{}/select-account", id_of(flow)),
         json!({"account_uuid":uuid}),
     )
     .await
@@ -97,7 +97,7 @@ async fn either_remembered_identity_shows_both_and_selects_directly() {
         grants, 0,
         "showing the chooser must not authorize either account"
     );
-    let refreshed = b.get(&ctx, &format!("/v1/flows/{}", id_of(&flow))).await;
+    let refreshed = b.get(&ctx, &format!("/flows/{}", id_of(&flow))).await;
     assert_choices(&refreshed.json["flow"], &personal, &work);
     let r = select(&ctx, &mut b, &flow, &work.uuid).await;
     assert_eq!(r.status, 200, "{}", r.json);
@@ -159,7 +159,7 @@ async fn fresh_authentication_and_silent_prompt_keep_their_contracts() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{}/switch", id_of(&flow)),
+            &format!("/flows/{}/switch", id_of(&flow)),
             json!({}),
         )
         .await;
@@ -197,7 +197,7 @@ async fn selection_rechecks_link_session_and_organization_policy() {
         select(&ctx, &mut b, &flow, &work.uuid).await.error_code(),
         Some("organization_app_not_allowed")
     );
-    let refreshed = b.get(&ctx, &format!("/v1/flows/{}", id_of(&flow))).await;
+    let refreshed = b.get(&ctx, &format!("/flows/{}", id_of(&flow))).await;
     assert_eq!(refreshed.json["flow"]["accounts"][1]["allowed"], false);
     // Selecting from a stale tab after a different browser sign-in is rejected.
     remember(&ctx, &mut b, &unrelated).await;
@@ -312,7 +312,7 @@ async fn independently_authenticated_profiles_switch_without_linking_and_sign_ou
     let email = format!("{}@example.test", second.id().trim_start_matches("c:"));
     let signed = email_and_verify(&ctx, &mut browser, &id_of(&add), &email).await;
     assert_eq!(signed.status, 200, "{}", signed.json);
-    let list = browser.get(&ctx, "/v1/session/accounts").await;
+    let list = browser.get(&ctx, "/session/accounts").await;
     let ids: Vec<_> = list.json["accounts"]
         .as_array()
         .unwrap()
@@ -333,13 +333,13 @@ async fn independently_authenticated_profiles_switch_without_linking_and_sign_ou
     let selected = select(&ctx, &mut browser, &chooser, &work.uuid).await;
     assert_eq!(selected.status, 200, "{}", selected.json);
     assert_eq!(
-        browser.get(&ctx, "/v1/session").await.json["account"]["uuid"],
+        browser.get(&ctx, "/session").await.json["account"]["uuid"],
         work.uuid
     );
     let denied = browser
         .post(
             &ctx,
-            "/v1/session/accounts/switch",
+            "/session/accounts/switch",
             json!({"account_uuid":stranger.uuid}),
         )
         .await;
@@ -347,7 +347,7 @@ async fn independently_authenticated_profiles_switch_without_linking_and_sign_ou
     let selected = browser
         .post(
             &ctx,
-            "/v1/session/accounts/switch",
+            "/session/accounts/switch",
             json!({"account_uuid":second.uuid}),
         )
         .await;
@@ -358,35 +358,35 @@ async fn independently_authenticated_profiles_switch_without_linking_and_sign_ou
     let stale_tab = browser
         .call(
             &ctx,
-            accounts_core::test_support::Req::post("/v1/session/signout")
+            accounts_core::test_support::Req::post("/session/signout")
                 .header("x-accounts-profile", &first.uuid),
         )
         .await;
     assert_eq!(stale_tab.status, 409, "{}", stale_tab.json);
     assert_eq!(
         browser
-            .post(&ctx, "/v1/session/signout", json!({}))
+            .post(&ctx, "/session/signout", json!({}))
             .await
             .status,
         204
     );
     assert_eq!(
-        browser.get(&ctx, "/v1/session").await.json["account"]["uuid"],
+        browser.get(&ctx, "/session").await.json["account"]["uuid"],
         first.uuid
     );
     assert_eq!(
-        browser.get(&ctx, "/v1/session/accounts").await.json["accounts"]
+        browser.get(&ctx, "/session/accounts").await.json["accounts"]
             .as_array()
             .unwrap()
             .len(),
         2
     );
     assert_eq!(
-        stale_cookies.get(&ctx, "/v1/session").await.json["account"]["uuid"],
+        stale_cookies.get(&ctx, "/session").await.json["account"]["uuid"],
         first.uuid
     );
     let old_chooser = stale_chooser
-        .get(&ctx, &format!("/v1/flows/{}", id_of(&old_chooser)))
+        .get(&ctx, &format!("/flows/{}", id_of(&old_chooser)))
         .await;
     assert_eq!(old_chooser.status, 200, "{}", old_chooser.json);
     assert_eq!(old_chooser.json["flow"]["step"], "choose_method");

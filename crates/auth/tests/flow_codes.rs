@@ -21,7 +21,7 @@ async fn existing_account_signs_in_with_an_email_code() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/email"),
+            &format!("/flows/{id}/email"),
             json!({"email": email.to_uppercase()}),
         )
         .await;
@@ -47,7 +47,7 @@ async fn existing_account_signs_in_with_an_email_code() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/verify"),
+            &format!("/flows/{id}/verify"),
             json!({"code": code}),
         )
         .await;
@@ -88,7 +88,7 @@ async fn existing_account_signs_in_with_an_email_code() {
             .expect("row");
     assert!(stored.starts_with("enc1:") && !stored.contains(&code));
     // GET after completion is idempotent.
-    let again = b.get(&ctx, &format!("/v1/flows/{id}")).await;
+    let again = b.get(&ctx, &format!("/flows/{id}")).await;
     assert_eq!(again.json["flow"]["redirect_to"], f["redirect_to"]);
 
     let grant = redeem(&ctx, &code, &app.app_id).await;
@@ -127,7 +127,7 @@ async fn an_archived_carbon_comes_back_by_signing_in_with_an_email_code() {
     let sent = old_browser
         .post(
             &ctx,
-            &format!("/v1/flows/{old_id}/email"),
+            &format!("/flows/{old_id}/email"),
             json!({"email":email}),
         )
         .await;
@@ -146,7 +146,7 @@ async fn an_archived_carbon_comes_back_by_signing_in_with_an_email_code() {
     let old = old_browser
         .post(
             &ctx,
-            &format!("/v1/flows/{old_id}/verify"),
+            &format!("/flows/{old_id}/verify"),
             json!({"code":old_code}),
         )
         .await;
@@ -201,7 +201,7 @@ async fn wrong_codes_count_down_then_lock_for_a_minute() {
     let email = random_email("lock");
     b.post(
         &ctx,
-        &format!("/v1/flows/{id}/email"),
+        &format!("/flows/{id}/email"),
         json!({"email": email}),
     )
     .await;
@@ -215,7 +215,7 @@ async fn wrong_codes_count_down_then_lock_for_a_minute() {
         let r = b
             .post(
                 &ctx,
-                &format!("/v1/flows/{id}/verify"),
+                &format!("/flows/{id}/verify"),
                 json!({"code": wrong}),
             )
             .await;
@@ -226,7 +226,7 @@ async fn wrong_codes_count_down_then_lock_for_a_minute() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/verify"),
+            &format!("/flows/{id}/verify"),
             json!({"code": wrong}),
         )
         .await;
@@ -236,7 +236,7 @@ async fn wrong_codes_count_down_then_lock_for_a_minute() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/verify"),
+            &format!("/flows/{id}/verify"),
             json!({"code": right}),
         )
         .await;
@@ -253,7 +253,7 @@ async fn wrong_codes_count_down_then_lock_for_a_minute() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/verify"),
+            &format!("/flows/{id}/verify"),
             json!({"code": right}),
         )
         .await;
@@ -263,7 +263,7 @@ async fn wrong_codes_count_down_then_lock_for_a_minute() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/verify"),
+            &format!("/flows/{id}/verify"),
             json!({"code": "12"}),
         )
         .await;
@@ -279,13 +279,13 @@ async fn expired_codes_answer_410_and_resend_replaces_the_code() {
     let email = random_email("expiry");
     b.post(
         &ctx,
-        &format!("/v1/flows/{id}/email"),
+        &format!("/flows/{id}/email"),
         json!({"email": email}),
     )
     .await;
     let first = last_code(&ctx, &email).await;
     let r = b
-        .post(&ctx, &format!("/v1/flows/{id}/resend"), json!({}))
+        .post(&ctx, &format!("/flows/{id}/resend"), json!({}))
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
     assert_eq!(ctx.outbox(&email).await.len(), 2);
@@ -294,7 +294,7 @@ async fn expired_codes_answer_410_and_resend_replaces_the_code() {
         let r = b
             .post(
                 &ctx,
-                &format!("/v1/flows/{id}/verify"),
+                &format!("/flows/{id}/verify"),
                 json!({"code": first}),
             )
             .await;
@@ -309,7 +309,7 @@ async fn expired_codes_answer_410_and_resend_replaces_the_code() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/verify"),
+            &format!("/flows/{id}/verify"),
             json!({"code": second}),
         )
         .await;
@@ -317,14 +317,14 @@ async fn expired_codes_answer_410_and_resend_replaces_the_code() {
     assert_eq!(r.error_code(), Some("code_expired"));
     // A fresh code works again.
     let r = b
-        .post(&ctx, &format!("/v1/flows/{id}/resend"), json!({}))
+        .post(&ctx, &format!("/flows/{id}/resend"), json!({}))
         .await;
     assert_eq!(r.status, 200);
     let third = last_code(&ctx, &email).await;
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/verify"),
+            &format!("/flows/{id}/verify"),
             json!({"code": third}),
         )
         .await;
@@ -341,19 +341,19 @@ async fn the_eleventh_code_in_ten_minutes_is_rate_limited() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/email"),
+            &format!("/flows/{id}/email"),
             json!({"email": email}),
         )
         .await;
     assert_eq!(r.status, 200);
     for _ in 0..9 {
         let r = b
-            .post(&ctx, &format!("/v1/flows/{id}/resend"), json!({}))
+            .post(&ctx, &format!("/flows/{id}/resend"), json!({}))
             .await;
         assert_eq!(r.status, 200, "{}", r.json);
     }
     let r = b
-        .post(&ctx, &format!("/v1/flows/{id}/resend"), json!({}))
+        .post(&ctx, &format!("/flows/{id}/resend"), json!({}))
         .await;
     assert_eq!(r.status, 429);
     assert_eq!(r.error_code(), Some("rate_limited"));
@@ -368,7 +368,7 @@ async fn the_eleventh_code_in_ten_minutes_is_rate_limited() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/email"),
+            &format!("/flows/{id}/email"),
             json!({"email": email}),
         )
         .await;
@@ -377,7 +377,7 @@ async fn the_eleventh_code_in_ten_minutes_is_rate_limited() {
     ctx.exec("update otp_challenges set created_at = now() - interval '11 minutes'")
         .await;
     let r = b
-        .post(&ctx, &format!("/v1/flows/{id}/resend"), json!({}))
+        .post(&ctx, &format!("/flows/{id}/resend"), json!({}))
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
 }
@@ -404,7 +404,7 @@ async fn phone_codes_use_e164_and_need_the_method() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/phone"),
+            &format!("/flows/{id}/phone"),
             json!({"phone": "+919876543210"}),
         )
         .await;
@@ -421,7 +421,7 @@ async fn phone_codes_use_e164_and_need_the_method() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/phone"),
+            &format!("/flows/{id}/phone"),
             json!({"phone": "98765 43210"}),
         )
         .await;
@@ -430,7 +430,7 @@ async fn phone_codes_use_e164_and_need_the_method() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/phone"),
+            &format!("/flows/{id}/phone"),
             json!({"phone": "98765 43210", "country": "IN"}),
         )
         .await;
@@ -447,7 +447,7 @@ async fn phone_codes_use_e164_and_need_the_method() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/verify"),
+            &format!("/flows/{id}/verify"),
             json!({"code": code}),
         )
         .await;
@@ -469,7 +469,7 @@ async fn allowed_email_domains_are_enforced() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/email"),
+            &format!("/flows/{id}/email"),
             json!({"email": "ada@gmail.test"}),
         )
         .await;
@@ -498,7 +498,7 @@ async fn phone_and_verify(
     let r = b
         .post(
             ctx,
-            &format!("/v1/flows/{flow_id}/phone"),
+            &format!("/flows/{flow_id}/phone"),
             json!({"phone": phone}),
         )
         .await;
@@ -506,7 +506,7 @@ async fn phone_and_verify(
     let code = last_code(ctx, phone).await;
     b.post(
         ctx,
-        &format!("/v1/flows/{flow_id}/verify"),
+        &format!("/flows/{flow_id}/verify"),
         json!({"code": code}),
     )
     .await
@@ -546,7 +546,7 @@ async fn phone_codes_meet_the_apps_email_domains() {
         r.json["error"]["details"]["allowed_domains"],
         json!(["university.test"])
     );
-    let r = b.get(&ctx, &format!("/v1/flows/{id}")).await;
+    let r = b.get(&ctx, &format!("/flows/{id}")).await;
     assert_eq!(r.json["flow"]["step"], "choose_method");
     assert_eq!(r.json["flow"]["error"]["code"], "email_domain_not_allowed");
     assert!(b.cookie("sa_session").is_none(), "nobody was signed in");
@@ -594,7 +594,7 @@ async fn phone_codes_meet_the_apps_email_domains() {
     assert_eq!(r.status, 200, "{}", r.json);
     assert_eq!(r.json["flow"]["step"], "signup");
     let r = n
-        .post(&ctx, &format!("/v1/flows/{id}/signup"), json!({}))
+        .post(&ctx, &format!("/flows/{id}/signup"), json!({}))
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
     assert_eq!(r.json["flow"]["step"], "details");
@@ -604,7 +604,7 @@ async fn phone_codes_meet_the_apps_email_domains() {
     let r = n
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/details/add"),
+            &format!("/flows/{id}/details/add"),
             json!({"email": "newcomer@gmail.test"}),
         )
         .await;
@@ -612,7 +612,7 @@ async fn phone_codes_meet_the_apps_email_domains() {
     let r = n
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/details/add"),
+            &format!("/flows/{id}/details/add"),
             json!({"email": "newcomer@university.test"}),
         )
         .await;
@@ -621,7 +621,7 @@ async fn phone_codes_meet_the_apps_email_domains() {
     let r = n
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/details/verify"),
+            &format!("/flows/{id}/details/verify"),
             json!({"code": code}),
         )
         .await;
@@ -642,7 +642,7 @@ async fn phone_codes_meet_the_apps_email_domains() {
     )
     .await;
     let r = q
-        .post(&ctx, &format!("/v1/flows/{open}/signup"), json!({}))
+        .post(&ctx, &format!("/flows/{open}/signup"), json!({}))
         .await;
     assert_eq!(r.status, 403, "{}", r.json);
     assert_eq!(r.error_code(), Some("email_domain_not_allowed"));
@@ -673,7 +673,7 @@ async fn phone_codes_meet_the_apps_email_domains() {
         "{}",
         r.json
     );
-    let r = q.get(&ctx, &format!("/v1/flows/{id}")).await;
+    let r = q.get(&ctx, &format!("/flows/{id}")).await;
     assert_eq!(r.json["flow"]["step"], "choose_method");
     // An email at the domains still signs up.
     let r = email_and_verify(&ctx, &mut q, &id, "fresh@university.test").await;
@@ -692,7 +692,7 @@ async fn closed_apps_refuse_new_accounts_but_not_existing_ones() {
     let r = email_and_verify(&ctx, &mut b, &id, &random_email("newcomer")).await;
     assert_eq!(r.status, 403);
     assert_eq!(r.error_code(), Some("signup_not_allowed"));
-    let r = b.get(&ctx, &format!("/v1/flows/{id}")).await;
+    let r = b.get(&ctx, &format!("/flows/{id}")).await;
     assert_eq!(r.json["flow"]["step"], "choose_method");
     assert_eq!(r.json["flow"]["error"]["code"], "signup_not_allowed");
 
@@ -711,7 +711,7 @@ async fn steps_are_enforced() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/verify"),
+            &format!("/flows/{id}/verify"),
             json!({"code": "123456"}),
         )
         .await;
@@ -723,7 +723,7 @@ async fn steps_are_enforced() {
         json!(["verify_code"])
     );
     let r = b
-        .post(&ctx, &format!("/v1/flows/{id}/resend"), json!({}))
+        .post(&ctx, &format!("/flows/{id}/resend"), json!({}))
         .await;
     assert_eq!(r.error_code(), Some("invalid_step"));
     for (path, body) in [
@@ -735,7 +735,7 @@ async fn steps_are_enforced() {
         ("details/verify", json!({"code": "123456"})),
         ("signup", json!({})),
     ] {
-        let r = b.post(&ctx, &format!("/v1/flows/{id}/{path}"), body).await;
+        let r = b.post(&ctx, &format!("/flows/{id}/{path}"), body).await;
         assert_eq!(r.error_code(), Some("invalid_step"), "{path}: {}", r.json);
     }
     // The old steps' endpoints are gone.
@@ -743,7 +743,7 @@ async fn steps_are_enforced() {
         let r = b
             .post(
                 &ctx,
-                &format!("/v1/flows/{id}/{path}"),
+                &format!("/flows/{id}/{path}"),
                 json!({"approve": true}),
             )
             .await;
@@ -773,7 +773,7 @@ async fn the_lockout_counts_every_code_sent_to_the_address() {
         let r = b
             .post(
                 &ctx,
-                &format!("/v1/flows/{id}/email"),
+                &format!("/flows/{id}/email"),
                 json!({"email": email}),
             )
             .await;
@@ -794,7 +794,7 @@ async fn the_lockout_counts_every_code_sent_to_the_address() {
             let r = b
                 .post(
                     &ctx,
-                    &format!("/v1/flows/{id}/verify"),
+                    &format!("/flows/{id}/verify"),
                     json!({"code": wrong}),
                 )
                 .await;
@@ -817,7 +817,7 @@ async fn the_lockout_counts_every_code_sent_to_the_address() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{}/verify", flows[4]),
+            &format!("/flows/{}/verify", flows[4]),
             json!({"code": right}),
         )
         .await;
@@ -827,7 +827,7 @@ async fn the_lockout_counts_every_code_sent_to_the_address() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{fresh}/email"),
+            &format!("/flows/{fresh}/email"),
             json!({"email": email}),
         )
         .await;
@@ -836,7 +836,7 @@ async fn the_lockout_counts_every_code_sent_to_the_address() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{fresh}/verify"),
+            &format!("/flows/{fresh}/verify"),
             json!({"code": fresh_code}),
         )
         .await;
@@ -845,7 +845,7 @@ async fn the_lockout_counts_every_code_sent_to_the_address() {
     let r = ctx
         .call(
             router(),
-            Req::post("/v1/cli/login/start").json(json!({"email": email})),
+            Req::post("/cli/login/start").json(json!({"email": email})),
         )
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
@@ -854,7 +854,7 @@ async fn the_lockout_counts_every_code_sent_to_the_address() {
     let r = ctx
         .call(
             router(),
-            Req::post("/v1/cli/login/verify")
+            Req::post("/cli/login/verify")
                 .json(json!({"challenge_id": cli_challenge, "code": cli_code})),
         )
         .await;
@@ -882,7 +882,7 @@ async fn the_lockout_counts_every_code_sent_to_the_address() {
     let r = ctx
         .call(
             router(),
-            Req::post("/v1/cli/login/verify")
+            Req::post("/cli/login/verify")
                 .json(json!({"challenge_id": cli_challenge, "code": cli_code})),
         )
         .await;
@@ -899,7 +899,7 @@ async fn hosted_and_cli_codes_share_one_streak_that_a_right_code_ends() {
     let id = id_of(&new_flow(&ctx, &mut b, &app.app_id, json!({})).await);
     b.post(
         &ctx,
-        &format!("/v1/flows/{id}/email"),
+        &format!("/flows/{id}/email"),
         json!({"email": email}),
     )
     .await;
@@ -907,7 +907,7 @@ async fn hosted_and_cli_codes_share_one_streak_that_a_right_code_ends() {
     let r = ctx
         .call(
             router(),
-            Req::post("/v1/cli/login/start").json(json!({"email": email})),
+            Req::post("/cli/login/start").json(json!({"email": email})),
         )
         .await;
     let cli_challenge = r.json["challenge_id"].as_str().expect("id").to_string();
@@ -917,7 +917,7 @@ async fn hosted_and_cli_codes_share_one_streak_that_a_right_code_ends() {
         let r = b
             .post(
                 &ctx,
-                &format!("/v1/flows/{id}/verify"),
+                &format!("/flows/{id}/verify"),
                 json!({"code": wrong}),
             )
             .await;
@@ -926,7 +926,7 @@ async fn hosted_and_cli_codes_share_one_streak_that_a_right_code_ends() {
     let r = ctx
         .call(
             router(),
-            Req::post("/v1/cli/login/verify")
+            Req::post("/cli/login/verify")
                 .json(json!({"challenge_id": cli_challenge, "code": wrong})),
         )
         .await;
@@ -938,7 +938,7 @@ async fn hosted_and_cli_codes_share_one_streak_that_a_right_code_ends() {
     let r = ctx
         .call(
             router(),
-            Req::post("/v1/cli/login/verify")
+            Req::post("/cli/login/verify")
                 .json(json!({"challenge_id": cli_challenge, "code": cli_code})),
         )
         .await;
@@ -946,7 +946,7 @@ async fn hosted_and_cli_codes_share_one_streak_that_a_right_code_ends() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/verify"),
+            &format!("/flows/{id}/verify"),
             json!({"code": wrong}),
         )
         .await;
@@ -957,7 +957,7 @@ async fn hosted_and_cli_codes_share_one_streak_that_a_right_code_ends() {
     let r = b
         .post(
             &ctx,
-            &format!("/v1/flows/{id}/verify"),
+            &format!("/flows/{id}/verify"),
             json!({"code": flow_code}),
         )
         .await;
@@ -976,7 +976,7 @@ async fn a_burst_of_parallel_guesses_is_still_counted_per_address() {
         let id = id_of(&new_flow(&ctx, &mut b, &app.app_id, json!({})).await);
         b.post(
             &ctx,
-            &format!("/v1/flows/{id}/email"),
+            &format!("/flows/{id}/email"),
             json!({"email": email}),
         )
         .await;
@@ -993,7 +993,7 @@ async fn a_burst_of_parallel_guesses_is_still_counted_per_address() {
     let mut burst = tokio::task::JoinSet::new();
     for i in 0..60 {
         let req = b.apply(
-            Req::post(&format!("/v1/flows/{}/verify", flows[i % 5])).json(json!({"code": wrong})),
+            Req::post(&format!("/flows/{}/verify", flows[i % 5])).json(json!({"code": wrong})),
         );
         let router = accounts_auth::router().with_state(ctx.state.clone());
         burst.spawn(accounts_core::test_support::call(router, req));
@@ -1047,7 +1047,7 @@ async fn explicit_signup_can_use_a_secondary_as_another_accounts_primary() {
         "signup"
     );
     let created = browser
-        .post(&ctx, &format!("/v1/flows/{id}/signup"), json!({}))
+        .post(&ctx, &format!("/flows/{id}/signup"), json!({}))
         .await;
     assert_eq!(created.status, 200, "{}", created.json);
     let owner = created.json["flow"]["signed_in_as"]["uuid"]

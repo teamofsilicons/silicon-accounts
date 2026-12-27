@@ -62,7 +62,7 @@ export const journeys: Journey[] = [
 
       // v2: building apps lives on the developer site. The dock's Developer item (1440) and the phone sheet lead there,
       // named as the site they open; the apps page says where apps are set up.
-      const meta = await json<{ developer_url?: string }>(`${ctx.env.site}/api/v1/meta`);
+      const meta = await json<{ developer_url?: string }>(`${ctx.env.site}/api/meta`);
       const developerUrl = (meta.body.developer_url ?? "").replace(/\/+$/, "");
       await openAccountPage(ctx, carbon.page, "/", /./);
       await carbon.page.setViewportSize({ width: 1440, height: 900 });
@@ -100,17 +100,17 @@ export const journeys: Journey[] = [
       // A second email, verified.
       const second = `uxa.second.${t}@example.test`;
       const after = await lastSeq(env);
-      const added = await pageFetch<{ challenge_id?: string }>(page, "/v1/me/emails", { method: "POST", body: { email: second } });
+      const added = await pageFetch<{ challenge_id?: string }>(page, "/me/emails", { method: "POST", body: { email: second } });
       const code = added.body.challenge_id ? await codeFor(env, second, after) : "";
-      const verified = await pageFetch(page, "/v1/me/emails/verify", { method: "POST", body: { challenge_id: added.body.challenge_id, code } });
+      const verified = await pageFetch(page, "/me/emails/verify", { method: "POST", body: { challenge_id: added.body.challenge_id, code } });
       results.check("account-full: a second email is on the account", verified.status === 200, `${added.status} → ${verified.status}`);
 
       // Two Silicons, and a Silicon that names this Carbon as its custodian (pending).
       for (const [handle, name] of [[`uxa-scout-${t}`, `Scout ${t}`], [`uxa-a-very-long-silicon-${t}`, `A Silicon With A Rather Long Display Name ${t}`]] as const) {
-        const created = await pageFetch<{ stk?: string }>(page, "/v1/me/silicons", { method: "POST", body: { id: `si:${handle}`, display_name: name } });
+        const created = await pageFetch<{ stk?: string }>(page, "/me/silicons", { method: "POST", body: { id: `si:${handle}`, display_name: name } });
         results.check(`account-full: created si:${handle}`, created.status === 200 || created.status === 201, `${created.status} ${JSON.stringify(created.body).slice(0, 160)}`);
       }
-      const asking = await api(ctx, "/v1/silicons", { method: "POST", json: { id: `si:uxa-asks-${t}`, display_name: `Asks ${t}`, custodian: carbon.id }, headers: { "idempotency-key": `uxa-${t}-asks` } });
+      const asking = await api(ctx, "/silicons", { method: "POST", json: { id: `si:uxa-asks-${t}`, display_name: `Asks ${t}`, custodian: carbon.id }, headers: { "idempotency-key": `uxa-${t}-asks` } });
       results.check("account-full: a Silicon asked this Carbon to be its custodian", asking.status === 200 || asking.status === 201 || asking.status === 202, `${asking.status} ${JSON.stringify(asking.body).slice(0, 200)}`);
 
       // User verification proofs dm → briefcase on the Carbon's behalf; the Carbon revokes one.
@@ -121,7 +121,7 @@ export const journeys: Journey[] = [
       }
       results.check("account-full: dm holds two User verification proofs on the Carbon's behalf", proofIds.length === 2, proofIds.join(", "));
       if (proofIds[0]) {
-        const revoked = await pageFetch(page, `/v1/me/proofs/${encodeURIComponent(proofIds[0])}`, { method: "DELETE" });
+        const revoked = await pageFetch(page, `/me/proofs/${encodeURIComponent(proofIds[0])}`, { method: "DELETE" });
         results.check("account-full: one proof revoked", revoked.status === 200 || revoked.status === 204, String(revoked.status));
       }
       await sleep(500);
@@ -133,7 +133,7 @@ export const journeys: Journey[] = [
         proofs: /Briefcase/,
       });
       // An app whose access the Carbon removed: the apps page's "Access removed" view.
-      const removed = await pageFetch(page, "/v1/me/apps/briefcase", { method: "DELETE" });
+      const removed = await pageFetch(page, "/me/apps/briefcase", { method: "DELETE" });
       results.check("account-full: briefcase's access removed", removed.status === 200 || removed.status === 204, `${removed.status} ${JSON.stringify(removed.body).slice(0, 160)}`);
       await openAccountPage(ctx, page, "/apps", /App|app/);
       const removedView = page.getByRole("button", { name: /^Access removed/ }).or(page.getByRole("radio", { name: /^Access removed/ })).first();
@@ -156,8 +156,8 @@ export const journeys: Journey[] = [
       const carbon = await signedInCarbon(ctx, "uxa.states");
       const { page } = carbon;
       // A taken id is answered "not available"; the browser logs nothing for 200s, but a 409 on a taken id would show.
-      results.watch(page, "account-states", [/status of 4\d\d .*\/v1\/ids\/available/]);
-      collectConsole(page, [/status of 4\d\d .*\/v1\/ids\/available/]);
+      results.watch(page, "account-states", [/status of 4\d\d .*\/ids\/available/]);
+      collectConsole(page, [/status of 4\d\d .*\/ids\/available/]);
       const t = tag();
       // Something to remove and revoke: briefcase and dm (dm holds a user verification proof), a second email, a Silicon.
       await signIntoApp(ctx, page, "briefcase");
@@ -167,12 +167,12 @@ export const journeys: Journey[] = [
       await page.locator("main").first().waitFor({ timeout: 30_000 });
       const second = `uxa.states.second.${t}@example.test`;
       const after = await lastSeq(env);
-      const added = await pageFetch<{ challenge_id?: string }>(page, "/v1/me/emails", { method: "POST", body: { email: second } });
-      if (added.body.challenge_id) await pageFetch(page, "/v1/me/emails/verify", { method: "POST", body: { challenge_id: added.body.challenge_id, code: await codeFor(env, second, after) } });
-      await pageFetch(page, "/v1/me/silicons", { method: "POST", body: { id: `si:uxa-states-${t}`, display_name: `States Scout ${t}` } });
-      const proofs = await pageFetch<{ items?: Array<{ proof_id: string }> }>(page, "/v1/me/proofs");
+      const added = await pageFetch<{ challenge_id?: string }>(page, "/me/emails", { method: "POST", body: { email: second } });
+      if (added.body.challenge_id) await pageFetch(page, "/me/emails/verify", { method: "POST", body: { challenge_id: added.body.challenge_id, code: await codeFor(env, second, after) } });
+      await pageFetch(page, "/me/silicons", { method: "POST", body: { id: `si:uxa-states-${t}`, display_name: `States Scout ${t}` } });
+      const proofs = await pageFetch<{ items?: Array<{ proof_id: string }> }>(page, "/me/proofs");
       const first = proofs.body.items?.[0]?.proof_id;
-      if (first) await pageFetch(page, `/v1/me/proofs/${encodeURIComponent(first)}`, { method: "DELETE" });
+      if (first) await pageFetch(page, `/me/proofs/${encodeURIComponent(first)}`, { method: "DELETE" });
       const two = [VARIANTS[0]!, VARIANTS[3]!];
 
       /** Opens `path`, does `prepare` in each variant, audits; `ready` names what must show. */

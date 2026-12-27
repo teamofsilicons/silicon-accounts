@@ -161,7 +161,7 @@ pub fn already_exists(app_id: &str, existing: &Subscription) -> ApiError {
         ),
     )
     .hint(format!(
-        "Change it with PATCH /v1/apps/{app_id}/subscriptions/{}, or delete it first.",
+        "Change it with PATCH /apps/{app_id}/subscriptions/{}, or delete it first.",
         existing.id
     ))
     .detail("subscription_id", existing.id.to_string())

@@ -4,12 +4,12 @@
 //!
 //! | endpoint | who | what |
 //! |---|---|---|
-//! | `POST /v1/silicons/{id}/federations` | the Silicon, or its custodian | `{"issuer", "audience"?, "conditions", "name"?}` → 201 the trust |
-//! | `GET /v1/silicons/{id}/federations` | the same | `{"items": [trust…], "next_cursor": null}`, live first, each group newest first, removed ones too |
-//! | `DELETE /v1/silicons/{id}/federations/{federation_id}` | the same | 204: the trust stops working and the sign-ins it started end, with the app sign-ins made from their short-lived tokens (those apps get `membership.signed_out`, reason `session_revoked`) |
-//! | `GET /v1/federation/providers` | public | `{"items": [provider…], "any_oidc_issuer": {…}}`: the identity providers known by name (GitHub Actions, GitLab CI, Microsoft Entra, Okta, Google Cloud, AWS), each with its issuer, the claims a trust must pin and how its workloads get a token |
+//! | `POST /silicons/{id}/federations` | the Silicon, or its custodian | `{"issuer", "audience"?, "conditions", "name"?}` → 201 the trust |
+//! | `GET /silicons/{id}/federations` | the same | `{"items": [trust…], "next_cursor": null}`, live first, each group newest first, removed ones too |
+//! | `DELETE /silicons/{id}/federations/{federation_id}` | the same | 204: the trust stops working and the sign-ins it started end, with the app sign-ins made from their short-lived tokens (those apps get `membership.signed_out`, reason `session_revoked`) |
+//! | `GET /federation/providers` | public | `{"items": [provider…], "any_oidc_issuer": {…}}`: the identity providers known by name (GitHub Actions, GitLab CI, Microsoft Entra, Okta, Google Cloud, AWS), each with its issuer, the claims a trust must pin and how its workloads get a token |
 //!
-//! Any https OIDC issuer can be trusted. For the providers `GET /v1/federation/providers`
+//! Any https OIDC issuer can be trusted. For the providers `GET /federation/providers`
 //! lists (core's `identity_providers`), adding a trust also checks what only that provider's
 //! tokens can tell: a Microsoft Entra issuer names the tenant by ID and never has our URL as
 //! audience, an Okta issuer is a custom authorization server, and every one of them pins one
@@ -41,7 +41,7 @@ use crate::common::silicon_not_found;
 use crate::history::Actor;
 use crate::keys::{is_mine, silicon_for};
 
-/// `POST /v1/silicons/{id}/federations`.
+/// `POST /silicons/{id}/federations`.
 pub(crate) async fn add(
     State(state): State<AppState>,
     me: AccountAuth,
@@ -68,7 +68,7 @@ pub(crate) async fn add(
                 "issuer_unreachable",
                 format!("{} can't be trusted yet: {}.", valid.issuer, e.0),
             )
-            .hint("A trusted issuer serves /.well-known/openid-configuration over https from a public address, naming itself as issuer and a jwks_uri. GitHub Actions is https://token.actions.githubusercontent.com, GitLab.com is https://gitlab.com; GET /v1/federation/providers lists the issuers of Microsoft Entra, Okta, Google Cloud and AWS.")
+            .hint("A trusted issuer serves /.well-known/openid-configuration over https from a public address, naming itself as issuer and a jwks_uri. GitHub Actions is https://token.actions.githubusercontent.com, GitLab.com is https://gitlab.com; GET /federation/providers lists the issuers of Microsoft Entra, Okta, Google Cloud and AWS.")
             .detail("issuer", valid.issuer.clone())
         })?;
     let mut tx = state.db.begin().await?;
@@ -98,7 +98,7 @@ pub(crate) async fn add(
                 silicon.display_id()
             ),
         )
-        .hint("Remove one it no longer needs (DELETE /v1/silicons/{id}/federations/{federation_id}), then add this one."));
+        .hint("Remove one it no longer needs (DELETE /silicons/{id}/federations/{federation_id}), then add this one."));
     }
     if let Some(same) = live.iter().find(|t| {
         t.issuer == valid.issuer
@@ -154,7 +154,7 @@ pub(crate) async fn add(
     Ok((StatusCode::CREATED, Json(row.view())))
 }
 
-/// `GET /v1/federation/providers` (public): the identity providers known by name, and what a
+/// `GET /federation/providers` (public): the identity providers known by name, and what a
 /// trust for any other OIDC issuer needs.
 pub(crate) async fn providers(State(state): State<AppState>) -> Json<Value> {
     let docs = &state.settings.docs_url;
@@ -174,7 +174,7 @@ pub(crate) async fn providers(State(state): State<AppState>) -> Json<Value> {
     }))
 }
 
-/// `GET /v1/silicons/{id}/federations`.
+/// `GET /silicons/{id}/federations`.
 pub(crate) async fn list(
     State(state): State<AppState>,
     me: AccountAuth,
@@ -193,7 +193,7 @@ pub(crate) async fn list(
     Ok(Json(json!({"items": items, "next_cursor": Value::Null})))
 }
 
-/// `DELETE /v1/silicons/{id}/federations/{federation_id}`.
+/// `DELETE /silicons/{id}/federations/{federation_id}`.
 pub(crate) async fn remove(
     State(state): State<AppState>,
     me: AccountAuth,
@@ -208,7 +208,7 @@ pub(crate) async fn remove(
                 federation_id.trim()
             ),
         )
-        .hint("List its trusts with GET /v1/silicons/{id}/federations.")
+        .hint("List its trusts with GET /silicons/{id}/federations.")
     };
     let id = Uuid::parse_str(federation_id.trim()).map_err(|_| not_found())?;
     let mut tx = state.db.begin().await?;

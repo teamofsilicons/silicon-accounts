@@ -34,8 +34,8 @@ async fn deletes_expired_state_and_keeps_live_rows_and_history() {
            ('\\x01', 'AAAA-AAAA', 'pending', now() - interval '8 days'), \
            ('\\x02', 'BBBB-BBBB', 'pending', now() + interval '10 minutes'); \
          insert into idempotency_keys (scope, key, request_hash, status_code, response, expires_at) values \
-           ('ip:1 POST /v1/reports', 'old', '\\x01', 201, '{{}}', now() - interval '1 minute'), \
-           ('ip:1 POST /v1/reports', 'live', '\\x02', 201, '{{}}', now() + interval '1 hour'); \
+           ('ip:1 POST /reports', 'old', '\\x01', 201, '{{}}', now() - interval '1 minute'), \
+           ('ip:1 POST /reports', 'live', '\\x02', 201, '{{}}', now() + interval '1 hour'); \
          insert into handle_reservations (handle, account_uuid, reserved_until) values \
            ('c:gone-reservation', '{u}', now() - interval '2 days'), \
            ('c:recent-reservation', '{u}', now() - interval '1 hour'), \

@@ -440,7 +440,7 @@ text_enum! {
     pub enum SubscriptionDelivery {
         /// Signed POSTs to the app's webhook URL.
         Webhook = "webhook",
-        /// Kept for `GET /v1/events/stream` (Server-Sent Events).
+        /// Kept for `GET /events/stream` (Server-Sent Events).
         Stream = "stream",
     }
 }

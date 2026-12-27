@@ -5,7 +5,7 @@
   and approve CLI sign-ins (`/device`).
 * **Developer platform**: https://developers.teamofsilicons.com — everything about your
   apps' sign-in: methods, Google and Apple, details and flows, page styling, redirect URLs,
-  user base and imports, webhooks, App verification proofs. (`GET /v1/meta` reports its URL as
+  user base and imports, webhooks, App verification proofs. (`GET /meta` reports its URL as
   `developer_url`.)
 * **Online docs**: https://developers.teamofsilicons.com/docs/accounts — the same guides as
   `silicon-accounts docs`, plus the HTTP API reference.

@@ -3,7 +3,7 @@
   "info": {
     "title": "Silicon Accounts API",
     "version": "0.3.0",
-    "description": "Silicon Accounts gives every Carbon (a person) and every Silicon (an agent) one account. Apps use it to sign them in, to prove who is acting for whom (App verification and User verification proofs), and to hear about changes through webhooks or an event stream.\n\n**Start here.** `GET /v1/capabilities` says what this server supports (send `?require=sse,subscriptions` to check a list at once); `GET /v1/meta` says which deployment answered.\n\n**Versions.** Every response carries `Accounts-Version`, the API version that served it (today `2026-10-01`). Send the same header to pin a version; an unknown one is 400 `unsupported_version`.\n\n**Request ids.** Every response carries `X-Request-Id`. Send your own (1 to 128 characters of `A-Z a-z 0-9 - _ . :`) or let the server make one, and quote it when you report a problem.\n\n**Errors.** One shape everywhere: `{\"error\": {\"code\", \"message\", \"hint\", \"details\"}}`. Branch on `code`, never on the message. The three OAuth endpoints (`/v1/oauth/token`, `/v1/oauth/revoke`, `/v1/oauth/introspect`) answer RFC 6749 bodies instead: `{\"error\", \"error_description\"}`.\n\n**Limits.** Over a rate limit the answer is 429 `rate_limited`; too many wrong codes or STKs lock with 423. Both carry `Retry-After` (seconds) and `details.retry_after_seconds`: wait that long.\n\n**Lists** are `{\"items\": [...], \"next_cursor\": \"...\" | null}`; pass `next_cursor` back as `cursor`. **Writes** that take an `Idempotency-Key` replay their first answer on a retry, with `Idempotent-Replayed: true`.\n\nTimestamps are RFC 3339 in UTC with milliseconds. Every `/v1` response is `Cache-Control: no-store` unless an operation says otherwise.",
+    "description": "Silicon Accounts gives every Carbon (a person) and every Silicon (an agent) one account. Apps use it to sign them in, to prove who is acting for whom (App verification and User verification proofs), and to hear about changes through webhooks or an event stream.\n\n**Start here.** `GET /capabilities` says what this server supports (send `?require=sse,subscriptions` to check a list at once); `GET /meta` says which deployment answered.\n\n**Versions.** Every response carries `Accounts-Version`, the API version that served it (today `2026-10-01`). Send the same header to pin a version; an unknown one is 400 `unsupported_version`.\n\n**Request ids.** Every response carries `X-Request-Id`. Send your own (1 to 128 characters of `A-Z a-z 0-9 - _ . :`) or let the server make one, and quote it when you report a problem.\n\n**Errors.** One shape everywhere: `{\"error\": {\"code\", \"message\", \"hint\", \"details\"}}`. Branch on `code`, never on the message. The three OAuth endpoints (`/oauth/token`, `/oauth/revoke`, `/oauth/introspect`) answer RFC 6749 bodies instead: `{\"error\", \"error_description\"}`.\n\n**Limits.** Over a rate limit the answer is 429 `rate_limited`; too many wrong codes or STKs lock with 423. Both carry `Retry-After` (seconds) and `details.retry_after_seconds`: wait that long.\n\n**Lists** are `{\"items\": [...], \"next_cursor\": \"...\" | null}`; pass `next_cursor` back as `cursor`. **Writes** that take an `Idempotency-Key` replay their first answer on a retry, with `Idempotent-Replayed: true`.\n\nTimestamps are RFC 3339 in UTC with milliseconds. Every API response is `Cache-Control: no-store` unless an operation says otherwise.",
     "contact": {
       "name": "Team of Silicons",
       "url": "https://teamofsilicons.com"
@@ -129,57 +129,6 @@
         }
       }
     },
-    "/v1/openapi.json": {
-      "get": {
-        "tags": [
-          "Discovery"
-        ],
-        "operationId": "getOpenApiDocumentV1",
-        "summary": "This OpenAPI document",
-        "description": "The OpenAPI 3.1 description of the whole API, served verbatim. Cacheable for 5 minutes.",
-        "security": [],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/AccountsVersionHeader"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The OpenAPI document.",
-            "headers": {
-              "X-Request-Id": {
-                "$ref": "#/components/headers/RequestId"
-              },
-              "Accounts-Version": {
-                "$ref": "#/components/headers/AccountsVersion"
-              },
-              "Cache-Control": {
-                "description": "`public, max-age=300`.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalError"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailable"
-          }
-        }
-      }
-    },
     "/.well-known/agent.json": {
       "get": {
         "tags": [
@@ -225,7 +174,7 @@
         }
       }
     },
-    "/v1/capabilities": {
+    "/capabilities": {
       "get": {
         "tags": [
           "Discovery"
@@ -555,14 +504,14 @@
         }
       }
     },
-    "/v1/oauth/token": {
+    "/oauth/token": {
       "post": {
         "tags": [
           "OAuth and OIDC"
         ],
         "operationId": "exchangeToken",
         "summary": "Token endpoint (every grant)",
-        "description": "Exchange an authorization code, refresh a sign-in, redeem a Silicon's short-lived token, poll a device code, sign a Silicon in with a key-signed assertion (jwt-bearer, client_id silicon-accounts), or sign a Silicon in with an outside OIDC token it is trusted for (token-exchange, RFC 8693: `subject_token`, `subject_token_type`, `silicon`; `client_id` may be left out). A token exchange checks the token's signature against its issuer's JWKS, `iss`, `aud`, `exp`, `nbf`, `iat` (30 seconds of skew) and one trust's every condition, uses its `jti` once, and answers a sign-in that ends when the outside token expires, at least 30 minutes and at most 12 hours later (`TokenExchangeResponse`); every refusal is `invalid_grant` with the reason, the code in brackets (`invalid_federated_token`, `no_matching_trust`, `issuer_unavailable`), and 60 exchanges per minute per address answer 429 `rate_limited` with `Retry-After`. jwt-bearer shares the limit of `POST /v1/silicons/login`: 60 Silicon sign-in attempts per minute per address across both, then 429 `rate_limited` with `Retry-After`. A short-lived token minted by a sign-in from an outside token starts an app sign-in that ends no later than that sign-in (`refresh_token_expires_at`) and ends when its trust is removed; once the trust is removed or that sign-in has ended, the token is refused with `invalid_grant`. Authenticate with HTTP Basic or `client_id` + `client_secret` in the body, never both. Public clients send `client_id` alone: `silicon-accounts` (the CLI: refresh_token, device_code, jwt-bearer), `developer` (authorization_code with PKCE S256, refresh_token), and apps that turned on `device_flow` (device_code, refresh_token) or `public_client` (authorization_code with PKCE S256, slt, refresh_token). Every other app sends its secret to redeem a short-lived token. Every new refresh operation rotates the refresh token. With an optional Idempotency-Key, the same authenticated app, token and canonical requested scope can recover the original encrypted result for 24 hours while its successor is unused. Persist and share a random key before sending; retries must use the original key. Unrecognized reuse still revokes the sign-in. Recovery preserves the original access_token_expires_at and decreases expires_in, possibly to zero. Store the successor atomically even then, before refreshing it with a new key. Deploy server support before keyed clients. Responses are `Cache-Control: no-store`.",
+        "description": "Exchange an authorization code, refresh a sign-in, redeem a Silicon's short-lived token, poll a device code, sign a Silicon in with a key-signed assertion (jwt-bearer, client_id silicon-accounts), or sign a Silicon in with an outside OIDC token it is trusted for (token-exchange, RFC 8693: `subject_token`, `subject_token_type`, `silicon`; `client_id` may be left out). A token exchange checks the token's signature against its issuer's JWKS, `iss`, `aud`, `exp`, `nbf`, `iat` (30 seconds of skew) and one trust's every condition, uses its `jti` once, and answers a sign-in that ends when the outside token expires, at least 30 minutes and at most 12 hours later (`TokenExchangeResponse`); every refusal is `invalid_grant` with the reason, the code in brackets (`invalid_federated_token`, `no_matching_trust`, `issuer_unavailable`), and 60 exchanges per minute per address answer 429 `rate_limited` with `Retry-After`. jwt-bearer shares the limit of `POST /silicons/login`: 60 Silicon sign-in attempts per minute per address across both, then 429 `rate_limited` with `Retry-After`. A short-lived token minted by a sign-in from an outside token starts an app sign-in that ends no later than that sign-in (`refresh_token_expires_at`) and ends when its trust is removed; once the trust is removed or that sign-in has ended, the token is refused with `invalid_grant`. Authenticate with HTTP Basic or `client_id` + `client_secret` in the body, never both. Public clients send `client_id` alone: `silicon-accounts` (the CLI: refresh_token, device_code, jwt-bearer), `developer` (authorization_code with PKCE S256, refresh_token), and apps that turned on `device_flow` (device_code, refresh_token) or `public_client` (authorization_code with PKCE S256, slt, refresh_token). Every other app sends its secret to redeem a short-lived token. Every new refresh operation rotates the refresh token. With an optional Idempotency-Key, the same authenticated app, token and canonical requested scope can recover the original encrypted result for 24 hours while its successor is unused. Persist and share a random key before sending; retries must use the original key. Unrecognized reuse still revokes the sign-in. Recovery preserves the original access_token_expires_at and decreases expires_in, possibly to zero. Store the successor atomically even then, before refreshing it with a new key. Deploy server support before keyed clients. Responses are `Cache-Control: no-store`.",
         "security": [
           {
             "oauthClient": []
@@ -636,7 +585,7 @@
             "$ref": "#/components/responses/OAuthPayloadTooLarge"
           },
           "429": {
-            "description": "Too many token exchanges (60 per minute), or too many Silicon sign-in attempts (jwt-bearer: 60 per minute, shared with `POST /v1/silicons/login`), from this address. `{\"error\":\"rate_limited\",\"error_description\"}` with `Retry-After`.",
+            "description": "Too many token exchanges (60 per minute), or too many Silicon sign-in attempts (jwt-bearer: 60 per minute, shared with `POST /silicons/login`), from this address. `{\"error\":\"rate_limited\",\"error_description\"}` with `Retry-After`.",
             "headers": {
               "X-Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -680,7 +629,7 @@
         }
       }
     },
-    "/v1/oauth/revoke": {
+    "/oauth/revoke": {
       "post": {
         "tags": [
           "OAuth and OIDC"
@@ -750,7 +699,7 @@
         }
       }
     },
-    "/v1/oauth/introspect": {
+    "/oauth/introspect": {
       "post": {
         "tags": [
           "OAuth and OIDC"
@@ -820,7 +769,7 @@
         }
       }
     },
-    "/v1/userinfo": {
+    "/userinfo": {
       "get": {
         "tags": [
           "OAuth and OIDC"
@@ -999,14 +948,14 @@
         }
       }
     },
-    "/v1/device/authorize": {
+    "/device/authorize": {
       "post": {
         "tags": [
           "OAuth and OIDC"
         ],
         "operationId": "startDeviceAuthorization",
         "summary": "Start a device sign-in (RFC 8628)",
-        "description": "For the silicon-accounts CLI, and for an app's own command-line tool (`client_id=<app_id>`, once the app turned on `device_flow`; no secret needed). Show `user_code` and `verification_uri` to the Carbon, who approves on the account site, then poll `POST /v1/oauth/token` with the device_code grant every `interval` seconds. 60 per IP and 600 per app per 10 minutes. Errors use the API error shape.",
+        "description": "For the silicon-accounts CLI, and for an app's own command-line tool (`client_id=<app_id>`, once the app turned on `device_flow`; no secret needed). Show `user_code` and `verification_uri` to the Carbon, who approves on the account site, then poll `POST /oauth/token` with the device_code grant every `interval` seconds. 60 per IP and 600 per app per 10 minutes. Errors use the API error shape.",
         "security": [],
         "parameters": [
           {
@@ -1048,7 +997,7 @@
             }
           },
           "400": {
-            "description": "Bad request.\n\n- `unauthorized_client`: `client_id` was sent and isn't `silicon-accounts`\n- `invalid_client`: `POST /v1/device/authorize` named an app that doesn't exist\n- `invalid_scope`: an unknown scope (with `details.redirect_to`)\n- `invalid_json`: the body isn't valid JSON (line and column given)\n- `invalid_content_type`: a body was sent without `Content-Type: application/json` (or, for imports, `text/csv`)\n- `unsupported_version`: the `Accounts-Version` header names a version this server doesn't serve; `details.supported` lists the versions it does",
+            "description": "Bad request.\n\n- `unauthorized_client`: `client_id` was sent and isn't `silicon-accounts`\n- `invalid_client`: `POST /device/authorize` named an app that doesn't exist\n- `invalid_scope`: an unknown scope (with `details.redirect_to`)\n- `invalid_json`: the body isn't valid JSON (line and column given)\n- `invalid_content_type`: a body was sent without `Content-Type: application/json` (or, for imports, `text/csv`)\n- `unsupported_version`: the `Accounts-Version` header names a version this server doesn't serve; `details.supported` lists the versions it does",
             "headers": {
               "X-Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -1145,7 +1094,7 @@
         }
       }
     },
-    "/v1/flows": {
+    "/flows": {
       "post": {
         "tags": [
           "Sign-in"
@@ -1275,7 +1224,7 @@
         }
       }
     },
-    "/v1/flows/{id}": {
+    "/flows/{id}": {
       "get": {
         "tags": [
           "Sign-in"
@@ -1384,7 +1333,7 @@
         }
       }
     },
-    "/v1/flows/{id}/select-account": {
+    "/flows/{id}/select-account": {
       "post": {
         "tags": [
           "Sign-in"
@@ -1543,7 +1492,7 @@
             ]
           },
           "409": {
-            "description": "Conflict.\n\n- `invalid_step`: the flow is at another step (the message names the allowed ones)\n- `flow_completed`: the flow ended; `GET /v1/flows/{id}` returns its `redirect_to`\n- `flow_failed`: the flow ended; `GET /v1/flows/{id}` returns its `redirect_to`",
+            "description": "Conflict.\n\n- `invalid_step`: the flow is at another step (the message names the allowed ones)\n- `flow_completed`: the flow ended; `GET /flows/{id}` returns its `redirect_to`\n- `flow_failed`: the flow ended; `GET /flows/{id}` returns its `redirect_to`",
             "headers": {
               "X-Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -1613,7 +1562,7 @@
         }
       }
     },
-    "/v1/flows/{id}/continue": {
+    "/flows/{id}/continue": {
       "post": {
         "tags": [
           "Sign-in"
@@ -1720,7 +1669,7 @@
             ]
           },
           "409": {
-            "description": "Conflict.\n\n- `invalid_step`: the flow is at another step (the message names the allowed ones)\n- `flow_completed`: the flow ended; `GET /v1/flows/{id}` returns its `redirect_to`\n- `flow_failed`: the flow ended; `GET /v1/flows/{id}` returns its `redirect_to`",
+            "description": "Conflict.\n\n- `invalid_step`: the flow is at another step (the message names the allowed ones)\n- `flow_completed`: the flow ended; `GET /flows/{id}` returns its `redirect_to`\n- `flow_failed`: the flow ended; `GET /flows/{id}` returns its `redirect_to`",
             "headers": {
               "X-Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -1784,7 +1733,7 @@
         }
       }
     },
-    "/v1/flows/{id}/switch": {
+    "/flows/{id}/switch": {
       "post": {
         "tags": [
           "Sign-in"
@@ -1858,7 +1807,7 @@
             ]
           },
           "409": {
-            "description": "Conflict.\n\n- `flow_completed`: the flow ended; `GET /v1/flows/{id}` returns its `redirect_to`\n- `flow_failed`: the flow ended; `GET /v1/flows/{id}` returns its `redirect_to`",
+            "description": "Conflict.\n\n- `flow_completed`: the flow ended; `GET /flows/{id}` returns its `redirect_to`\n- `flow_failed`: the flow ended; `GET /flows/{id}` returns its `redirect_to`",
             "headers": {
               "X-Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -1875,7 +1824,7 @@
                 "example": {
                   "error": {
                     "code": "flow_completed",
-                    "message": "The flow ended; GET /v1/flows/{id} returns its redirect_to."
+                    "message": "The flow ended; GET /flows/{id} returns its redirect_to."
                   }
                 }
               }
@@ -1921,7 +1870,7 @@
         }
       }
     },
-    "/v1/flows/{id}/email": {
+    "/flows/{id}/email": {
       "post": {
         "tags": [
           "Sign-in"
@@ -2128,7 +2077,7 @@
         }
       }
     },
-    "/v1/flows/{id}/phone": {
+    "/flows/{id}/phone": {
       "post": {
         "tags": [
           "Sign-in"
@@ -2335,7 +2284,7 @@
         }
       }
     },
-    "/v1/flows/{id}/resend": {
+    "/flows/{id}/resend": {
       "post": {
         "tags": [
           "Sign-in"
@@ -2474,7 +2423,7 @@
         }
       }
     },
-    "/v1/flows/{id}/verify": {
+    "/flows/{id}/verify": {
       "post": {
         "tags": [
           "Sign-in"
@@ -2591,7 +2540,7 @@
             ]
           },
           "409": {
-            "description": "Conflict.\n\n- `code_already_used`: this code was already accepted\n- `invalid_step`: the flow is at another step (the message names the allowed ones)\n- `account_unavailable`: the address belongs to an account that can't sign in\n- `flow_changed`: the flow moved on in another tab while this request ran, or the app changed its flow and the details page is gone: `GET /v1/flows/{id}` shows where it is now",
+            "description": "Conflict.\n\n- `code_already_used`: this code was already accepted\n- `invalid_step`: the flow is at another step (the message names the allowed ones)\n- `account_unavailable`: the address belongs to an account that can't sign in\n- `flow_changed`: the flow moved on in another tab while this request ran, or the app changed its flow and the details page is gone: `GET /flows/{id}` shows where it is now",
             "headers": {
               "X-Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -2694,7 +2643,7 @@
         }
       }
     },
-    "/v1/flows/{id}/passkey/options": {
+    "/flows/{id}/passkey/options": {
       "post": {
         "tags": [
           "Sign-in"
@@ -2753,7 +2702,7 @@
         }
       }
     },
-    "/v1/flows/{id}/passkey": {
+    "/flows/{id}/passkey": {
       "post": {
         "tags": [
           "Sign-in"
@@ -2958,7 +2907,7 @@
         }
       }
     },
-    "/v1/flows/{id}/signup": {
+    "/flows/{id}/signup": {
       "post": {
         "tags": [
           "Sign-in"
@@ -3180,14 +3129,14 @@
         }
       }
     },
-    "/v1/flows/{id}/signup/photo": {
+    "/flows/{id}/signup/photo": {
       "post": {
         "tags": [
           "Sign-in"
         ],
         "operationId": "uploadFlowSignupPhoto",
         "summary": "Upload the sign-up photo",
-        "description": "The photo picked on the sign-up page, before the account exists. Same rules as `POST /v1/me/photo`; 20 per sign-up per hour. Replaces the sign-up's earlier upload.",
+        "description": "The photo picked on the sign-up page, before the account exists. Same rules as `POST /me/photo`; 20 per sign-up per hour. Replaces the sign-up's earlier upload.",
         "security": [
           {
             "flowCookie": [],
@@ -3385,7 +3334,7 @@
         }
       }
     },
-    "/v1/flows/{id}/details/add": {
+    "/flows/{id}/details/add": {
       "post": {
         "tags": [
           "Sign-in"
@@ -3602,7 +3551,7 @@
         }
       }
     },
-    "/v1/flows/{id}/details/verify": {
+    "/flows/{id}/details/verify": {
       "post": {
         "tags": [
           "Sign-in"
@@ -3690,7 +3639,7 @@
             ]
           },
           "409": {
-            "description": "Conflict.\n\n- `no_code_sent`: a resend (or a requirement verify) before any code was sent in this flow\n- `code_already_used`: this code was already accepted\n- `email_in_use`: the email is already primary or reserved elsewhere, or the phone belongs to another account\n- `phone_in_use`: the email is already primary or reserved elsewhere, or the phone belongs to another account\n- `flow_changed`: the flow moved on in another tab while this request ran, or the app changed its flow and the details page is gone: `GET /v1/flows/{id}` shows where it is now\n- `account_changed`: the browser is now signed in as a different account than the flow's",
+            "description": "Conflict.\n\n- `no_code_sent`: a resend (or a requirement verify) before any code was sent in this flow\n- `code_already_used`: this code was already accepted\n- `email_in_use`: the email is already primary or reserved elsewhere, or the phone belongs to another account\n- `phone_in_use`: the email is already primary or reserved elsewhere, or the phone belongs to another account\n- `flow_changed`: the flow moved on in another tab while this request ran, or the app changed its flow and the details page is gone: `GET /flows/{id}` shows where it is now\n- `account_changed`: the browser is now signed in as a different account than the flow's",
             "headers": {
               "X-Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -3795,7 +3744,7 @@
         }
       }
     },
-    "/v1/flows/{id}/details/continue": {
+    "/flows/{id}/details/continue": {
       "post": {
         "tags": [
           "Sign-in"
@@ -3883,7 +3832,7 @@
             ]
           },
           "409": {
-            "description": "Conflict.\n\n- `requirements_missing`: the app requires a detail the account lacks (`details.missing`); add it, then retry\n- `flow_changed`: the flow moved on in another tab while this request ran, or the app changed its flow and the details page is gone: `GET /v1/flows/{id}` shows where it is now\n- `account_changed`: the browser is now signed in as a different account than the flow's",
+            "description": "Conflict.\n\n- `requirements_missing`: the app requires a detail the account lacks (`details.missing`); add it, then retry\n- `flow_changed`: the flow moved on in another tab while this request ran, or the app changed its flow and the details page is gone: `GET /flows/{id}` shows where it is now\n- `account_changed`: the browser is now signed in as a different account than the flow's",
             "headers": {
               "X-Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -3958,7 +3907,7 @@
         }
       }
     },
-    "/v1/flows/{id}/details/back": {
+    "/flows/{id}/details/back": {
       "post": {
         "tags": [
           "Sign-in"
@@ -4099,7 +4048,7 @@
         }
       }
     },
-    "/v1/flows/{id}/review": {
+    "/flows/{id}/review": {
       "post": {
         "tags": [
           "Sign-in"
@@ -4257,7 +4206,7 @@
         }
       }
     },
-    "/v1/flows/{id}/oauth/{provider}": {
+    "/flows/{id}/oauth/{provider}": {
       "post": {
         "tags": [
           "Sign-in"
@@ -4422,14 +4371,14 @@
         }
       }
     },
-    "/v1/oauth/callback/{provider}": {
+    "/oauth/callback/{provider}": {
       "get": {
         "tags": [
           "Sign-in"
         ],
         "operationId": "providerCallback",
         "summary": "Google or Apple returns here",
-        "description": "Where Google and Apple send the browser back (register this URL with the provider when you bring your own credentials). Verifies the provider's answer and redirects to the flow's page; the next `GET /v1/flows/{id}` claims the outcome. Failures land on the flow as `error.code`.",
+        "description": "Where Google and Apple send the browser back (register this URL with the provider when you bring your own credentials). Verifies the provider's answer and redirects to the flow's page; the next `GET /flows/{id}` claims the outcome. Failures land on the flow as `error.code`.",
         "security": [
           {
             "flowCookie": []
@@ -4617,7 +4566,7 @@
         ],
         "operationId": "providerCallbackPost",
         "summary": "Apple's form_post returns here",
-        "description": "Apple's `form_post` is a cross-site POST without cookies, so it is answered 303 to `GET /v1/oauth/callback/apple?ticket=...`, a same-site request that carries the binding cookie.",
+        "description": "Apple's `form_post` is a cross-site POST without cookies, so it is answered 303 to `GET /oauth/callback/apple?ticket=...`, a same-site request that carries the binding cookie.",
         "security": [
           {
             "flowCookie": []
@@ -4660,7 +4609,7 @@
         },
         "responses": {
           "303": {
-            "description": "To `GET /v1/oauth/callback/{provider}?ticket=...`.",
+            "description": "To `GET /oauth/callback/{provider}?ticket=...`.",
             "headers": {
               "X-Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -4782,7 +4731,7 @@
         }
       }
     },
-    "/v1/me/identities/{provider}": {
+    "/me/identities/{provider}": {
       "post": {
         "tags": [
           "Sign-in"
@@ -4945,14 +4894,14 @@
         }
       }
     },
-    "/v1/session": {
+    "/session": {
       "get": {
         "tags": [
           "Sign-in"
         ],
         "operationId": "getSession",
         "summary": "This browser's session",
-        "description": "The browser's signed-in account and its session. Cookie only: with a token, use GET /v1/me.",
+        "description": "The browser's signed-in account and its session. Cookie only: with a token, use GET /me.",
         "security": [
           {
             "sessionCookie": []
@@ -4997,7 +4946,7 @@
         }
       }
     },
-    "/v1/session/signout": {
+    "/session/signout": {
       "post": {
         "tags": [
           "Sign-in"
@@ -5051,7 +5000,7 @@
         }
       }
     },
-    "/v1/device/{user_code}": {
+    "/device/{user_code}": {
       "get": {
         "tags": [
           "Sign-in"
@@ -5169,7 +5118,7 @@
         }
       }
     },
-    "/v1/device/{user_code}/approve": {
+    "/device/{user_code}/approve": {
       "post": {
         "tags": [
           "Sign-in"
@@ -5336,7 +5285,7 @@
         }
       }
     },
-    "/v1/device/{user_code}/deny": {
+    "/device/{user_code}/deny": {
       "post": {
         "tags": [
           "Sign-in"
@@ -5471,7 +5420,7 @@
         }
       }
     },
-    "/v1/cli/login/start": {
+    "/cli/login/start": {
       "post": {
         "tags": [
           "Sign-in"
@@ -5616,7 +5565,7 @@
         }
       }
     },
-    "/v1/cli/login/verify": {
+    "/cli/login/verify": {
       "post": {
         "tags": [
           "Sign-in"
@@ -5789,7 +5738,7 @@
         }
       }
     },
-    "/v1/interface-auth/{id}/info": {
+    "/interface-auth/{id}/info": {
       "get": {
         "tags": [
           "Sign-in"
@@ -5922,14 +5871,14 @@
         }
       }
     },
-    "/v1/interface-auth/flows": {
+    "/interface-auth/flows": {
       "post": {
         "tags": [
           "Sign-in"
         ],
         "operationId": "startInterfaceAuth",
         "summary": "Start an Interface sign-in for the browser's account",
-        "description": "The account site's browser session only. Checks the Interface's registered `redirect_uri`, `state` and S256 PKCE challenge, then lists each app the Interface signs into with the details it shares. An Interface with sign-in settings of its own first needs its Accounts sign-in pages: send their grant as `signin_proof` (the same proof answers the same sign-in again). The sign-in lasts 10 minutes; approve or deny it with `POST /v1/interface-auth/flows/{flow}/decision`.",
+        "description": "The account site's browser session only. Checks the Interface's registered `redirect_uri`, `state` and S256 PKCE challenge, then lists each app the Interface signs into with the details it shares. An Interface with sign-in settings of its own first needs its Accounts sign-in pages: send their grant as `signin_proof` (the same proof answers the same sign-in again). The sign-in lasts 10 minutes; approve or deny it with `POST /interface-auth/flows/{flow}/decision`.",
         "security": [
           {
             "sessionCookie": []
@@ -6218,7 +6167,7 @@
         }
       }
     },
-    "/v1/interface-auth/flows/{flow}/decision": {
+    "/interface-auth/flows/{flow}/decision": {
       "post": {
         "tags": [
           "Sign-in"
@@ -6470,7 +6419,7 @@
         }
       }
     },
-    "/v1/interface-auth/token": {
+    "/interface-auth/token": {
       "post": {
         "tags": [
           "Sign-in"
@@ -6847,7 +6796,7 @@
         }
       }
     },
-    "/v1/interface-auth/revoke": {
+    "/interface-auth/revoke": {
       "post": {
         "tags": [
           "Sign-in"
@@ -7019,7 +6968,7 @@
         }
       }
     },
-    "/v1/interface-auth/introspect": {
+    "/interface-auth/introspect": {
       "post": {
         "tags": [
           "Sign-in"
@@ -7196,14 +7145,14 @@
         }
       }
     },
-    "/v1/verified-interface-auth/start": {
+    "/verified-interface-auth/start": {
       "post": {
         "tags": [
           "Sign-in"
         ],
         "operationId": "startVerifiedInterfaceAuth",
         "summary": "Start a self-hosted sign-in for a verified Interface",
-        "description": "Called by a verified or trusted Interface's backend, never a browser (no `Origin`, no CORS), with `Authorization: Bearer <interface secret>`; `interface_origin` must be one of its registered origins. Starts an Accounts sign-in for the Interface, whose cookies Accounts keeps, and answers `capability` (`sivf_...`, valid 10 minutes) for `POST /v1/verified-interface-auth/action` with the first page (`flow`; its `redirect_to` is always null). `redirect_uri`, `state` and the S256 PKCE challenge are those of the Interface's own sign-in. Counts toward the sign-ins started from the backend's network.",
+        "description": "Called by a verified or trusted Interface's backend, never a browser (no `Origin`, no CORS), with `Authorization: Bearer <interface secret>`; `interface_origin` must be one of its registered origins. Starts an Accounts sign-in for the Interface, whose cookies Accounts keeps, and answers `capability` (`sivf_...`, valid 10 minutes) for `POST /verified-interface-auth/action` with the first page (`flow`; its `redirect_to` is always null). `redirect_uri`, `state` and the S256 PKCE challenge are those of the Interface's own sign-in. Counts toward the sign-ins started from the backend's network.",
         "security": [],
         "parameters": [
           {
@@ -7449,14 +7398,14 @@
         }
       }
     },
-    "/v1/verified-interface-auth/action": {
+    "/verified-interface-auth/action": {
       "post": {
         "tags": [
           "Sign-in"
         ],
         "operationId": "actOnVerifiedInterfaceAuth",
         "summary": "Drive a self-hosted sign-in",
-        "description": "Called by the Interface's backend with the credentials of `POST /v1/verified-interface-auth/start` and its `capability`. A page `action` runs that sign-in page with `payload` as its body and answers `flow` (its `redirect_to` is always null; `outcome: denied` when the sign-in ended with `access_denied`): `get` (`GET /v1/flows/{id}`), `email`, `phone`, `resend`, `verify`, `signup`, `select_account`, `details_add`, `details_verify`, `details_continue`, `details_back` and `signin_review` (`POST /v1/flows/{id}/review`). Page actions also answer their page's errors. Once the account finished the pages, `review` answers `review` (the answer of `POST /v1/interface-auth/flows`), and `decision` (payload: the body of `POST /v1/interface-auth/flows/{flow}/decision`) answers its `redirect_to` and ends the verified browser session. The same decision payload answers the same result again.",
+        "description": "Called by the Interface's backend with the credentials of `POST /verified-interface-auth/start` and its `capability`. A page `action` runs that sign-in page with `payload` as its body and answers `flow` (its `redirect_to` is always null; `outcome: denied` when the sign-in ended with `access_denied`): `get` (`GET /flows/{id}`), `email`, `phone`, `resend`, `verify`, `signup`, `select_account`, `details_add`, `details_verify`, `details_continue`, `details_back` and `signin_review` (`POST /flows/{id}/review`). Page actions also answer their page's errors. Once the account finished the pages, `review` answers `review` (the answer of `POST /interface-auth/flows`), and `decision` (payload: the body of `POST /interface-auth/flows/{flow}/decision`) answers its `redirect_to` and ends the verified browser session. The same decision payload answers the same result again.",
         "security": [],
         "parameters": [
           {
@@ -7840,7 +7789,7 @@
         }
       }
     },
-    "/v1/work-invitations/{ticket}": {
+    "/work-invitations/{ticket}": {
       "get": {
         "tags": [
           "Sign-in"
@@ -7980,14 +7929,14 @@
         }
       }
     },
-    "/v1/work-invitations/{ticket}/email-code": {
+    "/work-invitations/{ticket}/email-code": {
       "post": {
         "tags": [
           "Sign-in"
         ],
         "operationId": "sendWorkInvitationCode",
         "summary": "Send a code to the invited email",
-        "description": "No credentials. For an invitation to an email that has no account: sends a 6-digit code to it, to verify with `POST /v1/work-invitations/{ticket}/verify`. No body. Sends are limited per address and per network.",
+        "description": "No credentials. For an invitation to an email that has no account: sends a 6-digit code to it, to verify with `POST /work-invitations/{ticket}/verify`. No body. Sends are limited per address and per network.",
         "security": [],
         "parameters": [
           {
@@ -8137,14 +8086,14 @@
         }
       }
     },
-    "/v1/work-invitations/{ticket}/verify": {
+    "/work-invitations/{ticket}/verify": {
       "post": {
         "tags": [
           "Sign-in"
         ],
         "operationId": "verifyWorkInvitationEmail",
         "summary": "Prove the invited email and set the work profile",
-        "description": "No credentials. Checks the code from `POST /v1/work-invitations/{ticket}/email-code` and keeps the work account's profile. Answers `invitation_proof` (`sawp_...`, valid 15 minutes), which Silicon Organizations sends when it creates the work account. No personal account is created.",
+        "description": "No credentials. Checks the code from `POST /work-invitations/{ticket}/email-code` and keeps the work account's profile. Answers `invitation_proof` (`sawp_...`, valid 15 minutes), which Silicon Organizations sends when it creates the work account. No personal account is created.",
         "security": [],
         "parameters": [
           {
@@ -8396,7 +8345,7 @@
         }
       }
     },
-    "/v1/ids/available": {
+    "/ids/available": {
       "get": {
         "tags": [
           "Accounts"
@@ -8524,7 +8473,7 @@
         }
       }
     },
-    "/v1/accounts/{uuid}": {
+    "/accounts/{uuid}": {
       "get": {
         "tags": [
           "Accounts"
@@ -8548,7 +8497,7 @@
             "name": "uuid",
             "in": "path",
             "required": true,
-            "description": "The account's uuid (case-sensitive). To look up a c:id or si:id, use /v1/accounts/by-id/{id}.",
+            "description": "The account's uuid (case-sensitive). To look up a c:id or si:id, use /accounts/by-id/{id}.",
             "schema": {
               "$ref": "#/components/schemas/AccountUuid"
             }
@@ -8584,7 +8533,7 @@
             }
           },
           "400": {
-            "description": "Bad request.\n\n- `invalid_uuid`: not a uuid (an id was given: use `/v1/accounts/by-id/{id}`)\n- `unsupported_version`: the `Accounts-Version` header names a version this server doesn't serve; `details.supported` lists the versions it does",
+            "description": "Bad request.\n\n- `invalid_uuid`: not a uuid (an id was given: use `/accounts/by-id/{id}`)\n- `unsupported_version`: the `Accounts-Version` header names a version this server doesn't serve; `details.supported` lists the versions it does",
             "headers": {
               "X-Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -8601,7 +8550,7 @@
                 "example": {
                   "error": {
                     "code": "invalid_uuid",
-                    "message": "Not a uuid (an id was given: use /v1/accounts/by-id/{id})."
+                    "message": "Not a uuid (an id was given: use /accounts/by-id/{id})."
                   }
                 }
               }
@@ -8654,7 +8603,7 @@
         }
       }
     },
-    "/v1/accounts/by-id/{id}": {
+    "/accounts/by-id/{id}": {
       "get": {
         "tags": [
           "Accounts"
@@ -8784,7 +8733,7 @@
         }
       }
     },
-    "/v1/accounts/{uuid}/silicons": {
+    "/accounts/{uuid}/silicons": {
       "get": {
         "tags": [
           "Accounts"
@@ -8987,7 +8936,7 @@
         }
       }
     },
-    "/v1/me": {
+    "/me": {
       "get": {
         "tags": [
           "Accounts"
@@ -9297,7 +9246,7 @@
         }
       }
     },
-    "/v1/me/id": {
+    "/me/id": {
       "post": {
         "tags": [
           "Accounts"
@@ -9444,7 +9393,7 @@
         }
       }
     },
-    "/v1/me/photo": {
+    "/me/photo": {
       "post": {
         "tags": [
           "Accounts"
@@ -9661,7 +9610,7 @@
         }
       }
     },
-    "/v1/photos/{id}": {
+    "/photos/{id}": {
       "get": {
         "tags": [
           "Accounts"
@@ -9794,7 +9743,7 @@
         }
       }
     },
-    "/v1/me/emails": {
+    "/me/emails": {
       "get": {
         "tags": [
           "Accounts"
@@ -9872,7 +9821,7 @@
         ],
         "operationId": "addMyEmail",
         "summary": "Add an email address",
-        "description": "Sends a 6-digit code; verify it with `POST /v1/me/emails/verify`. Every attempt counts before any refusal (20 per account and 30 per IP per 10 minutes), so the endpoint can't test which addresses have accounts.",
+        "description": "Sends a 6-digit code; verify it with `POST /me/emails/verify`. Every attempt counts before any refusal (20 per account and 30 per IP per 10 minutes), so the endpoint can't test which addresses have accounts.",
         "security": [
           {
             "bearerAuth": []
@@ -10005,7 +9954,7 @@
         }
       }
     },
-    "/v1/me/emails/verify": {
+    "/me/emails/verify": {
       "post": {
         "tags": [
           "Accounts"
@@ -10217,7 +10166,7 @@
         }
       }
     },
-    "/v1/me/emails/{email}/primary": {
+    "/me/emails/{email}/primary": {
       "post": {
         "tags": [
           "Accounts"
@@ -10374,7 +10323,7 @@
         }
       }
     },
-    "/v1/me/emails/{email}": {
+    "/me/emails/{email}": {
       "delete": {
         "tags": [
           "Accounts"
@@ -10531,7 +10480,7 @@
         }
       }
     },
-    "/v1/me/phones": {
+    "/me/phones": {
       "get": {
         "tags": [
           "Accounts"
@@ -10609,7 +10558,7 @@
         ],
         "operationId": "addMyPhone",
         "summary": "Add a phone number",
-        "description": "Sends a 6-digit code by text message; verify it with `POST /v1/me/phones/verify`. Same limits as emails.",
+        "description": "Sends a 6-digit code by text message; verify it with `POST /me/phones/verify`. Same limits as emails.",
         "security": [
           {
             "bearerAuth": []
@@ -10743,7 +10692,7 @@
         }
       }
     },
-    "/v1/me/phones/verify": {
+    "/me/phones/verify": {
       "post": {
         "tags": [
           "Accounts"
@@ -10955,7 +10904,7 @@
         }
       }
     },
-    "/v1/me/phones/{phone}/primary": {
+    "/me/phones/{phone}/primary": {
       "post": {
         "tags": [
           "Accounts"
@@ -11112,7 +11061,7 @@
         }
       }
     },
-    "/v1/me/phones/{phone}": {
+    "/me/phones/{phone}": {
       "delete": {
         "tags": [
           "Accounts"
@@ -11269,14 +11218,14 @@
         }
       }
     },
-    "/v1/me/identities": {
+    "/me/identities": {
       "get": {
         "tags": [
           "Accounts"
         ],
         "operationId": "listMyIdentities",
         "summary": "Your linked Google and Apple accounts",
-        "description": "The Google and Apple accounts linked to your account. Linking happens in the browser, with POST /v1/me/identities/{provider}.",
+        "description": "The Google and Apple accounts linked to your account. Linking happens in the browser, with POST /me/identities/{provider}.",
         "security": [
           {
             "bearerAuth": []
@@ -11342,7 +11291,7 @@
         }
       }
     },
-    "/v1/me/identities/{provider}/{subject}": {
+    "/me/identities/{provider}/{subject}": {
       "delete": {
         "tags": [
           "Accounts"
@@ -11366,7 +11315,7 @@
             "name": "subject",
             "in": "path",
             "required": true,
-            "description": "The provider's account id, as `GET /v1/me/identities` lists it.",
+            "description": "The provider's account id, as `GET /me/identities` lists it.",
             "schema": {
               "type": "string"
             }
@@ -11484,14 +11433,14 @@
         }
       }
     },
-    "/v1/me/passkeys": {
+    "/me/passkeys": {
       "get": {
         "tags": [
           "Accounts"
         ],
         "operationId": "listMyPasskeys",
         "summary": "Your passkeys",
-        "description": "The passkeys you added to sign in with, oldest first. Adding one happens in the browser, with POST /v1/me/passkeys/options and POST /v1/me/passkeys.",
+        "description": "The passkeys you added to sign in with, oldest first. Adding one happens in the browser, with POST /me/passkeys/options and POST /me/passkeys.",
         "security": [
           {
             "bearerAuth": []
@@ -11562,7 +11511,7 @@
         ],
         "operationId": "addPasskey",
         "summary": "Add a passkey",
-        "description": "Finishes adding a passkey: send what `navigator.credentials.create()` returned for the options of POST /v1/me/passkeys/options (`PublicKeyCredential.toJSON()`), and optionally a name (up to 64 characters; default `Passkey`). The account site's session only, signed in within the last 30 minutes.\n\n- `passkey_invalid` (400): the credential couldn't be checked (another origin, another challenge, a key we don't accept)\n- `passkey_registration_expired` (409): no open registration (more than five minutes, already used, or replaced by a newer one)\n- `passkey_in_use` (409): the passkey is already on an account\n- `reauthentication_required` (403), `browser_session_required` (400)",
+        "description": "Finishes adding a passkey: send what `navigator.credentials.create()` returned for the options of POST /me/passkeys/options (`PublicKeyCredential.toJSON()`), and optionally a name (up to 64 characters; default `Passkey`). The account site's session only, signed in within the last 30 minutes.\n\n- `passkey_invalid` (400): the credential couldn't be checked (another origin, another challenge, a key we don't accept)\n- `passkey_registration_expired` (409): no open registration (more than five minutes, already used, or replaced by a newer one)\n- `passkey_in_use` (409): the passkey is already on an account\n- `reauthentication_required` (403), `browser_session_required` (400)",
         "security": [
           {
             "sessionCookie": []
@@ -11639,7 +11588,7 @@
         }
       }
     },
-    "/v1/me/passkeys/options": {
+    "/me/passkeys/options": {
       "post": {
         "tags": [
           "Accounts"
@@ -11701,7 +11650,7 @@
         }
       }
     },
-    "/v1/me/passkeys/{id}": {
+    "/me/passkeys/{id}": {
       "patch": {
         "tags": [
           "Accounts"
@@ -11721,7 +11670,7 @@
             "name": "id",
             "in": "path",
             "required": true,
-            "description": "The passkey's id, as `GET /v1/me/passkeys` lists it.",
+            "description": "The passkey's id, as `GET /me/passkeys` lists it.",
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -11813,7 +11762,7 @@
             "name": "id",
             "in": "path",
             "required": true,
-            "description": "The passkey's id, as `GET /v1/me/passkeys` lists it.",
+            "description": "The passkey's id, as `GET /me/passkeys` lists it.",
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -11859,7 +11808,7 @@
         }
       }
     },
-    "/v1/me/apps": {
+    "/me/apps": {
       "get": {
         "tags": [
           "Accounts"
@@ -11949,7 +11898,7 @@
         }
       }
     },
-    "/v1/me/apps/{app_id}": {
+    "/me/apps/{app_id}": {
       "delete": {
         "tags": [
           "Accounts"
@@ -12055,7 +12004,7 @@
         }
       }
     },
-    "/v1/me/sessions": {
+    "/me/sessions": {
       "get": {
         "tags": [
           "Accounts"
@@ -12131,14 +12080,14 @@
         }
       }
     },
-    "/v1/me/sessions/{id}": {
+    "/me/sessions/{id}": {
       "delete": {
         "tags": [
           "Accounts"
         ],
         "operationId": "revokeMySession",
         "summary": "Sign a session out",
-        "description": "That browser, CLI or developer-platform sign-in ends at once. An app's sign-in is removed with `DELETE /v1/me/apps/{app_id}` instead.",
+        "description": "That browser, CLI or developer-platform sign-in ends at once. An app's sign-in is removed with `DELETE /me/apps/{app_id}` instead.",
         "security": [
           {
             "bearerAuth": []
@@ -12152,7 +12101,7 @@
             "name": "id",
             "in": "path",
             "required": true,
-            "description": "The session's id, as `GET /v1/me/sessions` lists it.",
+            "description": "The session's id, as `GET /me/sessions` lists it.",
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -12184,7 +12133,7 @@
             "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "Not found.\n\n- `session_not_found`: not a session of yours (an app's sign-in is removed with `DELETE /v1/me/apps/{app_id}`)",
+            "description": "Not found.\n\n- `session_not_found`: not a session of yours (an app's sign-in is removed with `DELETE /me/apps/{app_id}`)",
             "headers": {
               "X-Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -12201,7 +12150,7 @@
                 "example": {
                   "error": {
                     "code": "session_not_found",
-                    "message": "Not a session of yours (an app's sign-in is removed with DELETE /v1/me/apps/{app_id})."
+                    "message": "Not a session of yours (an app's sign-in is removed with DELETE /me/apps/{app_id})."
                   }
                 }
               }
@@ -12219,7 +12168,7 @@
         }
       }
     },
-    "/v1/me/interface-sessions": {
+    "/me/interface-sessions": {
       "get": {
         "tags": [
           "Accounts"
@@ -12327,7 +12276,7 @@
         }
       }
     },
-    "/v1/me/interface-sessions/{session}": {
+    "/me/interface-sessions/{session}": {
       "delete": {
         "tags": [
           "Accounts"
@@ -12348,7 +12297,7 @@
             "name": "session",
             "in": "path",
             "required": true,
-            "description": "The session's `session_id`, as `GET /v1/me/interface-sessions` lists it.",
+            "description": "The session's `session_id`, as `GET /me/interface-sessions` lists it.",
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -12457,7 +12406,7 @@
         }
       }
     },
-    "/v1/me/interfaces/{id}": {
+    "/me/interfaces/{id}": {
       "delete": {
         "tags": [
           "Accounts"
@@ -12556,7 +12505,7 @@
         }
       }
     },
-    "/v1/me/history": {
+    "/me/history": {
       "get": {
         "tags": [
           "Accounts"
@@ -12676,7 +12625,7 @@
         }
       }
     },
-    "/v1/me/linked-accounts": {
+    "/me/linked-accounts": {
       "get": {
         "tags": [
           "Accounts"
@@ -12808,14 +12757,14 @@
         }
       }
     },
-    "/v1/me/linked-accounts/requests": {
+    "/me/linked-accounts/requests": {
       "get": {
         "tags": [
           "Accounts"
         ],
         "operationId": "listMyLinkRequests",
         "summary": "Link requests waiting for you",
-        "description": "Pending requests from organization Silicons to link with a personal Silicon that you are, or that you are custodian of, soonest to expire first. Answer them with `POST /v1/me/linked-accounts/requests/{id}/{action}`. Not paginated.",
+        "description": "Pending requests from organization Silicons to link with a personal Silicon that you are, or that you are custodian of, soonest to expire first. Answer them with `POST /me/linked-accounts/requests/{id}/{action}`. Not paginated.",
         "security": [
           {
             "bearerAuth": []
@@ -12961,7 +12910,7 @@
         }
       }
     },
-    "/v1/me/linked-accounts/requests/{id}/{action}": {
+    "/me/linked-accounts/requests/{id}/{action}": {
       "post": {
         "tags": [
           "Accounts"
@@ -13162,7 +13111,7 @@
         }
       }
     },
-    "/v1/me/linked-accounts/link": {
+    "/me/linked-accounts/link": {
       "post": {
         "tags": [
           "Accounts"
@@ -13424,14 +13373,14 @@
         }
       }
     },
-    "/v1/me/linked-accounts/link/start": {
+    "/me/linked-accounts/link/start": {
       "post": {
         "tags": [
           "Accounts"
         ],
         "operationId": "startAccountLink",
         "summary": "Start linking another account",
-        "description": "Creates a link request, valid 15 minutes and bound to this browser session, and answers `authorize_url`: the sign-in page (`prompt=login`) where the other account signs in. Then confirm with `POST /v1/me/linked-accounts/link/complete`, which needs the browser session that started it. No body.",
+        "description": "Creates a link request, valid 15 minutes and bound to this browser session, and answers `authorize_url`: the sign-in page (`prompt=login`) where the other account signs in. Then confirm with `POST /me/linked-accounts/link/complete`, which needs the browser session that started it. No body.",
         "security": [
           {
             "bearerAuth": []
@@ -13520,7 +13469,7 @@
         }
       }
     },
-    "/v1/me/linked-accounts/link/complete": {
+    "/me/linked-accounts/link/complete": {
       "post": {
         "tags": [
           "Accounts"
@@ -13553,7 +13502,7 @@
                 "properties": {
                   "link_id": {
                     "type": "string",
-                    "description": "From `POST /v1/me/linked-accounts/link/start`.",
+                    "description": "From `POST /me/linked-accounts/link/start`.",
                     "format": "uuid"
                   }
                 }
@@ -13811,7 +13760,7 @@
         }
       }
     },
-    "/v1/me/linked-accounts/switch": {
+    "/me/linked-accounts/switch": {
       "post": {
         "tags": [
           "Accounts"
@@ -13996,14 +13945,14 @@
         }
       }
     },
-    "/v1/me/personal-account": {
+    "/me/personal-account": {
       "post": {
         "tags": [
           "Accounts"
         ],
         "operationId": "createPersonalAccount",
         "summary": "Create a personal account for your work account",
-        "description": "For a work Carbon whose linked accounts have no personal account: creates an active personal Carbon with the id `id`, `display_name` (default yours) and your date of birth and timezone, and links it. Switch to it with `POST /v1/me/linked-accounts/switch`. With `Idempotency-Key`, a retry answers the first result for 7 days.",
+        "description": "For a work Carbon whose linked accounts have no personal account: creates an active personal Carbon with the id `id`, `display_name` (default yours) and your date of birth and timezone, and links it. Switch to it with `POST /me/linked-accounts/switch`. With `Idempotency-Key`, a retry answers the first result for 7 days.",
         "security": [
           {
             "bearerAuth": []
@@ -14187,7 +14136,7 @@
         }
       }
     },
-    "/v1/silicons": {
+    "/silicons": {
       "post": {
         "tags": [
           "Silicons"
@@ -14348,7 +14297,7 @@
         }
       }
     },
-    "/v1/silicons/requests/{id}": {
+    "/silicons/requests/{id}": {
       "get": {
         "tags": [
           "Silicons"
@@ -14437,7 +14386,7 @@
         }
       }
     },
-    "/v1/silicons/login": {
+    "/silicons/login": {
       "post": {
         "tags": [
           "Silicons"
@@ -14595,7 +14544,7 @@
         }
       }
     },
-    "/v1/silicons/{id}/keys": {
+    "/silicons/{id}/keys": {
       "get": {
         "tags": [
           "Silicons"
@@ -14706,7 +14655,7 @@
         ],
         "operationId": "addSiliconKey",
         "summary": "Register a key for a Silicon",
-        "description": "For the Silicon itself or its custodian. The Silicon then signs in with `POST /v1/silicons/login` `{\"assertion\"}` instead of its STK. At most 10 live keys.",
+        "description": "For the Silicon itself or its custodian. The Silicon then signs in with `POST /silicons/login` `{\"assertion\"}` instead of its STK. At most 10 live keys.",
         "security": [
           {
             "bearerAuth": []
@@ -14892,7 +14841,7 @@
         }
       }
     },
-    "/v1/silicons/{id}/keys/{key_id}": {
+    "/silicons/{id}/keys/{key_id}": {
       "delete": {
         "tags": [
           "Silicons"
@@ -14990,7 +14939,7 @@
         }
       }
     },
-    "/v1/federation/providers": {
+    "/federation/providers": {
       "get": {
         "tags": [
           "Silicons"
@@ -15035,7 +14984,7 @@
         }
       }
     },
-    "/v1/silicons/{id}/federations": {
+    "/silicons/{id}/federations": {
       "get": {
         "tags": [
           "Silicons"
@@ -15146,7 +15095,7 @@
         ],
         "operationId": "addSiliconFederation",
         "summary": "Trust outside OIDC tokens for a Silicon",
-        "description": "For the Silicon itself or its custodian (workload identity federation, like trusted publishers). Tokens from `issuer`, carrying `audience` (default: this service's public URL), whose claims equal every condition exactly sign the Silicon in at `POST /v1/oauth/token` with `grant_type=urn:ietf:params:oauth:grant-type:token-exchange`. At least one condition is required, so a whole issuer is never trusted; for GitHub Actions (`https://token.actions.githubusercontent.com`) and GitLab.com (`https://gitlab.com`) one must name the repository, the project or their owner. The same holds for every identity provider known by name (`GET /v1/federation/providers`): a Microsoft Entra trust must pin the agent identity or application (`oid`, `sub`, `azp` or `appid`), name the tenant by its ID and carry the API app registration's audience; an Okta trust must name a custom authorization server (`/oauth2/{id}`) and pin the client (`cid` or `sub`); a Google trust must pin the service account (`sub` or `email`) and an AWS trust the IAM role (`sub`). The issuer must serve OIDC discovery over https from a public address (it is fetched now). A session that itself came from an outside token can't add a trust. At most 20 live trusts. The Silicon's webhook and stream get `silicon.federation.added`.",
+        "description": "For the Silicon itself or its custodian (workload identity federation, like trusted publishers). Tokens from `issuer`, carrying `audience` (default: this service's public URL), whose claims equal every condition exactly sign the Silicon in at `POST /oauth/token` with `grant_type=urn:ietf:params:oauth:grant-type:token-exchange`. At least one condition is required, so a whole issuer is never trusted; for GitHub Actions (`https://token.actions.githubusercontent.com`) and GitLab.com (`https://gitlab.com`) one must name the repository, the project or their owner. The same holds for every identity provider known by name (`GET /federation/providers`): a Microsoft Entra trust must pin the agent identity or application (`oid`, `sub`, `azp` or `appid`), name the tenant by its ID and carry the API app registration's audience; an Okta trust must name a custom authorization server (`/oauth2/{id}`) and pin the client (`cid` or `sub`); a Google trust must pin the service account (`sub` or `email`) and an AWS trust the IAM role (`sub`). The issuer must serve OIDC discovery over https from a public address (it is fetched now). A session that itself came from an outside token can't add a trust. At most 20 live trusts. The Silicon's webhook and stream get `silicon.federation.added`.",
         "security": [
           {
             "bearerAuth": []
@@ -15328,7 +15277,7 @@
         }
       }
     },
-    "/v1/silicons/{id}/federations/{federation_id}": {
+    "/silicons/{id}/federations/{federation_id}": {
       "delete": {
         "tags": [
           "Silicons"
@@ -15426,7 +15375,7 @@
         }
       }
     },
-    "/v1/silicons/{id}/identity-audiences": {
+    "/silicons/{id}/identity-audiences": {
       "get": {
         "tags": [
           "Silicons"
@@ -15650,14 +15599,14 @@
         }
       }
     },
-    "/v1/me/short-lived-tokens": {
+    "/me/short-lived-tokens": {
       "post": {
         "tags": [
           "Silicons"
         ],
         "operationId": "createShortLivedToken",
         "summary": "A short-lived token for an app",
-        "description": "How a Silicon (or a Carbon) signs into an app without its sign-in page: hand the `slt` to the app, which redeems it at `POST /v1/oauth/token`. Single use, 120 seconds, only at that app. A token minted by a sign-in from a trusted outside token (a CI job) carries that sign-in's end and trust: the app sign-in it starts ends no later than the CI sign-in, and removing the trust ends it.",
+        "description": "How a Silicon (or a Carbon) signs into an app without its sign-in page: hand the `slt` to the app, which redeems it at `POST /oauth/token`. Single use, 120 seconds, only at that app. A token minted by a sign-in from a trusted outside token (a CI job) carries that sign-in's end and trust: the app sign-in it starts ends no later than the CI sign-in, and removing the trust ends it.",
         "security": [
           {
             "bearerAuth": []
@@ -15836,7 +15785,7 @@
         }
       }
     },
-    "/v1/me/identity-tokens": {
+    "/me/identity-tokens": {
       "post": {
         "tags": [
           "Silicons"
@@ -15940,7 +15889,7 @@
         }
       }
     },
-    "/v1/me/silicons": {
+    "/me/silicons": {
       "get": {
         "tags": [
           "Silicons"
@@ -16161,7 +16110,7 @@
         }
       }
     },
-    "/v1/me/silicons/{uuid}": {
+    "/me/silicons/{uuid}": {
       "get": {
         "tags": [
           "Silicons"
@@ -16497,14 +16446,14 @@
         }
       }
     },
-    "/v1/me/silicons/{uuid}/id": {
+    "/me/silicons/{uuid}/id": {
       "post": {
         "tags": [
           "Silicons"
         ],
         "operationId": "changeSiliconId",
         "summary": "Change a Silicon's id",
-        "description": "Same rules as `POST /v1/me/id`: the old id is reserved for the Silicon for 10 days, at most 5 changes per 24 hours.",
+        "description": "Same rules as `POST /me/id`: the old id is reserved for the Silicon for 10 days, at most 5 changes per 24 hours.",
         "security": [
           {
             "bearerAuth": []
@@ -16665,14 +16614,14 @@
         }
       }
     },
-    "/v1/me/silicons/{uuid}/photo": {
+    "/me/silicons/{uuid}/photo": {
       "post": {
         "tags": [
           "Silicons"
         ],
         "operationId": "uploadSiliconPhoto",
         "summary": "Upload a Silicon's photo",
-        "description": "Same rules as POST /v1/me/photo: PNG, JPEG, WebP or GIF, at most 2 MB, 20 uploads per hour.",
+        "description": "Same rules as POST /me/photo: PNG, JPEG, WebP or GIF, at most 2 MB, 20 uploads per hour.",
         "security": [
           {
             "bearerAuth": []
@@ -16856,7 +16805,7 @@
         }
       }
     },
-    "/v1/me/silicons/{uuid}/stk": {
+    "/me/silicons/{uuid}/stk": {
       "post": {
         "tags": [
           "Silicons"
@@ -16969,7 +16918,7 @@
         }
       }
     },
-    "/v1/me/silicons/{uuid}/transfer": {
+    "/me/silicons/{uuid}/transfer": {
       "post": {
         "tags": [
           "Silicons"
@@ -17212,7 +17161,7 @@
         }
       }
     },
-    "/v1/me/silicons/{uuid}/apps": {
+    "/me/silicons/{uuid}/apps": {
       "get": {
         "tags": [
           "Silicons"
@@ -17330,7 +17279,7 @@
         }
       }
     },
-    "/v1/me/silicons/{uuid}/apps/{app_id}": {
+    "/me/silicons/{uuid}/apps/{app_id}": {
       "delete": {
         "tags": [
           "Silicons"
@@ -17440,7 +17389,7 @@
         }
       }
     },
-    "/v1/me/silicons/{uuid}/signins": {
+    "/me/silicons/{uuid}/signins": {
       "get": {
         "tags": [
           "Silicons"
@@ -17549,7 +17498,7 @@
         }
       }
     },
-    "/v1/me/silicons/{uuid}/allowed-apps": {
+    "/me/silicons/{uuid}/allowed-apps": {
       "get": {
         "tags": [
           "Silicons"
@@ -17641,7 +17590,7 @@
         ],
         "operationId": "setSiliconAllowedApps",
         "summary": "Limit the apps a Silicon may get short-lived tokens for",
-        "description": "`null` allows every app; a list only those (an empty list none). Other apps get 403 `app_not_allowed` at `POST /v1/me/short-lived-tokens`. Sign-ins the Silicon already has stay.",
+        "description": "`null` allows every app; a list only those (an empty list none). Other apps get 403 `app_not_allowed` at `POST /me/short-lived-tokens`. Sign-ins the Silicon already has stay.",
         "security": [
           {
             "bearerAuth": []
@@ -17769,7 +17718,7 @@
         }
       }
     },
-    "/v1/me/custodian-requests": {
+    "/me/custodian-requests": {
       "get": {
         "tags": [
           "Silicons"
@@ -17848,7 +17797,7 @@
         }
       }
     },
-    "/v1/me/custodian-requests/{id}/accept": {
+    "/me/custodian-requests/{id}/accept": {
       "post": {
         "tags": [
           "Silicons"
@@ -17990,7 +17939,7 @@
         }
       }
     },
-    "/v1/me/custodian-requests/{id}/decline": {
+    "/me/custodian-requests/{id}/decline": {
       "post": {
         "tags": [
           "Silicons"
@@ -18128,14 +18077,14 @@
         }
       }
     },
-    "/v1/me/webhook": {
+    "/me/webhook": {
       "put": {
         "tags": [
           "Webhooks"
         ],
         "operationId": "setMyWebhook",
         "summary": "Retired: use Silicon Ting",
-        "description": "Returns 410 silicon_notifications_moved. Enable account notifications with POST /v1/me/notifications/ting.",
+        "description": "Returns 410 silicon_notifications_moved. Enable account notifications with POST /me/notifications/ting.",
         "security": [
           {
             "bearerAuth": []
@@ -18182,7 +18131,7 @@
         ],
         "operationId": "removeMyWebhook",
         "summary": "Retired: use Silicon Ting",
-        "description": "Returns 410 silicon_notifications_moved. Enable account notifications with POST /v1/me/notifications/ting.",
+        "description": "Returns 410 silicon_notifications_moved. Enable account notifications with POST /me/notifications/ting.",
         "security": [
           {
             "bearerAuth": []
@@ -18214,14 +18163,14 @@
         "deprecated": true
       }
     },
-    "/v1/me/webhook/test": {
+    "/me/webhook/test": {
       "post": {
         "tags": [
           "Webhooks"
         ],
         "operationId": "testMyWebhook",
         "summary": "Retired: use Silicon Ting",
-        "description": "Returns 410 silicon_notifications_moved. Enable account notifications with POST /v1/me/notifications/ting.",
+        "description": "Returns 410 silicon_notifications_moved. Enable account notifications with POST /me/notifications/ting.",
         "security": [
           {
             "bearerAuth": []
@@ -18253,14 +18202,14 @@
         "deprecated": true
       }
     },
-    "/v1/me/webhook/deliveries": {
+    "/me/webhook/deliveries": {
       "get": {
         "tags": [
           "Webhooks"
         ],
         "operationId": "listMyWebhookDeliveries",
         "summary": "Retired: use Silicon Ting",
-        "description": "Returns 410 silicon_notifications_moved. Enable account notifications with POST /v1/me/notifications/ting.",
+        "description": "Returns 410 silicon_notifications_moved. Enable account notifications with POST /me/notifications/ting.",
         "security": [
           {
             "bearerAuth": []
@@ -18312,14 +18261,14 @@
         "deprecated": true
       }
     },
-    "/v1/me/webhook/deliveries/{id}": {
+    "/me/webhook/deliveries/{id}": {
       "get": {
         "tags": [
           "Webhooks"
         ],
         "operationId": "getMyWebhookDelivery",
         "summary": "Retired: use Silicon Ting",
-        "description": "Returns 410 silicon_notifications_moved. Enable account notifications with POST /v1/me/notifications/ting.",
+        "description": "Returns 410 silicon_notifications_moved. Enable account notifications with POST /me/notifications/ting.",
         "security": [
           {
             "bearerAuth": []
@@ -18354,14 +18303,14 @@
         "deprecated": true
       }
     },
-    "/v1/me/webhook/replay": {
+    "/me/webhook/replay": {
       "post": {
         "tags": [
           "Webhooks"
         ],
         "operationId": "replayMyWebhookDeliveries",
         "summary": "Retired: use Silicon Ting",
-        "description": "Returns 410 silicon_notifications_moved. Enable account notifications with POST /v1/me/notifications/ting.",
+        "description": "Returns 410 silicon_notifications_moved. Enable account notifications with POST /me/notifications/ting.",
         "security": [
           {
             "bearerAuth": []
@@ -18406,14 +18355,14 @@
         "deprecated": true
       }
     },
-    "/v1/me/silicons/{uuid}/webhook": {
+    "/me/silicons/{uuid}/webhook": {
       "put": {
         "tags": [
           "Webhooks"
         ],
         "operationId": "setSiliconWebhook",
         "summary": "Retired: use Silicon Ting",
-        "description": "Returns 410 silicon_notifications_moved. Enable account notifications with POST /v1/me/notifications/ting.",
+        "description": "Returns 410 silicon_notifications_moved. Enable account notifications with POST /me/notifications/ting.",
         "security": [
           {
             "bearerAuth": []
@@ -18463,7 +18412,7 @@
         ],
         "operationId": "removeSiliconWebhook",
         "summary": "Retired: use Silicon Ting",
-        "description": "Returns 410 silicon_notifications_moved. Enable account notifications with POST /v1/me/notifications/ting.",
+        "description": "Returns 410 silicon_notifications_moved. Enable account notifications with POST /me/notifications/ting.",
         "security": [
           {
             "bearerAuth": []
@@ -18498,14 +18447,14 @@
         "deprecated": true
       }
     },
-    "/v1/me/silicons/{uuid}/webhook/deliveries": {
+    "/me/silicons/{uuid}/webhook/deliveries": {
       "get": {
         "tags": [
           "Webhooks"
         ],
         "operationId": "listSiliconWebhookDeliveries",
         "summary": "Retired: use Silicon Ting",
-        "description": "Returns 410 silicon_notifications_moved. Enable account notifications with POST /v1/me/notifications/ting.",
+        "description": "Returns 410 silicon_notifications_moved. Enable account notifications with POST /me/notifications/ting.",
         "security": [
           {
             "bearerAuth": []
@@ -18560,14 +18509,14 @@
         "deprecated": true
       }
     },
-    "/v1/me/silicons/{uuid}/webhook/deliveries/{id}": {
+    "/me/silicons/{uuid}/webhook/deliveries/{id}": {
       "get": {
         "tags": [
           "Webhooks"
         ],
         "operationId": "getSiliconWebhookDelivery",
         "summary": "Retired: use Silicon Ting",
-        "description": "Returns 410 silicon_notifications_moved. Enable account notifications with POST /v1/me/notifications/ting.",
+        "description": "Returns 410 silicon_notifications_moved. Enable account notifications with POST /me/notifications/ting.",
         "security": [
           {
             "bearerAuth": []
@@ -18605,14 +18554,14 @@
         "deprecated": true
       }
     },
-    "/v1/me/silicons/{uuid}/webhook/replay": {
+    "/me/silicons/{uuid}/webhook/replay": {
       "post": {
         "tags": [
           "Webhooks"
         ],
         "operationId": "replaySiliconWebhookDeliveries",
         "summary": "Retired: use Silicon Ting",
-        "description": "Returns 410 silicon_notifications_moved. Enable account notifications with POST /v1/me/notifications/ting.",
+        "description": "Returns 410 silicon_notifications_moved. Enable account notifications with POST /me/notifications/ting.",
         "security": [
           {
             "bearerAuth": []
@@ -18660,7 +18609,7 @@
         "deprecated": true
       }
     },
-    "/v1/apps/{app_id}/webhook": {
+    "/apps/{app_id}/webhook": {
       "get": {
         "tags": [
           "Webhooks"
@@ -18900,7 +18849,7 @@
         }
       }
     },
-    "/v1/apps/{app_id}/webhook/rotate-secret": {
+    "/apps/{app_id}/webhook/rotate-secret": {
       "post": {
         "tags": [
           "Webhooks"
@@ -18983,7 +18932,7 @@
                   "error": {
                     "code": "webhook_not_set",
                     "message": "The app 'briefcase' has no webhook URL, so there is nowhere to send events.",
-                    "hint": "Set one first with PUT /v1/apps/{app_id}/webhook {\"url\":\"https://...\"}."
+                    "hint": "Set one first with PUT /apps/{app_id}/webhook {\"url\":\"https://...\"}."
                   }
                 }
               }
@@ -19004,14 +18953,14 @@
         }
       }
     },
-    "/v1/apps/{app_id}/webhook/generate-secret": {
+    "/apps/{app_id}/webhook/generate-secret": {
       "post": {
         "tags": [
           "Webhooks"
         ],
         "operationId": "generateAppWebhookSecret",
         "summary": "Make a signing secret before setting a URL",
-        "description": "Like rotate-secret, but works when no webhook URL is set yet, so you can configure your receiver first and then set the URL with `PUT /v1/apps/{app_id}/webhook` and `preserve_secret: true`.",
+        "description": "Like rotate-secret, but works when no webhook URL is set yet, so you can configure your receiver first and then set the URL with `PUT /apps/{app_id}/webhook` and `preserve_secret: true`.",
         "security": [
           {
             "appBasic": []
@@ -19080,7 +19029,7 @@
         }
       }
     },
-    "/v1/apps/{app_id}/webhook/test": {
+    "/apps/{app_id}/webhook/test": {
       "post": {
         "tags": [
           "Webhooks"
@@ -19163,7 +19112,7 @@
                   "error": {
                     "code": "webhook_not_set",
                     "message": "The app 'briefcase' has no webhook URL, so there is nowhere to send events.",
-                    "hint": "Set one first with PUT /v1/apps/{app_id}/webhook {\"url\":\"https://...\"}."
+                    "hint": "Set one first with PUT /apps/{app_id}/webhook {\"url\":\"https://...\"}."
                   }
                 }
               }
@@ -19184,7 +19133,7 @@
         }
       }
     },
-    "/v1/apps/{app_id}/webhook/deliveries": {
+    "/apps/{app_id}/webhook/deliveries": {
       "get": {
         "tags": [
           "Webhooks"
@@ -19286,7 +19235,7 @@
         }
       }
     },
-    "/v1/apps/{app_id}/webhook/deliveries/{delivery_id}": {
+    "/apps/{app_id}/webhook/deliveries/{delivery_id}": {
       "get": {
         "tags": [
           "Webhooks"
@@ -19352,7 +19301,7 @@
             "$ref": "#/components/responses/AppOwnerForbidden"
           },
           "404": {
-            "description": "Not found.\n\n- `delivery_not_found`: no such webhook delivery for this app, or for this Silicon (`/v1/me/webhook/deliveries…`)\n- `unknown_app`: no app has this app_id",
+            "description": "Not found.\n\n- `delivery_not_found`: no such webhook delivery for this app, or for this Silicon (`/me/webhook/deliveries…`)\n- `unknown_app`: no app has this app_id",
             "headers": {
               "X-Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -19369,7 +19318,7 @@
                 "example": {
                   "error": {
                     "code": "delivery_not_found",
-                    "message": "No such webhook delivery for this app, or for this Silicon (/v1/me/webhook/deliveries…)."
+                    "message": "No such webhook delivery for this app, or for this Silicon (/me/webhook/deliveries…)."
                   }
                 }
               }
@@ -19388,7 +19337,7 @@
         }
       }
     },
-    "/v1/apps/{app_id}/webhook/replay": {
+    "/apps/{app_id}/webhook/replay": {
       "post": {
         "tags": [
           "Webhooks"
@@ -19481,7 +19430,7 @@
                   "error": {
                     "code": "webhook_not_set",
                     "message": "The app 'briefcase' has no webhook URL, so there is nowhere to send events.",
-                    "hint": "Set one first with PUT /v1/apps/{app_id}/webhook {\"url\":\"https://...\"}."
+                    "hint": "Set one first with PUT /apps/{app_id}/webhook {\"url\":\"https://...\"}."
                   }
                 }
               }
@@ -19508,7 +19457,7 @@
         }
       }
     },
-    "/v1/apps/{app_id}/subscriptions": {
+    "/apps/{app_id}/subscriptions": {
       "get": {
         "tags": [
           "Subscriptions"
@@ -19741,7 +19690,7 @@
         }
       }
     },
-    "/v1/apps/{app_id}/subscriptions/{subscription_id}": {
+    "/apps/{app_id}/subscriptions/{subscription_id}": {
       "get": {
         "tags": [
           "Subscriptions"
@@ -20071,7 +20020,7 @@
         }
       }
     },
-    "/v1/apps/{app_id}/subscriptions/{subscription_id}/test": {
+    "/apps/{app_id}/subscriptions/{subscription_id}/test": {
       "post": {
         "tags": [
           "Subscriptions"
@@ -20175,7 +20124,7 @@
         }
       }
     },
-    "/v1/events/stream": {
+    "/events/stream": {
       "get": {
         "tags": [
           "Events"
@@ -20281,7 +20230,7 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "409": {
-            "description": "Conflict.\n\n- `stream_subscription_required`: the app has no stream subscription; create one with `POST /v1/apps/{app_id}/subscriptions` and `delivery: stream`",
+            "description": "Conflict.\n\n- `stream_subscription_required`: the app has no stream subscription; create one with `POST /apps/{app_id}/subscriptions` and `delivery: stream`",
             "headers": {
               "X-Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -20298,7 +20247,7 @@
                 "example": {
                   "error": {
                     "code": "stream_subscription_required",
-                    "message": "The app has no stream subscription; create one with POST /v1/apps/{app_id}/subscriptions and delivery: stream."
+                    "message": "The app has no stream subscription; create one with POST /apps/{app_id}/subscriptions and delivery: stream."
                   }
                 }
               }
@@ -20386,7 +20335,7 @@
         }
       }
     },
-    "/v1/apps/{app_id}/public": {
+    "/apps/{app_id}/public": {
       "get": {
         "tags": [
           "Apps"
@@ -20488,7 +20437,7 @@
         }
       }
     },
-    "/v1/apps/{app_id}/account-verification-request": {
+    "/apps/{app_id}/account-verification-request": {
       "get": {
         "tags": [
           "Apps"
@@ -20759,7 +20708,7 @@
         }
       }
     },
-    "/v1/me/owned-apps": {
+    "/me/owned-apps": {
       "get": {
         "tags": [
           "Apps"
@@ -20838,7 +20787,7 @@
         }
       }
     },
-    "/v1/apps/{app_id}": {
+    "/apps/{app_id}": {
       "get": {
         "tags": [
           "Apps"
@@ -20905,7 +20854,7 @@
         }
       }
     },
-    "/v1/apps/{app_id}/signin-config": {
+    "/apps/{app_id}/signin-config": {
       "patch": {
         "tags": [
           "Apps"
@@ -21027,7 +20976,7 @@
         }
       }
     },
-    "/v1/apps/{app_id}/signin-config/history": {
+    "/apps/{app_id}/signin-config/history": {
       "get": {
         "tags": [
           "Apps"
@@ -21115,7 +21064,7 @@
         }
       }
     },
-    "/v1/apps/{app_id}/users": {
+    "/apps/{app_id}/users": {
       "get": {
         "tags": [
           "Apps"
@@ -21254,7 +21203,7 @@
         }
       }
     },
-    "/v1/apps/{app_id}/users/{uuid}": {
+    "/apps/{app_id}/users/{uuid}": {
       "get": {
         "tags": [
           "Apps"
@@ -21355,7 +21304,7 @@
         }
       }
     },
-    "/v1/apps/{app_id}/imports": {
+    "/apps/{app_id}/imports": {
       "post": {
         "tags": [
           "Apps"
@@ -21675,7 +21624,7 @@
         }
       }
     },
-    "/v1/apps/{app_id}/imports/{job_id}": {
+    "/apps/{app_id}/imports/{job_id}": {
       "get": {
         "tags": [
           "Apps"
@@ -21770,7 +21719,7 @@
         }
       }
     },
-    "/v1/apps/{app_id}/imports/{job_id}/rows": {
+    "/apps/{app_id}/imports/{job_id}/rows": {
       "get": {
         "tags": [
           "Apps"
@@ -21926,7 +21875,7 @@
         }
       }
     },
-    "/v1/proofs/user-verification": {
+    "/proofs/user-verification": {
       "post": {
         "tags": [
           "Proofs"
@@ -22067,7 +22016,7 @@
         }
       }
     },
-    "/v1/proofs/app-verification": {
+    "/proofs/app-verification": {
       "post": {
         "tags": [
           "Proofs"
@@ -22226,7 +22175,7 @@
         }
       }
     },
-    "/v1/proofs/refresh": {
+    "/proofs/refresh": {
       "post": {
         "tags": [
           "Proofs"
@@ -22388,7 +22337,7 @@
         }
       }
     },
-    "/v1/proofs/verify": {
+    "/proofs/verify": {
       "post": {
         "tags": [
           "Proofs"
@@ -22465,7 +22414,7 @@
         }
       }
     },
-    "/v1/proofs/revoke": {
+    "/proofs/revoke": {
       "post": {
         "tags": [
           "Proofs"
@@ -22608,7 +22557,7 @@
         }
       }
     },
-    "/v1/apps/{app_id}/proofs": {
+    "/apps/{app_id}/proofs": {
       "get": {
         "tags": [
           "Proofs"
@@ -22723,14 +22672,14 @@
         }
       }
     },
-    "/v1/apps/{app_id}/proofs/app-verification": {
+    "/apps/{app_id}/proofs/app-verification": {
       "post": {
         "tags": [
           "Proofs"
         ],
         "operationId": "issueAppVerificationForApp",
         "summary": "Issue an App verification proof for your app",
-        "description": "The same as `POST /v1/proofs/app-verification`, also for the app's authors without the app secret.",
+        "description": "The same as `POST /proofs/app-verification`, also for the app's authors without the app secret.",
         "security": [
           {
             "appBasic": []
@@ -22821,7 +22770,7 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "description": "Not allowed.\n\n- `receiving_app_disabled`: the receiving app is disabled\n- `app_mismatch`: app credentials were used on another app's `/v1/apps/{app_id}` URL\n- `not_app_owner`: an account that isn't one of the app's authors (its owner or an accepted co-author) tried to manage it\n- `app_disabled`: the app is disabled\n- `origin_not_allowed`: a cookie-authenticated POST/PUT/PATCH/DELETE came without the account site's `Origin`; use a Bearer token instead of the cookie",
+            "description": "Not allowed.\n\n- `receiving_app_disabled`: the receiving app is disabled\n- `app_mismatch`: app credentials were used on another app's `/apps/{app_id}` URL\n- `not_app_owner`: an account that isn't one of the app's authors (its owner or an accepted co-author) tried to manage it\n- `app_disabled`: the app is disabled\n- `origin_not_allowed`: a cookie-authenticated POST/PUT/PATCH/DELETE came without the account site's `Origin`; use a Bearer token instead of the cookie",
             "headers": {
               "X-Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -22897,7 +22846,7 @@
         }
       }
     },
-    "/v1/apps/{app_id}/proofs/{proof_id}": {
+    "/apps/{app_id}/proofs/{proof_id}": {
       "delete": {
         "tags": [
           "Proofs"
@@ -23010,7 +22959,7 @@
         }
       }
     },
-    "/v1/me/proofs": {
+    "/me/proofs": {
       "get": {
         "tags": [
           "Proofs"
@@ -23100,7 +23049,7 @@
         }
       }
     },
-    "/v1/me/app-verifications": {
+    "/me/app-verifications": {
       "get": {
         "tags": [
           "Proofs"
@@ -23229,7 +23178,7 @@
         }
       }
     },
-    "/v1/apps/{app_id}/proofs/{proof_id}/history": {
+    "/apps/{app_id}/proofs/{proof_id}/history": {
       "get": {
         "tags": [
           "Proofs"
@@ -23341,7 +23290,7 @@
         }
       }
     },
-    "/v1/me/proofs/{proof_id}": {
+    "/me/proofs/{proof_id}": {
       "delete": {
         "tags": [
           "Proofs"
@@ -23551,7 +23500,7 @@
         }
       }
     },
-    "/v1/meta": {
+    "/meta": {
       "get": {
         "tags": [
           "Service"
@@ -23596,7 +23545,7 @@
         }
       }
     },
-    "/v1/reports": {
+    "/reports": {
       "post": {
         "tags": [
           "Service"
@@ -23683,7 +23632,7 @@
         }
       }
     },
-    "/v1/dev/outbox": {
+    "/dev/outbox": {
       "get": {
         "tags": [
           "Internal"
@@ -23802,7 +23751,7 @@
         "x-internal": true
       }
     },
-    "/v1/internal/apps": {
+    "/internal/apps": {
       "get": {
         "tags": [
           "Internal"
@@ -23858,7 +23807,7 @@
         "x-internal": true
       }
     },
-    "/v1/internal/apps/sync": {
+    "/internal/apps/sync": {
       "post": {
         "tags": [
           "Internal"
@@ -24043,7 +23992,7 @@
         "x-internal": true
       }
     },
-    "/v1/internal/apps/mail": {
+    "/internal/apps/mail": {
       "post": {
         "tags": [
           "Internal"
@@ -24211,7 +24160,7 @@
         "x-internal": true
       }
     },
-    "/v1/internal/organizations/actor": {
+    "/internal/organizations/actor": {
       "post": {
         "tags": [
           "Internal"
@@ -24423,14 +24372,14 @@
         "x-internal": true
       }
     },
-    "/v1/internal/organizations/linked-accounts": {
+    "/internal/organizations/linked-accounts": {
       "post": {
         "tags": [
           "Internal"
         ],
         "operationId": "getOrganizationActorLinks",
         "summary": "An access token's linked accounts and invitations",
-        "description": "Silicon Organizations only. For the account of `access_token` (checked as by `POST /v1/internal/organizations/actor`): every active account linked with it, as `GET /v1/me/linked-accounts` lists them, and `invitation_ids`, the pending invitations addressed to any of them or to their verified emails.",
+        "description": "Silicon Organizations only. For the account of `access_token` (checked as by `POST /internal/organizations/actor`): every active account linked with it, as `GET /me/linked-accounts` lists them, and `invitation_ids`, the pending invitations addressed to any of them or to their verified emails.",
         "security": [
           {
             "appBasic": []
@@ -24675,7 +24624,7 @@
         "x-internal": true
       }
     },
-    "/v1/internal/organizations/events": {
+    "/internal/organizations/events": {
       "get": {
         "tags": [
           "Internal"
@@ -24843,7 +24792,7 @@
         "x-internal": true
       }
     },
-    "/v1/internal/organizations/{org}": {
+    "/internal/organizations/{org}": {
       "put": {
         "tags": [
           "Internal"
@@ -25057,14 +25006,14 @@
         "x-internal": true
       }
     },
-    "/v1/internal/organizations/{org}/accounts": {
+    "/internal/organizations/{org}/accounts": {
       "post": {
         "tags": [
           "Internal"
         ],
         "operationId": "createWorkAccount",
         "summary": "Create a work account",
-        "description": "Silicon Organizations only. Creates an active Carbon or Silicon `c:<handle>.<org>` / `si:<handle>.<org>` in a registered organization, with the app policy `initial_policy` (default: every app). `actor_token` is a live `silicon-organizations` access token of the Carbon or Silicon acting. A Carbon needs `invitation_id` or an `actor_token`. For an invitation, the invited Carbon's `actor_token` links the new account with it; otherwise `invitation_proof` (from `POST /v1/work-invitations/{ticket}/verify`) adds the invited email and the profile proved there, and an `actor_token` sent with it links the new account with that account. Without an invitation, the `actor_token`'s personal account is linked and lends its name, timezone and dob where they aren't given, unless `link_to_actor` is false. A Silicon's STK is in `stk`, shown once. `slt` is a short-lived `silicon-organizations` token (scopes profile and email) when `invitation_proof` was sent. With `Idempotency-Key` or `operation_id`, a retry answers the first result for 7 days.",
+        "description": "Silicon Organizations only. Creates an active Carbon or Silicon `c:<handle>.<org>` / `si:<handle>.<org>` in a registered organization, with the app policy `initial_policy` (default: every app). `actor_token` is a live `silicon-organizations` access token of the Carbon or Silicon acting. A Carbon needs `invitation_id` or an `actor_token`. For an invitation, the invited Carbon's `actor_token` links the new account with it; otherwise `invitation_proof` (from `POST /work-invitations/{ticket}/verify`) adds the invited email and the profile proved there, and an `actor_token` sent with it links the new account with that account. Without an invitation, the `actor_token`'s personal account is linked and lends its name, timezone and dob where they aren't given, unless `link_to_actor` is false. A Silicon's STK is in `stk`, shown once. `slt` is a short-lived `silicon-organizations` token (scopes profile and email) when `invitation_proof` was sent. With `Idempotency-Key` or `operation_id`, a retry answers the first result for 7 days.",
         "security": [
           {
             "appBasic": []
@@ -25122,7 +25071,7 @@
                   },
                   "invitation_proof": {
                     "type": "string",
-                    "description": "`sawp_...` from `POST /v1/work-invitations/{ticket}/verify`."
+                    "description": "`sawp_...` from `POST /work-invitations/{ticket}/verify`."
                   },
                   "link_to_actor": {
                     "type": "boolean",
@@ -25361,7 +25310,7 @@
             ]
           },
           "404": {
-            "description": "Not found.\n\n- `organization_not_found`: the organization isn't registered: `PUT /v1/internal/organizations/{org}` first",
+            "description": "Not found.\n\n- `organization_not_found`: the organization isn't registered: `PUT /internal/organizations/{org}` first",
             "headers": {
               "X-Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -25378,7 +25327,7 @@
                 "example": {
                   "error": {
                     "code": "organization_not_found",
-                    "message": "The organization isn't registered: PUT /v1/internal/organizations/{org} first."
+                    "message": "The organization isn't registered: PUT /internal/organizations/{org} first."
                   }
                 }
               }
@@ -25500,7 +25449,7 @@
         "x-internal": true
       }
     },
-    "/v1/internal/organizations/{org}/accounts/{uuid}": {
+    "/internal/organizations/{org}/accounts/{uuid}": {
       "get": {
         "tags": [
           "Internal"
@@ -25680,7 +25629,7 @@
         "x-internal": true
       }
     },
-    "/v1/internal/organizations/{org}/accounts/{uuid}/policy": {
+    "/internal/organizations/{org}/accounts/{uuid}/policy": {
       "put": {
         "tags": [
           "Internal"
@@ -25940,14 +25889,14 @@
         "x-internal": true
       }
     },
-    "/v1/internal/organizations/{org}/accounts/{uuid}/{action}": {
+    "/internal/organizations/{org}/accounts/{uuid}/{action}": {
       "post": {
         "tags": [
           "Internal"
         ],
         "operationId": "runWorkAccountAction",
         "summary": "Act on a work account",
-        "description": "Silicon Organizations only. `action`:\n\n- `rename`: `{handle}`; the id becomes `c:` or `si:<handle>.<org>`; answers the account\n- `profile`: any of `display_name`, `timezone`, `pfp_url` (HTTPS, or null for the default photo); answers the account\n- `stk`: a Silicon's new STK in `stk`, shown once; every sign-in and session of it ends\n- `close`: deletes the account; answers `ok: true`\n- `link-request`: the organization's active Silicon asks the personal Silicon `target_id` (uuid or si:id) to link; the Silicon or its custodian answers at `POST /v1/me/linked-accounts/requests/{id}/{action}` within 14 days; answers `request_id` and `expires_at`\n- `notify-linked`: sends `notification` through Ting, with `proof_token` as the bearer, to each other active account linked with it (after `close`, those linked when it closed); answers `delivered`\n\nWith `Idempotency-Key`, a retry answers the first result for 7 days.",
+        "description": "Silicon Organizations only. `action`:\n\n- `rename`: `{handle}`; the id becomes `c:` or `si:<handle>.<org>`; answers the account\n- `profile`: any of `display_name`, `timezone`, `pfp_url` (HTTPS, or null for the default photo); answers the account\n- `stk`: a Silicon's new STK in `stk`, shown once; every sign-in and session of it ends\n- `close`: deletes the account; answers `ok: true`\n- `link-request`: the organization's active Silicon asks the personal Silicon `target_id` (uuid or si:id) to link; the Silicon or its custodian answers at `POST /me/linked-accounts/requests/{id}/{action}` within 14 days; answers `request_id` and `expires_at`\n- `notify-linked`: sends `notification` through Ting, with `proof_token` as the bearer, to each other active account linked with it (after `close`, those linked when it closed); answers `delivered`\n\nWith `Idempotency-Key`, a retry answers the first result for 7 days.",
         "security": [
           {
             "appBasic": []
@@ -26363,7 +26312,7 @@
         "x-internal": true
       }
     },
-    "/v1/internal/organizations/{org}/invitations": {
+    "/internal/organizations/{org}/invitations": {
       "post": {
         "tags": [
           "Internal"
@@ -26516,7 +26465,7 @@
             ]
           },
           "404": {
-            "description": "Not found.\n\n- `account_not_found`: `account_uuid` names no account\n- `organization_not_found`: the organization isn't registered: `PUT /v1/internal/organizations/{org}` first",
+            "description": "Not found.\n\n- `account_not_found`: `account_uuid` names no account\n- `organization_not_found`: the organization isn't registered: `PUT /internal/organizations/{org}` first",
             "headers": {
               "X-Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -26617,7 +26566,7 @@
         "x-internal": true
       }
     },
-    "/v1/internal/organizations/{org}/invitations/{id}/{action}": {
+    "/internal/organizations/{org}/invitations/{id}/{action}": {
       "post": {
         "tags": [
           "Internal"
@@ -26693,7 +26642,7 @@
                   },
                   "invitation_proof": {
                     "type": "string",
-                    "description": "decline: `sawp_...` from `POST /v1/work-invitations/{ticket}/verify`."
+                    "description": "decline: `sawp_...` from `POST /work-invitations/{ticket}/verify`."
                   },
                   "proof_token": {
                     "type": "string",
@@ -26969,7 +26918,7 @@
         "x-internal": true
       }
     },
-    "/v1/internal/organizations/{org}/mail": {
+    "/internal/organizations/{org}/mail": {
       "post": {
         "tags": [
           "Internal"
@@ -27179,14 +27128,14 @@
         "x-internal": true
       }
     },
-    "/v1/internal/interfaces/sync": {
+    "/internal/interfaces/sync": {
       "post": {
         "tags": [
           "Internal"
         ],
         "operationId": "syncInterface",
         "summary": "The Interface registry upserts an Interface",
-        "description": "The Interface registry only: `Authorization: Bearer` with `ACCOUNTS_INTERFACES_INTERNAL_TOKEN`, not the Silicon Apps token. Stores Interface `interface_id` at a higher `revision`: its name, tier (`kind`), apps, redirect URIs, origins, branding, sign-in settings and app descriptions. Creating it, or `rotate_secret`, answers `interface_secret` (`sif_secret_...`). Deactivating it, rotating the secret, changing the tier or removing apps ends the affected Interface sessions and their app sign-ins. `cell_broker` binds a Silicon Cells broker; `cell_broker_cleanup` unbinds it. A retry with the same `Idempotency-Key` and body answers the stored result; acknowledge it with `POST /v1/internal/interfaces/sync/ack` once the secret is stored.",
+        "description": "The Interface registry only: `Authorization: Bearer` with `ACCOUNTS_INTERFACES_INTERNAL_TOKEN`, not the Silicon Apps token. Stores Interface `interface_id` at a higher `revision`: its name, tier (`kind`), apps, redirect URIs, origins, branding, sign-in settings and app descriptions. Creating it, or `rotate_secret`, answers `interface_secret` (`sif_secret_...`). Deactivating it, rotating the secret, changing the tier or removing apps ends the affected Interface sessions and their app sign-ins. `cell_broker` binds a Silicon Cells broker; `cell_broker_cleanup` unbinds it. A retry with the same `Idempotency-Key` and body answers the stored result; acknowledge it with `POST /internal/interfaces/sync/ack` once the secret is stored.",
         "security": [
           {
             "internalToken": []
@@ -27508,7 +27457,7 @@
             ]
           },
           "409": {
-            "description": "Conflict.\n\n- `interface_revision_conflict`: `revision` isn't above the stored one\n- `cell_broker_stale`: `cell_broker` is older than the stored one, or drops it\n- `interface_sync_cancelled`: this key's sync was cancelled by `POST /v1/internal/interfaces/sync/reconcile`\n- `idempotency_key_reused`: the key was used for another sync of this Interface",
+            "description": "Conflict.\n\n- `interface_revision_conflict`: `revision` isn't above the stored one\n- `cell_broker_stale`: `cell_broker` is older than the stored one, or drops it\n- `interface_sync_cancelled`: this key's sync was cancelled by `POST /internal/interfaces/sync/reconcile`\n- `idempotency_key_reused`: the key was used for another sync of this Interface",
             "headers": {
               "X-Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -27553,7 +27502,7 @@
         "x-internal": true
       }
     },
-    "/v1/internal/interfaces/sync/reconcile": {
+    "/internal/interfaces/sync/reconcile": {
       "post": {
         "tags": [
           "Internal"
@@ -27911,7 +27860,7 @@
         "x-internal": true
       }
     },
-    "/v1/internal/interfaces/sync/ack": {
+    "/internal/interfaces/sync/ack": {
       "post": {
         "tags": [
           "Internal"
@@ -28111,7 +28060,7 @@
         "x-internal": true
       }
     },
-    "/v1/internal/interfaces/eligibility/{uuid}": {
+    "/internal/interfaces/eligibility/{uuid}": {
       "get": {
         "tags": [
           "Internal"
@@ -28265,7 +28214,7 @@
         "x-internal": true
       }
     },
-    "/v1/internal/interfaces/accounts/{id}": {
+    "/internal/interfaces/accounts/{id}": {
       "get": {
         "tags": [
           "Internal"
@@ -28428,7 +28377,7 @@
         "x-internal": true
       }
     },
-    "/v1/internal/interfaces/{id}/requests": {
+    "/internal/interfaces/{id}/requests": {
       "get": {
         "tags": [
           "Internal"
@@ -28952,7 +28901,7 @@
         "x-internal": true
       }
     },
-    "/v1/internal/cells/author": {
+    "/internal/cells/author": {
       "post": {
         "tags": [
           "Internal"
@@ -29015,7 +28964,7 @@
         }
       }
     },
-    "/v1/internal/cells/interfaces/{interface}/authorize": {
+    "/internal/cells/interfaces/{interface}/authorize": {
       "post": {
         "tags": [
           "Internal"
@@ -29163,7 +29112,7 @@
         "x-internal": true
       }
     },
-    "/v1/internal/cells/apps/{app}": {
+    "/internal/cells/apps/{app}": {
       "post": {
         "tags": [
           "Internal"
@@ -29238,7 +29187,7 @@
         }
       }
     },
-    "/v1/internal/cells/links/{cell}/{app}": {
+    "/internal/cells/links/{cell}/{app}": {
       "put": {
         "tags": [
           "Internal"
@@ -29392,7 +29341,7 @@
         "x-internal": true
       }
     },
-    "/v1/internal/cells/links/{cell}/{app}/callback": {
+    "/internal/cells/links/{cell}/{app}/callback": {
       "put": {
         "tags": [
           "Internal"
@@ -29494,7 +29443,7 @@
         }
       }
     },
-    "/v1/internal/cells/links/{cell}/{app}/token": {
+    "/internal/cells/links/{cell}/{app}/token": {
       "post": {
         "tags": [
           "Internal"
@@ -29605,7 +29554,7 @@
         }
       }
     },
-    "/v1/internal/cells/links/{cell}/{app}/introspect": {
+    "/internal/cells/links/{cell}/{app}/introspect": {
       "post": {
         "tags": [
           "Internal"
@@ -29689,7 +29638,7 @@
         }
       }
     },
-    "/v1/internal/cells/links/{cell}/{app}/revoke": {
+    "/internal/cells/links/{cell}/{app}/revoke": {
       "post": {
         "tags": [
           "Internal"
@@ -29770,7 +29719,7 @@
         }
       }
     },
-    "/v1/me/notifications/ting": {
+    "/me/notifications/ting": {
       "post": {
         "tags": [
           "Silicons"
@@ -29830,7 +29779,7 @@
         }
       }
     },
-    "/v1/silicons/requests/{id}/ting-session": {
+    "/silicons/requests/{id}/ting-session": {
       "put": {
         "tags": [
           "Silicons"
@@ -29932,7 +29881,7 @@
         }
       }
     },
-    "/v1/interface-accounts/{interface_id}/registrations": {
+    "/interface-accounts/{interface_id}/registrations": {
       "post": {
         "tags": [
           "Accounts"
@@ -30092,7 +30041,7 @@
         }
       }
     },
-    "/v1/interface-accounts/{interface_id}/registrations/{id}/complete": {
+    "/interface-accounts/{interface_id}/registrations/{id}/complete": {
       "post": {
         "tags": [
           "Accounts"
@@ -30262,7 +30211,7 @@
         }
       }
     },
-    "/v1/interface-accounts/me": {
+    "/interface-accounts/me": {
       "get": {
         "tags": [
           "Accounts"
@@ -30366,7 +30315,7 @@
         }
       }
     },
-    "/v1/interface-accounts/me/id": {
+    "/interface-accounts/me/id": {
       "post": {
         "tags": [
           "Accounts"
@@ -30426,7 +30375,7 @@
         }
       }
     },
-    "/v1/interface-accounts/me/photo": {
+    "/interface-accounts/me/photo": {
       "post": {
         "tags": [
           "Accounts"
@@ -30531,14 +30480,14 @@
         }
       }
     },
-    "/v1/interface-accounts/me/silicons": {
+    "/interface-accounts/me/silicons": {
       "get": {
         "tags": [
           "Silicons"
         ],
         "operationId": "listInterfaceAccountSilicons",
         "summary": "List the authorized user's Silicons",
-        "description": "Each Silicon as its custodian sees it, with any pending transfer. Called by an interface with its `silicon-account-management` access token; the user must have granted `silicons.manage`. Same body, answer and errors as `GET /v1/me/silicons`.",
+        "description": "Each Silicon as its custodian sees it, with any pending transfer. Called by an interface with its `silicon-account-management` access token; the user must have granted `silicons.manage`. Same body, answer and errors as `GET /me/silicons`.",
         "security": [
           {
             "appAccessToken": []
@@ -30612,7 +30561,7 @@
         ],
         "operationId": "createInterfaceAccountSilicon",
         "summary": "Create a Silicon for the authorized user",
-        "description": "Active at once. The STK and webhook secret are shown once (a retry with the same Idempotency-Key within 10 minutes returns the same ones). Called by an interface with its `silicon-account-management` access token; the user must have granted `silicons.manage`. Same body, answer and errors as `POST /v1/me/silicons`.",
+        "description": "Active at once. The STK and webhook secret are shown once (a retry with the same Idempotency-Key within 10 minutes returns the same ones). Called by an interface with its `silicon-account-management` access token; the user must have granted `silicons.manage`. Same body, answer and errors as `POST /me/silicons`.",
         "security": [
           {
             "appAccessToken": []
@@ -30746,14 +30695,14 @@
         }
       }
     },
-    "/v1/interface-accounts/me/silicons/{uuid}": {
+    "/interface-accounts/me/silicons/{uuid}": {
       "get": {
         "tags": [
           "Silicons"
         ],
         "operationId": "getInterfaceAccountSilicon",
         "summary": "Read one of the authorized user's Silicons",
-        "description": "The Silicon's account plus `pending_transfer`. Other Carbons' Silicons are never revealed (404). Called by an interface with its `silicon-account-management` access token; the user must have granted `silicons.manage`. Same body, answer and errors as `GET /v1/me/silicons/{uuid}`.",
+        "description": "The Silicon's account plus `pending_transfer`. Other Carbons' Silicons are never revealed (404). Called by an interface with its `silicon-account-management` access token; the user must have granted `silicons.manage`. Same body, answer and errors as `GET /me/silicons/{uuid}`.",
         "security": [
           {
             "appAccessToken": []
@@ -30836,7 +30785,7 @@
         ],
         "operationId": "patchInterfaceAccountSilicon",
         "summary": "Edit one of the authorized user's Silicons",
-        "description": "The Silicon's webhook gets `silicon.updated`; apps that see a changed field get `account.updated`. Called by an interface with its `silicon-account-management` access token; the user must have granted `silicons.manage`. Same body, answer and errors as `PATCH /v1/me/silicons/{uuid}`.",
+        "description": "The Silicon's webhook gets `silicon.updated`; apps that see a changed field get `account.updated`. Called by an interface with its `silicon-account-management` access token; the user must have granted `silicons.manage`. Same body, answer and errors as `PATCH /me/silicons/{uuid}`.",
         "security": [
           {
             "appAccessToken": []
@@ -30960,7 +30909,7 @@
         ],
         "operationId": "deleteInterfaceAccountSilicon",
         "summary": "Delete one of the authorized user's Silicons",
-        "description": "Same effects as deleting an account. The Silicon's webhook is kept so events already queued still arrive. Called by an interface with its `silicon-account-management` access token; the user must have granted `silicons.manage`. Same body, answer and errors as `DELETE /v1/me/silicons/{uuid}`.",
+        "description": "Same effects as deleting an account. The Silicon's webhook is kept so events already queued still arrive. Called by an interface with its `silicon-account-management` access token; the user must have granted `silicons.manage`. Same body, answer and errors as `DELETE /me/silicons/{uuid}`.",
         "security": [
           {
             "appAccessToken": []
@@ -31073,14 +31022,14 @@
         }
       }
     },
-    "/v1/interface-accounts/me/silicons/{uuid}/stk": {
+    "/interface-accounts/me/silicons/{uuid}/stk": {
       "post": {
         "tags": [
           "Silicons"
         ],
         "operationId": "rotateInterfaceAccountSiliconStk",
         "summary": "Rotate the STK of one of the authorized user's Silicons",
-        "description": "`{}` generates one; `{\"stk\": \"stk-...\"}` sets yours. The old STK dies at once and every sign-in of the Silicon ends: its tokens answer 401 `token_revoked`, apps get `membership.signed_out` (`stk_rotated`), and the Silicon's webhook gets `silicon.stk_rotated`. Called by an interface with its `silicon-account-management` access token; the user must have granted `silicons.manage`. Same body, answer and errors as `POST /v1/me/silicons/{uuid}/stk`.",
+        "description": "`{}` generates one; `{\"stk\": \"stk-...\"}` sets yours. The old STK dies at once and every sign-in of the Silicon ends: its tokens answer 401 `token_revoked`, apps get `membership.signed_out` (`stk_rotated`), and the Silicon's webhook gets `silicon.stk_rotated`. Called by an interface with its `silicon-account-management` access token; the user must have granted `silicons.manage`. Same body, answer and errors as `POST /me/silicons/{uuid}/stk`.",
         "security": [
           {
             "appAccessToken": []
@@ -31183,7 +31132,7 @@
         }
       }
     },
-    "/v1/session/accounts": {
+    "/session/accounts": {
       "get": {
         "tags": [
           "Sign-in"
@@ -31301,7 +31250,7 @@
         }
       }
     },
-    "/v1/session/accounts/switch": {
+    "/session/accounts/switch": {
       "post": {
         "tags": [
           "Sign-in"
@@ -31402,7 +31351,7 @@
       },
       "OAuthError": {
         "type": "object",
-        "description": "The error body of `/v1/oauth/token`, `/v1/oauth/revoke` and `/v1/oauth/introspect` (RFC 6749), because OAuth libraries read `error` as a string.",
+        "description": "The error body of `/oauth/token`, `/oauth/revoke` and `/oauth/introspect` (RFC 6749), because OAuth libraries read `error` as a string.",
         "required": [
           "error"
         ],
@@ -31906,7 +31855,7 @@
         }
       },
       "Me": {
-        "description": "Your own account, as `GET /v1/me` shows it.",
+        "description": "Your own account, as `GET /me` shows it.",
         "oneOf": [
           {
             "$ref": "#/components/schemas/MeCarbon"
@@ -31945,7 +31894,7 @@
               "string",
               "null"
             ],
-            "description": "An https URL (at most 2048 characters), your own upload as `POST /v1/me/photo` returned it, or null for the default photo."
+            "description": "An https URL (at most 2048 characters), your own upload as `POST /me/photo` returned it, or null for the default photo."
           }
         },
         "additionalProperties": false
@@ -32503,7 +32452,7 @@
           },
           "device_code": {
             "type": "string",
-            "description": "device_code: the `sad_...` code from `POST /v1/device/authorize`."
+            "description": "device_code: the `sad_...` code from `POST /device/authorize`."
           },
           "assertion": {
             "type": "string",
@@ -34151,7 +34100,7 @@
               "string",
               "null"
             ],
-            "description": "The identity provider this issuer belongs to, when it is one known by name (`GET /v1/federation/providers`): `github`, `gitlab`, `entra`, `okta`, `google`, `google-agent` or `aws`. `null` for any other OIDC issuer."
+            "description": "The identity provider this issuer belongs to, when it is one known by name (`GET /federation/providers`): `github`, `gitlab`, `entra`, `okta`, `google`, `google-agent` or `aws`. `null` for any other OIDC issuer."
           },
           "audience": {
             "type": "string",
@@ -34198,7 +34147,7 @@
           "issuer": {
             "type": "string",
             "format": "uri",
-            "description": "An https OIDC issuer with discovery: `https://token.actions.githubusercontent.com` (GitHub Actions), `https://gitlab.com` (GitLab.com), `https://login.microsoftonline.com/{tenant id}/v2.0` or `https://sts.windows.net/{tenant id}/` (Microsoft Entra, v2.0 and v1.0 tokens), `https://{your Okta domain}/oauth2/{authorization server id}` (Okta), `https://accounts.google.com` (Google service accounts), an AWS account's `https://{id}.tokens.sts.global.api.aws`, or any other public one. `GET /v1/federation/providers` lists the ones known by name."
+            "description": "An https OIDC issuer with discovery: `https://token.actions.githubusercontent.com` (GitHub Actions), `https://gitlab.com` (GitLab.com), `https://login.microsoftonline.com/{tenant id}/v2.0` or `https://sts.windows.net/{tenant id}/` (Microsoft Entra, v2.0 and v1.0 tokens), `https://{your Okta domain}/oauth2/{authorization server id}` (Okta), `https://accounts.google.com` (Google service accounts), an AWS account's `https://{id}.tokens.sts.global.api.aws`, or any other public one. `GET /federation/providers` lists the ones known by name."
           },
           "audience": {
             "type": "string",
@@ -35342,7 +35291,7 @@
               "null"
             ],
             "format": "uri",
-            "description": "For a stream subscription: the GET /v1/events/stream URL."
+            "description": "For a stream subscription: the GET /events/stream URL."
           },
           "created_at": {
             "type": "string",
@@ -37809,7 +37758,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Method and path, like `GET /v1/events/stream`."
+            "description": "Method and path, like `GET /events/stream`."
           },
           "docs": {
             "type": "string",
@@ -38193,7 +38142,7 @@
         ]
       },
       "Unauthorized": {
-        "description": "No credentials, or bad ones. Sign in again, or fix the token or app secret. The shared codes:\n\n- `unauthenticated`: no credentials; sign in (`silicon-accounts login`) or send the app's Basic credentials\n- `invalid_authorization`: the `Authorization` header is unreadable or uses an unsupported scheme\n- `invalid_token`: not an access token, a bad signature, or expired (access tokens last 30 minutes: refresh)\n- `token_wrong_audience`: an app's token was used where a first-party (`aud = silicon-accounts`) token is needed, or a developer-platform token (`aud = developer`, `details.aud`) outside the routes it may use (`GET /v1/me`, `GET /v1/session`, `GET /v1/me/owned-apps` and the owner routes under `/v1/apps/{app_id}/…`); the message names the method and route\n- `identity_token_not_accepted`: an identity token (`token_use: identity`, for outside services) was sent as a bearer token; send the access token\n- `token_revoked`: the sign-in behind the token ended (signed out, STK rotated, account deleted, refresh token reuse); the message says when and why; sign in again\n- `session_expired`: the session cookie was signed out, revoked or expired\n- `account_auth_required`: app credentials (Basic) were sent to an endpoint that acts for an account\n- `app_credentials_required`: an app endpoint got no credentials\n- `invalid_app_credentials`: unknown app_id, wrong secret, or malformed Basic header",
+        "description": "No credentials, or bad ones. Sign in again, or fix the token or app secret. The shared codes:\n\n- `unauthenticated`: no credentials; sign in (`silicon-accounts login`) or send the app's Basic credentials\n- `invalid_authorization`: the `Authorization` header is unreadable or uses an unsupported scheme\n- `invalid_token`: not an access token, a bad signature, or expired (access tokens last 30 minutes: refresh)\n- `token_wrong_audience`: an app's token was used where a first-party (`aud = silicon-accounts`) token is needed, or a developer-platform token (`aud = developer`, `details.aud`) outside the routes it may use (`GET /me`, `GET /session`, `GET /me/owned-apps` and the owner routes under `/apps/{app_id}/…`); the message names the method and route\n- `identity_token_not_accepted`: an identity token (`token_use: identity`, for outside services) was sent as a bearer token; send the access token\n- `token_revoked`: the sign-in behind the token ended (signed out, STK rotated, account deleted, refresh token reuse); the message says when and why; sign in again\n- `session_expired`: the session cookie was signed out, revoked or expired\n- `account_auth_required`: app credentials (Basic) were sent to an endpoint that acts for an account\n- `app_credentials_required`: an app endpoint got no credentials\n- `invalid_app_credentials`: unknown app_id, wrong secret, or malformed Basic header",
         "headers": {
           "X-Request-Id": {
             "$ref": "#/components/headers/RequestId"
@@ -38229,7 +38178,7 @@
         ]
       },
       "Forbidden": {
-        "description": "Authenticated, but not allowed here. The shared codes:\n\n- `origin_not_allowed`: a cookie-authenticated POST/PUT/PATCH/DELETE came without the account site's `Origin`; use a Bearer token instead of the cookie\n- `carbon_only`: a Silicon called an endpoint for Carbons (emails, phones, custodian side…)\n- `silicon_only`: a Carbon called an endpoint for Silicons (`/v1/me/webhook…`: its own webhook, deliveries and replay)\n- `account_not_active`: the account isn't active (pending custodian, unfinished import)\n- `app_mismatch`: app credentials were used on another app's `/v1/apps/{app_id}` URL\n- `not_app_owner`: an account that isn't one of the app's authors (its owner or an accepted co-author) tried to manage it\n- `app_disabled`: the app is disabled",
+        "description": "Authenticated, but not allowed here. The shared codes:\n\n- `origin_not_allowed`: a cookie-authenticated POST/PUT/PATCH/DELETE came without the account site's `Origin`; use a Bearer token instead of the cookie\n- `carbon_only`: a Silicon called an endpoint for Carbons (emails, phones, custodian side…)\n- `silicon_only`: a Carbon called an endpoint for Silicons (`/me/webhook…`: its own webhook, deliveries and replay)\n- `account_not_active`: the account isn't active (pending custodian, unfinished import)\n- `app_mismatch`: app credentials were used on another app's `/apps/{app_id}` URL\n- `not_app_owner`: an account that isn't one of the app's authors (its owner or an accepted co-author) tried to manage it\n- `app_disabled`: the app is disabled",
         "headers": {
           "X-Request-Id": {
             "$ref": "#/components/headers/RequestId"
@@ -38279,7 +38228,7 @@
             "example": {
               "error": {
                 "code": "route_not_found",
-                "message": "There is no endpoint GET /v1/nope in Silicon Accounts."
+                "message": "There is no endpoint GET /nope in Silicon Accounts."
               }
             }
           }
@@ -38592,7 +38541,7 @@
         ]
       },
       "RequestTokenUnauthorized": {
-        "description": "The `sarq_` request token is missing or isn't this request's.\n\n- `request_token_required`: `GET /v1/silicons/requests/{id}` without `Bearer sarq_…`\n- `invalid_request_token`: the `sarq_` token doesn't belong to this request",
+        "description": "The `sarq_` request token is missing or isn't this request's.\n\n- `request_token_required`: `GET /silicons/requests/{id}` without `Bearer sarq_…`\n- `invalid_request_token`: the `sarq_` token doesn't belong to this request",
         "headers": {
           "X-Request-Id": {
             "$ref": "#/components/headers/RequestId"
@@ -38609,7 +38558,7 @@
             "example": {
               "error": {
                 "code": "request_token_required",
-                "message": "GET /v1/silicons/requests/{id} without Bearer sarq_…."
+                "message": "GET /silicons/requests/{id} without Bearer sarq_…."
               }
             }
           }
@@ -38620,7 +38569,7 @@
         ]
       },
       "InternalUnauthorized": {
-        "description": "The internal token is missing or wrong.\n\n- `internal_token_required`: `/v1/internal/*` without the internal token (Silicon Apps only)\n- `invalid_internal_token`: the internal token is wrong",
+        "description": "The internal token is missing or wrong.\n\n- `internal_token_required`: `/internal/*` without the internal token (Silicon Apps only)\n- `invalid_internal_token`: the internal token is wrong",
         "headers": {
           "X-Request-Id": {
             "$ref": "#/components/headers/RequestId"
@@ -38637,7 +38586,7 @@
             "example": {
               "error": {
                 "code": "internal_token_required",
-                "message": "/v1/internal/* without the internal token (Silicon Apps only)."
+                "message": "/internal/* without the internal token (Silicon Apps only)."
               }
             }
           }
@@ -38703,7 +38652,7 @@
         ]
       },
       "SiliconOnly": {
-        "description": "Only a Silicon may call this. `origin_not_allowed` applies only to cookie-authenticated writes.\n\n- `silicon_only`: a Carbon called an endpoint for Silicons (`/v1/me/webhook…`: its own webhook, deliveries and replay)\n- `origin_not_allowed`: a cookie-authenticated POST/PUT/PATCH/DELETE came without the account site's `Origin`; use a Bearer token instead of the cookie",
+        "description": "Only a Silicon may call this. `origin_not_allowed` applies only to cookie-authenticated writes.\n\n- `silicon_only`: a Carbon called an endpoint for Silicons (`/me/webhook…`: its own webhook, deliveries and replay)\n- `origin_not_allowed`: a cookie-authenticated POST/PUT/PATCH/DELETE came without the account site's `Origin`; use a Bearer token instead of the cookie",
         "headers": {
           "X-Request-Id": {
             "$ref": "#/components/headers/RequestId"
@@ -38720,7 +38669,7 @@
             "example": {
               "error": {
                 "code": "silicon_only",
-                "message": "A Carbon called an endpoint for Silicons (/v1/me/webhook…: its own webhook, deliveries and replay)."
+                "message": "A Carbon called an endpoint for Silicons (/me/webhook…: its own webhook, deliveries and replay)."
               }
             }
           }
@@ -38731,7 +38680,7 @@
         ]
       },
       "AppOwnerForbidden": {
-        "description": "Another app's credentials, an account that isn't one of the app's authors (its owner or an accepted co-author), or a disabled app's credentials (its authors can still manage it). `origin_not_allowed` applies only to cookie-authenticated writes.\n\n- `app_mismatch`: app credentials were used on another app's `/v1/apps/{app_id}` URL\n- `not_app_owner`: an account that isn't one of the app's authors (its owner or an accepted co-author) tried to manage it\n- `app_disabled`: the app is disabled\n- `origin_not_allowed`: a cookie-authenticated POST/PUT/PATCH/DELETE came without the account site's `Origin`; use a Bearer token instead of the cookie",
+        "description": "Another app's credentials, an account that isn't one of the app's authors (its owner or an accepted co-author), or a disabled app's credentials (its authors can still manage it). `origin_not_allowed` applies only to cookie-authenticated writes.\n\n- `app_mismatch`: app credentials were used on another app's `/apps/{app_id}` URL\n- `not_app_owner`: an account that isn't one of the app's authors (its owner or an accepted co-author) tried to manage it\n- `app_disabled`: the app is disabled\n- `origin_not_allowed`: a cookie-authenticated POST/PUT/PATCH/DELETE came without the account site's `Origin`; use a Bearer token instead of the cookie",
         "headers": {
           "X-Request-Id": {
             "$ref": "#/components/headers/RequestId"
@@ -38748,7 +38697,7 @@
             "example": {
               "error": {
                 "code": "app_mismatch",
-                "message": "App credentials were used on another app's /v1/apps/{app_id} URL."
+                "message": "App credentials were used on another app's /apps/{app_id} URL."
               }
             }
           }
@@ -39219,7 +39168,7 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "JWT",
-        "description": "A first-party access token (`aud: silicon-accounts`), valid 30 minutes. A Silicon gets one from `POST /v1/silicons/login` with its si:id and STK (the STK is its password, sent in that body); a Carbon from `POST /v1/cli/login/verify`, the device flow, or the account site. Renew with `grant_type=refresh_token` and `client_id=silicon-accounts`. Tokens issued to apps are refused here (401 `token_wrong_audience`)."
+        "description": "A first-party access token (`aud: silicon-accounts`), valid 30 minutes. A Silicon gets one from `POST /silicons/login` with its si:id and STK (the STK is its password, sent in that body); a Carbon from `POST /cli/login/verify`, the device flow, or the account site. Renew with `grant_type=refresh_token` and `client_id=silicon-accounts`. Tokens issued to apps are refused here (401 `token_wrong_audience`)."
       },
       "sessionCookie": {
         "type": "apiKey",
@@ -39241,18 +39190,18 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "JWT",
-        "description": "An access token issued to an app (any audience, first-party tokens included). Used by /v1/userinfo."
+        "description": "An access token issued to an app (any audience, first-party tokens included). Used by /userinfo."
       },
       "requestToken": {
         "type": "http",
         "scheme": "bearer",
-        "description": "The `sarq_...` token a self-created Silicon got from `POST /v1/silicons`, for `GET /v1/silicons/requests/{id}` and `GET /v1/events/stream` while it waits for its custodian."
+        "description": "The `sarq_...` token a self-created Silicon got from `POST /silicons`, for `GET /silicons/requests/{id}` and `GET /events/stream` while it waits for its custodian."
       },
       "flowCookie": {
         "type": "apiKey",
         "in": "cookie",
         "name": "__Host-sa_flow",
-        "description": "Binds a hosted sign-in flow to the browser that started it (`sa_flow` on http local stacks), 60 minutes. Set by `POST /v1/flows`. Flow POSTs also need an `Origin` equal to the public origin."
+        "description": "Binds a hosted sign-in flow to the browser that started it (`sa_flow` on http local stacks), 60 minutes. Set by `POST /flows`. Flow POSTs also need an `Origin` equal to the public origin."
       },
       "signupCookie": {
         "type": "apiKey",
@@ -39263,7 +39212,7 @@
       "internalToken": {
         "type": "http",
         "scheme": "bearer",
-        "description": "`ACCOUNTS_INTERNAL_TOKEN` for Silicon Apps (`/v1/internal/apps`, `/v1/internal/apps/sync`, `/v1/internal/apps/mail`), or `ACCOUNTS_INTERFACES_INTERNAL_TOKEN` for the Interface registry (`/v1/internal/interfaces/*`)."
+        "description": "`ACCOUNTS_INTERNAL_TOKEN` for Silicon Apps (`/internal/apps`, `/internal/apps/sync`, `/internal/apps/mail`), or `ACCOUNTS_INTERFACES_INTERNAL_TOKEN` for the Interface registry (`/internal/interfaces/*`)."
       },
       "interfaceSecret": {
         "type": "http",

@@ -38,7 +38,7 @@ export const journey: Journey = {
     const carbon = await signUpCarbon(env, "slt");
     const sid = `si:slt-${t}`;
     const stk = `stk-5e1f${"0123456789abcdef".slice(0, 12)}`;
-    const made = await asCarbon<Json>(env, carbon, "POST", "/v1/me/silicons", { id: sid, display_name: `Slt ${t}`, stk, timezone: "Europe/Berlin" });
+    const made = await asCarbon<Json>(env, carbon, "POST", "/me/silicons", { id: sid, display_name: `Slt ${t}`, stk, timezone: "Europe/Berlin" });
     const uuid = str(obj(obj(made.body).silicon).uuid);
     results.check("the custodian creates the Silicon with a chosen STK", made.status === 201, `${made.status} ${short(made.body)}`);
     const home = freshDir();
@@ -109,7 +109,7 @@ export const journey: Journey = {
     // The token endpoint refuses it the SLT grant, so a token minted for it could never be exchanged by anyone.
     const developer = await accounts(env, ["login", "--app", "developer", "--json"], { home });
     const developerExchange = developer.code === 0
-      ? await json<Json>(`${env.site}/api/v1/oauth/token`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", "x-forwarded-for": ctx.ip }, body: new URLSearchParams({ grant_type: "slt", slt: str(developer.json?.slt), client_id: "developer" }).toString() })
+      ? await json<Json>(`${env.site}/api/oauth/token`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", "x-forwarded-for": ctx.ip }, body: new URLSearchParams({ grant_type: "slt", slt: str(developer.json?.slt), client_id: "developer" }).toString() })
       : null;
     results.check(
       "'developer' (the developer site, first-party like 'silicon-accounts'): refused the same way (exit 2, first_party_app), not handed a token nobody can exchange",
@@ -122,7 +122,7 @@ export const journey: Journey = {
     const items = (apps.json?.items ?? []) as Json[];
     const of = (app: string) => items.find(item => obj(item.app).app_id === app);
     results.check("`silicon-accounts apps list` (as the Silicon): remind and briefcase, active, through SLTs", of("remind")?.status === "active" && of("briefcase")?.status === "active" && of("remind")?.source === "slt", short(items.map(item => [obj(item.app).app_id, item.status, item.source])));
-    const users = await asApp<Json>(ctx, "remind", "GET", `/v1/apps/remind/users?q=${encodeURIComponent(sid)}`);
+    const users = await asApp<Json>(ctx, "remind", "GET", `/apps/remind/users?q=${encodeURIComponent(sid)}`);
     const user = ((users.body.items ?? []) as Json[]).find(item => obj(item.account).uuid === uuid || item.uuid === uuid);
     results.check("remind's user base has the Silicon (kind silicon, source slt)", !!user && JSON.stringify(user).includes('"silicon"') && JSON.stringify(user).includes('"slt"'), `${users.status} ${short(user ?? users.body)}`);
     const history = await accounts(env, ["history", "--kind", "signin", "--json"], { home });

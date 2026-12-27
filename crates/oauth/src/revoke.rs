@@ -1,4 +1,4 @@
-//! `POST /v1/oauth/revoke` (RFC 7009): ends the sign-in (token family) behind a refresh token
+//! `POST /oauth/revoke` (RFC 7009): ends the sign-in (token family) behind a refresh token
 //! or an access token of the calling client.
 //!
 //! - Apps authenticate as usual; the first-party public clients (`client_id=silicon-accounts` or
@@ -51,7 +51,7 @@ struct Outcome {
     message: Option<String>,
 }
 
-/// `POST /v1/oauth/revoke`.
+/// `POST /oauth/revoke`.
 pub(crate) async fn revoke(
     State(state): State<AppState>,
     meta: ClientMeta,
@@ -112,7 +112,7 @@ async fn handle(
             return Ok(Outcome {
                 revoked: false,
                 message: Some(format!(
-                    "Nothing was revoked: this is {what}, and /v1/oauth/revoke only ends sign-ins (refresh tokens sar_... and access tokens). {}",
+                    "Nothing was revoked: this is {what}, and /oauth/revoke only ends sign-ins (refresh tokens sar_... and access tokens). {}",
                     where_to_revoke(prefix)
                 )),
             });

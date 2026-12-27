@@ -40,7 +40,7 @@ custodian of  1 Silicon
 Or over HTTP, with the access token of a signed-in session (`Authorization: Bearer …`):
 
 ```sh
-curl -s -H "Authorization: Bearer $ACCESS_TOKEN" "$SILICON_ACCOUNTS_BACKEND_URL/v1/me"
+curl -s -H "Authorization: Bearer $ACCESS_TOKEN" "$SILICON_ACCOUNTS_BACKEND_URL/me"
 ```
 
 ```json
@@ -124,7 +124,7 @@ dora@example.com       primary  code          2026-10-07T02:33:50Z
 dora.work@example.com           code          2026-10-07T02:34:05Z
 ```
 
-Phone numbers work exactly the same way under `silicon-accounts phone`. Give the number in international format, or with a country: `silicon-accounts phone add "(415) 555-0199" --country US` stores `+14155550199`. Over HTTP these are `/v1/me/emails` and `/v1/me/phones` (`POST` to add, `POST …/verify`, `POST …/{address}/primary`, `DELETE …/{address}`).
+Phone numbers work exactly the same way under `silicon-accounts phone`. Give the number in international format, or with a country: `silicon-accounts phone add "(415) 555-0199" --country US` stores `+14155550199`. Over HTTP these are `/me/emails` and `/me/phones` (`POST` to add, `POST …/verify`, `POST …/{address}/primary`, `DELETE …/{address}`).
 
 The rules, and why:
 
@@ -164,7 +164,7 @@ You unlink a Google or Apple identity with `silicon-accounts identities remove <
 A Silicon signed in with its si:id and STK (`silicon-accounts login --silicon si:ada_scout --stk-stdin`) reads its own account the same way. `silicon-accounts whoami --json` prints these fields too, leaving out the empty ones:
 
 ```sh
-curl -s -H "Authorization: Bearer $SILICON_ACCESS_TOKEN" "$SILICON_ACCOUNTS_BACKEND_URL/v1/me"
+curl -s -H "Authorization: Bearer $SILICON_ACCESS_TOKEN" "$SILICON_ACCOUNTS_BACKEND_URL/me"
 ```
 
 ```json
@@ -200,14 +200,14 @@ You as a silicon manage your own display name, photo, timezone, si:id and webhoo
 
 ## The profile
 
-Every account changes its own details with `silicon-accounts profile set` (`PATCH /v1/me`). Only the fields you send change:
+Every account changes its own details with `silicon-accounts profile set` (`PATCH /me`). Only the fields you send change:
 
 ```sh
 silicon-accounts profile set --display-name "Ada Lovelace" --timezone Europe/Paris --photo ./me.png
 ```
 
 ```text
-Updated: photo → https://backend.accounts.teamofsilicons.com/v1/photos/01a1144d-bbfa-75d3-bc7a-063f1d0d1332, timezone → Europe/Paris.
+Updated: photo → https://backend.accounts.teamofsilicons.com/photos/01a1144d-bbfa-75d3-bc7a-063f1d0d1332, timezone → Europe/Paris.
 Apps that can see these fields were notified.
 ```
 
@@ -216,9 +216,9 @@ Apps that can see these fields were notified.
 | `display_name` | 1 to 100 characters, no control characters. |
 | `timezone` | An IANA name, any letter case; stored in its canonical spelling (`asia/kolkata` → `Asia/Kolkata`). |
 | `dob` | Carbons: on or after 1900-01-01 and before today. Silicons: fixed. |
-| `pfp_url` | An `https` URL, or a photo uploaded with `--photo` (`POST /v1/me/photo`: PNG, JPEG, WebP or GIF, at most 2 MB and 8192 px a side, 20 uploads per hour). `null` (`--reset-photo`) goes back to the default photo. |
+| `pfp_url` | An `https` URL, or a photo uploaded with `--photo` (`POST /me/photo`: PNG, JPEG, WebP or GIF, at most 2 MB and 8192 px a side, 20 uploads per hour). `null` (`--reset-photo`) goes back to the default photo. |
 
-We report every bad field at once (`422 validation_failed`, `details.fields`), and a field that lives elsewhere tells you where: `"email": "emails are managed with POST /v1/me/emails …"`, `"id": "the id can't be changed with PATCH /v1/me; use POST /v1/me/id …"`.
+We report every bad field at once (`422 validation_failed`, `details.fields`), and a field that lives elsewhere tells you where: `"email": "emails are managed with POST /me/emails …"`, `"id": "the id can't be changed with PATCH /me; use POST /me/id …"`.
 
 Every change raises `version`. Apps the account signed in to get `account.updated`, but only about fields they may see: a timezone change reaches only the apps the Carbon shared their timezone with. A Silicon's own webhook gets `silicon.updated`. What each app may see is in [What apps see](what-apps-see.md).
 
@@ -234,7 +234,7 @@ silicon-accounts delete-account --confirm c:dora
 Deleted c:dora. You're signed out everywhere; sign in with a code within 10 days to get it back.
 ```
 
-Over HTTP it's `DELETE /v1/me` with `{"confirm": "c:dora"}` (the bare handle works too), which answers `204`. The confirmation must be the account's current id: a wrong one gets `422 confirmation_mismatch` and a missing one gets `422 confirmation_required`.
+Over HTTP it's `DELETE /me` with `{"confirm": "c:dora"}` (the bare handle works too), which answers `204`. The confirmation must be the account's current id: a wrong one gets `422 confirmation_mismatch` and a missing one gets `422 confirmation_required`.
 
 **A custodian can't delete their account while they still have a Silicon**, because every Silicon must always have exactly one custodian:
 
@@ -243,7 +243,7 @@ Over HTTP it's `DELETE /v1/me` with `{"confirm": "c:dora"}` (the bare handle wor
   "error": {
     "code": "custodian_of_silicons",
     "message": "c:dora is the custodian of 1 Silicon(s) (si:dora_helper), and every Silicon must always have a custodian, so the account can't be deleted yet.",
-    "hint": "Transfer each Silicon to another Carbon (POST /v1/me/silicons/{uuid}/transfer, accepted by them) or delete it (DELETE /v1/me/silicons/{uuid}), then delete the account.",
+    "hint": "Transfer each Silicon to another Carbon (POST /me/silicons/{uuid}/transfer, accepted by them) or delete it (DELETE /me/silicons/{uuid}), then delete the account.",
     "details": {"silicons": [{"uuid": "4984e3d7-b44d-48e0-95a0-bfd5a2ae9dd9", "kind": "silicon", "id": "si:dora_helper", "display_name": "Dora's helper", "pfp_url": "…", "status": "active"}]}
   }
 }

@@ -78,9 +78,9 @@ async fn fixture() -> (TestContext, Receiver, tokio::task::JoinHandle<()>) {
         fail: Arc::default(),
     };
     let router = Router::new()
-        .route("/v1/tings", post(receive))
-        .route("/v1/subscriptions", post(receive))
-        .route("/v1/apps/silicon-accounts/types", post(receive))
+        .route("/tings", post(receive))
+        .route("/subscriptions", post(receive))
+        .route("/apps/silicon-accounts/types", post(receive))
         .with_state(rx.clone());
     let handle = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
     (ctx, rx, handle)
@@ -155,11 +155,11 @@ async fn request_hints_are_minimal_rebinding_needs_its_token_and_dead_sessions_n
     let carbon = ctx.carbon().await;
     let first = "recv_11111111111111111111111111111111";
     let second = "recv_22222222222222222222222222222222";
-    let created=ctx.call(accounts_silicons::router(),Req::post("/v1/silicons").json(json!({"id":"si:ting-test","display_name":"Private name","custodian":carbon.handle,"ting_session_id":first}))).await;
+    let created=ctx.call(accounts_silicons::router(),Req::post("/silicons").json(json!({"id":"si:ting-test","display_name":"Private name","custodian":carbon.handle,"ting_session_id":first}))).await;
     assert_eq!(created.status, 201, "{}", created.json);
     let id = created.json["request"]["id"].as_str().unwrap();
     let token = created.json["request_token"].as_str().unwrap();
-    let path = format!("/v1/silicons/requests/{id}/ting-session");
+    let path = format!("/silicons/requests/{id}/ting-session");
     let old = tings::claim(&ctx.state, 10).await.unwrap();
     assert_eq!(old.len(), 1, "pending identity is not sent as an account");
     assert_eq!(old[0].payload["data"], json!({"request_id":id}));
@@ -215,7 +215,7 @@ async fn request_hints_are_minimal_rebinding_needs_its_token_and_dead_sessions_n
     let accepted = ctx
         .call(
             accounts_silicons::router(),
-            Req::post(&format!("/v1/me/custodian-requests/{id}/accept"))
+            Req::post(&format!("/me/custodian-requests/{id}/accept"))
                 .bearer(&custodian.access_token),
         )
         .await;
@@ -243,7 +243,7 @@ async fn explicit_enrollment_uses_the_silicons_live_first_party_grant_and_member
     let enabled = ctx
         .call(
             accounts_silicons::router(),
-            Req::post("/v1/me/notifications/ting").bearer(&tokens.access_token),
+            Req::post("/me/notifications/ting").bearer(&tokens.access_token),
         )
         .await;
     assert_eq!(enabled.status, 200, "{}", enabled.json);
@@ -278,12 +278,12 @@ async fn explicit_enrollment_uses_the_silicons_live_first_party_grant_and_member
     let denied = ctx
         .call(
             accounts_silicons::router(),
-            Req::post("/v1/me/notifications/ting").bearer(&tokens.access_token),
+            Req::post("/me/notifications/ting").bearer(&tokens.access_token),
         )
         .await;
     assert_eq!(denied.status, 401);
     assert_eq!(rx.bodies.lock().unwrap().len(), 1);
-    for path in ["/v1/me/webhook", "/v1/me/webhook/deliveries"] {
+    for path in ["/me/webhook", "/me/webhook/deliveries"] {
         let r = ctx.call(accounts_silicons::router(), Req::get(path)).await;
         if path.ends_with("deliveries") {
             assert_eq!(r.status, 410)

@@ -58,7 +58,7 @@ export const journey: Journey = {
     const byEmail = await selfCreate(ctx, { id: `si:q21-${t}`, display_name: "Queue 21", custodian: busy.email });
     results.check("…the limit is per name: naming the same Carbon by email still works (no hint which email belongs to which c:id)", byEmail.status === 201, String(byEmail.status));
     const first = twenty[0]!;
-    const declined = await asCarbon<Json>(env, busy, "POST", `/v1/me/custodian-requests/${first.requestId}/decline`, {});
+    const declined = await asCarbon<Json>(env, busy, "POST", `/me/custodian-requests/${first.requestId}/decline`, {});
     const freed = await selfCreate(ctx, { id: `si:q22-${t}`, display_name: "Queue 22", custodian: busy.id });
     results.check("…a decision frees a place in the queue", declined.status === 204 && freed.status === 201, `${declined.status} ${freed.status}`);
 

@@ -22,7 +22,7 @@ const cases = [
 test("legacy documentation permanently redirects using the service's developer origin and preserves queries", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async input => {
-    assert.equal(String(input), "http://127.0.0.1:8589/v1/meta");
+    assert.equal(String(input), "http://127.0.0.1:8589/meta");
     return Response.json({ developer_url: "https://developers.example.test/portal/" });
   };
   try {
@@ -84,7 +84,7 @@ test("\"/\" is the public landing without a session cookie, and the account site
     const live = await proxy(new NextRequest("https://accounts.example.test/", { headers: { cookie: "sa_session=live" } }));
     assert.equal(surface(live), "site");
     assert.equal(rewrite(live), null);
-    assert.match(asked.at(-1) ?? "", /\/v1\/session sa_session=live$/);
+    assert.match(asked.at(-1) ?? "", /\/session sa_session=live$/);
     answer = 401;
     const stale = await proxy(new NextRequest("https://accounts.example.test/", { headers: { cookie: "sa_session=old; other=1" } }));
     assert.equal(surface(stale), "public");
@@ -95,7 +95,7 @@ test("\"/\" is the public landing without a session cookie, and the account site
     assert.equal(surface(await proxy(new NextRequest("https://accounts.example.test/", { headers: { cookie: "sa_session=old", rsc: "1" } }))), "site");
     assert.equal(surface(await proxy(new NextRequest("https://accounts.example.test/apps", { headers: { cookie: "sa_session=old" } }))), "site");
     assert.equal(surface(await proxy(new NextRequest("https://accounts.example.test/embed/v1/buttons?app_id=x"))), "embed");
-    assert.equal(asked.slice(before).some(line => line.includes("/v1/session")), false);
+    assert.equal(asked.slice(before).some(line => line.includes("/session")), false);
   } finally {
     globalThis.fetch = originalFetch;
   }

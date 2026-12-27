@@ -1,4 +1,4 @@
-//! `POST /v1/me/silicons/{uuid}/photo`: a custodian uploads its Silicon's profile photo.
+//! `POST /me/silicons/{uuid}/photo`: a custodian uploads its Silicon's profile photo.
 
 use accounts_core::models::Scope;
 use accounts_core::test_support::{Req, TestContext};
@@ -19,7 +19,7 @@ fn png(width: u32, height: u32) -> Vec<u8> {
 }
 
 fn upload(path_key: &str, token: &str, content_type: Option<&str>, body: Vec<u8>) -> Req {
-    let mut req = Req::post(&format!("/v1/me/silicons/{path_key}/photo")).bearer(token);
+    let mut req = Req::post(&format!("/me/silicons/{path_key}/photo")).bearer(token);
     req.body = body;
     match content_type {
         Some(ct) => req.header("content-type", ct),
@@ -58,7 +58,7 @@ async fn a_custodian_uploads_its_silicons_photo() {
     assert_eq!(r.status, 201, "{}", r.json);
     let url = r.json["pfp_url"].as_str().expect("pfp_url").to_string();
     assert!(
-        url.starts_with(&format!("{}/v1/photos/", ctx.state.settings.backend_url)),
+        url.starts_with(&format!("{}/photos/", ctx.state.settings.backend_url)),
         "{url}"
     );
     assert_eq!(r.json["photo"]["width"], 96);
@@ -107,7 +107,7 @@ async fn a_custodian_uploads_its_silicons_photo() {
     // The upload is the Silicon's own: PATCHing it back is fine, and the audit names the actor.
     let r = call(
         &ctx,
-        Req::patch(&format!("/v1/me/silicons/{}", silicon.uuid))
+        Req::patch(&format!("/me/silicons/{}", silicon.uuid))
             .bearer(&t)
             .json(json!({"pfp_url": second})),
     )

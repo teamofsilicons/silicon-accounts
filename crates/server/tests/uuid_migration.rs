@@ -19,7 +19,7 @@ async fn old_bearer_refresh_and_browser_session_fail_but_new_subject_signs_in() 
     assert_eq!(
         call(
             router.clone(),
-            Req::get("/v1/me").bearer(&token.access_token)
+            Req::get("/me").bearer(&token.access_token)
         )
         .await
         .status,
@@ -33,19 +33,19 @@ async fn old_bearer_refresh_and_browser_session_fail_but_new_subject_signs_in() 
         .expect("UUID migration fixture");
     let denied = call(
         router.clone(),
-        Req::get("/v1/me").bearer(&token.access_token),
+        Req::get("/me").bearer(&token.access_token),
     )
     .await;
     assert_eq!(denied.status, 401, "{}", denied.json);
     let denied_cookie = call(
         router.clone(),
-        Req::get("/v1/me").session(&ctx.state.settings, &cookie),
+        Req::get("/me").session(&ctx.state.settings, &cookie),
     )
     .await;
     assert_eq!(denied_cookie.status, 401, "{}", denied_cookie.json);
     let denied_refresh = call(
         router.clone(),
-        Req::post("/v1/oauth/token").form(&[
+        Req::post("/oauth/token").form(&[
             ("grant_type", "refresh_token"),
             ("client_id", "silicon-accounts"),
             ("refresh_token", &token.refresh_token),
@@ -62,7 +62,7 @@ async fn old_bearer_refresh_and_browser_session_fail_but_new_subject_signs_in() 
         .expect("UUID migration fixture")
         .expect("UUID migration fixture");
     let fresh = ctx.first_party_tokens(&migrated).await;
-    let accepted = call(router, Req::get("/v1/me").bearer(&fresh.access_token)).await;
+    let accepted = call(router, Req::get("/me").bearer(&fresh.access_token)).await;
     assert_eq!(accepted.status, 200, "{}", accepted.json);
     assert_eq!(accepted.json["uuid"], plan[0].new_uuid);
 }
@@ -117,10 +117,10 @@ async fn migrated_history_cannot_be_replayed_or_claimed_for_delivery() {
     let router = accounts_server::build_router(ctx.state.clone());
     for (id, kind) in &deliveries {
         let request = if kind == "app" {
-            Req::post(&format!("/v1/apps/{}/webhook/replay", app.app_id))
+            Req::post(&format!("/apps/{}/webhook/replay", app.app_id))
                 .basic(&app.app_id, &secret)
         } else {
-            Req::post("/v1/me/webhook/replay").bearer(&token.access_token)
+            Req::post("/me/webhook/replay").bearer(&token.access_token)
         };
         let response = call(router.clone(), request.json(json!({"delivery_ids":[id]}))).await;
         assert_eq!(response.status, 200, "{}", response.json);

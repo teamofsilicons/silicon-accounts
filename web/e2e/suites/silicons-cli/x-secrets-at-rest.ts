@@ -52,7 +52,7 @@ export const journey: Journey = {
     const requestToken = str(created.json?.request_token);
     const firstSecret = str(created.json?.webhook_secret);
     const uuid = str(obj(created.json?.silicon).uuid);
-    const accepted = await asCarbon(env, carbon, "POST", `/v1/me/custodian-requests/${str(obj(created.json?.request).id)}/accept`, {});
+    const accepted = await asCarbon(env, carbon, "POST", `/me/custodian-requests/${str(obj(created.json?.request).id)}/accept`, {});
     results.check(
       "setup: the Silicon creates its account (retried with its key: the same STK back), the Carbon accepts",
       created.code === 0 && retried.code === 0 && retried.json?.stk === generated && /^stk-[0-9a-f]{12}$/.test(generated) && requestToken.startsWith("sarq_") && firstSecret.startsWith("whsec_") && accepted.status === 204,
@@ -61,7 +61,7 @@ export const journey: Journey = {
 
     // 2. A custodian-made Silicon with a chosen STK of 32 hex digits, sent with an Idempotency-Key.
     const chosen = `stk-${randomBytes(16).toString("hex")}`;
-    const own = await withKey(env, carbon, "POST", "/v1/me/silicons", `scli-secret-own-${t}`, { id: `si:secret-own-${t}`, display_name: "Secret own", stk: chosen });
+    const own = await withKey(env, carbon, "POST", "/me/silicons", `scli-secret-own-${t}`, { id: `si:secret-own-${t}`, display_name: "Secret own", stk: chosen });
     results.check("a custodian-made Silicon with a chosen STK (never echoed)", own.status === 201 && obj(own.body).stk === null, `${own.status}`);
 
     // 3. Sign-ins: the CLI's session, an SLT remind exchanges (remind's tokens), and an SLT nobody uses.
@@ -74,10 +74,10 @@ export const journey: Journey = {
     results.check("the Silicon signs in with the CLI, remind exchanges an SLT, another SLT stays unused", login.code === 0 && remind.body.ok === true && unused.startsWith("slt_") && !!remindTokens.refresh_token, `${login.code} ${short(remind.body.error)}`);
 
     // 4. A rotation sent with an Idempotency-Key (its answer, the new STK, kept for a retry), and a new webhook secret.
-    const rotated = await withKey(env, carbon, "POST", `/v1/me/silicons/${uuid}/stk`, `scli-secret-rotate-${t}`, {});
-    const rotatedAgain = await withKey(env, carbon, "POST", `/v1/me/silicons/${uuid}/stk`, `scli-secret-rotate-${t}`, {});
+    const rotated = await withKey(env, carbon, "POST", `/me/silicons/${uuid}/stk`, `scli-secret-rotate-${t}`, {});
+    const rotatedAgain = await withKey(env, carbon, "POST", `/me/silicons/${uuid}/stk`, `scli-secret-rotate-${t}`, {});
     const rotatedStk = str(obj(rotated.body).stk);
-    const moved = await asCarbon<Json>(env, carbon, "PUT", `/v1/me/silicons/${uuid}/webhook`, { url: sinkUrl(env, `scli-secret-b-${t}`) });
+    const moved = await asCarbon<Json>(env, carbon, "PUT", `/me/silicons/${uuid}/webhook`, { url: sinkUrl(env, `scli-secret-b-${t}`) });
     const secondSecret = str(moved.body.webhook_secret);
     results.check("the custodian rotates the STK (retried: the same new STK) and moves the webhook (a new secret)", rotated.status === 200 && str(obj(rotatedAgain.body).stk) === rotatedStk && /^stk-[0-9a-f]{12}$/.test(rotatedStk) && secondSecret.startsWith("whsec_"), `${rotated.status} ${rotatedAgain.status} ${moved.status}`);
 

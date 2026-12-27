@@ -35,7 +35,7 @@ export const journey: Journey = {
     const context = await carbonContext(browser, carbon);
     const page = await context.newPage();
     // The unknown code at the end answers 404 on purpose (the browser logs that as a console error).
-    results.watch(page, "scli-device", [/status of 404 .*\/v1\/device\/ZZZZ-ZZZZ/]);
+    results.watch(page, "scli-device", [/status of 404 .*\/device\/ZZZZ-ZZZZ/]);
 
     // 1. Approve on the site.
     const home = freshDir();
@@ -66,8 +66,8 @@ export const journey: Journey = {
     const sessions = await accounts(env, ["sessions", "list", "--json"], { home });
     const mine = ((sessions.json?.items ?? []) as Json[]).find(item => item.current === true);
     results.check("its session carries the terminal's label and how it signed in (device)", mine?.label === label && mine.origin === "device", short(mine));
-    const used = await asCarbon<Json>(env, carbon, "GET", `/v1/device/${code}`);
-    const reuse = await asCarbon<Json>(env, carbon, "POST", `/v1/device/${code}/approve`, {});
+    const used = await asCarbon<Json>(env, carbon, "GET", `/device/${code}`);
+    const reuse = await asCarbon<Json>(env, carbon, "POST", `/device/${code}/approve`, {});
     results.check("the code is spent: it reads consumed and can't be approved again (409 device_code_used)", obj(used.body).status === "consumed" && reuse.status === 409 && str(obj(obj(reuse.body).error).code) === "device_code_used", `${short(used.body)} ${reuse.status}`);
     await page.goto(`${env.site}/device?code=${code}`);
     await page.getByText("This code was already used").waitFor({ timeout: 15_000 }).catch(() => undefined);
@@ -123,10 +123,10 @@ export const journey: Journey = {
     await shot(env, page, "scli-device-04-unknown");
 
     // 6. The Carbon's history: every decision, with the terminal's label, and the sign-ins it led to.
-    const security = ((obj((await asCarbon<Json>(env, carbon, "GET", "/v1/me/history?kind=security&limit=100")).body).items ?? []) as Json[]).map(item => `${str(item.title)} | ${str(item.detail)}`);
+    const security = ((obj((await asCarbon<Json>(env, carbon, "GET", "/me/history?kind=security&limit=100")).body).items ?? []) as Json[]).map(item => `${str(item.title)} | ${str(item.detail)}`);
     const expected = [`Approved a terminal sign-in | ${label}`, `Denied a terminal sign-in | ${label} (deny)`, `Approved a terminal sign-in | ${label} (typed)`, `Approved a terminal sign-in | ${label} (cli)`];
     results.check("the history lists each approval and denial (site and `silicon-accounts device approve`) with the terminal's label", expected.every(entry => security.includes(entry)), short(security.filter(entry => entry.includes("terminal sign-in"))));
-    const signins = ((obj((await asCarbon<Json>(env, carbon, "GET", "/v1/me/history?kind=signin&limit=100")).body).items ?? []) as Json[]).filter(item => obj(item.meta).method === "device");
+    const signins = ((obj((await asCarbon<Json>(env, carbon, "GET", "/me/history?kind=signin&limit=100")).body).items ?? []) as Json[]).filter(item => obj(item.meta).method === "device");
     results.check("…and the three device sign-ins, from the silicon-accounts CLI", signins.length === 3 && signins.every(item => item.title === "Signed in to Silicon Accounts with the silicon-accounts CLI (device code)" && /· silicon-accounts CLI \d+\.\d+\.\d+$/.test(str(item.detail))), short(signins.map(item => [item.title, item.detail])));
     await context.close();
   },

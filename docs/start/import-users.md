@@ -197,7 +197,7 @@ or over HTTP:
 curl -s -u "$APP_ID:$APP_SECRET" \
   -H 'Content-Type: text/csv' \
   --data-binary @users.csv \
-  "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$APP_ID/imports?default_country=US&dry_run=true"
+  "$SILICON_ACCOUNTS_BACKEND_URL/apps/$APP_ID/imports?default_country=US&dry_run=true"
 ```
 
 A dry run is a normal job with `"dry_run": true`. It reads every row, matches, picks ids and
@@ -218,7 +218,7 @@ curl -s -u "$APP_ID:$APP_SECRET" \
   -H 'Content-Type: text/csv' \
   -H 'Idempotency-Key: crm-import-1' \
   --data-binary @users.csv \
-  "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$APP_ID/imports?default_country=US"
+  "$SILICON_ACCOUNTS_BACKEND_URL/apps/$APP_ID/imports?default_country=US"
 ```
 
 The request only reads and checks the file; we process the rows in the background. It answers
@@ -248,7 +248,7 @@ The request only reads and checks the file; we process the rows in the backgroun
 Poll the job until `status` is `completed` or `failed`:
 
 ```sh
-curl -s -u "$APP_ID:$APP_SECRET" "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$APP_ID/imports/01a11440-64b1-73a5-ae75-ebe9dbfa28d6"
+curl -s -u "$APP_ID:$APP_SECRET" "$SILICON_ACCOUNTS_BACKEND_URL/apps/$APP_ID/imports/01a11440-64b1-73a5-ae75-ebe9dbfa28d6"
 ```
 
 ```json
@@ -281,7 +281,7 @@ curl -s -u "$APP_ID:$APP_SECRET" "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$APP_ID/
 | `options`, `dry_run`, `format` | What the job runs with. |
 
 `silicon-accounts app import status <job-id> --wait` follows a job from the CLI, and
-`silicon-accounts app import list` (or `GET /v1/apps/{app_id}/imports`, newest first) lists your
+`silicon-accounts app import list` (or `GET /apps/{app_id}/imports`, newest first) lists your
 jobs.
 
 **Send an `Idempotency-Key` with every import.** If the connection drops before you see the
@@ -296,7 +296,7 @@ to retry an upload safely.
 
 ```sh
 curl -s -u "$APP_ID:$APP_SECRET" \
-  "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$APP_ID/imports/01a11440-64b1-73a5-ae75-ebe9dbfa28d6/rows?code=id_conflict"
+  "$SILICON_ACCOUNTS_BACKEND_URL/apps/$APP_ID/imports/01a11440-64b1-73a5-ae75-ebe9dbfa28d6/rows?code=id_conflict"
 ```
 
 ```json
@@ -445,7 +445,7 @@ silicon-accounts app users --status imported        # members from your import t
 silicon-accounts app show                           # includes: users  10 (1 active in 30 days, 7 imported and unclaimed)
 ```
 
-`GET /v1/apps/{app_id}` has the same numbers in `stats`: `users` (live members),
+`GET /apps/{app_id}` has the same numbers in `stats`: `users` (live members),
 `active_last_30d` and `imported_unclaimed` (imported accounts nobody has finished yet).
 
 ## Options
@@ -597,21 +597,21 @@ const rows = [
 ];
 
 // Start the job (a retry with the same key gets the same job back).
-const { job } = await call("POST", `/v1/apps/${appId}/imports`,
+const { job } = await call("POST", `/apps/${appId}/imports`,
   { rows, options: { default_country: "US", dry_run: true } }, "users-batch-1-dry");
 
 // Poll until it finishes.
 let current = job;
 while (current.status === "queued" || current.status === "running") {
   await new Promise((r) => setTimeout(r, 1000));
-  ({ job: current } = await call("GET", `/v1/apps/${appId}/imports/${job.id}`));
+  ({ job: current } = await call("GET", `/apps/${appId}/imports/${job.id}`));
 }
 console.log(current.status, current.counts);
 
 // Every row, in file order.
 let cursor: string | null = null;
 do {
-  const page = await call("GET", `/v1/apps/${appId}/imports/${job.id}/rows?limit=200${cursor ? `&cursor=${cursor}` : ""}`);
+  const page = await call("GET", `/apps/${appId}/imports/${job.id}/rows?limit=200${cursor ? `&cursor=${cursor}` : ""}`);
   for (const row of page.items) {
     console.log(row.row_number, row.outcome, row.id ?? "", row.messages.map((m: any) => `${m.level} ${m.code}`).join(", "));
   }

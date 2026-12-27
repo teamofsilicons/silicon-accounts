@@ -13,7 +13,7 @@
  *   the days to change your mind (RECOVERY_DAYS), then how many checks are left beside Delete Account, which asks
  *   for the CarbonID typed.
  *
- * DELETE /v1/me archives the account for 10 days (decisions.md 2026-11-14): signing in with an email or phone code
+ * DELETE /me archives the account for 10 days (decisions.md 2026-11-14): signing in with an email or phone code
  * before then brings it back; after that the API deletes it.
  */
 import { useState, type FormEvent } from "react";

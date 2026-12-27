@@ -1,17 +1,17 @@
-//! The custodian's side (`session(carbon)`), under `/v1/me/silicons`. `{uuid}` also accepts the
+//! The custodian's side (`session(carbon)`), under `/me/silicons`. `{uuid}` also accepts the
 //! Silicon's current si:id. Silicons the caller is not custodian of are 404 `silicon_not_found`.
 //!
 //! | endpoint | does |
 //! |---|---|
-//! | `GET /v1/me/silicons` | my Silicons (paginated), each with `pending_transfer` |
-//! | `POST /v1/me/silicons` (IDEMPOTENT) | create a Silicon with me as custodian (active at once) |
-//! | `GET /v1/me/silicons/{uuid}` | one Silicon |
-//! | `PATCH /v1/me/silicons/{uuid}` | display name, timezone, photo (`null` = default) |
-//! | `POST /v1/me/silicons/{uuid}/photo` (IDEMPOTENT) | upload its profile photo (raw image, ≤ 2 MB; owned by the Silicon) |
-//! | `POST /v1/me/silicons/{uuid}/id` | change its si:id (old id reserved 10 days) |
-//! | `POST /v1/me/silicons/{uuid}/stk` | rotate its STK: old STK dead, every session revoked |
-//! | `POST`/`DELETE /v1/me/silicons/{uuid}/transfer` | ask another Carbon to take it over / cancel |
-//! | `DELETE /v1/me/silicons/{uuid}` `{"confirm"}` | delete it (as account deletion: also its uploaded photos) |
+//! | `GET /me/silicons` | my Silicons (paginated), each with `pending_transfer` |
+//! | `POST /me/silicons` (IDEMPOTENT) | create a Silicon with me as custodian (active at once) |
+//! | `GET /me/silicons/{uuid}` | one Silicon |
+//! | `PATCH /me/silicons/{uuid}` | display name, timezone, photo (`null` = default) |
+//! | `POST /me/silicons/{uuid}/photo` (IDEMPOTENT) | upload its profile photo (raw image, ≤ 2 MB; owned by the Silicon) |
+//! | `POST /me/silicons/{uuid}/id` | change its si:id (old id reserved 10 days) |
+//! | `POST /me/silicons/{uuid}/stk` | rotate its STK: old STK dead, every session revoked |
+//! | `POST`/`DELETE /me/silicons/{uuid}/transfer` | ask another Carbon to take it over / cancel |
+//! | `DELETE /me/silicons/{uuid}` `{"confirm"}` | delete it (as account deletion: also its uploaded photos) |
 //!
 //! An STK rotation ends every sign-in of the Silicon: its token families (apps are told
 //! `membership.signed_out`, reason `stk_rotated`) and browser sessions are revoked under the
@@ -55,7 +55,7 @@ pub const TRANSFERS_PER_CUSTODIAN: Limit = Limit::new(30, 3600);
 
 // ---- list / create / show -------------------------------------------------------------------
 
-/// `GET /v1/me/silicons`.
+/// `GET /me/silicons`.
 pub async fn list(
     State(state): State<AppState>,
     me: CarbonAuth,
@@ -80,7 +80,7 @@ pub async fn list(
     Ok(Json(Page::new(items, page.next_cursor)))
 }
 
-/// `POST /v1/me/silicons` body.
+/// `POST /me/silicons` body.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct CreateBody {
@@ -96,7 +96,7 @@ pub struct CreateBody {
     pub webhook_url: Option<String>,
 }
 
-/// `POST /v1/me/silicons`.
+/// `POST /me/silicons`.
 pub async fn create(
     State(state): State<AppState>,
     me: CarbonAuth,
@@ -104,7 +104,7 @@ pub async fn create(
     key: Option<IdempotencyKey>,
     Json(body): Json<CreateBody>,
 ) -> Result<Response, ApiError> {
-    let scope = idempotency::scope(&format!("account:{}", me.uuid()), "POST", "/v1/me/silicons");
+    let scope = idempotency::scope(&format!("account:{}", me.uuid()), "POST", "/me/silicons");
     let fingerprint = idempotency_fingerprint(&body, &state.keys.pepper);
     // Secret-bearing: core stores the response sealed with the keyring (10-minute replay).
     idempotency::run(&state, key.as_deref(), &scope, &fingerprint, true, || {
@@ -216,7 +216,7 @@ async fn create_silicon(
     ))
 }
 
-/// `GET /v1/me/silicons/{uuid}`.
+/// `GET /me/silicons/{uuid}`.
 pub async fn show(
     State(state): State<AppState>,
     me: CarbonAuth,
@@ -229,7 +229,7 @@ pub async fn show(
 
 // ---- profile and id -------------------------------------------------------------------------
 
-/// `PATCH /v1/me/silicons/{uuid}` body. `pfp_url: null` resets the photo to the default one.
+/// `PATCH /me/silicons/{uuid}` body. `pfp_url: null` resets the photo to the default one.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UpdateBody {
@@ -247,7 +247,7 @@ pub struct UpdateBody {
     pub id: Option<Value>,
 }
 
-/// `PATCH /v1/me/silicons/{uuid}`.
+/// `PATCH /me/silicons/{uuid}`.
 pub async fn update(
     State(state): State<AppState>,
     me: CarbonAuth,
@@ -284,7 +284,7 @@ pub async fn update(
         fields.add(
             "id",
             format!(
-                "can't be changed with PATCH; use POST /v1/me/silicons/{}/id (it reserves the old id for 10 days and tells apps)",
+                "can't be changed with PATCH; use POST /me/silicons/{}/id (it reserves the old id for 10 days and tells apps)",
                 silicon.uuid
             ),
         );
@@ -352,8 +352,8 @@ pub async fn update(
     Ok(Json(views::silicon_item(&mut conn, &updated).await?))
 }
 
-/// `POST /v1/me/silicons/{uuid}/photo`: the custodian uploads a profile photo for its Silicon.
-/// The body is the raw image, with the same rules as `POST /v1/me/photo` (PNG, JPEG, WebP or
+/// `POST /me/silicons/{uuid}/photo`: the custodian uploads a profile photo for its Silicon.
+/// The body is the raw image, with the same rules as `POST /me/photo` (PNG, JPEG, WebP or
 /// GIF, at most 2 MB and 8192 px per side); it counts toward the custodian's 20 uploads per
 /// hour. The photo belongs to the Silicon (it stays its photo after a transfer, and the
 /// Silicon's older uploads nobody shows are deleted). Apps that see the Silicon's photo get
@@ -369,11 +369,11 @@ pub async fn upload_photo(
     headers: HeaderMap,
     body: Body,
 ) -> Result<Response, ApiError> {
-    let upload = photo_upload::read(&headers, body, "/v1/me/silicons/{uuid}/photo").await?;
+    let upload = photo_upload::read(&headers, body, "/me/silicons/{uuid}/photo").await?;
     let scope = idempotency::scope(
         &format!("account:{}", me.uuid()),
         "POST",
-        &format!("/v1/me/silicons/{}/photo", key.trim()),
+        &format!("/me/silicons/{}/photo", key.trim()),
     );
     let fingerprint = upload.fingerprint();
     idempotency::run(
@@ -444,7 +444,7 @@ pub struct IdBody {
     pub id: String,
 }
 
-/// `POST /v1/me/silicons/{uuid}/id`.
+/// `POST /me/silicons/{uuid}/id`.
 pub async fn change_id(
     State(state): State<AppState>,
     me: CarbonAuth,
@@ -483,7 +483,7 @@ pub struct RotateBody {
     pub stk: Option<String>,
 }
 
-/// `POST /v1/me/silicons/{uuid}/stk` (an Idempotency-Key is honoured, so a retried rotation
+/// `POST /me/silicons/{uuid}/stk` (an Idempotency-Key is honoured, so a retried rotation
 /// returns the same generated STK instead of rotating twice).
 pub async fn rotate_stk(
     State(state): State<AppState>,
@@ -496,7 +496,7 @@ pub async fn rotate_stk(
     let scope = idempotency::scope(
         &format!("account:{}", me.uuid()),
         "POST",
-        &format!("/v1/me/silicons/{}/stk", silicon_key.trim()),
+        &format!("/me/silicons/{}/stk", silicon_key.trim()),
     );
     let fingerprint = idempotency_fingerprint(&body, &state.keys.pepper);
     idempotency::run(&state, key.as_deref(), &scope, &fingerprint, true, || {
@@ -571,7 +571,7 @@ pub struct TransferBody {
     pub to: String,
 }
 
-/// `POST /v1/me/silicons/{uuid}/transfer` → 201 `{"request": RequestView}`.
+/// `POST /me/silicons/{uuid}/transfer` → 201 `{"request": RequestView}`.
 pub async fn transfer(
     State(state): State<AppState>,
     me: CarbonAuth,
@@ -620,7 +620,7 @@ pub async fn transfer(
                 ),
             )
             .hint(format!(
-                "Cancel it first with DELETE /v1/me/silicons/{}/transfer (`silicon-accounts silicon cancel-transfer {}`), then send the new one.",
+                "Cancel it first with DELETE /me/silicons/{}/transfer (`silicon-accounts silicon cancel-transfer {}`), then send the new one.",
                 silicon.uuid,
                 silicon.display_id()
             ))
@@ -674,7 +674,7 @@ pub async fn transfer(
     Ok((StatusCode::CREATED, Json(json!({ "request": view }))))
 }
 
-/// `DELETE /v1/me/silicons/{uuid}/transfer`.
+/// `DELETE /me/silicons/{uuid}/transfer`.
 pub async fn cancel_transfer(
     State(state): State<AppState>,
     me: CarbonAuth,
@@ -691,7 +691,7 @@ pub async fn cancel_transfer(
             "transfer_not_found",
             format!("{} has no pending transfer{extra}.", silicon.display_id()),
         )
-        .hint("See its state with GET /v1/me/silicons/{uuid} (pending_transfer).")
+        .hint("See its state with GET /me/silicons/{uuid} (pending_transfer).")
     };
     let Some(request) = pending.filter(|r| r.kind == kind::TRANSFER) else {
         return Err(not_found(String::new()));
@@ -724,7 +724,7 @@ pub struct DeleteBody {
     pub confirm: String,
 }
 
-/// `DELETE /v1/me/silicons/{uuid}`.
+/// `DELETE /me/silicons/{uuid}`.
 pub async fn delete(
     State(state): State<AppState>,
     me: CarbonAuth,

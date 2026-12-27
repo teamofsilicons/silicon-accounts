@@ -69,7 +69,7 @@ def get(url):
 
 def check_web(port):
     base = 'http://127.0.0.1:%d' % port
-    for path in ('/v1/meta', '/', '/sign-in', '/device', '/interface-authorize'):
+    for path in ('/meta', '/', '/sign-in', '/device', '/interface-authorize'):
         healthy(base + path)
     for name in ('sdk/v1.js', 'sdk/signin-v1.woff2', manifest['motion_chunk']):
         path = name.replace('.next/static/', '_next/static/')
@@ -85,7 +85,7 @@ def terminal_columns():
                         and is_nullable='YES' and data_type='text'""", text=True, capture_output=True).stdout.strip()
 
 
-HEALTH = ('http://127.0.0.1:8589/readyz', 'http://127.0.0.1:8590/v1/meta', 'http://127.0.0.1:8590/',
+HEALTH = ('http://127.0.0.1:8589/readyz', 'http://127.0.0.1:8590/meta', 'http://127.0.0.1:8590/',
           'http://127.0.0.1:8600/auth/session')
 UNITS = ('accounts-api', 'accounts-web')
 PREFLIGHT_PORT = 18590
@@ -188,7 +188,7 @@ try:
     for url in HEALTH:
         healthy(url)
     check_web(8590)
-    for path in ('/.well-known/openid-configuration', '/.well-known/jwks.json', '/v1/capabilities'):
+    for path in ('/.well-known/openid-configuration', '/.well-known/jwks.json', '/capabilities'):
         healthy('http://127.0.0.1:8589' + path)
     cutover_seconds = round(time.monotonic() - started, 1)
     assert all(sha(Path(path)) == digest for path, digest in config_hashes.items()), 'Runtime configuration changed'

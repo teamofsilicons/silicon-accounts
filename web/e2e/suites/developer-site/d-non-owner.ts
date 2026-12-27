@@ -19,7 +19,7 @@ export const journey: Journey = {
     const { env, results } = ctx;
     const target = "briefcase";
     const before = await appDetail(ctx, target);
-    const proofsBefore = ((await asApp<{ items?: unknown[] }>(ctx, target, `/v1/apps/${target}/proofs?limit=100`)).body.items ?? []).length;
+    const proofsBefore = ((await asApp<{ items?: unknown[] }>(ctx, target, `/apps/${target}/proofs?limit=100`)).body.items ?? []).length;
     const { context, page } = await freshSignIn(ctx, "stranger", { expected: EXPECTED });
 
     // The apps page of a Carbon who owns nothing.
@@ -87,7 +87,7 @@ export const journey: Journey = {
     }
     results.check(`the ${writes.length} owner writes (setup, webhook, its secret, test, replay, removal, an app verification proof, an import) answer 403 not_app_owner`, writeProblems.length === 0, writeProblems.join(" | ") || "all refused");
     const after = await appDetail(ctx, target);
-    const proofsAfter = ((await asApp<{ items?: unknown[] }>(ctx, target, `/v1/apps/${target}/proofs?limit=100`)).body.items ?? []).length;
+    const proofsAfter = ((await asApp<{ items?: unknown[] }>(ctx, target, `/apps/${target}/proofs?limit=100`)).body.items ?? []).length;
     results.check(`…and ${target} is untouched: same setup version, same webhook, no new proof`, after.config_version === before.config_version && after.webhook.url === before.webhook.url && after.webhook.secret_set === before.webhook.secret_set && proofsAfter === proofsBefore, `version ${before.config_version}→${after.config_version}, webhook ${after.webhook.url}, proofs ${proofsBefore}→${proofsAfter}`);
     await context.close();
 

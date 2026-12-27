@@ -19,7 +19,7 @@ fn spec() -> Value {
     serde_json::from_str(accounts_server::routes::discovery::OPENAPI_JSON).expect("openapi.json")
 }
 
-/// `/v1/apps/{app_id}/users/{uuid}` → `/v1/apps/{}/users/{}`.
+/// `/apps/{app_id}/users/{uuid}` → `/apps/{}/users/{}`.
 fn normalize(path: &str) -> String {
     let mut out = String::with_capacity(path.len());
     let mut inside = false;
@@ -128,7 +128,7 @@ fn spec_routes(doc: &Value) -> BTreeSet<(String, String)> {
 fn the_openapi_document_lists_exactly_the_routes_the_router_serves() {
     let router = router_routes();
     assert!(router.len() > 100, "the scan found {} routes", router.len());
-    assert!(router.contains(&("GET".into(), "/v1/events/stream".into())));
+    assert!(router.contains(&("GET".into(), "/events/stream".into())));
     let documented = spec_routes(&spec());
     let undocumented: Vec<_> = router.difference(&documented).collect();
     let phantom: Vec<_> = documented.difference(&router).collect();
@@ -229,7 +229,7 @@ async fn every_documented_operation_reaches_a_handler() {
 #[tokio::test]
 async fn openapi_is_served_on_both_paths_to_any_origin() {
     let ctx = TestContext::new().await;
-    for path in ["/openapi.json", "/v1/openapi.json"] {
+    for path in ["/openapi.json"] {
         let r = send(
             &ctx,
             Req::get(path).header("origin", "https://elsewhere.example"),
@@ -309,11 +309,11 @@ fn names_after(description: &str, lead: &str) -> Vec<String> {
 }
 
 /// Both capability lists in openapi.json (the `require` parameter and the answer's
-/// `capabilities` object) name exactly the capabilities `GET /v1/capabilities` serves.
+/// `capabilities` object) name exactly the capabilities `GET /capabilities` serves.
 #[tokio::test]
 async fn the_openapi_document_names_every_capability() {
     let ctx = TestContext::new().await;
-    let r = send(&ctx, Req::get("/v1/capabilities")).await;
+    let r = send(&ctx, Req::get("/capabilities")).await;
     assert_eq!(r.status, 200, "{}", r.json);
     let mut served: Vec<String> = r.json["capabilities"]
         .as_object()
@@ -323,7 +323,7 @@ async fn the_openapi_document_names_every_capability() {
         .collect();
     served.sort_unstable();
     let doc = spec();
-    let get = &doc["paths"]["/v1/capabilities"]["get"];
+    let get = &doc["paths"]["/capabilities"]["get"];
     let require = get["parameters"]
         .as_array()
         .and_then(|ps| ps.iter().find(|p| p["name"] == "require"))
@@ -360,7 +360,7 @@ fn find_text(value: &Value, lead: &str) -> Option<String> {
 #[tokio::test]
 async fn capabilities_answer_queries_and_negotiate_versions() {
     let ctx = TestContext::new().await;
-    let r = send(&ctx, Req::get("/v1/capabilities")).await;
+    let r = send(&ctx, Req::get("/capabilities")).await;
     assert_eq!(r.status, 200, "{}", r.json);
     assert_eq!(header(&r, "accounts-version"), Some("2026-10-01"));
     assert_eq!(r.json["api_version"], "2026-10-01");
@@ -388,14 +388,14 @@ async fn capabilities_answer_queries_and_negotiate_versions() {
     // There is no MCP server: no capability and no link for one.
     assert!(r.json["capabilities"].get("mcp").is_none());
     assert!(r.json["links"].get("mcp").is_none(), "{}", r.json["links"]);
-    let r = send(&ctx, Req::get("/v1/capabilities?require=mcp")).await;
+    let r = send(&ctx, Req::get("/capabilities?require=mcp")).await;
     assert_eq!(r.status, 422, "{}", r.json);
     assert_eq!(r.error_code(), Some("capabilities_missing"));
     assert_eq!(r.json["error"]["details"]["missing"], json!(["mcp"]));
 
     let r = send(
         &ctx,
-        Req::get("/v1/capabilities?require=sse,Subscriptions,event-streaming,idempotency")
+        Req::get("/capabilities?require=sse,Subscriptions,event-streaming,idempotency")
             .header("accounts-version", "2026-10-01"),
     )
     .await;
@@ -411,14 +411,14 @@ async fn capabilities_answer_queries_and_negotiate_versions() {
     // `event_stream` is another name for `sse`.
     let r = send(
         &ctx,
-        Req::get("/v1/capabilities?require=event_stream,event-stream"),
+        Req::get("/capabilities?require=event_stream,event-stream"),
     )
     .await;
     assert_eq!(r.status, 200, "{}", r.json);
     assert_eq!(r.json["require"]["satisfied"], true);
     assert_eq!(r.json["require"]["supported"], json!(["sse"]));
 
-    let r = send(&ctx, Req::get("/v1/capabilities?require=sse,graphql,soap")).await;
+    let r = send(&ctx, Req::get("/capabilities?require=sse,graphql,soap")).await;
     assert_eq!(r.status, 422, "{}", r.json);
     assert_eq!(r.error_code(), Some("capabilities_missing"));
     let e = &r.json["error"];
@@ -432,12 +432,12 @@ async fn capabilities_answer_queries_and_negotiate_versions() {
             .is_some_and(|a| a.len() > 20)
     );
 
-    let r = send(&ctx, Req::get("/v1/capabilities?require=,,")).await;
+    let r = send(&ctx, Req::get("/capabilities?require=,,")).await;
     assert_eq!(r.status, 400);
     assert_eq!(r.error_code(), Some("invalid_query"));
 
     // An unknown version is refused everywhere with the supported list, before anything runs.
-    for path in ["/v1/capabilities", "/v1/meta", "/v1/me", "/openapi.json"] {
+    for path in ["/capabilities", "/meta", "/me", "/openapi.json"] {
         let r = send(
             &ctx,
             Req::get(path).header("accounts-version", "2025-01-01"),
@@ -460,7 +460,7 @@ async fn capabilities_answer_queries_and_negotiate_versions() {
     // The OAuth endpoints answer it in their RFC 6749 shape.
     let r = send(
         &ctx,
-        Req::post("/v1/oauth/token")
+        Req::post("/oauth/token")
             .header("accounts-version", "1999-01-01")
             .form(&[("grant_type", "refresh_token")]),
     )
@@ -474,7 +474,7 @@ async fn capabilities_answer_queries_and_negotiate_versions() {
     );
 
     // Clients that never heard of versions keep working, and every API answer names one.
-    let r = send(&ctx, Req::get("/v1/meta")).await;
+    let r = send(&ctx, Req::get("/meta")).await;
     assert_eq!(r.status, 200);
     assert_eq!(header(&r, "accounts-version"), Some("2026-10-01"));
     assert!(header(&r, "vary").is_some_and(|v| v.contains("Accounts-Version")));
@@ -483,12 +483,12 @@ async fn capabilities_answer_queries_and_negotiate_versions() {
 #[tokio::test]
 async fn rate_limits_answer_429_with_retry_after_and_the_error_shape() {
     let ctx = TestContext::new().await;
-    // POST /v1/reports allows 5 an hour per address.
+    // POST /reports allows 5 an hour per address.
     let mut last = None;
     for i in 0..7 {
         let r = send(
             &ctx,
-            Req::post("/v1/reports").json(json!({"message": format!("report {i}")})),
+            Req::post("/reports").json(json!({"message": format!("report {i}")})),
         )
         .await;
         last = Some(r);

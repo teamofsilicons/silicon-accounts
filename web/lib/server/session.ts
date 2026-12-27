@@ -1,7 +1,7 @@
 /**
  * Whether a request carries the browser session cookie (`sa_session`, or `__Host-sa_session` when the API runs with
  * secure cookies) or a saved profile that Accounts can resume. No cookie means signed out, so the landing page renders on the server; a cookie may still
- * have expired, which only the API can tell (the client asks GET /v1/session).
+ * have expired, which only the API can tell (the client asks GET /session).
  */
 export const SESSION_COOKIES = ["sa_session", "__Host-sa_session"] as const;
 

@@ -42,11 +42,11 @@ export const journey: Journey = {
 
     // The account site lists it.
     const list = async () => {
-      const answer = await account.request.get(`${env.site}/api/v1/me/sessions`);
+      const answer = await account.request.get(`${env.site}/api/me/sessions`);
       return ((await answer.json()) as { items?: SessionInfo[] }).items ?? [];
     };
     const listed = (await list()).filter(item => item.kind === "developer");
-    results.check("GET /v1/me/sessions lists one developer sign-in, named Silicon Developer (developers.teamofsilicons.com)", listed.length === 1 && listed[0]?.label === "Silicon Developer (developers.teamofsilicons.com)" && listed[0].current === false, JSON.stringify(listed.map(item => ({ kind: item.kind, label: item.label, origin: item.origin }))));
+    results.check("GET /me/sessions lists one developer sign-in, named Silicon Developer (developers.teamofsilicons.com)", listed.length === 1 && listed[0]?.label === "Silicon Developer (developers.teamofsilicons.com)" && listed[0].current === false, JSON.stringify(listed.map(item => ({ kind: item.kind, label: item.label, origin: item.origin }))));
     results.check("…and it is the very sign-in behind the developer site's cookie (the token's family)", typeof family === "string" && listed[0]?.id === family, `${listed[0]?.id} vs fid ${String(family)}`);
     await account.goto(`${env.site}/sign-in-methods`);
     const rows = account.getByRole("list", { name: "Signed-in sessions" });
@@ -76,8 +76,8 @@ export const journey: Journey = {
     await developer.waitForURL(url => url.pathname === "/sign-in", { timeout: 30_000 });
     await shot(env, developer, "ds-c-03-developer-signed-out");
     results.check("…and the open developer site goes back to its sign-in card", developer.url().startsWith(`${env.developer}/sign-in`), developer.url());
-    const own = await account.request.get(`${env.site}/api/v1/session`);
-    results.check("the account site's own sign-in stays (GET /v1/session 200, \"This browser\" still listed)", own.status() === 200 && (await list()).some(item => item.current), String(own.status()));
+    const own = await account.request.get(`${env.site}/api/session`);
+    results.check("the account site's own sign-in stays (GET /session 200, \"This browser\" still listed)", own.status() === 200 && (await list()).some(item => item.current), String(own.status()));
 
     // Signing in again, then out on the developer site: the session leaves the list as well.
     await signInOnDeveloper(env, developer, null);

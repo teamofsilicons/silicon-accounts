@@ -1,6 +1,6 @@
 /**
  * Cancelling from the details pages and the review (build spec 06-v2.md §4: "A Carbon can also cancel from any details
- * step with POST /v1/flows/{id}/review {"approve": false}"; false → redirect with error=access_denied).
+ * step with POST /flows/{id}/review {"approve": false}"; false → redirect with error=access_denied).
  *
  * Three places to cancel: the only page of briefcase ("Cancel"), page 2 of ledgerly ("Cancel signing in"), ledgerly's
  * review ("Cancel signing in"). Each sends the browser back to the app's redirect URI with error=access_denied and the

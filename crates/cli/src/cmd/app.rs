@@ -1476,7 +1476,7 @@ async fn run_subscription(
                     if endpoint.is_some() {
                         return Err(CliError::invalid(
                             "A stream subscription has no URL.",
-                            "Leave the URL out; read the stream at GET /v1/events/stream with the app's credentials.",
+                            "Leave the URL out; read the stream at GET /events/stream with the app's credentials.",
                         ));
                     }
                     NewSubscription::stream()
