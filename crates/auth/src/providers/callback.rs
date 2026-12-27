@@ -1,4 +1,4 @@
-//! `GET|POST /api/v1/oauth/callback/{provider}` on the account site (forwarded to the backend
+//! `GET|POST /oauth/callback/{provider}` on the account site (forwarded to the backend
 //! `/v1/oauth/callback/{provider}`): where Google (redirect, GET) and Apple
 //! (form_post, cross-site POST) send the browser back.
 //!
@@ -7,7 +7,7 @@
 //!    carry the flow's binding cookie (`sa_flow`). A Google redirect is a top-level GET, so it
 //!    carries the SameSite=Lax cookie. Apple's form_post is a cross-site POST, which doesn't:
 //!    its answer is parked on the leg and the browser is sent (303) to
-//!    `GET /api/v1/oauth/callback/{provider}?ticket=…` on the account site, a same-site GET that
+//!    `GET /oauth/callback/{provider}?ticket=…` on the account site, a same-site GET that
 //!    carries the cookie and
 //!    is checked the same way. An answer delivered by any other browser is discarded (the leg
 //!    is used up and the flow says why): otherwise a genuine Google or Apple link forwarded to
@@ -113,7 +113,7 @@ enum Next {
     Redirect(String),
 }
 
-/// `GET /api/v1/oauth/callback/{provider}` on the site, forwarded to the backend (Google's
+/// `GET /oauth/callback/{provider}` on the site, forwarded to the backend (Google's
 /// redirect, or a parked form_post coming back).
 pub async fn callback_get(
     State(state): State<AppState>,
@@ -127,7 +127,7 @@ pub async fn callback_get(
     handle(&state, &meta, &headers, &provider, params, Via::Get).await
 }
 
-/// `POST /api/v1/oauth/callback/{provider}` on the site, forwarded to the backend (Apple's
+/// `POST /oauth/callback/{provider}` on the site, forwarded to the backend (Apple's
 /// form_post).
 pub async fn callback_post(
     State(state): State<AppState>,

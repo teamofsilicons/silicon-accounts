@@ -4617,7 +4617,7 @@
         ],
         "operationId": "providerCallbackPost",
         "summary": "Apple's form_post returns here",
-        "description": "Apple's `form_post` is a cross-site POST without cookies, so it is answered 303 to the account site's `GET /api/v1/oauth/callback/apple?ticket=...` (forwarded here as `/v1/oauth/callback/apple`), a same-site request that carries the binding cookie.",
+        "description": "Apple's `form_post` is a cross-site POST without cookies, so it is answered 303 to the account site's `GET /oauth/callback/apple?ticket=...` (forwarded here as `/v1/oauth/callback/apple`), a same-site request that carries the binding cookie.",
         "security": [
           {
             "flowCookie": []

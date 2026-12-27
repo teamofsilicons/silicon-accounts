@@ -79,15 +79,15 @@ def provider_picker(provider,email,expected):
     status,headers,body=raw_local(browser,url)
     if provider=='google':
         assert status==302,status
-        callback=headers['Location'];assert callback.startswith(SITE+'/api/v1/oauth/callback/google')
-        status,_,_=raw_local(browser,API+callback[len(SITE):]);assert status==302,status
+        callback=headers['Location'];assert callback.startswith(SITE+'/oauth/callback/google')
+        status,_,_=raw_local(browser,API+'/v1'+callback[len(SITE):]);assert status==302,status
     else:
         assert status==200,status
         fields={html.unescape(k):html.unescape(v) for k,v in re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"',body)}
         assert 'code' in fields
         status,parked,_=raw_local(Browser(),API+'/v1/oauth/callback/apple',fields,'http://127.0.0.1:8651');assert status in (302,303),status
-        location=parked['Location'];assert location.startswith(SITE+'/api/v1/oauth/callback/apple')
-        status,_,_=raw_local(browser,API+location[len(SITE):]);assert status==302,status
+        location=parked['Location'];assert location.startswith(SITE+'/oauth/callback/apple')
+        status,_,_=raw_local(browser,API+'/v1'+location[len(SITE):]);assert status==302,status
     f=must(browser.request(f'/v1/flows/{fid}'))['flow'];assert f['step']=='select_account',(provider,f['step'])
     ids={a['uuid'] for a in f['accounts']};assert expected.issubset(ids)
     return browser,f

@@ -257,7 +257,7 @@ otherwise let through) ·
 ### Google and Apple
 
 - Start: state = `{flow_id}.{32 random bytes}` (only its HMAC is stored), nonce, PKCE S256 (Google;
-  verifier keyring-encrypted), redirect_uri `{PUBLIC_URL}/api/v1/oauth/callback/{provider}`. Google:
+  verifier keyring-encrypted), redirect_uri `{PUBLIC_URL}/oauth/callback/{provider}`. Google:
   `scope=openid email profile`, `prompt`/`hd` from the app config; never a `login_hint` (apps can't
   hand us a Carbon's email or phone, so none is forwarded).
   Apple: `response_mode=form_post`, `scope=name email`.
@@ -282,7 +282,7 @@ otherwise let through) ·
 - **Only the browser that started the sign-in can deliver the answer.** The callback request must
   carry the flow's binding cookie (`sa_flow`, SameSite=Lax). A Google redirect is a top-level GET,
   so it does. Apple's form_post is a cross-site POST, which doesn't: its answer is parked on the leg
-  (keyring-encrypted) and the browser is sent `303` to `GET /api/v1/oauth/callback/apple?ticket=…` (a
+  (keyring-encrypted) and the browser is sent `303` to `GET /oauth/callback/apple?ticket=…` (a
   one-time ticket, only its HMAC stored), a same-site GET that carries the cookie and is checked the
   same way. An answer delivered by any other browser is discarded (403 `flow_not_bound` page; the
   leg is used up so it can't be replayed; the flow shows `provider_answer_elsewhere`). Without this

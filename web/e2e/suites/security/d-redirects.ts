@@ -310,8 +310,8 @@ export const journey: Journey = {
       `/sign-in?state=${encodeURIComponent("x")}&error=${encodeURIComponent(`<img src=x onerror=${marker}>`)}&error_description=${encodeURIComponent(`<script>${marker}</script>`)}`,
       `/device?code=${encodeURIComponent(`<img src=x onerror=${marker}>`)}`,
       `/embed/v1/buttons?app_id=briefcase&redirect_uri=${encodeURIComponent(cb)}&state=${encodeURIComponent(`</script><script>${marker}</script>`)}&theme=${encodeURIComponent(`"><img src=x onerror=${marker}>`)}`,
-      `/api/v1/oauth/callback/${encodeURIComponent(`<img src=x onerror=${marker}>`)}?state=${encodeURIComponent(`"><img src=x onerror=${marker}>`)}`,
-      `/api/v1/oauth/callback/google?state=${encodeURIComponent(`<svg onload=${marker}>`)}&error=${encodeURIComponent(`<img src=x onerror=${marker}>`)}&error_description=${encodeURIComponent(`<script>${marker}</script>`)}`,
+      `/oauth/callback/${encodeURIComponent(`<img src=x onerror=${marker}>`)}?state=${encodeURIComponent(`"><img src=x onerror=${marker}>`)}`,
+      `/oauth/callback/google?state=${encodeURIComponent(`<svg onload=${marker}>`)}&error=${encodeURIComponent(`<img src=x onerror=${marker}>`)}&error_description=${encodeURIComponent(`<script>${marker}</script>`)}`,
     ];
     const executed: string[] = [];
     const xss = await newContext(browser);

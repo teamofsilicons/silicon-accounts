@@ -107,7 +107,7 @@ export APP_SECRET=sa_app_briefcase_AMVzlxdzf7qyZky8KlQdEekYO2kKkq7QhPhqWvWK   # 
 Your app, your server and the CLI call the API address: `/v1/*`, `/openapi.json`, and the probes
 `/healthz` and `/readyz`. Send people to the pages address: `/authorize`, `/device` and the account
 site. The two never swap: the API address serves no pages, and browser API calls use the pages address under
-`/api/v1/*`. Google and Apple return to the same public alias at `/api/v1/oauth/callback/google` and `/apple`,
+`/api/v1/*`. Google and Apple return to the same public alias at `/oauth/callback/google` and `/apple`,
 which the site forwards to the backend route.
 
 The token issuer (`iss`) is the pages address, and stays so. `/.well-known/*` answers the same on

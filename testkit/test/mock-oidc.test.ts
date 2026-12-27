@@ -8,8 +8,8 @@ import { appleClientSecret, basic, generateAppleKey, getManual, postForm } from 
 
 const GOOGLE = { provider: 'google' as const, client_id: '123456789012-testclient.apps.googleusercontent.com', client_secret: 'GOCSPX-test-secret-value-000000', label: 'test-managed' };
 const BYO_GOOGLE = { provider: 'google' as const, client_id: '999999999999-byoclient.apps.googleusercontent.com', client_secret: 'GOCSPX-byo-secret', display_name: 'Acme Notes', label: 'byo:acme-notes' };
-const REDIRECT = 'http://127.0.0.1:9/v1/oauth/callback/google';
-const APPLE_REDIRECT = 'http://127.0.0.1:9/v1/oauth/callback/apple';
+const REDIRECT = 'http://127.0.0.1:9/oauth/callback/google';
+const APPLE_REDIRECT = 'http://127.0.0.1:9/oauth/callback/apple';
 
 describe('mock-oidc: Google', () => {
   let oidc: MockOidc;

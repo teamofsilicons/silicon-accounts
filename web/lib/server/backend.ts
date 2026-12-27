@@ -3,7 +3,7 @@
  * cookies stay on this host and the API's Origin check sees this site's own address. proxy.ts asks `forward` first:
  *
  *   /api/v1/*                                     → {backend}/v1/*          every call a page makes (lib/api/http.ts)
- *   /api/v1/oauth/callback/google, …/apple        → {backend}/v1, forwarded like every browser API call
+ *   /oauth/callback/google, …/apple              → {backend}/v1/oauth/callback, keeping the provider URL unversioned
  *   /.well-known/* (but security.txt, our own)    → {backend}, same path    where discovery looks for it
  *   any other /v1/*, /openapi.json                → 404, naming the backend's address
  *
@@ -20,8 +20,8 @@ import { errorResponse } from "./public-response";
 const VISITOR_ADDRESS = "x-accounts-visitor-address";
 const SITE_KEY = "x-accounts-site-key";
 
-/** Legacy provider callbacks remain accepted locally. New registrations use the /api/v1 alias above. */
-const CALLBACKS = new Set(["/v1/oauth/callback/google", "/v1/oauth/callback/apple"]);
+/** Provider callbacks have a stable public URL while the API route remains versioned internally. */
+const CALLBACKS = new Set(["/oauth/callback/google", "/oauth/callback/apple"]);
 
 /** The visitor's address as the host (Vercel) tells it, or null. */
 function visitorAddress(headers: Headers): string | null {
@@ -44,8 +44,9 @@ export function nameVisitor(headers: Headers, visitor: Headers): Headers {
 
 /** Where an address of this site goes on the API: a path there, null for a 404, undefined when it is not the API's. */
 export function backendPath(pathname: string): string | null | undefined {
+  if (pathname === "/api/v1/oauth/callback" || pathname.startsWith("/api/v1/oauth/callback/")) return null;
   if (pathname.startsWith("/api/v1/")) return pathname.slice("/api".length);
-  if (CALLBACKS.has(pathname)) return pathname;
+  if (CALLBACKS.has(pathname)) return `/v1${pathname}`;
   if (pathname.startsWith("/.well-known/") && pathname !== "/.well-known/security.txt") return pathname;
   if (pathname === "/v1" || pathname.startsWith("/v1/") || pathname === "/openapi.json") return null;
   return undefined;

@@ -75,7 +75,7 @@ const google: Journey = {
     results.check("Google was asked with the managed client id", authorize?.client_id === CLIENT_IDS.managedGoogle, String(authorize?.client_id));
     results.check("…for a code with PKCE S256, a state and a nonce", p.response_type === "code" && p.code_challenge_method === "S256" && p.state_present === true && p.nonce_present === true, JSON.stringify(p));
     results.check("…scope \"openid email profile\", prompt select_account (interface's setup)", p.scope === "openid email profile" && p.prompt === "select_account", JSON.stringify(p));
-    results.check("…returning to the site's own callback", p.redirect_uri === `${env.site}/api/v1/oauth/callback/google`, String(p.redirect_uri));
+    results.check("…returning to the site's own callback", p.redirect_uri === `${env.site}/oauth/callback/google`, String(p.redirect_uri));
     const prefill = await signupPrefill(page);
     results.check("the sign-up page is prefilled with the Google name and shows its email", prefill.name === name && prefill.text.includes(email), `${prefill.name} | ${prefill.text.slice(0, 160)}`);
     await finishSignup(env, page, "interface", "auth-flows-google-01");
@@ -240,7 +240,7 @@ const googleApi: Journey = {
     results.check("…the starting browser's flow says the answer arrived elsewhere", after.body.flow?.error?.code === "provider_answer_elsewhere" && after.body.flow.step === "choose_method", JSON.stringify(after.body.flow?.error));
     const late = outcome.kind === "redirect" ? await victim.call("GET", outcome.location, { headers: { accept: "text/html" } }) : null;
     results.check("…and the discarded answer can't be replayed in the right browser (400 invalid_state)", late?.status === 400 && /invalid_state/.test(late.text), `${late?.status}`);
-    const nostate = await victim.call("GET", `${env.site}/api/v1/oauth/callback/google?code=x`, { headers: { accept: "application/json" } });
+    const nostate = await victim.call("GET", `${env.site}/oauth/callback/google?code=x`, { headers: { accept: "application/json" } });
     results.check("a callback without state → 400 invalid_state (JSON when asked)", nostate.status === 400 && errorCode(nostate) === "invalid_state", brief(nostate));
   },
 };
