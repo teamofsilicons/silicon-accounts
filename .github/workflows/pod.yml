@@ -10,6 +10,7 @@ on:
       ".dockerignore", "deploy/pods/**", ".github/workflows/pod.yml", "!**/*.md",
     ]
   pull_request:
+    branches: [staging]
     paths: [
       "crates/**", "migrations/**", "vendor/**", "Cargo.*", "rust-toolchain.toml", "Dockerfile",
       ".dockerignore", "deploy/pods/**", ".github/workflows/pod.yml", "!**/*.md",
