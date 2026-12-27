@@ -55,7 +55,7 @@ accounts.teamofsilicons.com {
 			redir {uri} 308
 		}
 	}
-	@apiTrailing path_regexp apiTrailing ^(/(?:v1|\.well-known)(?:/.*)?)/$
+	@apiTrailing path_regexp apiTrailing ^(/(?:v1|oauth/callback|\.well-known)(?:/.*)?)/$
 	handle @apiTrailing {
 		route {
 			uri strip_suffix /
@@ -82,6 +82,10 @@ accounts.teamofsilicons.com {
 		}
 	}
 	# The API. Sign-in, tokens and every product's calls never leave this server.
+	@old_provider_callbacks path /v1/oauth/callback /v1/oauth/callback/* /api/v1/oauth/callback /api/v1/oauth/callback/*
+	handle @old_provider_callbacks {
+		respond 404
+	}
 	@api {
 		path /v1 /v1/* /.well-known/*
 		not path /.well-known/security.txt
@@ -100,6 +104,14 @@ accounts.teamofsilicons.com {
 	@page_calls path /api/v1/*
 	handle @page_calls {
 		uri strip_prefix /api
+		reverse_proxy 127.0.0.1:8589 {
+			header_up X-Forwarded-For {remote_host}
+		}
+	}
+	# Provider callbacks have an unversioned public address. Forward them to the versioned API route.
+	@provider_callbacks path /oauth/callback/*
+	handle @provider_callbacks {
+		rewrite * /v1{uri}
 		reverse_proxy 127.0.0.1:8589 {
 			header_up X-Forwarded-For {remote_host}
 		}

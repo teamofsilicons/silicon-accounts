@@ -534,7 +534,7 @@ export async function startStubAccounts(options: StubOptions): Promise<StubAccou
     flow.provider = { name: provider, state, nonce, verifier: pkce?.code_verifier ?? null };
     const authorize = new URL(`${oidc.url}/${provider}/authorize`);
     authorize.searchParams.set('client_id', provider === 'google' ? oidc.google.client_id : oidc.apple.services_id);
-    authorize.searchParams.set('redirect_uri', `${url}/v1/oauth/callback/${provider}`);
+    authorize.searchParams.set('redirect_uri', `${url}/oauth/callback/${provider}`);
     authorize.searchParams.set('response_type', 'code');
     authorize.searchParams.set('state', state);
     authorize.searchParams.set('nonce', nonce);
@@ -553,7 +553,7 @@ export async function startStubAccounts(options: StubOptions): Promise<StubAccou
     const oidc = options.oidc;
     const flow = [...flows.values()].find((f) => f.provider?.state === params.get('state') && f.provider?.name === provider);
     if (!oidc || !flow?.provider) throw apiError(400, 'unknown_state', 'Unknown provider state.');
-    const form: Record<string, string> = { grant_type: 'authorization_code', code: params.get('code') ?? '', redirect_uri: `${url}/v1/oauth/callback/${provider}` };
+    const form: Record<string, string> = { grant_type: 'authorization_code', code: params.get('code') ?? '', redirect_uri: `${url}/oauth/callback/${provider}` };
     if (provider === 'google') Object.assign(form, { client_id: oidc.google.client_id, client_secret: oidc.google.client_secret, code_verifier: flow.provider.verifier ?? '' });
     else {
       const { createPrivateKey } = await import('node:crypto');
@@ -580,8 +580,8 @@ export async function startStubAccounts(options: StubOptions): Promise<StubAccou
     ctx.redirect(`${url}/authorize/flow/${flow.id}`);
   }
 
-  router.get('/v1/oauth/callback/google', (ctx) => providerCallback(ctx, 'google', ctx.query));
-  router.post('/v1/oauth/callback/apple', async (ctx) => providerCallback(ctx, 'apple', await ctx.form()));
+  router.get('/oauth/callback/google', (ctx) => providerCallback(ctx, 'google', ctx.query));
+  router.post('/oauth/callback/apple', async (ctx) => providerCallback(ctx, 'apple', await ctx.form()));
 
   const running = await serve(router, { name: 'stub-accounts', port: 0 });
   url = running.url;

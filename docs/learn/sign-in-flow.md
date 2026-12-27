@@ -111,7 +111,7 @@ Our session and your app's sign-in are separate on purpose. Signing out of your 
 
 **Managed or your own.** With `managed`, sign-in uses our Google and Apple setup, and their consent screens show Silicon Accounts. With `byo`, you bring your own Google OAuth client or Apple Services ID. Their screens then show your app's name and logo, and you look after their quotas and reviews.
 
-Either way, Google or Apple sends the Carbon back to our callback (`/api/v1/oauth/callback/google` or `/apple`). We finish the sign-in and send the browser back to your app. So you register our callback with the provider, and your app's redirect URI with us.
+Either way, Google or Apple sends the Carbon back to our callback (`/oauth/callback/google` or `/apple`). We finish the sign-in and send the browser back to your app. So you register our callback with the provider, and your app's redirect URI with us.
 
 Creating accounts, linking and the details pages work the same in both modes. Even a direct "Continue with Google" button opens one of our pages first, in your app's style, so the Carbon sees which app is asking before they reach Google.
 

@@ -30,13 +30,13 @@ const sent = (response: Response, name: string) => {
   return names.includes(name) ? response.headers.get(`x-middleware-request-${name}`) : null;
 };
 
-test("the site forwards /api/v1, the providers' callbacks and /.well-known to the backend, path and query as written", async () => {
+test("the site forwards /api/v1, the unversioned provider callbacks and /.well-known to the backend", async () => {
   setting("SILICON_ACCOUNTS_BACKEND_URL", `${BACKEND}/`);
   const forwarded = [
     [apiPath("/v1/session"), "/v1/session"],
     [apiPath("/v1/ids/available?id=c%3Aada&x=a%2Bb"), "/v1/ids/available?id=c%3Aada&x=a%2Bb"],
     [apiPath("/v1/accounts/by-id/si%3Atools%2Fdeploy"), "/v1/accounts/by-id/si%3Atools%2Fdeploy"],
-    [apiPath("/v1/oauth/callback/google?code=1&state=2"), "/v1/oauth/callback/google?code=1&state=2"],
+    ["/oauth/callback/google?code=1&state=2", "/v1/oauth/callback/google?code=1&state=2"],
     ["/.well-known/openid-configuration", "/.well-known/openid-configuration"],
     ["/.well-known/jwks.json", "/.well-known/jwks.json"],
     ["/.well-known/agent.json", "/.well-known/agent.json"],
@@ -45,17 +45,14 @@ test("the site forwards /api/v1, the providers' callbacks and /.well-known to th
     assert.equal(unstable_doesMiddlewareMatch({ config, nextConfig: {}, url: path }), true, path);
     assert.equal(rewritten(await ask(path)), `${BACKEND}${target}`, path);
   }
-  const apple = await ask("/v1/oauth/callback/apple", { method: "POST", headers: { origin: "https://appleid.apple.com", "content-type": "application/x-www-form-urlencoded" }, body: "code=1&state=2" });
+  const apple = await ask("/oauth/callback/apple", { method: "POST", headers: { origin: "https://appleid.apple.com", "content-type": "application/x-www-form-urlencoded" }, body: "code=1&state=2" });
   assert.equal(rewritten(apple), `${BACKEND}/v1/oauth/callback/apple`);
   assert.equal(sent(apple, "origin"), "https://appleid.apple.com");
-  const safeApple = await ask("/api/v1/oauth/callback/apple", { method: "POST", headers: { origin: "https://appleid.apple.com", "content-type": "application/x-www-form-urlencoded" }, body: "code=1&state=2" });
-  assert.equal(rewritten(safeApple), `${BACKEND}/v1/oauth/callback/apple`);
-  assert.equal(sent(safeApple, "origin"), "https://appleid.apple.com");
 });
 
 test("the rest of the API is not on the page address: 404, naming the backend", async () => {
   setting("SILICON_ACCOUNTS_BACKEND_URL", BACKEND);
-  for (const path of ["/v1", "/v1/me", "/v1/session", "/v1/oauth/token", "/v1/oauth/callback", "/v1/oauth/callback/other", "/v1/oauth/callback/google/x", "/openapi.json"]) {
+  for (const path of ["/v1", "/v1/me", "/v1/session", "/v1/oauth/token", "/v1/oauth/callback", "/v1/oauth/callback/google", "/v1/oauth/callback/other", "/v1/oauth/callback/google/x", "/api/v1/oauth/callback/google", "/openapi.json"]) {
     assert.equal(unstable_doesMiddlewareMatch({ config, nextConfig: {}, url: path }), true, path);
     const response = await ask(path);
     assert.equal(response.status, 404, path);

@@ -77,7 +77,7 @@ def google(t):
     signed_up(t, b, "google", "gina")
     sent = query("?" + t.asked("/google/token")[-1]["body"])
     t.check(sent["client_id"] == os.environ["ACCOUNTS_GOOGLE_CLIENT_ID"] and sent["code_verifier"], "what Google was asked")
-    t.check(sent["redirect_uri"].endswith("/api/v1/oauth/callback/google"), "with our address")
+    t.check(sent["redirect_uri"].endswith("/oauth/callback/google"), "with our address")
 
 
 @story("Sign up and sign in with Apple")

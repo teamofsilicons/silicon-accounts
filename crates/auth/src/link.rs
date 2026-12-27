@@ -2,7 +2,7 @@
 //! `POST /v1/me/identities/{provider}` → `201 {"authorize_url","flow_id","provider","expires_at"}`.
 //!
 //! The browser navigates to `authorize_url`. The provider sends it back to the account site's
-//! callback (`/api/v1/oauth/callback/{provider}`, forwarded to the backend's `/v1` route), which,
+//! callback (`/oauth/callback/{provider}`, forwarded to the backend's `/v1` route), which,
 //! for this flow, doesn't sign anyone in: it connects
 //! the provider account to the Carbon that asked and adds the provider's verified email to it
 //! without a code (UNDERSTANDING.md: an email added via Google or Apple needs no extra

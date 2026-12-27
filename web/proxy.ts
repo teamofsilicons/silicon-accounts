@@ -229,7 +229,7 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     // The API's paths, whatever headers the request has (lib/server/backend.ts). security.txt is this site's own file.
-    "/api/v1/:path*", "/v1/:path*", "/openapi.json", "/.well-known/((?!security\\.txt$).*)",
+    "/api/v1/:path*", "/v1/:path*", "/oauth/callback/:path*", "/openapi.json", "/.well-known/((?!security\\.txt$).*)",
     // Documentation must redirect even for prefetch/RSC requests and generated static Markdown files.
     "/docs/:path*", "/docs.md",
     {

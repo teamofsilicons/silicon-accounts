@@ -103,9 +103,12 @@ class MovingTests(Running, unittest.TestCase):
 
     def test_the_pages_calls_reach_the_api_whole(self):
         for path, there in [('/api/v1/session', '/v1/session'), ('/api/v1/auth/start?x=1', '/v1/auth/start?x=1'), ('/v1/me', '/v1/me'),
-                            ('/api/v1/oauth/callback/apple', '/v1/oauth/callback/apple'),
-                            ('/v1/oauth/callback/apple', '/v1/oauth/callback/apple'), ('/.well-known/openid-configuration', '/.well-known/openid-configuration')]:
+                            ('/oauth/callback/apple', '/v1/oauth/callback/apple'), ('/.well-known/openid-configuration', '/.well-known/openid-configuration')]:
             self.assertTrue(self.get(path)[1].startswith(f'api {there}|{COOKIES}|Bearer SECRET4|127.0.0.1|'), path)
+
+    def test_old_provider_callback_paths_are_gone(self):
+        for path in ['/v1/oauth/callback/google', '/api/v1/oauth/callback/google']:
+            self.assertEqual(self.get(path)[0].status, 404, path)
 
     def test_pages_come_from_the_site_without_cookie_values(self):
         for path in ['/sign-in', '/security', '/.well-known/security.txt']:
