@@ -17,7 +17,6 @@ const NAV = [
   // Developers is this stack's own developer site (the API's developer_url, read on the server by PublicLanding), so
   // local and staging builds link to theirs.
   { href: "developer", label: "Developers" },
-  { href: ADDRESSES.writings, label: "Writings" },
 ] as const;
 
 export function LandingPage({ developerUrl }: { developerUrl: string }) {

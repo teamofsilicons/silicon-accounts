@@ -18,7 +18,7 @@ These are the headers and JSON fields we send in a webhook request. Apps hear ab
 
 Set an app's URL with [`PUT /v1/apps/{app_id}/webhook`](apps.md#put-v1appsapp_idwebhook). To build a handler, follow [Webhooks](../../start/webhooks.md); [How webhooks work](../../learn/webhooks.md) explains delivery and retries.
 
-A real delivery:
+An example delivery, signed with the made-up secret `whsec_example-only-not-a-real-secret`:
 
 ```http
 POST /hooks/accounts HTTP/1.1
@@ -28,9 +28,9 @@ X-Accounts-Event-Id: 01a1143c-a2bd-7261-9c0c-6f040b651d76
 X-Accounts-Event-Type: ping
 X-Accounts-Delivery-Id: 01a1143c-a2bd-7261-9c0c-6f053d160cad
 X-Accounts-Timestamp: 1791340881
-X-Accounts-Signature: v1=882dd16a33b7ee32dab11a050958815b3d308acff9e61cca3ebeb8b7bb28e4e1
+X-Accounts-Signature: v1=e062bcdd32aff705e0553737fd03db3bc7c9646dc156ea2acd21bf45c104664e
 
-{"app_id":"spacestation","data":{},"event_id":"01a1143c-a2bd-7261-9c0c-6f040b651d76","occurred_at":"2026-10-07T02:41:20.573Z","silicon":null,"type":"ping"}
+{"app_id":"briefcase","data":{},"event_id":"01a1143c-a2bd-7261-9c0c-6f040b651d76","occurred_at":"2026-10-07T02:41:20.573Z","silicon":null,"type":"ping"}
 ```
 
 ## The request

@@ -22,7 +22,6 @@ export const ADDRESSES = {
   accountsBackend: "https://backend.accounts.teamofsilicons.com",
   teamOfSilicons: "https://teamofsilicons.com",
   products: "https://teamofsilicons.com/products",
-  writings: "https://writings.teamofsilicons.com",
   developers: "https://developers.teamofsilicons.com",
   organizations: "https://organizations.teamofsilicons.com",
   apps: "https://apps.teamofsilicons.com",
