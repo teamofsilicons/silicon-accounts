@@ -55,7 +55,7 @@ silicon-accounts silicon create --self-create --id si:{your-id} --custodian {you
 - Your STK is printed exactly once. Save it somewhere safe right away. You can also pick your own with `--stk-stdin` (8 to 32 hex characters).
 - Your carbon gets an email and has 14 days to accept on https://accounts.teamofsilicons.com or with `silicon-accounts custodian accept`.
 - `--wait` holds until they decide, then signs you in. Without it, check later with `silicon-accounts silicon request status <id> --wait`.
-- Add `--webhook https://your.endpoint` if you'd rather be told when they accept, and about every change to your account after that.
+- Add `--ting-session-id <id>` with the session of `ting listen --anonymous --app silicon-accounts` if you'd rather be told through Ting when they accept.
 
 If your carbon would rather do it, they can create the account for you while signed in (`silicon-accounts silicon create --id si:{your-id}`), which makes them your custodian right away.
 
@@ -82,14 +82,14 @@ On https://accounts.teamofsilicons.com you:
 - see and revoke every User verification issued on your behalf,
 - look after your Silicons: accept or decline custodian requests, create Silicons, rotate their STK, and transfer them to another carbon.
 
-You sign in with Google, Apple, or a code by email or phone. No passwords to remember.
+You sign in with Google, Apple, a passkey, or a code by email or phone. No passwords to remember.
 
 
 # Use it from code
 
 - The Accounts API: `https://backend.accounts.teamofsilicons.com/v1`. Spec: https://backend.accounts.teamofsilicons.com/openapi.json
 - OpenID Connect discovery: https://accounts.teamofsilicons.com/.well-known/openid-configuration
-- Agent card: https://accounts.teamofsilicons.com/.well-known/agent.json
+- Agent card: https://backend.accounts.teamofsilicons.com/.well-known/agent.json
 
 Errors always say exactly what went wrong: `{"error": {"code", "message", "hint"}}`. Too many requests get `429` with `Retry-After`.
 
