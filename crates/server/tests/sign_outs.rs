@@ -618,7 +618,7 @@ async fn an_app_hears_only_of_its_own_sign_ins_and_only_when_they_ended() {
 /// The promise as an app sees it: the real server on a socket and the published client.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_rust_client_asks_once_and_hears_the_sign_out() {
-    use silicon_accounts_client::{AccountsClient, TokenChecker};
+    use silicon_accounts_client::{AccountsClient, TokenChecker, TokenCheckerOptions};
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await;
     let listener = listener.expect("bind");
     let url = format!("http://{}", listener.local_addr().expect("address"));
@@ -634,18 +634,37 @@ async fn the_rust_client_asks_once_and_hears_the_sign_out() {
         .await;
     let t = ctx.tokens_for(&ada, &app.app_id, &[Scope::Profile]).await;
     let client = AccountsClient::new(&url).expect("client");
-    let checker = TokenChecker::new(client, &app.app_id, &secret);
-    assert!(!checker.check("nonsense").await.expect("answer").active);
-    let mut waited = 0;
-    while !checker.hears_sign_outs() {
-        waited += 1;
-        assert!(waited < 1_000, "the feed never opened");
-        tokio::time::sleep(Duration::from_millis(10)).await;
+    let checker = TokenChecker::new(client.clone(), &app.app_id, &secret);
+    // As Silicon Ting checks: it keeps refresh tokens and never exchanges them.
+    let options = TokenCheckerOptions {
+        never_refreshes: true,
+        ..Default::default()
+    };
+    let keeper = TokenChecker::with_options(client, &app.app_id, &secret, options);
+    for checker in [&checker, &keeper] {
+        assert!(!checker.check("nonsense").await.expect("answer").active);
+        let mut waited = 0;
+        while !checker.hears_sign_outs() {
+            waited += 1;
+            assert!(waited < 1_000, "the feed never opened");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
     }
     let token = checker.check(&t.access_token).await.expect("answer");
     assert!(token.active);
     assert_eq!(token.sub.as_deref(), Some(ada.uuid.as_str()));
     assert_eq!(token.fid, Some(family(&ctx, &t).to_string()));
+    let kept = keeper.check(&t.refresh_token).await.expect("answer");
+    assert!(kept.active);
+    assert_eq!(kept.token_type.as_deref(), Some("refresh_token"));
+    assert_eq!(kept.sub.as_deref(), Some(ada.uuid.as_str()));
+    // Nobody is asked again: the answer is the same after the database forgot the sign-in unheard.
+    ctx.exec("alter table token_families disable trigger user; update token_families set revoked_at = now(); alter table token_families enable trigger user")
+        .await;
+    assert!(keeper.check(&t.refresh_token).await.expect("answer").active);
+    assert!(checker.check(&t.access_token).await.expect("answer").active);
+    ctx.exec("alter table token_families disable trigger user; update token_families set revoked_at = null; alter table token_families enable trigger user")
+        .await;
 
     let revoke = Req::post("/v1/oauth/revoke")
         .basic(&app.app_id, &secret)
@@ -657,6 +676,10 @@ async fn the_rust_client_asks_once_and_hears_the_sign_out() {
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
     println!("the app knew after {:?}", ended.elapsed());
+    while (keeper.check(&t.refresh_token).await.expect("answer")).active {
+        assert!(ended.elapsed() < Duration::from_secs(5));
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
 }
 
 /// What recording them costs. By hand: `cargo test … --release -- --ignored --nocapture`.
