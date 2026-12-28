@@ -87,7 +87,7 @@ Why we do it this way:
 
 ## Cookies
 
-The account site uses three cookies, all `HttpOnly; SameSite=Lax; Path=/`. In production they're also `Secure` with the `__Host-` prefix (`__Host-sa_session`), which forbids a `Domain` attribute, so no subdomain can set or overwrite them:
+Three cookies matter, all `HttpOnly; SameSite=Lax; Path=/`. They belong to the API's address (`backend.accounts.teamofsilicons.com`), and the account site's pages call it directly. In production they're also `Secure` with the `__Host-` prefix (`__Host-sa_session`), which forbids a `Domain` attribute, so no other host sees, sets or overwrites them:
 
 | Cookie | For | Max-Age |
 |---|---|---|
@@ -95,7 +95,11 @@ The account site uses three cookies, all `HttpOnly; SameSite=Lax; Path=/`. In pr
 | `sa_flow` | binds a hosted sign-in to the browser that started it | 60 minutes |
 | `sa_signup` | binds a sign-up to the browser that verified the address | 48 hours |
 
-`HttpOnly` keeps them away from page scripts. `SameSite=Lax` sends them on top-level navigations (a provider redirecting back is one), but not on cross-site POSTs, images or fetches. The site may also set `sa_telemetry=off`. It isn't a credential, and the service ignores it: Silicon Accounts records no telemetry.
+`HttpOnly` keeps them away from page scripts. `SameSite=Lax` sends them on top-level navigations (a provider redirecting back is one), but not on cross-site POSTs, images or fetches. A fourth, `sa_signed_in=1`, is the only one the account site's server sees. It says that this browser has a session, not whose, and only decides which page to draw first; the API alone decides access, and a made-up or left-over one opens nothing.
+
+Safari keeps a cookie set by a script's call to another address for 7 days. So every sign-in ends with a page navigation through the API ([`GET /v1/session/return`](../reference/api/sign-in.md#get-v1sessionreturn)), which sets the session's cookie again for its full life.
+
+The site may also set `sa_telemetry=off`. It isn't a credential, and the service ignores it: Silicon Accounts records no telemetry.
 
 Apps never see these cookies and never need them, because they run on another origin. Apps and Silicons authenticate with HTTP Basic (app secret) or Bearer tokens.
 
@@ -103,7 +107,7 @@ Apps never see these cookies and never need them, because they run on another or
 
 `SameSite=Lax` still lets another site navigate a signed-in browser to us. So we check the `Origin` header on cookie-authenticated requests that change data: POST, PUT, PATCH and DELETE. The origin must match the public site or a configured extra origin, or the request gets `403 origin_not_allowed`.
 
-The browser sets this header itself, so a page can't swap in another site's origin. Creating a hosted sign-in flow with `POST /v1/flows` goes through the same check.
+The browser sets this header itself, so a page can't swap in another site's origin. Creating a hosted sign-in flow with `POST /v1/flows` goes through the same check. Reading is closed too: only the account site's exact origin gets CORS headers that allow its cookie, and only on the endpoints its pages use.
 
 Bearer tokens aren't cookies: a browser never attaches them by itself, so the check doesn't apply to them. That's why scripts, Silicons and servers should always use Bearer tokens.
 

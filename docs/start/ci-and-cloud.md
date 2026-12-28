@@ -291,7 +291,7 @@ eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiIsImtpZCI6Imp0eWc5Q3h4d2ZZN1l4WU85R2o2OFJmQlgt
 ```
 
 It is an RS256 OpenID Connect ID token, signed with a key in our
-[JWKS](https://accounts.teamofsilicons.com/.well-known/jwks.json), and it lives 300 seconds unless
+[JWKS](https://backend.accounts.teamofsilicons.com/.well-known/jwks.json), and it lives 300 seconds unless
 you pass `--ttl` (60 to 3600). Its claims:
 
 ```json

@@ -416,14 +416,14 @@ credentials in bring-your-own mode, and ours otherwise. Errors: 404 `unknown_pro
 ### `GET` / `POST /v1/oauth/callback/{provider}`
 
 The backend route is `/v1/oauth/callback/{provider}`. On the hosted account site, Google and Apple send the
-browser to `/oauth/callback/{provider}`, which is forwarded to that backend route. When you bring your own
+browser to `/oauth/callback/{provider}`, which redirects it (307, so a POST stays a POST) to that backend route. When you bring your own
 credentials, register `https://accounts.teamofsilicons.com/oauth/callback/google` or `/apple` with the provider.
 
 The callback verifies the provider's answer (state, PKCE, the `id_token` against the provider's
 keys, issuer, audience, expiry, nonce, a verified email) and answers **302** to
 `{PUBLIC_URL}/authorize/flow/{flow_id}`. The next `GET /v1/flows/{id}` claims the outcome.
 Apple's `form_post` is a cross-site POST without cookies, so we answer it with **303** to
-`GET /oauth/callback/apple?ticket=…` on the account site, a same-site request that carries the binding cookie.
+`GET /oauth/callback/apple?ticket=…` on the account site, which redirects to the backend: a GET, so it carries the binding cookie.
 
 Only the browser that started the sign-in can deliver the answer. An answer from any other
 browser is discarded (403 `flow_not_bound` page). A malformed `state` is a 400 `invalid_state`
@@ -508,9 +508,21 @@ or expired.
 
 ### `POST /v1/session/signout`
 
-Revokes the browser session. **204**, clearing `sa_session` and `sa_signup`
+Revokes the browser session. **204**, clearing `sa_session`, `sa_signed_in` and `sa_signup`
 (`Set-Cookie: sa_session=; Max-Age=0`). Other browsers and CLI sign-ins stay signed in; you can
 list and revoke them with [`/v1/me/sessions`](accounts.md#get-v1mesessions).
+
+### `GET /v1/session/return`
+
+Where our own pages send the browser when a sign-in finishes, a session is switched or someone signs out:
+a page navigation, not a call. It sets the cookies of the session this browser already has again, so they
+last as long as the session (Safari keeps a cookie set by a script's call for 7 days only), and answers
+**302**. It never signs anyone in.
+
+| Query | Goes to |
+|---|---|
+| `flow={flow_id}` | the address stored in that finished sign-in, in the browser that started it; a sign-in that isn't finished, or another browser's, goes to its page |
+| `to=/path` | that path of the account site. Any other address goes to the site's home |
 
 ## Device approval
 

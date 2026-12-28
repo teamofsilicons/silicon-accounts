@@ -111,13 +111,13 @@ Our session and your app's sign-in are separate on purpose. Signing out of your 
 
 **Managed or your own.** With `managed`, sign-in uses our Google and Apple setup, and their consent screens show Silicon Accounts. With `byo`, you bring your own Google OAuth client or Apple Services ID. Their screens then show your app's name and logo, and you look after their quotas and reviews.
 
-Either way, Google or Apple sends the Carbon back to our callback (`/oauth/callback/google` or `/apple`). We finish the sign-in and send the browser back to your app. So you register our callback with the provider, and your app's redirect URI with us.
+Either way, Google or Apple sends the Carbon back to our callback (`/oauth/callback/google` or `/apple`), which redirects to our API. We finish the sign-in and send the browser back to your app. So you register our callback with the provider, and your app's redirect URI with us.
 
 Creating accounts, linking and the details pages work the same in both modes. Even a direct "Continue with Google" button opens one of our pages first, in your app's style, so the Carbon sees which app is asking before they reach Google.
 
 **What is checked.** We verify the provider's `id_token` against the provider's keys: signature, issuer, audience (the client that was used), expiry, the nonce we sent, and `email_verified`. With a Google `hosted_domain`, the Workspace domain must match. Google gets PKCE as well; Apple answers with a form post.
 
-**Only the browser that started can finish.** We accept the provider's answer only from the browser that holds the flow's binding cookie. Apple posts its answer cross-site, which carries no such cookie, so we park the answer and send the browser (303) to a same-site address that does carry it. An answer delivered by any other browser is thrown away and can't be replayed. Without this rule, a genuine Google link forwarded to someone else would sign the sender in as that Carbon.
+**Only the browser that started can finish.** We accept the provider's answer only from the browser that holds the flow's binding cookie. Apple posts its answer cross-site, which carries no such cookie, so we park the answer and send the browser (303) on with a GET, which does carry it. An answer delivered by any other browser is thrown away and can't be replayed. Without this rule, a genuine Google link forwarded to someone else would sign the sender in as that Carbon.
 
 **Who signs in.** A Google or Apple identity we've seen before signs in to its account. A new one whose verified email belongs to an account is linked to that account. Anything else signs up.
 

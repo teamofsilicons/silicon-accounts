@@ -106,13 +106,15 @@ export APP_SECRET=sa_app_briefcase_AMVzlxdzf7qyZky8KlQdEekYO2kKkq7QhPhqWvWK   # 
 
 Your app, your server and the CLI call the API address: `/v1/*`, `/openapi.json`, and the probes
 `/healthz` and `/readyz`. Send people to the pages address: `/authorize`, `/device` and the account
-site. The two never swap: the API address serves no pages, and browser API calls use the pages address under
-`/api/v1/*`. Google and Apple return to the same public alias at `/oauth/callback/google` and `/apple`,
-which the site forwards to the backend route.
+site. The two never swap: the API address serves no pages, and the pages address answers no API call. Our own
+pages call the API address too. Google and Apple return to the pages address at `/oauth/callback/google`
+and `/apple`, which redirects (307) to the backend route.
 
-The token issuer (`iss`) is the pages address, and stays so. `/.well-known/*` answers the same on
-both, because OpenID Connect libraries look for the discovery document at the issuer; that document
-then names the API address for everything a program calls. `GET /v1/meta` returns both addresses, as
+The token issuer (`iss`) is the pages address, and stays so. OpenID Connect libraries look for the
+discovery document at the issuer, so `/.well-known/openid-configuration` (and
+`/.well-known/oauth-authorization-server`) answers the same on both; that document names the API
+address for everything a program calls. The other `/.well-known/*` documents are at the API address, and
+the pages address redirects (307) there. Not every program follows a redirect: use the API address. `GET /v1/meta` returns both addresses, as
 `backend_url` and `public_url`.
 
 `GET /v1/meta` tells you which deployment you reached. When something answers in a way you don't
@@ -344,13 +346,16 @@ with 503 `request_timeout`.
 ## CORS
 
 Only public resources can be read from other origins. `GET /v1/apps/{app_id}/public`,
-`/.well-known/*` and `/sdk/*` answer `Access-Control-Allow-Origin: *` (and so do their
+`GET /v1/photos/{photo_id}`, `/.well-known/*` and `/sdk/*` answer `Access-Control-Allow-Origin: *` (and so do their
 preflights). So do the discovery documents `/openapi.json`, `/v1/openapi.json` and
 `/v1/capabilities`, and their `X-Request-Id`, `Accounts-Version` and `Retry-After` headers are
 readable too.
 
-Every other response has no CORS headers at all, so a web page on another origin can't call the
-API with a visitor's credentials. Call the API from your server. In the browser, use the hosted
+The account site's own pages may call the endpoints they use with the visitor's cookie: those answer
+that one origin, with `Access-Control-Allow-Credentials: true`.
+
+No other origin gets that, and every other response has no CORS headers at all, so a web page on another
+origin can't call the API with a visitor's credentials. Call the API from your server. In the browser, use the hosted
 pages, the iframe or the SDK ([Add sign-in to your app](../start/add-sign-in.md)).
 
 ## Endpoint index
@@ -397,6 +402,7 @@ Every endpoint, grouped like the pages that describe it. **Idem.** marks the one
 | `POST /v1/me/identities/{provider}` | account (Carbon, cookie) | | 201 provider URL |
 | `GET /v1/session` | account (cookie) | | 200 session |
 | `POST /v1/session/signout` | account (cookie) | | 204 |
+| `GET /v1/session/return` (a page navigation) | public | | 302 to the site |
 | `GET /v1/device/{user_code}` | account (Carbon) | | 200 device request |
 | `POST /v1/device/{user_code}/approve` | account (Carbon) | | 204 |
 | `POST /v1/device/{user_code}/deny` | account (Carbon) | | 204 |

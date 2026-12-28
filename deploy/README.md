@@ -94,22 +94,24 @@ Both addresses point at Vercel in DNS (Namecheap). `backend.accounts` points at 
 **A merge to `main` goes live.** Vercel builds `main` and publishes it when the build passes; every other pushed branch
 gets a preview address. The API is still released by hand, as below.
 
-**How the pages reach the API.** A browser only calls the site it is on, so the sign-in cookies stay on
-accounts.teamofsilicons.com. The site's own server passes these on to this host (`web/lib/server/backend.ts`):
+**How the pages reach the API.** The browser calls this host itself, and the sign-in cookies are this host's. The site
+passes nothing on. It redirects (307) two kinds of address to this host (`web/lib/server/backend.ts`):
 
 | On accounts.teamofsilicons.com | On this host | Why |
 | --- | --- | --- |
-| `/api/v1/*` | `/v1/*` | every call a page makes |
 | `/oauth/callback/google`, `/apple` | `/v1/oauth/callback/{provider}` | the public addresses registered with Google and Apple |
-| `/.well-known/*`, except `security.txt` | the same | OpenID Connect looks for these at the issuer |
+| `/.well-known/*`, except the discovery document and `security.txt` | the same | old links; programs use this host |
 
-Any other `/v1/*` there is a 404 that names this host. Vercel limits a request body to 4.5 MB; the largest a page sends
-is a 2 MB photo. [Caddyfile](Caddyfile) is this host's whole routing, exactly as it runs;
+It answers `/.well-known/openid-configuration` itself, because OpenID Connect looks for it at the issuer. Any `/v1/*`
+there is a 404 that names this host.
+
+**Order of release.** The API first, then the site: the new site needs the API's CORS answers and `GET
+/v1/session/return`. The API still serves the site from before, which passed every call on. [Caddyfile](Caddyfile) is this host's whole routing, exactly as it runs;
 `python3 -m unittest discover -s deploy` checks it with stand-ins.
 
-**Visitors' addresses.** This host sees Vercel's address on the site's calls. The site therefore sends the visitor's in
-`X-Accounts-Visitor-Address`, and proves it is the site with `ACCOUNTS_SITE_KEY`; the developer site does the same on its calls. Without the key on both sides, everybody
-on the site shares one address, and per-address limits (codes sent, wrong tries) would stop real people from signing in.
+**Visitors' addresses.** Pages of the account site call this host themselves, so it sees the visitor's address. The
+developer site's server calls for its visitors, so it sends the visitor's address in `X-Accounts-Visitor-Address`, and
+proves it may with `ACCOUNTS_SITE_KEY`. Without the key on both sides, everybody on the developer site shares one address, and per-address limits (codes sent, wrong tries) would stop real people from signing in.
 
 Each project's variables are in its Vercel settings. The developer site keeps session state in the DynamoDB table
 `silicon-browser-sessions-production` and passes large uploads through the S3 bucket
@@ -202,8 +204,9 @@ automatically.
 
 `http://localhost:9100` is the explicit development origin for the Accounts frontend.
 Keep it in `ACCOUNTS_EXTRA_ALLOWED_ORIGINS` in Secrets Manager and `/etc/accounts/api.env`.
-Start the frontend with `scripts/dev-live.sh`; it passes its calls on to
-`https://backend.accounts.teamofsilicons.com`. This is a same-origin local proxy, not credentialed CORS.
+Start the frontend with `scripts/dev-live.sh`. Its pages call `https://backend.accounts.teamofsilicons.com`, which to
+the browser is another site than localhost, so the cookies do not go along: it shows signed-out pages only. Signing in
+needs the local stack (`scripts/dev.sh`).
 
 First-party Google/Apple flows returning to an explicitly allowed `http://localhost`
 origin park their provider answer on the production API, redirect an opaque single-use

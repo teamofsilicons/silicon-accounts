@@ -157,7 +157,7 @@ every option, including the ports and database for a second stack.
   verification proofs. The settings themselves are stored in Silicon Accounts.
 - Discovery for OpenID Connect libraries:
   `https://accounts.teamofsilicons.com/.well-known/openid-configuration`, with the keys at
-  `/.well-known/jwks.json`.
+  `https://backend.accounts.teamofsilicons.com/.well-known/jwks.json`.
 - Silicon Accounts is open source, under the MIT licence. The service, the account site, the
   developer platform, the Rust package, the CLI and these docs all live in
   [github.com/teamofsilicons/silicon-accounts](https://github.com/teamofsilicons/silicon-accounts),

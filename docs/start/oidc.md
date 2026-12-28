@@ -137,7 +137,7 @@ metadata.
 
 | Setting | Value |
 |---|---|
-| Issuer (discovery) | `https://accounts.teamofsilicons.com`, exactly, with no trailing slash. Discovery is at `/.well-known/openid-configuration`, keys at `/.well-known/jwks.json` (both cacheable 5 minutes). |
+| Issuer (discovery) | `https://accounts.teamofsilicons.com`, exactly, with no trailing slash. Discovery is at `/.well-known/openid-configuration`, keys at the document's `jwks_uri` (both cacheable 5 minutes). |
 | `client_id` | Your app id, e.g. `briefcase`. |
 | `client_secret` | Your app secret. Auth method `client_secret_basic` or `client_secret_post`. A desktop app or CLI with `public_client` turned on sends no secret (auth method `none`), see [public clients](#what-isnt-supported-and-what-to-use-instead). |
 | Redirect URI | One of your app's `redirect_uris`, character for character. |

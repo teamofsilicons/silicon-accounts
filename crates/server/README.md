@@ -65,10 +65,9 @@ of its own.
 (`https://backend.accounts.teamofsilicons.com`; `http://localhost:8589` locally) and serves no
 pages. People open pages on the account site (Next.js, `web/`) at `ACCOUNTS_PUBLIC_URL`
 (`https://accounts.teamofsilicons.com`; `http://localhost:8590` locally), which is also the token
-issuer. A browser only calls the site: the site's server passes `/api/v1/*` (to `/v1/*`), the
-Google and Apple callbacks and `/.well-known/*` on to this service, so cookies and the CSRF
-`Origin` guard belong to the site's address, and `Set-Cookie` and `Location` headers pass through
-unchanged. Apps, the CLI and servers call this service itself.
+issuer. The pages, apps, the CLI and servers all call this service itself. Its cookies belong to its
+own address; the CSRF `Origin` guard and the credentialed CORS answers name the site's origin. The
+site only redirects here: the Google and Apple callbacks and most of `/.well-known/*` (307).
 
 The client address is the right-most `X-Forwarded-For` entry with
 `ACCOUNTS_TRUST_FORWARDED_FOR=true` (Caddy in front must set it), or with `TRUSTED_PROXY_NETWORKS`
@@ -104,17 +103,17 @@ deployment's callback into the `developer` app's stored sign-in setup
 
 One command brings up the whole stack (Postgres, migrations, the fake apps, the testkit's mock
 Google/Apple, Postmark/Twilio, Iris and Silicon Apps, the fake app server, accounts-api wired to them on
-`127.0.0.1:8589`, the Next.js site on `http://localhost:8590` in front of it, and the developer
+`127.0.0.1:8589`, the Next.js site on `http://localhost:8590`, and the developer
 platform on `http://localhost:8600` when silicon-developers is checked out beside this repository):
 
 ```bash
 scripts/dev.sh               # foreground, Ctrl-C stops everything; --detach + scripts/stop.sh otherwise
 scripts/dev.sh --prod        # the site as a production build (pnpm -C web build, then its standalone server)
-scripts/dev.sh --web=proxy   # scripts/dev-proxy.mjs instead of the site: what the site passes on, no pages
+scripts/dev.sh --web=proxy   # scripts/dev-proxy.mjs instead of the site: its redirects, no pages
 scripts/dev.sh --api-only    # no site: accounts-api's own origin is the public URL
 scripts/journeys.sh          # the non-browser journeys against a fresh stack, API only
-scripts/journeys.sh --proxy  # the same through scripts/dev-proxy.mjs (what the site passes on, mimicked)
-scripts/journeys.sh --next   # the same through the real Next.js site
+scripts/journeys.sh --proxy  # the same with scripts/dev-proxy.mjs as the site (its redirects, mimicked)
+scripts/journeys.sh --next   # the same with the real Next.js site
 ```
 
 `scripts/dev.sh --help` lists every flag (`--web=auto|next|proxy|external|none`,
@@ -172,8 +171,7 @@ once with `stream.closed` (`server_restarting`), so clients reconnect elsewhere 
    body came). With `Expect: 100-continue` and a body nobody asked for, the answer goes out at
    once (no `100 Continue`, so a waiting client never sends the body) and ends once the client
    stopped sending (2 s without a first byte; a proxy that streams anyway is read to the end).
-   Bounded: at most 64 MB read, whatever the declared length (the site's rewrite forwards at
-   most 52 MB of any body under the original `Content-Length`, and must still get the 413), the
+   Bounded: at most 64 MB read, whatever the declared length (a proxy in front must still get the 413), the
    route's time budget, 5 s without data; past those, and after a time-budget 503, the answer
    carries `Connection: close`. HTTP/1 only (HTTP/2 resets an unread stream on its own).
 3. **Observe**: one log line per request inside a span carrying the request id (route template,
@@ -183,11 +181,13 @@ once with `stream.closed` (`server_restarting`), so clients reconnect elsewhere 
 4. **Policy**: `X-Content-Type-Options: nosniff`, `Referrer-Policy`, HSTS when cookies are secure;
    HTML gets `HTML_CSP` (`frame-ancestors 'none'`) + `X-Frame-Options: DENY`; JSON gets
    `default-src 'none'` and, under `/v1`, `Cache-Control: no-store` unless the handler set one.
-   CORS `*` only for `/v1/apps/{app_id}/public`, `/sdk/*`, `/.well-known/*`, the discovery documents
+   CORS `*` only for `/v1/apps/{app_id}/public`, `/v1/photos/{id}`, `/sdk/*`, `/.well-known/*`, the discovery documents
    (`/openapi.json`, `/v1/openapi.json`, `/v1/capabilities`, `/v1/federation/providers`), the Interface
    token calls (`/v1/interface-auth/token`, `/revoke`, `/introspect`) and `/v1/interface-accounts/me`
-   with `/me/id` and `/me/photo` (`paths::is_public_cors_path`; preflights answered here); every other
-   response leaves without CORS headers. Plain-text 4xx/5xx (axum's 405,
+   with `/me/id` and `/me/photo` (`paths::is_public_cors_path`; preflights answered here). The routes the account site's pages use
+   with their cookie answer the exact origins of `Settings::allowed_origins()` by name, with
+   credentials and `Vary: Origin` (`paths::is_site_cors_path`). Every other response leaves without
+   CORS headers. Plain-text 4xx/5xx (axum's 405,
    framework rejections) are rewritten into `{"error":{"code","message","hint"}}`.
 5. **Version**: `Accounts-Version` on a request pins the API version (400 `unsupported_version`
    with the supported list for any other); every API answer names the version that served it.
