@@ -171,7 +171,7 @@ pub fn finish(response: &mut Response, settings: &Settings, path: &str, public_c
     } else if is_json(h) {
         h.entry(header::CONTENT_SECURITY_POLICY)
             .or_insert(HeaderValue::from_static(API_CSP));
-        if paths::is_api_path(path.as_str()) {
+        if paths::is_api_path(path) {
             h.entry(header::CACHE_CONTROL)
                 .or_insert(HeaderValue::from_static("no-store"));
         }
