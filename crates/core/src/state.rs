@@ -55,7 +55,8 @@ impl Keys {
                 settings.jwt_private_key.expose_secret(),
                 &settings.jwt_key_id,
                 settings.issuer(),
-            )?,
+            )?
+            .with_public_keys(&settings.jwt_public_keys),
             stk: StkHasher::PRODUCTION,
         })
     }

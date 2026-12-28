@@ -180,6 +180,9 @@ Microsoft Entra, because those services don't accept EdDSA. `id_token_signing_al
 lists both for the same reason. We make the RSA key ourselves the first time the service starts
 and keep it encrypted, so every server signs with the same one.
 
+When we change the Ed25519 key, the list holds the old and the new one for a while. The one that
+signs now comes first.
+
 ```json
 {
   "keys": [

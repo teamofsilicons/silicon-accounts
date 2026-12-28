@@ -4,6 +4,7 @@
 //! `exp`, `iat`, `nbf`, `jti`, `kind`, `id` (c:/si: id at issue time), `mid` (membership id),
 //! `fid` (token family uuid), `scope` (space separated). Header carries `kid`.
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 use ed25519_dalek::SigningKey;
@@ -53,6 +54,37 @@ pub fn parse_private_key(value: &str) -> Result<SigningKey, String> {
         format!("{e} (expected an Ed25519 PKCS#8 PEM, or a base64url 32-byte seed)")
     })?;
     Ok(SigningKey::from_bytes(&seed))
+}
+
+/// Parses ACCOUNTS_JWT_PUBLIC_KEYS: a JSON object of key ids and base64url 32-byte Ed25519 public keys.
+pub fn parse_public_keys(value: &str) -> Result<BTreeMap<String, [u8; 32]>, String> {
+    let keys: BTreeMap<String, String> = serde_json::from_str(value)
+        .map_err(|e| format!("is not a JSON object of key ids and base64url public keys ({e})"))?;
+    keys.into_iter()
+        .map(|(kid, key)| {
+            check_key_id(&kid).map_err(|e| format!("has the key id '{kid}', which {e}"))?;
+            let bytes = crate::config::decode_key32(&key)
+                .map_err(|e| format!("has a key '{kid}' that is no Ed25519 public key: {e}"))?;
+            ed25519_dalek::VerifyingKey::from_bytes(&bytes)
+                .ok()
+                .filter(|key| !key.is_weak())
+                .ok_or_else(|| format!("has a key '{kid}' that is no Ed25519 public key"))?;
+            Ok((kid, bytes))
+        })
+        .collect()
+}
+
+/// A key id is short and plain: it goes into every token's header.
+pub fn check_key_id(kid: &str) -> Result<(), &'static str> {
+    if (1..=64).contains(&kid.len())
+        && kid
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
+    {
+        Ok(())
+    } else {
+        Err("must be 1-64 characters of A-Z, a-z, 0-9, '-', '_' or '.'")
+    }
 }
 
 /// Ed25519 PKCS#8 PEM for a seed (dev tooling).
@@ -142,14 +174,44 @@ pub struct IdTokenClaims {
     pub birthdate: Option<String>,
 }
 
-/// The service's signing key, its id and its issuer.
+/// The service's signing key, its id and its issuer, and the public keys that count besides it.
 #[derive(Clone)]
 pub struct JwtKeys {
     kid: String,
     issuer: String,
     encoding: EncodingKey,
+    /// The signing key's own public key first, then the others.
+    public_keys: Vec<PublicKey>,
+}
+
+/// A key that tokens are checked with: published in the JWKS and accepted here.
+#[derive(Clone)]
+struct PublicKey {
+    kid: String,
+    bytes: [u8; 32],
     decoding: DecodingKey,
-    public_key: [u8; 32],
+}
+
+impl PublicKey {
+    fn new(kid: &str, bytes: [u8; 32]) -> PublicKey {
+        PublicKey {
+            kid: kid.to_string(),
+            decoding: DecodingKey::from_ed_der(&bytes),
+            bytes,
+        }
+    }
+
+    /// The key as a JWK (`kty OKP`, `crv Ed25519`).
+    fn jwk(&self) -> Value {
+        json!({
+            "kty": "OKP",
+            "crv": "Ed25519",
+            "x": b64url(&self.bytes),
+            "kid": self.kid,
+            "use": "sig",
+            "alg": "EdDSA",
+        })
+    }
 }
 
 impl fmt::Debug for JwtKeys {
@@ -167,14 +229,24 @@ impl JwtKeys {
         let der = signing
             .to_pkcs8_der()
             .map_err(|e| JwtError::Key(e.to_string()))?;
-        let public_key = signing.verifying_key().to_bytes();
         Ok(JwtKeys {
             kid: kid.to_string(),
             issuer: issuer.to_string(),
             encoding: EncodingKey::from_ed_der(der.as_bytes()),
-            decoding: DecodingKey::from_ed_der(&public_key),
-            public_key,
+            public_keys: vec![PublicKey::new(kid, signing.verifying_key().to_bytes())],
         })
+    }
+
+    /// Also publishes and accepts these keys (ACCOUNTS_JWT_PUBLIC_KEYS), so the signing key can be
+    /// changed while tokens of the one before it are still in use.
+    #[must_use]
+    pub fn with_public_keys(mut self, others: &BTreeMap<String, [u8; 32]>) -> JwtKeys {
+        for (kid, bytes) in others {
+            if kid != &self.kid {
+                self.public_keys.push(PublicKey::new(kid, *bytes));
+            }
+        }
+        self
     }
 
     /// Parses ACCOUNTS_JWT_PRIVATE_KEY (PEM or seed).
@@ -198,21 +270,27 @@ impl JwtKeys {
         &self.issuer
     }
 
-    /// The public key as a JWK (`kty OKP`, `crv Ed25519`).
-    pub fn jwk(&self) -> Value {
-        json!({
-            "kty": "OKP",
-            "crv": "Ed25519",
-            "x": b64url(&self.public_key),
-            "kid": self.kid,
-            "use": "sig",
-            "alg": "EdDSA",
-        })
+    /// The public keys as JWKs, the signing key's own first.
+    pub fn jwks(&self) -> Vec<Value> {
+        self.public_keys.iter().map(PublicKey::jwk).collect()
     }
 
-    /// The JWKS document served at `/.well-known/jwks.json`.
-    pub fn jwks(&self) -> Value {
-        json!({ "keys": [self.jwk()] })
+    /// The key to check a token with: the one its header names, or the signing key's own when it names
+    /// none. Refuses any other algorithm and any other key.
+    fn key_for(&self, token: &str) -> Result<&DecodingKey, JwtError> {
+        let header =
+            jsonwebtoken::decode_header(token).map_err(|e| JwtError::Malformed(e.to_string()))?;
+        if header.alg != Algorithm::EdDSA {
+            return Err(JwtError::Malformed(format!(
+                "alg is {:?}, expected EdDSA",
+                header.alg
+            )));
+        }
+        let kid = header.kid.unwrap_or_else(|| self.kid.clone());
+        match self.public_keys.iter().find(|k| k.kid == kid) {
+            Some(key) => Ok(&key.decoding),
+            None => Err(JwtError::UnknownKey(kid)),
+        }
     }
 
     /// Signs any claims with the `kid` header.
@@ -230,26 +308,13 @@ impl JwtKeys {
         token: &str,
         audience: Option<&str>,
     ) -> Result<T, JwtError> {
-        let header =
-            jsonwebtoken::decode_header(token).map_err(|e| JwtError::Malformed(e.to_string()))?;
-        if header.alg != Algorithm::EdDSA {
-            return Err(JwtError::Malformed(format!(
-                "alg is {:?}, expected EdDSA",
-                header.alg
-            )));
-        }
-        if let Some(kid) = &header.kid
-            && kid != &self.kid
-        {
-            return Err(JwtError::UnknownKey(kid.clone()));
-        }
+        let key = self.key_for(token)?;
         let mut validation = Validation::new(Algorithm::EdDSA);
         validation.leeway = 30;
         validation.validate_nbf = true;
         validation.validate_aud = false;
         validation.set_required_spec_claims(&["exp", "iss", "sub", "aud"]);
-        let data = jsonwebtoken::decode::<Value>(token, &self.decoding, &validation)
-            .map_err(map_jwt_error)?;
+        let data = jsonwebtoken::decode::<Value>(token, key, &validation).map_err(map_jwt_error)?;
         let claims = data.claims;
         let iss = claims
             .get("iss")
@@ -338,26 +403,13 @@ impl JwtKeys {
     /// audience: for ending a sign-in with an access token that already expired (token
     /// revocation). Never use it to authorize a request.
     pub fn verify_access_ignoring_expiry(&self, token: &str) -> Result<AccessClaims, JwtError> {
-        let header =
-            jsonwebtoken::decode_header(token).map_err(|e| JwtError::Malformed(e.to_string()))?;
-        if header.alg != Algorithm::EdDSA {
-            return Err(JwtError::Malformed(format!(
-                "alg is {:?}, expected EdDSA",
-                header.alg
-            )));
-        }
-        if let Some(kid) = &header.kid
-            && kid != &self.kid
-        {
-            return Err(JwtError::UnknownKey(kid.clone()));
-        }
+        let key = self.key_for(token)?;
         let mut validation = Validation::new(Algorithm::EdDSA);
         validation.validate_exp = false;
         validation.validate_nbf = false;
         validation.validate_aud = false;
         validation.set_required_spec_claims(&["iss", "sub", "aud"]);
-        let data = jsonwebtoken::decode::<Value>(token, &self.decoding, &validation)
-            .map_err(map_jwt_error)?;
+        let data = jsonwebtoken::decode::<Value>(token, key, &validation).map_err(map_jwt_error)?;
         let claims = data.claims;
         let iss = claims
             .get("iss")
@@ -462,6 +514,28 @@ mod tests {
             Err(JwtError::UnknownKey("old-key".into()))
         );
 
+        // A key that counts besides the signing key makes its tokens good, and only its own.
+        let both = k.clone().with_public_keys(&BTreeMap::from([(
+            "old-key".to_string(),
+            other_kid.public_keys[0].bytes,
+        )]));
+        assert!(both.verify_access(&jwt, None).is_ok());
+        assert!(both.verify_access_ignoring_expiry(&jwt).is_ok());
+        let (signed_now, _) = both
+            .sign_access(&input(uuid::Uuid::now_v7()))
+            .expect("sign");
+        assert!(
+            k.verify_access(&signed_now, None).is_ok(),
+            "the old key signs nothing"
+        );
+        let (forged, _) = JwtKeys::generate("old-key", "http://localhost:8590").expect("gen");
+        let (jwt, _) = forged
+            .sign_access(&input(uuid::Uuid::now_v7()))
+            .expect("sign");
+        assert_eq!(both.verify_access(&jwt, None), Err(JwtError::BadSignature));
+        let published: Vec<_> = both.jwks().iter().map(|k| k["kid"].clone()).collect();
+        assert_eq!(published, ["dev-1", "old-key"]);
+
         let mut expired = input(uuid::Uuid::now_v7());
         expired.ttl_seconds = -120;
         let (jwt, claims) = k.sign_access(&expired).expect("sign");
@@ -498,7 +572,8 @@ mod tests {
     fn jwks_matches_the_key() {
         let k = keys();
         let jwks = k.jwks();
-        let key = &jwks["keys"][0];
+        assert_eq!(jwks.len(), 1);
+        let key = &jwks[0];
         assert_eq!(key["kty"], "OKP");
         assert_eq!(key["crv"], "Ed25519");
         assert_eq!(key["alg"], "EdDSA");

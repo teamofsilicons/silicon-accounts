@@ -278,7 +278,8 @@ sent to your email or phone also signs you in, so keep those protected too.
   [What we keep](data-we-keep.md#where-it-lives-and-backups)).
 - **Signing keys.** The Ed25519 key that signs access tokens and `id_token`s is never in the
   database. It's kept encrypted in AWS Parameter Store, and the API is given it through its
-  environment when it starts. The RSA key for identity tokens is in the database, encrypted with
+  environment when it starts. We can change it without ending any sign-in: the key list we publish holds
+  the old and the new key for a while. The RSA key for identity tokens is in the database, encrypted with
   AES-256-GCM under the service's keyring, which is kept the same way as the Ed25519 key. There is
   no rotation of the RSA key yet.
 - **Health.** `GET /v1/meta` and `GET /v1/capabilities` say what is running, and `/healthz` and

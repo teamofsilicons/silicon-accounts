@@ -30,6 +30,7 @@ env:
   ACCOUNTS_REPORT_RECIPIENTS: Who gets bug reports, separated by commas. Left out, it is the three people named in the program, so a practice copy should set it
   ACCOUNTS_PROFILE_DIRECTORY_APP_IDS: Apps that may read names and photos of all accounts, separated by commas
   ACCOUNTS_JWT_KEY_ID: Name of the signing key in ACCOUNTS_JWT_PRIVATE_KEY, the one in use today. Without it the server warns and takes the name of the development key, and refuses tokens signed under another name
+  ACCOUNTS_JWT_PUBLIC_KEYS: Other public keys that tokens may be signed with, as JSON. Only while the signing key changes (deploy/README.md)
   ACCOUNTS_ENCRYPTION_CURRENT_VERSION: Which key of ACCOUNTS_ENCRYPTION_KEYRING encrypts new values
   ACCOUNTS_TWILIO_VERIFY_SERVICE_SID: The Twilio service that sends and checks SMS codes
   ACCOUNTS_TWILIO_MESSAGING_SERVICE_SID: Sends SMS codes when there is no Twilio Verify service
@@ -73,6 +74,7 @@ optional:
   - ACCOUNTS_IP_TIMEZONE_HEADERS
   - ACCOUNTS_REPORT_RECIPIENTS
   - ACCOUNTS_PROFILE_DIRECTORY_APP_IDS
+  - ACCOUNTS_JWT_PUBLIC_KEYS
   - ACCOUNTS_ENCRYPTION_CURRENT_VERSION
   - ACCOUNTS_TWILIO_VERIFY_SERVICE_SID
   - ACCOUNTS_TWILIO_MESSAGING_SERVICE_SID

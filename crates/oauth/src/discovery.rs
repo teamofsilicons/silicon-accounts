@@ -31,11 +31,11 @@ pub(crate) async fn openid_configuration(State(state): State<AppState>) -> Respo
     cacheable(&document(&state), CACHE_SECONDS)
 }
 
-/// `GET /.well-known/jwks.json`: the Ed25519 key, then the RS256 identity-token key. When the
-/// identity-token key can't be read (the database is down), the Ed25519 key is still served,
+/// `GET /.well-known/jwks.json`: the Ed25519 keys, the one that signs first, then the RS256
+/// identity-token key. When that one can't be read (the database is down), the others are still served,
 /// but not for long: outside verifiers would cache a set without the RS256 key.
 pub(crate) async fn jwks(State(state): State<AppState>) -> Response {
-    let mut keys = vec![state.keys.jwt.jwk()];
+    let mut keys = state.keys.jwt.jwks();
     match state.identity_signer().await {
         Ok(signer) => keys.push(signer.jwk().clone()),
         Err(e) => {
