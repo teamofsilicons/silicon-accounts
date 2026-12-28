@@ -53,7 +53,8 @@ of its own.
 ## Things that surprise people
 
 - The API never applies migrations. Run `accounts-migrate` first, or it stops with exit code 1.
-- A merge to `main` does not release this server. It is released by hand; only the web sites publish on merge.
+- A merge to `main` releases this server while the GitHub variable `SILICON_DEPLOYS` is `on`, and the web sites always.
+  See [deploy/README.md](../../deploy/README.md).
 - A new route must also be added to `openapi.json`: `tests/discovery.rs` compares the two.
 - It serves no pages, no sign-in buttons and no `/sdk/v1.js`. The site in `web/` does. A page address here is a 404 with
   a hint.
