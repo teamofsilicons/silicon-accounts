@@ -5,11 +5,12 @@ from api_test import story
 
 @story("Health, version and discovery")
 def discovery(t):
+    t.call("GET /health")
     t.check(t.call("GET /healthz") == b"ok", "healthz says ok")
     t.check(t.call("GET /readyz") == {"database": "ok"}, "the database answers")
     t.call("GET /v1/meta")
     first = t.call("GET /openapi.json")
-    t.check(first == t.call("GET /openapi.json"), "both addresses of the API description say the same")
+    t.check(first == t.call("GET /v1/openapi.json"), "both addresses of the API description say the same")
     t.call("GET /.well-known/agent.json")
     t.call("GET /v1/capabilities")
     found = t.call("GET /.well-known/openid-configuration")
