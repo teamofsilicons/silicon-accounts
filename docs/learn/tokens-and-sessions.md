@@ -35,6 +35,7 @@ An access token is a JWT signed with Ed25519 (`alg: EdDSA`), issued to your app 
 
 - **Self-contained**, so your API can verify it with the public keys at `/.well-known/jwks.json` without calling us on every request. Keys are named by `kid`. Cache the key set, and fetch it again when a token names a key you don't have.
 - **Short**, because a self-contained token can't be called back: once issued, it verifies until `exp`. Thirty minutes caps how long an API that only checks locally can still accept a revoked sign-in. When an action can't wait that long (deleting data, moving money), ask [introspection](../start/tokens.md#check-an-access-token). It knows about revocation right away, and it also refuses tokens whose membership is no longer active.
+- **Sealed**: besides the signature it carries a `seal` in its header that only we can make and check. It protects the tokens we're shown even if the signing key could be worked out one day ([security](security.md)). Your API ignores it.
 - **Audience-bound**, so a token minted for one app is useless at another. Your API must check `aud`; the libraries do it when you pass your app id. To act at another app on an account's behalf, apps use [User verification proofs](../start/user-verification.md), never each other's tokens.
 
 ## Refresh tokens: rotated, reuse-detected, 900 days at most

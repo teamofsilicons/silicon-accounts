@@ -163,6 +163,23 @@ This releases the API. The front ends release themselves (above).
    `https://accounts.teamofsilicons.com/oauth/callback/google` and `/apple`.
    A redirect reaching a provider is not proof of a completed sign-in.
 
+### Change the signing key
+
+Accounts signs access tokens and `id_token`s with one Ed25519 key. To change it without signing anybody out, let the new key count first and the old one count a little longer. Every step is a release of the settings, and each can wait as long as you like.
+
+1. Make a key, and write down its public half:
+
+   ```sh
+   openssl genpkey -algorithm ed25519 -out new.pem
+   openssl pkey -in new.pem -pubout -outform DER | tail -c 32 | openssl base64 -A | tr '+/' '-_' | tr -d '='
+   ```
+
+2. Set `ACCOUNTS_JWT_PUBLIC_KEYS` to `{"<new key id>":"<its public half>"}`. The new key is now published and accepted. Wait 10 minutes: apps keep our key list for 5.
+3. Set `ACCOUNTS_JWT_PRIVATE_KEY` and `ACCOUNTS_JWT_KEY_ID` to the new key, and `ACCOUNTS_JWT_PUBLIC_KEYS` to the old key's id and public half (`x` in `/.well-known/jwks.json`).
+4. After an hour no token of the old key is left. Empty `ACCOUNTS_JWT_PUBLIC_KEYS`, and delete `new.pem` and the old key.
+
+If the old key leaked, don't list it in step 3. Its tokens stop working at once, and apps get new ones with their refresh tokens.
+
 ### Moving the pages to Vercel
 
 `Caddyfile` no longer answers on accounts.teamofsilicons.com. Installing it while DNS still sends that address here
