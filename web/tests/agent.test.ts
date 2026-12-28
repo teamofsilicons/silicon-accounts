@@ -11,7 +11,6 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { AI_CRAWLERS, DISALLOWED, robotsTxt } from "../lib/agent/robots";
 import { sitemapEntries, sitemapXml } from "../lib/agent/sitemap";
 import { LLMS_FULL_TXT, LLMS_TXT } from "../lib/agent/generated/llms";
-import { hasSessionCookie } from "../lib/server/session";
 import { GUIDE_SLUGS, legacyDestination } from "../lib/public-pages";
 import { findTopic, guides } from "../lib/audiences";
 
@@ -77,12 +76,6 @@ test("the site runs no MCP server: no /mcp route or library, and nothing it serv
   }
 });
 
-test("a session cookie is recognised by name only", () => {
-  assert.equal(hasSessionCookie("a=1; sa_session=x"), true);
-  assert.equal(hasSessionCookie("__Host-sa_session=x"), true);
-  assert.equal(hasSessionCookie("sa_sessionx=1; sa_flow=2"), false);
-  assert.equal(hasSessionCookie(null), false);
-});
 
 test("old guide bookmarks lead to a current guide or a published Accounts developer topic", () => {
   const portal = "https://developers.example.test";

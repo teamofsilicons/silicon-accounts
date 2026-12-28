@@ -18,6 +18,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { ApiError } from "@/lib/api/errors";
+import { sessionReturnUrl } from "@/lib/api/http";
 import { paths } from "@/lib/navigation";
 import { useFlowController } from "./flow/controller";
 import { carbonError } from "./flow/errors";
@@ -153,7 +154,7 @@ function FlowPage({ id }: { id: string }) {
         return <Review flow={flow} ctl={ctl} notice={ctl.notice} />;
       case "complete":
       case "failed":
-        return <Complete flow={flow} />;
+        return <Complete flow={flow} through={sessionReturnUrl({ flow: flow.id })} />;
       default:
         return <LoadingCard />;
     }

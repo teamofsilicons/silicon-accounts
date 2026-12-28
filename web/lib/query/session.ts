@@ -10,6 +10,7 @@ import { useCallback, useState } from "react";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api, authorizeUrl } from "../api/endpoints";
 import { ApiError } from "../api/errors";
+import { sessionReturnUrl } from "../api/http";
 import type { BrowserSession, FlowIntent, FlowPrompt, Me, SigninMethod } from "../api/types";
 import { browserTimezone } from "../format";
 import { developerSiteUrl, paths } from "../navigation";
@@ -94,7 +95,8 @@ export function useSignOut(): { signOut: () => Promise<void>; pending: boolean }
         throw failure;
       }
     }
-    window.location.replace("/");
+    // Another account may still be signed in on this browser: its session is the current one now.
+    window.location.replace(sessionReturnUrl({ to: paths.home }));
   }, []);
   return { signOut, pending };
 }

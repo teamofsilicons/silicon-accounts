@@ -32,18 +32,20 @@ export interface ProvidersProps {
   children: ReactNode;
   /** "embed" (the iframe page): no toasts, no theme sync on <html>. */
   surface?: "site" | "embed";
+  /** The API's address, which the browser calls itself (lib/api/http.ts). */
+  backendUrl: string;
   /**
-   * "none" when the request carried no session cookie: the browser is signed out for sure, so the session starts
-   * known (null) and signed-out pages render on the server. "cookie": ask GET /v1/session.
+   * "none" when this browser doesn't say it is signed in (lib/server/session.ts): the session starts known (null) and
+   * signed-out pages render on the server. "cookie": ask GET /v1/session.
    */
   sessionHint?: "none" | "cookie";
 }
 
-export function Providers({ children, surface = "site", sessionHint = "cookie" }: ProvidersProps) {
+export function Providers({ children, surface = "site", backendUrl, sessionHint = "cookie" }: ProvidersProps) {
   const [client] = useState(() => {
     const created = createQueryClient(() => markSignedOut(created));
     // Any call that answers 401 (outside the query cache too) marks the session gone.
-    configureApi({ onUnauthenticated: () => markSignedOut(created) });
+    configureApi({ backendUrl, onUnauthenticated: () => markSignedOut(created) });
     if (sessionHint === "none") created.setQueryData(queryKeys.session, null);
     return created;
   });

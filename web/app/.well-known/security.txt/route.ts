@@ -1,6 +1,6 @@
 /**
  * GET /.well-known/security.txt (RFC 9116): where to report a security problem, the same as the developer site's.
- * proxy.ts forwards every other /.well-known path to the API; this one is the site's own.
+ * This site's own file, like the discovery document beside it; proxy.ts redirects every other /.well-known path to the API.
  */
 import { publicResponse } from "@/lib/server/public-response";
 import { CANONICAL_ORIGIN, LINKS, ORGANIZATION } from "@/lib/site";

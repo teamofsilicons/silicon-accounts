@@ -26,11 +26,14 @@ export type Completion = Pick<HostedFlow, "id" | "prompt" | "step" | "redirect_t
 
 export interface CompleteProps {
   flow: Completion;
+  /** An address that goes on to `redirect_to` itself, for a sign-in the backend finished (sessionReturnUrl). */
+  through?: string;
 }
 
-export function Complete({ flow }: CompleteProps) {
+export function Complete({ flow, through }: CompleteProps) {
   const reduce = !!useReducedMotion();
   const redirectTo = safeRedirect(flow.redirect_to);
+  const leaveTo = redirectTo && (through ?? redirectTo);
   const failure = redirectError(redirectTo);
   const appName = destinationName(flow.app);
   // Decided once: a flow this browser already left for shows the way back instead of a second redirect.
@@ -58,19 +61,19 @@ export function Complete({ flow }: CompleteProps) {
   const timeline = prepareHandoff(flow.shared_scopes ?? [], flow.recipients?.length);
   const { redirectAfter } = timeline;
   useEffect(() => {
-    if (spent || !redirectTo) return;
+    if (spent || !leaveTo) return;
     const countdown = instant || reduce ? [] : [3, 2, 1].map(n =>
       window.setTimeout(() => setCount(n), redirectAfter - n * 1000));
     redirectTimer.current = window.setTimeout(() => {
-      if (claimRedirect()) window.location.replace(redirectTo);
+      if (claimRedirect()) window.location.replace(leaveTo);
     }, instant ? 0 : reduce ? 600 : redirectAfter);
     return () => {
       countdown.forEach(timer => window.clearTimeout(timer));
       if (redirectTimer.current !== null) window.clearTimeout(redirectTimer.current);
     };
-  }, [spent, redirectTo, instant, reduce, redirectAfter, claimRedirect]);
+  }, [spent, leaveTo, instant, reduce, redirectAfter, claimRedirect]);
 
-  if (!redirectTo) {
+  if (!leaveTo) {
     return <StepHeading title="Can’t return to the app" description="Check the sign-in link with the app’s support team." />;
   }
 
@@ -100,7 +103,7 @@ export function Complete({ flow }: CompleteProps) {
           noFocus
         />
         <StepActions>
-          <ButtonLink href={redirectTo} external variant="secondary" className={styles.wide} onClick={continueOnce}>{`Back to ${appName}`}</ButtonLink>
+          <ButtonLink href={leaveTo} external variant="secondary" className={styles.wide} onClick={continueOnce}>{`Back to ${appName}`}</ButtonLink>
         </StepActions>
       </>
     );
@@ -116,7 +119,7 @@ export function Complete({ flow }: CompleteProps) {
         noFocus
       />
       <StepActions>
-        <ButtonLink href={redirectTo} external variant="secondary" className={styles.wide} onClick={continueOnce}>
+        <ButtonLink href={leaveTo} external variant="secondary" className={styles.wide} onClick={continueOnce}>
           {`Continue to ${appName}`}
         </ButtonLink>
       </StepActions>

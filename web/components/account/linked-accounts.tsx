@@ -34,6 +34,7 @@ import {
   type AccountLinkRequest,
   useLinkedAccountAction,
   useLinkedAccounts,
+  openSwitchedAccount,
   useSwitchBrowserAccount,
   useBrowserAccounts,
 } from "@/lib/query/linked-accounts";
@@ -130,7 +131,7 @@ export function LinkedAccountsPage({ completedLink }: { completedLink?: string }
       setSwitching(uuid);
       await switchAccount.mutateAsync({ account_uuid: uuid });
       clearPendingLink();
-      window.location.assign(paths.home);
+      openSwitchedAccount();
     } catch (failure) {
       setSwitching(null);
       setError(ApiError.from(failure));
@@ -237,7 +238,7 @@ export function LinkedAccountsPage({ completedLink }: { completedLink?: string }
                   void create
                     .mutateAsync({ id: `c:${handle}` })
                     .then(result => switchAccount.mutateAsync({ account_uuid: result.uuid }))
-                    .then(() => window.location.assign(new URL(paths.home, window.location.origin).toString()))
+                    .then(openSwitchedAccount)
                     .catch(failure => setError(ApiError.from(failure)));
                 }}
               >

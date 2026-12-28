@@ -22,7 +22,7 @@ const cases = [
 test("legacy documentation permanently redirects using the service's developer origin and preserves queries", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async input => {
-    assert.equal(String(input), "http://127.0.0.1:8589/v1/meta");
+    assert.equal(String(input), "http://localhost:8589/v1/meta");
     return Response.json({ developer_url: "https://developers.example.test/portal/" });
   };
   try {
@@ -63,39 +63,30 @@ test("the site serves its own llms.txt and llms-full.txt: no redirect to the dev
   for (const path of ["/llms.txt", "/llms-full.txt"]) assert.equal(developerDocsPath(path), null, path);
 });
 
-test("\"/\" is the public landing without a session cookie, and the account site with one the API accepts", async () => {
+test("\"/\" is the public landing, and the account site for a browser that says it is signed in", async () => {
   const originalFetch = globalThis.fetch;
-  const asked: string[] = [];
-  let answer = 200;
-  globalThis.fetch = async (input, init) => {
-    asked.push(`${String(input)} ${new Headers(init?.headers).get("cookie") ?? ""}`);
-    return new Response("{}", { status: answer });
+  let asked = 0;
+  globalThis.fetch = async () => {
+    asked += 1;
+    return new Response("{}");
   };
   const surface = (response: Response) => response.headers.get("x-middleware-request-x-sa-surface");
   const rewrite = (response: Response) => response.headers.get("x-middleware-rewrite");
+  const home = (cookie: string) => proxy(new NextRequest("https://accounts.example.test/", { headers: { cookie } }));
   try {
     const landing = await proxy(new NextRequest("https://accounts.example.test/?ref=x"));
     assert.equal(surface(landing), "public");
     assert.equal(rewrite(landing), "https://accounts.example.test/landing?ref=x");
-    assert.equal(asked.length, 0, "no cookie: no question to the API");
     const direct = await proxy(new NextRequest("https://accounts.example.test/landing?ref=x"));
     assert.equal(direct.status, 308);
     assert.equal(direct.headers.get("location"), "https://accounts.example.test/?ref=x");
-    const live = await proxy(new NextRequest("https://accounts.example.test/", { headers: { cookie: "sa_session=live" } }));
-    assert.equal(surface(live), "site");
-    assert.equal(rewrite(live), null);
-    assert.match(asked.at(-1) ?? "", /\/v1\/session sa_session=live$/);
-    answer = 401;
-    const stale = await proxy(new NextRequest("https://accounts.example.test/", { headers: { cookie: "sa_session=old; other=1" } }));
-    assert.equal(surface(stale), "public");
-    assert.equal(rewrite(stale), "https://accounts.example.test/landing");
-    assert.match(stale.headers.get("set-cookie") ?? "", /^sa_session=; Path=\/; .*Max-Age=0/i);
-    // Client navigations (RSC) never ask; other pages never ask.
-    const before = asked.length;
-    assert.equal(surface(await proxy(new NextRequest("https://accounts.example.test/", { headers: { cookie: "sa_session=old", rsc: "1" } }))), "site");
-    assert.equal(surface(await proxy(new NextRequest("https://accounts.example.test/apps", { headers: { cookie: "sa_session=old" } }))), "site");
-    assert.equal(surface(await proxy(new NextRequest("https://accounts.example.test/embed/v1/buttons?app_id=x"))), "embed");
-    assert.equal(asked.slice(before).some(line => line.includes("/v1/session")), false);
+    const hinted = await home("other=1; sa_signed_in=1");
+    assert.equal(surface(hinted), "site");
+    assert.equal(rewrite(hinted), null);
+    // Only the hint counts: not a cleared one, and not the session cookies themselves.
+    for (const cookie of ["sa_signed_in=", "sa_signed_in=0", "xsa_signed_in=1", "sa_session=x", "__Host-sa_session=x"]) assert.equal(surface(await home(cookie)), "public", cookie);
+    assert.equal(surface(await proxy(new NextRequest("https://accounts.example.test/embed/v1/buttons"))), "embed");
+    assert.equal(asked, 0, "the site never asks the API who a visitor is");
   } finally {
     globalThis.fetch = originalFetch;
   }
