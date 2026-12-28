@@ -65,7 +65,8 @@ pub fn one_address(path: &str) -> Option<String> {
             clean.push(c);
         }
     }
-    if !clean.starts_with("/v1/")
+    if clean != path
+        && !clean.starts_with("/v1/")
         && LEGACY_API_PREFIXES
             .iter()
             .any(|prefix| clean == *prefix || clean.starts_with(&format!("{prefix}/")))
