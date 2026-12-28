@@ -117,25 +117,12 @@ which only that project's production can take. `https://developers.teamofsilicon
 **Undo a bad release:** in Vercel, open the project's Deployments and promote the previous one, or
 `vercel rollback --scope shubham-guptas-projects-7ecb7811`.
 
-**Go back to the old host.** Don't, without a decision about the data: accounts and sign-ins have been saved in Mumbai
-since 26 December 2026, and the old host's database doesn't have them. It was written for the days of the move (possible while the release directories below exist, and only with a release from before the
-move to `backend.accounts`). The old units are stopped and disabled, not deleted, and `/root/accounts-vercel/` holds the
-old Caddyfile and unit files:
-
-```sh
-systemctl enable --now accounts-web accounts-developer accounts-consent-preview
-cp /root/accounts-vercel/Caddyfile.before-vercel /etc/accounts/Caddyfile
-cp /root/accounts-vercel/Caddyfile.before-vercel /etc/accounts-caddy/Caddyfile
-systemctl reload accounts-caddy
-```
-
-The `accounts` and `developers` A records then have to name this host. It needs
-`/opt/accounts/releases/accounts-landing-55d9e99-2`, `/opt/accounts/releases/accounts-developer-66fc6a3` and
-`/opt/accounts/consent-preview-7869138`: keep those three when clearing old releases.
+**There is no way back to the old host.** The server is gone, and its address `3.138.98.112` belongs to another company
+now. Never point a DNS record at it and never trust it in a setting.
 
 ### Release on the old host
 
-Only for the host in Ohio. Today's release is described at the top of this page.
+Kept as a record of how it worked. Today's release is described at the top of this page.
 
 1. Run workspace tests. Build API and migration binaries
    using `cargo zigbuild --locked --release --target aarch64-unknown-linux-gnu.2.34
