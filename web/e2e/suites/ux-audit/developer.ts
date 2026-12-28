@@ -360,9 +360,9 @@ export const journeys: Journey[] = [
         const openingContext = await auditContext(browser);
         const opening = await openingContext.newPage();
         results.watch(opening, "preview-real-opening");
-        const site = new URL(env.site).origin;
+        const backend = backendAddress(env);
         const held: Route[] = [];
-        const isStart = (url: URL) => url.origin === site && /^\/api\/v1\/flows\/[^/]+\/oauth\/google$/.test(url.pathname);
+        const isStart = (url: URL) => url.origin === backend && /^\/v1\/flows\/[^/]+\/oauth\/google$/.test(url.pathname);
         await openingContext.route(isStart, route => (route.request().method() === "POST" ? void held.push(route) : void route.continue()));
         await startAtApp(env, opening, "briefcase", { method: "google" });
         for (let i = 0; i < 100 && !held.length; i++) await sleep(100);

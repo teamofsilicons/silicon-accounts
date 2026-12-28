@@ -40,7 +40,7 @@ const CASES: OpeningCase[] = [
   { app: "quill-docs", provider: "google", via: "sdk", title: /^Opening Google to sign you in to Quill Docs…$/ },
 ];
 
-const START = /^\/api\/v1\/flows\/[^/]+\/oauth\/(google|apple)$/;
+const START = /^\/v1\/flows\/[^/]+\/oauth\/(google|apple)$/;
 const providerName = (provider: "google" | "apple") => (provider === "google" ? "Google" : "Apple");
 
 /** What the page reported: [ms since the Opening page's heading appeared, its opacity], and when (this clock) it first did. */
@@ -120,10 +120,9 @@ async function openingCase(ctx: Ctx, findings: Findings, entry: OpeningCase, var
   if (options.reduce) await page.emulateMedia({ reducedMotion: "reduce" });
   results.watch(page, label);
   collectConsole(page);
-  const site = new URL(env.site).origin;
   const held: Route[] = [];
   let askedAt = 0;
-  const isStart = (url: URL) => url.origin === site && START.test(url.pathname);
+  const isStart = (url: URL) => url.origin === backendAddress(env) && START.test(url.pathname);
   await context.route(isStart, route => {
     if (route.request().method() !== "POST") return void route.continue();
     if (!askedAt) askedAt = Date.now();
