@@ -1,6 +1,6 @@
 # silicon-accounts-core (`accounts_core`)
 
-Last updated: 2026-12-26
+Last updated: 2026-12-29
 
 ## What this is
 
@@ -185,6 +185,7 @@ async fn change_my_id(
 | `repo::audit` | history | `record(AuditEntry)`, `signin(SigninRecord)`, `handle_history`, `method::*`, `outcome::*` |
 | `repo::passkeys` | a Carbon's passkeys and the ones being added | `list_for_account`, `insert`, `rename`, `remove`, `open_registration`, `take_registration`, `MAX_PER_ACCOUNT` |
 | `repo::organizations` | work accounts, linked accounts and the policy copied from Silicon Organizations | `organization`, `require_work`, `check`, `update_policy`, `linked_accounts`, `link` |
+| `repo::feeds` | the event feeds that are pushed to apps, and what each receiver acknowledged | `Feed`, `read`, `connect`, `acknowledge`, `receiver`, `start_over`, `sweep` |
 | `repo::publishing` | who in an organization may manage its apps | `permitted`, `manageable_apps` |
 | `repo::refresh_recovery`, `repo::exchange_recovery` | answering again when the reply to a refresh or a code exchange was lost | `REPLAY_SECONDS`, `purge` |
 | `access` | admitting a Carbon without the hosted pages | `carbon_may_sign_in` (domain rule, required details) |
@@ -196,6 +197,7 @@ async fn change_my_id(
 | `uuid_migration` | the one-time offline change of account UUIDs | `prepare`, `apply`, `validate` |
 | `identity_tokens` | a Silicon's OIDC ID tokens for clouds (RS256) | `IdentitySigner` (`generate`, `from_pkcs8_der`, `sign`, `verify`, `jwk`, `kid`), `IdentityKeyCell`, `load_or_create` (made once, sealed with the keyring, stored in `signing_keys`), `IdentityClaims`, `validate_audience`, `is_identity_token`, `not_an_access_token`, `TOKEN_USE_IDENTITY` |
 | `silicon_keys` | Silicon key credentials | `parse_public_key`, `PublicKey::fingerprint`, `read_assertion`, `Assertion::signed_by`, `sign_in` (assertion to first-party tokens), `SiliconKey`, `audiences` |
+| `signals` | what changed in the database, told to this server at once over one `LISTEN` connection (migration 0049). A hint to read, never the data itself | `Signals` (`AppState::signals`): `follow(feed, app_id, receiver)`, `listening`; `Heard`, `Listening` |
 | `events` | webhooks and the event stream | `APP_UPDATE_CHOICES`, `DEFAULT_UPDATES`, `APP_EVENT_TYPES`, `SILICON_EVENT_TYPES`, `event_types_for_updates`, `ping_subscription`, `notify_id_changed`, `notify_profile_updated`, `account_deleted`, `membership_signed_out`, `signed_out_for_families`, `membership_access_removed`, `notify_custodian_changed`, `silicon_custodian_declined`, `silicon_custodian_expired`, `emit_to_app`, `emit_to_silicon`, `ping_app`, `new_webhook_secret`, `retry_delay_seconds`, `signout_reason::*`, `declined_reason::*`, header constants |
 | `delivery` | email/SMS | `enqueue`, `enqueue_otp`, `deliver_otp`, `sms_verifier_from_settings` (Twilio Verify), `spawn_deliver`, `deliver_now`, `claim_due`, `deliver_claimed` (claim-checked), `CLAIM_SECONDS`, `Sender`, `PostmarkSender`, `TwilioSender`, `LocalSender`, `templates::*`, `extract_code` |
 | `logging` | process logs | `init_logging` (JSON lines in production) |
@@ -763,7 +765,7 @@ cargo run -p silicon-accounts-server --bin accounts-migrate  # applies migration
   address); access token 1800 s; refresh 900 days; codes and SLTs 120 s; device codes 600 s (poll
   5 s); id reservations 10 days; 10 emails and 10 phones. Beyond the contract: 5 id changes per
   24 hours; 10 wrong STKs lock a Silicon's sign-in for 60 s.
-- Migrations: there are 47, `0001_init` to `0047_event_feeds_after_a_move`; the file names say what each is for.
+- Migrations: `0001_init` to `0049_event_feeds_that_push`; the file names say what each is for.
   The first five: `0001_init` (the first schema) and `0002_hardening` (removes unverified rows left on
   non-imported accounts, `browser_sessions.authenticated_at`, `authorization_codes.auth_time`,
   `token_families.auth_time`, `webhook_deliveries.requeued_at`, and indexes for proof listings and

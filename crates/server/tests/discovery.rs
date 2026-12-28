@@ -383,7 +383,7 @@ async fn capabilities_answer_queries_and_negotiate_versions() {
             "{name}"
         );
     }
-    assert_eq!(r.json["limits"]["streams_per_caller"], 5);
+    assert_eq!(r.json["limits"]["streams_per_caller"], 20);
     assert!(r.json.get("require").is_none());
     // There is no MCP server: no capability and no link for one.
     assert!(r.json["capabilities"].get("mcp").is_none());

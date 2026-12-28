@@ -77,6 +77,8 @@ pub struct AppState {
     pub federation: crate::federation::FederationClient,
     /// The RS256 key of identity tokens, loaded from (or made in) the database on first use.
     pub identity_key: crate::identity_tokens::IdentityKeyCell,
+    /// What the database says changed: ended sign-ins and new work events.
+    pub signals: crate::signals::Signals,
 }
 
 impl std::fmt::Debug for AppState {
@@ -113,6 +115,7 @@ impl AppState {
             crate::federation::FederationClient::new(settings.federation_allow_loopback)
                 .map_err(StartupError::Http)?;
         Ok(AppState {
+            signals: crate::signals::Signals::new(db.clone()),
             db,
             settings: Arc::new(settings),
             keys: Arc::new(keys),

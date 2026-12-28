@@ -1,6 +1,6 @@
 # silicon-accounts-server (`accounts_server`)
 
-Last updated: 2026-12-26
+Last updated: 2026-12-29
 
 ## What this is
 
@@ -142,7 +142,7 @@ lets in-flight requests finish (30 s at most), and the worker stops claiming wor
 webhooks and emails it is sending (normally within one 10 s send timeout; anything still running
 after 20 s is cut off and, still claimed, retried by a node once its 60 s claim ends). The whole
 stop takes at most 30 s. Open event streams (`GET /v1/events/stream`) end at
-once with `stream.closed` (`server_restarting`), so clients reconnect elsewhere with `Last-Event-ID`.
+once with `stream.closed` (`server_restarting`), so clients reconnect elsewhere.
 
 ### Endpoints owned here
 
@@ -155,7 +155,8 @@ once with `stream.closed` (`server_restarting`), so clients reconnect elsewhere 
 | `GET /openapi.json`, `GET /v1/openapi.json` | the OpenAPI 3.1 document (`openapi.json` in this crate, served without indentation; `tests/discovery.rs` keeps it equal to the routes) |
 | `GET /.well-known/agent.json` | the A2A agent card |
 | `GET /v1/capabilities[?require=a,b]` | what this deployment supports; 422 `capabilities_missing` when a required one isn't |
-| `GET /v1/events/stream` | account events as Server-Sent Events (`routes::events`: feeds, resume, limits, `StreamHub`) |
+| `GET /v1/events/stream` | an app's event feeds as Server-Sent Events (`routes::events`: account events, sign-outs, and work events for Silicon Organizations). Triggers in the database number each event when it is committed and notify (migration 0049), one connection per server listens (`accounts_core::signals`), and nothing is polled. Each named receiver starts with what it hasn't acknowledged, and what isn't acknowledged is sent again (`accounts_core::repo::feeds`) |
+| `POST /v1/events/ack` | a receiver has every event up to an id |
 | `GET /v1/dev/outbox?to=&purpose=&limit=` | recorded messages with the parsed OTP `code`; only with `ACCOUNTS_EXPOSE_DEV_OUTBOX=true` outside production (production answers like an unknown route) |
 | anything else | `404 route_not_found` JSON, with a hint that names the account site |
 
