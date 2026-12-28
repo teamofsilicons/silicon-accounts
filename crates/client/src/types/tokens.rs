@@ -181,7 +181,7 @@ pub struct UserInfo {
 }
 
 /// `POST /v1/oauth/introspect` (RFC 7662). Only tokens of the calling app are active.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct Introspection {
     /// Whether the token is currently valid.
@@ -225,6 +225,10 @@ pub struct Introspection {
     /// Token id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub jti: Option<String>,
+    /// The sign-in the token belongs to (its token family), the same for every token refreshed from
+    /// it. Only [`TokenChecker`](crate::TokenChecker) fills it in, for access tokens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fid: Option<String>,
     /// The account's current public id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub username: Option<String>,

@@ -2981,12 +2981,13 @@ dependencies = [
 
 [[package]]
 name = "silicon-accounts-client"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
  "bytes",
  "ed25519-dalek",
+ "futures",
  "hex",
  "hmac 0.12.1",
  "jsonwebtoken",
@@ -3110,6 +3111,7 @@ dependencies = [
  "silicon-accounts-account",
  "silicon-accounts-apps",
  "silicon-accounts-auth",
+ "silicon-accounts-client",
  "silicon-accounts-core",
  "silicon-accounts-oauth",
  "silicon-accounts-proofs",
