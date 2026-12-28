@@ -19,7 +19,7 @@ Everything for people who build apps is on the developer site
 3. Pages get data only through the hooks in `lib/query/`, which call this same address under `/api/v1/*`.
 4. `proxy.ts` passes `/api/v1/*`, the Google and Apple return addresses and `/.well-known/*` (but `security.txt`) on to
    the Rust server at `SILICON_ACCOUNTS_BACKEND_URL` (`lib/server/backend.ts`), and names the visitor's address with
-   `ACCOUNTS_SITE_KEY`. Any other `/*` here is a 404 that names the backend.
+   `ACCOUNTS_SITE_KEY`. Any other `/v1/*` here is a 404 that names the backend.
 5. A hosted sign-in is a flow the server drives: the page reads the next step from the API and draws it
    (`components/auth/flow-page.tsx` and `components/auth/flow/`).
 
@@ -122,10 +122,10 @@ site (its cookies, and the API's Origin check, need one origin), and the site's 
 
 | Path | Served by |
 | --- | --- |
-| `/api/v1/*` | the API's `/*` (`{backend}/*`): every call a page makes. Pages write the API's own path (`/v1/me`); `apiPath` in `lib/api/v1/http.ts` puts `/api` in front |
-| `/oauth/callback/google`, `/oauth/callback/apple` | the same path on the API: the addresses registered with Google and Apple. This step sets the sign-in cookie, so it stays on this host |
+| `/api/v1/*` | the API's `/v1/*` (`{backend}/v1/*`): every call a page makes. Pages write the API's own path (`/v1/me`); `apiPath` in `lib/api/http.ts` puts `/api` in front |
+| `/oauth/callback/google`, `/oauth/callback/apple` | the public aliases forwarded to the API's `/v1/oauth/callback/{provider}` route. These are the addresses registered with Google and Apple |
 | `/.well-known/*` (but `security.txt`) | the same path on the API: discovery is looked for on the page address (the token issuer) |
-| any other `/*`, `/openapi.json` | 404, naming the backend's address |
+| any other `/v1/*`, `/openapi.json` | 404, naming the backend's address |
 | `/`, signed out | the public landing page, server-rendered with no client providers (see "The public landing page") |
 | `/llms.txt`, `/llms-full.txt`, `/robots.txt`, `/sitemap.xml`, `/.well-known/security.txt`, `/manifest.webmanifest` | the site's own agent files (see "Agent entry points") |
 | `/sdk/v1.js` | `public/sdk/v1.js`, built from `sdk/v1.ts` by `pnpm build:sdk` (runs before `dev` and `build`); `Access-Control-Allow-Origin: *`, `Cache-Control: public, max-age=300` |
@@ -535,7 +535,7 @@ Development only, like `/__kitchen`.
 
 `pnpm screens` takes Playwright screenshots (Chromium by default) into `.screens/<name>--<theme>-<width>.png`, both
 themes at 1440 and 390 px. It uses `--base URL`, or a server on `http://localhost:$PORT` (8590), or starts `next dev`
-(and reuses the project's running one, since Next allows only one). The browser's `/api` calls are answered by
+(and reuses the project's running one, since Next allows only one). The browser's `/v1` calls are answered by
 `scripts/mock/` (fixtures from `testkit/fake-apps.json`); `--live` uses the real API behind the server. Console
 errors fail the run.
 
@@ -801,7 +801,7 @@ arrow after the last word. The footer change is this site's only difference from
   `<a>` elements, so leaving it is a full page load (eslint allows that for `components/site` and
   `components/landing`). With a live session `/` is the identity home as before; a session that ends while the tab is
   open shows a short "You're signed out" card (`components/account/home.tsx`).
-- The developer site's address comes from `GET /v1/meta` on the server (`lib/server/v1/meta.ts`, shared with proxy.ts). The
+- The developer site's address comes from `GET /v1/meta` on the server (`lib/server/meta.ts`, shared with proxy.ts). The
   footer's API link and the landing's machine links lead to the API reference there.
 - SEO (`lib/seo.tsx`, `lib/site.ts`): title, description, canonical, Open Graph and Twitter on `/`; Organization and
   WebSite JSON-LD on the public surface, WebApplication/SoftwareApplication, WebPage and FAQPage on the landing. Every
@@ -817,7 +817,7 @@ arrow after the last word. The footer change is this site's only difference from
 | Path | What |
 | --- | --- |
 | `/llms.txt`, `/llms-full.txt` | the Carbon's `web/llms/llms.md`, exactly as written (`/llms-full.txt` uses `llms-full.md` when it exists; today there is none, so both serve llms.md); bundled at build time by `lib/agent/build-llms.ts` into the git-ignored `lib/agent/generated/llms.ts` (`pnpm build:llms`, run by dev, build, typecheck and test). Never edit the .md files from code |
-| `/robots.txt` | `lib/agent/robots.ts`: everything public allowed, AI crawlers named and welcome; account pages, `/sign-in`, `/authorize`, `/device`, `/embed/`, `/`, `/api/` disallowed |
+| `/robots.txt` | `lib/agent/robots.ts`: everything public allowed, AI crawlers named and welcome; account pages, `/sign-in`, `/authorize`, `/device`, `/embed/`, `/v1/`, `/api/` disallowed |
 | `/sitemap.xml` | `lib/agent/sitemap.ts` lists the landing pages, pricing, guides (`lib/audiences.ts`) and llms files with lastmod (the OpenAPI description is on the backend's address) |
 | `/.well-known/security.txt` | the same as the developer site's (the one `/.well-known` path not forwarded to the API) |
 | `/manifest.webmanifest` | name, colours and icons |

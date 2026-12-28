@@ -28,7 +28,7 @@ const sessions: Journey = {
     const carbon = await newCarbon(ctx, "acct-sessions", { watch: [DEVELOPER_SIGNED_OUT] });
     const { page, probe } = carbon;
     // This browser's session is signed out from the first one, so its next page finds no session there (401).
-    const second = await signInAgain(ctx, carbon.email, "acct-sessions-2", [/status of 401 \(Unauthorized\) @ \S+\/session$/]);
+    const second = await signInAgain(ctx, carbon.email, "acct-sessions-2", [/status of 401 \(Unauthorized\) @ \S+\/v1\/session$/]);
 
     // The silicon-accounts CLI's headless code sign-in (aud=silicon-accounts tokens), labelled.
     const label = `e2e terminal ${t}`;

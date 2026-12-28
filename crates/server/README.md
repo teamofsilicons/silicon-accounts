@@ -65,7 +65,7 @@ of its own.
 (`https://backend.accounts.teamofsilicons.com`; `http://localhost:8589` locally) and serves no
 pages. People open pages on the account site (Next.js, `web/`) at `ACCOUNTS_PUBLIC_URL`
 (`https://accounts.teamofsilicons.com`; `http://localhost:8590` locally), which is also the token
-issuer. A browser only calls the site: the site's server passes `/api/v1/*` (to `/*`), the
+issuer. A browser only calls the site: the site's server passes `/api/v1/*` (to `/v1/*`), the
 Google and Apple callbacks and `/.well-known/*` on to this service, so cookies and the CSRF
 `Origin` guard belong to the site's address, and `Set-Cookie` and `Location` headers pass through
 unchanged. Apps, the CLI and servers call this service itself.
@@ -152,7 +152,7 @@ once with `stream.closed` (`server_restarting`), so clients reconnect elsewhere 
 | `GET /readyz` | `200 {"database":"ok"}`, or `503` with an error object |
 | `GET /v1/meta` | name, version, environment, pages address (`public_url`), API address (`backend_url`), Silicon Apps URL, docs URL (`docs_url`, ACCOUNTS_DOCS_URL, default `https://developers.teamofsilicons.com/docs/accounts`), developer platform (`developer_url`, SILICON_DEVELOPERS_URL, default `https://developers.teamofsilicons.com`, `http://localhost:8600` outside production), managed providers, delivery mode |
 | `POST /v1/reports` | bug report (optional session; 5/hour per IP; message 1..10000 chars; `pr_url` https; `Idempotency-Key`) mailed to every `ACCOUNTS_REPORT_RECIPIENTS` address → `201 {"report_id","status":"queued","recipients":3}` |
-| `GET /openapi.json`, `GET /openapi.json` | the OpenAPI 3.1 document (`openapi.json` in this crate, served without indentation; `tests/discovery.rs` keeps it equal to the routes) |
+| `GET /openapi.json`, `GET /v1/openapi.json` | the OpenAPI 3.1 document (`openapi.json` in this crate, served without indentation; `tests/discovery.rs` keeps it equal to the routes) |
 | `GET /.well-known/agent.json` | the A2A agent card |
 | `GET /v1/capabilities[?require=a,b]` | what this deployment supports; 422 `capabilities_missing` when a required one isn't |
 | `GET /v1/events/stream` | account events as Server-Sent Events (`routes::events`: feeds, resume, limits, `StreamHub`) |
@@ -182,9 +182,9 @@ once with `stream.closed` (`server_restarting`), so clients reconnect elsewhere 
    `sa_telemetry` cookie older clients send are accepted and ignored.
 4. **Policy**: `X-Content-Type-Options: nosniff`, `Referrer-Policy`, HSTS when cookies are secure;
    HTML gets `HTML_CSP` (`frame-ancestors 'none'`) + `X-Frame-Options: DENY`; JSON gets
-   `default-src 'none'` and, for API routes, `Cache-Control: no-store` unless the handler set one.
+   `default-src 'none'` and, under `/v1`, `Cache-Control: no-store` unless the handler set one.
    CORS `*` only for `/v1/apps/{app_id}/public`, `/sdk/*`, `/.well-known/*`, the discovery documents
-   (`/openapi.json`, `/openapi.json`, `/v1/capabilities`, `/v1/federation/providers`), the Interface
+   (`/openapi.json`, `/v1/openapi.json`, `/v1/capabilities`, `/v1/federation/providers`), the Interface
    token calls (`/v1/interface-auth/token`, `/revoke`, `/introspect`) and `/v1/interface-accounts/me`
    with `/me/id` and `/me/photo` (`paths::is_public_cors_path`; preflights answered here); every other
    response leaves without CORS headers. Plain-text 4xx/5xx (axum's 405,

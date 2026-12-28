@@ -104,10 +104,11 @@ export APP_SECRET=sa_app_briefcase_AMVzlxdzf7qyZky8KlQdEekYO2kKkq7QhPhqWvWK   # 
 | Production | `https://backend.accounts.teamofsilicons.com` | `https://accounts.teamofsilicons.com` |
 | Local stack (`scripts/dev.sh`) | `http://localhost:8589` | `http://localhost:8590` |
 
-Your app, your server and the CLI call the API address: `/*`, `/openapi.json`, and the probes
+Your app, your server and the CLI call the API address: `/v1/*`, `/openapi.json`, and the probes
 `/healthz` and `/readyz`. Send people to the pages address: `/authorize`, `/device` and the account
-site. The two never swap: the API address serves no pages, and the pages address doesn't answer
-`/*`, except where Google and Apple send a browser back (`/oauth/callback/google` and `/apple`).
+site. The two never swap: the API address serves no pages, and browser API calls use the pages address under
+`/api/v1/*`. Google and Apple return to the same public alias at `/oauth/callback/google` and `/apple`,
+which the site forwards to the backend route.
 
 The token issuer (`iss`) is the pages address, and stays so. `/.well-known/*` answers the same on
 both, because OpenID Connect libraries look for the discovery document at the issuer; that document
@@ -184,7 +185,7 @@ apply to them. If you are a script, a Silicon or a server, always use a Bearer t
   (`2026-10-07T02:32:20.053Z`). Dates are `YYYY-MM-DD`.
 - Status codes: 200 with a body, 201 when something was created, 202 when work was queued
   (imports, webhook tests), 204 with no body.
-- Every response under `` is `Cache-Control: no-store`, because tokens, codes and personal
+- Every response under `/v1` is `Cache-Control: no-store`, because tokens, codes and personal
   data must never sit in a cache. The exceptions: photos (`public, max-age=31536000, immutable`),
   `GET /v1/apps/{app_id}/public` (`no-cache`), and discovery and the JWKS (`public, max-age=300`).
 - Lists are `{"items": [...], "next_cursor": "…" | null}` (see [Pagination](#pagination)).
@@ -228,7 +229,7 @@ because OAuth libraries read `error` as a string:
 
 The API has dated versions. Pin the one you built against with the request header
 `Accounts-Version: 2026-10-01`. Leave it out and the current version answers, so clients written
-before versions existed keep working unchanged. Every answer under ``, `/.well-known` and
+before versions existed keep working unchanged. Every answer under `/v1`, `/.well-known` and
 `/openapi.json` names the version that served it in its own `Accounts-Version` header (with
 `Vary: Accounts-Version`). Ask for a version this deployment doesn't serve and we refuse before
 anything runs:
@@ -272,7 +273,7 @@ a fresh key for each operation, and reuse a key only to retry that same operatio
   endpoint is a different key.
 
 > [!NOTE]
-> Silicon Apps has its own, stricter rules. There, every change under `` (except `/v1/auth/*`)
+> Silicon Apps has its own, stricter rules. There, every change under `/v1` (except `/v1/auth/*`)
 > needs a key of 8 to 200 characters, a key belongs to the account alone (the same key on another
 > path is 409), and failed package validations are stored and replayed. If you call both services,
 > follow each one's rules: see [the Apps HTTP API](/docs/apps/reference/api#authentication-and-retries).
@@ -344,7 +345,7 @@ with 503 `request_timeout`.
 
 Only public resources can be read from other origins. `GET /v1/apps/{app_id}/public`,
 `/.well-known/*` and `/sdk/*` answer `Access-Control-Allow-Origin: *` (and so do their
-preflights). So do the discovery documents `/openapi.json`, `/openapi.json` and
+preflights). So do the discovery documents `/openapi.json`, `/v1/openapi.json` and
 `/v1/capabilities`, and their `X-Request-Id`, `Accounts-Version` and `Retry-After` headers are
 readable too.
 
@@ -392,7 +393,7 @@ Every endpoint, grouped like the pages that describe it. **Idem.** marks the one
 | `POST /v1/flows/{id}/details/back` | flow + account (cookie) | | 200 flow |
 | `POST /v1/flows/{id}/review` | flow + account (cookie) | | 200 flow |
 | `POST /v1/flows/{id}/oauth/{provider}` | flow | | 200 provider URL |
-| `GET`, `POST /oauth/callback/{provider}` | the starting browser | | 302 / 303 |
+| `GET`, `POST /v1/oauth/callback/{provider}` | the starting browser | | 302 / 303 |
 | `POST /v1/me/identities/{provider}` | account (Carbon, cookie) | | 201 provider URL |
 | `GET /v1/session` | account (cookie) | | 200 session |
 | `POST /v1/session/signout` | account (cookie) | | 204 |
@@ -538,11 +539,11 @@ event type. The endpoints that set a webhook and list or replay its deliveries a
 | `POST /v1/reports` | public (account optional) | yes | 201 report |
 | `GET /v1/dev/outbox` | public, development only | | 200 list |
 | `GET /v1/capabilities` | public | | 200 capabilities, 422 when a required one is missing |
-| `GET /openapi.json`, `GET /openapi.json` | public | | 200 OpenAPI 3.1 document |
+| `GET /openapi.json`, `GET /v1/openapi.json` | public | | 200 OpenAPI 3.1 document |
 | `GET /.well-known/agent.json` | public | | 200 A2A agent card |
 | `GET /embed/v1/buttons`, `GET /sdk/v1.js` | public, served by the account site | | the embed page and the SDK |
 
-On the API address, any other path is 404 `route_not_found` (JSON). On the pages address, `/*` is
+On the API address, any other path is 404 `route_not_found` (JSON). On the pages address, `/v1/*` is
 404 with a hint that names the API address, and any other unknown path is the site's HTML 404 page.
 A known path with the wrong method is 405 `method_not_allowed`, with an
 `Allow` header.

@@ -96,7 +96,7 @@ const sendLimit: Journey = {
     for (let i = 2; i <= 10; i++) await api.act(af.flow.id, "resend");
     const context = await newContext(browser);
     const page = await context.newPage();
-    results.watch(page, "send-limit", [/status of 429 .*\/flows\/[\w-]+\/email/]);
+    results.watch(page, "send-limit", [/status of 429 .*\/v1\/flows\/[\w-]+\/email/]);
     await page.goto(`${env.apps}/briefcase/`);
     await page.locator("#signin-hosted").click();
     const field = page.getByRole("textbox", { name: /^(Email or phone|Email)$/ });
@@ -195,7 +195,7 @@ const lockout: Journey = {
     const shown = `lock.ui.${t}@example.test`;
     const context = await newContext(browser);
     const page = await context.newPage();
-    results.watch(page, "lockout", [/status of 42[23] .*\/flows\/[\w-]+\/verify/]);
+    results.watch(page, "lockout", [/status of 42[23] .*\/v1\/flows\/[\w-]+\/verify/]);
     await page.goto(`${env.apps}/briefcase/`);
     await page.locator("#signin-hosted").click();
     const field = page.getByRole("textbox", { name: /^(Email or phone|Email)$/ });
@@ -266,7 +266,7 @@ const expiry: Journey = {
     const shown = `expiry.ui.${t}@example.test`;
     const context = await newContext(browser);
     const page = await context.newPage();
-    results.watch(page, "code-expiry", [/status of 410 .*\/flows\/[\w-]+\/verify/]);
+    results.watch(page, "code-expiry", [/status of 410 .*\/v1\/flows\/[\w-]+\/verify/]);
     await page.goto(`${env.apps}/briefcase/`);
     await page.locator("#signin-hosted").click();
     const field = page.getByRole("textbox", { name: /^(Email or phone|Email)$/ });

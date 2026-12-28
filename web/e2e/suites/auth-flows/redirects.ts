@@ -20,7 +20,7 @@ const redirects: Journey = {
     // The browser: nothing navigates to (or links to) the unregistered address.
     const context = await newContext(browser);
     const page = await context.newPage();
-    results.watch(page, "redirects", [/status of 400 .*\/flows/]);
+    results.watch(page, "redirects", [/status of 400 .*\/v1\/flows/]);
     const evilHosts = new Set<string>();
     page.on("request", request => {
       const host = new URL(request.url()).host;

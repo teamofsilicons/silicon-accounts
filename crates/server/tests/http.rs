@@ -28,7 +28,7 @@ async fn too_many_slashes_are_redirected() {
     for (asked, location) in [
         ("/v1/me/", "/v1/me"),
         ("/v1//me?x=1&y=%2F", "/v1/me?x=1&y=%2F"),
-        ("//apps//notes/public//", "/v1/apps/notes/public"),
+        ("//v1/apps//notes/public//", "/v1/apps/notes/public"),
         (
             "/.well-known/openid-configuration/",
             "/.well-known/openid-configuration",
@@ -323,8 +323,8 @@ async fn pages_are_not_served_here() {
         "/silicons/a8K",
         "/device",
         "/assets/app-abc123.js",
-        "/embed/buttons?app_id=briefcase",
-        "/sdk.js",
+        "/embed/v1/buttons?app_id=briefcase",
+        "/sdk/v1.js",
     ] {
         let r = send(&ctx, Req::get(path).header("origin", "https://x.example")).await;
         assert_eq!(

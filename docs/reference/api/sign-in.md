@@ -344,7 +344,7 @@ first `details` page. Errors: 409 `id_taken` (`details.suggestions`), 409 `id_re
 ### `POST /v1/flows/{id}/signup/photo`
 
 The photo picked on the sign-up page, before the account exists. Send the raw image as the body,
-with the same rules as [`POST /v1/me/photo`](accounts.md#post-mephoto) (PNG, JPEG, WebP or GIF,
+with the same rules as [`POST /v1/me/photo`](accounts.md#post-v1mephoto) (PNG, JPEG, WebP or GIF,
 at most 2 MB, 20 per sign-up per hour). **201**
 `{"pfp_url", "photo": {"id", "content_type", "bytes", "width", "height"}}`. The upload replaces
 the sign-up's earlier one and becomes `signup.pfp_url`.
@@ -409,20 +409,21 @@ credentials in bring-your-own mode, and ours otherwise. Errors: 404 `unknown_pro
 
 ```json
 {
-  "authorize_url": "https://accounts.google.com/o/oauth2/v2/auth?client_id=…&redirect_uri=https%3A%2F%2Faccounts.teamofsilicons.com%2Fv1%2Foauth%2Fcallback%2Fgoogle&response_type=code&state=…&nonce=…&scope=openid+email+profile&code_challenge=…&code_challenge_method=S256&prompt=select_account"
+  "authorize_url": "https://accounts.google.com/o/oauth2/v2/auth?client_id=…&redirect_uri=https%3A%2F%2Faccounts.teamofsilicons.com%2Foauth%2Fcallback%2Fgoogle&response_type=code&state=…&nonce=…&scope=openid+email+profile&code_challenge=…&code_challenge_method=S256&prompt=select_account"
 }
 ```
 
-### `GET` / `POST /oauth/callback/{provider}`
+### `GET` / `POST /v1/oauth/callback/{provider}`
 
-Where Google and Apple send the browser back. When you bring your own credentials, register
-`https://accounts.teamofsilicons.com/oauth/callback/google` or `/apple` with the provider.
+The backend route is `/v1/oauth/callback/{provider}`. On the hosted account site, Google and Apple send the
+browser to `/oauth/callback/{provider}`, which is forwarded to that backend route. When you bring your own
+credentials, register `https://accounts.teamofsilicons.com/oauth/callback/google` or `/apple` with the provider.
 
 The callback verifies the provider's answer (state, PKCE, the `id_token` against the provider's
 keys, issuer, audience, expiry, nonce, a verified email) and answers **302** to
 `{PUBLIC_URL}/authorize/flow/{flow_id}`. The next `GET /v1/flows/{id}` claims the outcome.
 Apple's `form_post` is a cross-site POST without cookies, so we answer it with **303** to
-`GET /oauth/callback/apple?ticket=…`, a same-site request that carries the binding cookie.
+`GET /oauth/callback/apple?ticket=…` on the account site, a same-site request that carries the binding cookie.
 
 Only the browser that started the sign-in can deliver the answer. An answer from any other
 browser is discarded (403 `flow_not_bound` page). A malformed `state` is a 400 `invalid_state`
@@ -446,7 +447,7 @@ site (that one is the default). **201** and `Set-Cookie: sa_flow=…`:
 
 ```json
 {
-  "authorize_url": "https://accounts.google.com/o/oauth2/v2/auth?client_id=…&redirect_uri=…%2Fv1%2Foauth%2Fcallback%2Fgoogle&…",
+  "authorize_url": "https://accounts.google.com/o/oauth2/v2/auth?client_id=…&redirect_uri=…%2Foauth%2Fcallback%2Fgoogle&…",
   "flow_id": "26WRqCpcIxQtq8MHx89CRA",
   "provider": "google",
   "expires_at": "2026-10-07T03:43:19.382Z"
@@ -477,7 +478,7 @@ hour).
 }
 ```
 
-To remove a link, use [`DELETE /v1/me/identities/{provider}/{subject}`](accounts.md#delete-meidentitiesprovidersubject).
+To remove a link, use [`DELETE /v1/me/identities/{provider}/{subject}`](accounts.md#delete-v1meidentitiesprovidersubject).
 
 ## Browser sessions
 
@@ -509,11 +510,11 @@ or expired.
 
 Revokes the browser session. **204**, clearing `sa_session` and `sa_signup`
 (`Set-Cookie: sa_session=; Max-Age=0`). Other browsers and CLI sign-ins stay signed in; you can
-list and revoke them with [`/v1/me/sessions`](accounts.md#get-mesessions).
+list and revoke them with [`/v1/me/sessions`](accounts.md#get-v1mesessions).
 
 ## Device approval
 
-The account site's half of the device flow ([`POST /v1/device/authorize`](oauth.md#post-deviceauthorize)).
+The account site's half of the device flow ([`POST /v1/device/authorize`](oauth.md#post-v1deviceauthorize)).
 **account (Carbon)**, cookie or Bearer. We match user codes ignoring case, spaces and dashes.
 
 ### `GET /v1/device/{user_code}`

@@ -62,7 +62,7 @@ export const FIRST_PARTY: AppPublic = {
 };
 
 /**
- * Where completed samples "redirect". It sits under  so the mock answers it (204 keeps the page where it is),
+ * Where completed samples "redirect". It sits under /v1 so the mock answers it (204 keeps the page where it is),
  * instead of the browser leaving for an app that does not exist.
  */
 export const SAMPLE_CALLBACK = "/v1/__sample-callback";

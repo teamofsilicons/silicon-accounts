@@ -51,7 +51,7 @@ export function setApiHeader(name: string, value: string | null): void {
   else globalHeaders.set(name, value);
 }
 
-/** This site's address for an API path. */
+/** This site's address for an API path: /v1/me → /api/v1/me (lib/server/backend.ts forwards it). */
 export const apiPath = (path: string): string => `/api${path}`;
 
 /** A fresh Idempotency-Key (1..200 chars). Keep it for the retries of one logical action. */

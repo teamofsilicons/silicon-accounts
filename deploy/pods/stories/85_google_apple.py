@@ -12,7 +12,7 @@ import urllib.parse
 from _keys import Key, b64, claims_of
 from api_test import REDIRECT, SITE, Browser, Caller, story
 
-CALLBACK = "/oauth/callback/{provider}"
+CALLBACK = "/v1/oauth/callback/{provider}"
 
 
 @functools.cache

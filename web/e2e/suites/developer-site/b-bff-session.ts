@@ -25,7 +25,7 @@ export const journey: Journey = {
     const appId = "quill-docs";
     // This journey ends its own sign-in on purpose (sign-out, a refresh token used twice). The open app page learns it
     // from whichever call it makes next: /api/accounts/me (DEVELOPER_SIGNED_OUT) or the app's own route, both 401.
-    const { context, page } = await ownerSignIn(ctx, appId, { label: "bff-session", expected: [/status of 400 \(Bad Request\) @ .*\/flows/, new RegExp(`status of 401 \\(Unauthorized\\) @ https?://[^ ]+/api/accounts/apps/${appId}\\b`)] });
+    const { context, page } = await ownerSignIn(ctx, appId, { label: "bff-session", expected: [/status of 400 \(Bad Request\) @ .*\/v1\/flows/, new RegExp(`status of 401 \\(Unauthorized\\) @ https?://[^ ]+/api/accounts/apps/${appId}\\b`)] });
     await page.getByRole("list", { name: "Your apps" }).waitFor({ timeout: 30_000 });
     const developerHost = new URL(env.developer).hostname;
 

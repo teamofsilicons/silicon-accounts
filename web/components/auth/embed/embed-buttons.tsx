@@ -14,7 +14,7 @@
  * window to /authorize?…&method=<method> (or &intent=signup). `intent=signup` opens the sign-up version of our pages.
  * An email or phone in the query (login_hint) is never passed on: the Carbon types it on our pages. The page
  * reports its height to the parent as {type: "silicon-accounts:resize", height} so the iframe can fit it exactly
- * (sdk.js resizes every such frame on the page). A broken embed URL or app shows a configuration error inside the
+ * (sdk/v1.js resizes every such frame on the page). A broken embed URL or app shows a configuration error inside the
  * frame, in the server's own words, with a data-error-code.
  *
  * proxy.ts sends `frame-ancestors 'self' <the app's allowed_origins>` with this page ('none' when the app lists none),

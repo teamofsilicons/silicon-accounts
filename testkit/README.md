@@ -290,7 +290,7 @@ behave like separate sites.
 | `GET /<app>/signed-in`, `GET /<app>/me`, `POST /<app>/logout` | the signed-in page / JSON; logout revokes the refresh token at `/v1/oauth/revoke` |
 | `POST /<app>/slt-login {slt}` | a Silicon's short-lived token → `grant_type=urn:silicon:params:oauth:grant-type:slt`; returns the account view (`?include_tokens=1` adds tokens) or the Accounts error with its status |
 | `POST /<app>/refresh {uuid, reuse_previous?}` | refreshes (rotation); `reuse_previous: true` replays the already-used refresh token to test reuse detection |
-| `GET /<app>/v1/userinfo?uuid=` | `GET /v1/userinfo` with the stored access token |
+| `GET /<app>/userinfo?uuid=` | `GET /v1/userinfo` with the stored access token |
 | `POST /<app>/webhooks` | verifies `X-Accounts-Signature: v1=<hex HMAC-SHA256(secret, "{timestamp}.{raw body}")>` against the current secret (and a kept previous one), `X-Accounts-Timestamp` within ±300 s, body JSON, header/body `event_id` + `type` agreement and `app_id`; dedupes by `event_id` (answers 200, counts the duplicate). Refusals are 401/400 with `{error:{code,message}}` and are logged. |
 | `POST /<app>/_webhook-secret {secret, keep_previous?}` | registers the secret Accounts returned from `PUT /v1/apps/{app}/webhook`. Deliveries refused earlier for a wrong/unknown secret are re-verified (as of when they arrived) and recovered into the event list (`recovered: true`); the answer says how many (`{recovered: n}`). A later retry of the same event counts as a duplicate. |
 | `POST /<app>/_connect-webhook {url?}` | the app registers its own webhook at Accounts (with its credentials) and keeps the new secret |

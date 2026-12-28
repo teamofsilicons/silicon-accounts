@@ -99,7 +99,7 @@ export const journeys: Journey[] = [
           ["plain http to a public host", "http://hooks.example.com/silicon-accounts"],
           ["https://localhost", "https://localhost/hook"],
           ["a .localhost name", "https://app.localhost/hook"],
-          ["a .internal name (cloud metadata)", "https://metadata.google.internal/computeMetadata/"],
+          ["a .internal name (cloud metadata)", "https://metadata.google.internal/computeMetadata/v1/"],
           ["127.0.0.1", "https://127.0.0.1/hook"],
           ["127.1 (short form)", "https://127.1/hook"],
           ["2130706433 (decimal 127.0.0.1)", "https://2130706433/hook"],
@@ -158,7 +158,7 @@ export const journeys: Journey[] = [
           ["the custodian setting it later", target => call(`${url}/v1/me/silicons/${bot.uuid}/webhook`, { method: "PUT", json: { url: target }, jar: custodian.jar, origin: publicUrl, ip: prod.ip, headers: idem() }), "url"],
           ["the Silicon itself", target => call(`${url}/v1/me/webhook`, { method: "PUT", json: { url: target }, bearer: botLogin.body.access_token, ip: prod.ip, headers: idem() }), "url"],
         ];
-        const privateTargets = [`${env.apps}/briefcase/webhooks`, "https://169.254.169.254/latest/meta-data/", "https://[::ffff:127.0.0.1]/hook", "https://localhost/hook", "https://10.1.2.3/hook", "https://metadata.google.internal/computeMetadata/", "https://0x7f000001/hook"];
+        const privateTargets = [`${env.apps}/briefcase/webhooks`, "https://169.254.169.254/latest/meta-data/", "https://[::ffff:127.0.0.1]/hook", "https://localhost/hook", "https://10.1.2.3/hook", "https://metadata.google.internal/computeMetadata/v1/", "https://0x7f000001/hook"];
         const siliconHookAccepted: string[] = [];
         for (const [label, setIt, field] of siliconPaths) {
           for (const target of privateTargets) {
@@ -172,7 +172,7 @@ export const journeys: Journey[] = [
 
         // 4. The same local names written as fully qualified names (a trailing dot) are the same hosts.
         const dotted: string[] = [];
-        const dottedNames = ["https://localhost./hook", "https://app.localhost./hook", "https://metadata.google.internal./computeMetadata/"];
+        const dottedNames = ["https://localhost./hook", "https://app.localhost./hook", "https://metadata.google.internal./computeMetadata/v1/"];
         for (const target of dottedNames) {
           const reply = await setHook(target);
           if (reply.status !== 422) dotted.push(`app webhook ${target} → ${brief(reply)}`);

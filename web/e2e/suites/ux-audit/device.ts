@@ -23,7 +23,7 @@ export const journeys: Journey[] = [
       const carbon = await signedInCarbon(ctx, "uxa.device");
       const { page } = carbon;
       // An unknown code is answered 404 on purpose; the browser logs that response itself.
-      const expected = [/status of 404 .*\/device\//];
+      const expected = [/status of 404 .*\/v1\/device\//];
       results.watch(page, "device", expected);
       collectConsole(page, expected);
       const authorize = (label: string) => api<DeviceAuthorization>(ctx, "/v1/device/authorize", { method: "POST", json: { client_label: label } });
@@ -71,7 +71,7 @@ export const journeys: Journey[] = [
       await page.getByRole("heading", { name: "This code expired" }).waitFor({ timeout: 30_000 }).catch(() => undefined);
       await stepReady(page);
       results.check("device-expired: says the code expired", await page.getByRole("heading", { name: "This code expired" }).isVisible().catch(() => false), (await page.locator("main").first().innerText().catch(() => "")).slice(0, 200));
-      await auditVariants(ctx, page, findings, "device-expired", VARIANTS, { expectedConsole: [/status of 4\d\d .*\/device\//] });
+      await auditVariants(ctx, page, findings, "device-expired", VARIANTS, { expectedConsole: [/status of 4\d\d .*\/v1\/device\//] });
       results.check("device: findings saved", true, saveFindings(ctx, findings));
       await carbon.context.close();
     },

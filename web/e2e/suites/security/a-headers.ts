@@ -79,7 +79,7 @@ function apiProblems(reply: Reply, path: string): string[] {
   const csp = directives(header(reply, "content-security-policy"));
   if ((csp.get("default-src") ?? []).join(" ") !== "'none'") problems.push(`CSP default-src is ${(csp.get("default-src") ?? []).join(" ") || "missing"}`);
   if ((csp.get("frame-ancestors") ?? []).join(" ") !== "'none'") problems.push(`CSP frame-ancestors is ${(csp.get("frame-ancestors") ?? []).join(" ") || "missing"}`);
-  if (path.startsWith("/") && !/no-store/.test(header(reply, "cache-control"))) problems.push(`Cache-Control is ${header(reply, "cache-control") || "missing"}`);
+  if (path.startsWith("/v1/") && !/no-store/.test(header(reply, "cache-control"))) problems.push(`Cache-Control is ${header(reply, "cache-control") || "missing"}`);
   if (header(reply, "referrer-policy") !== "strict-origin-when-cross-origin") problems.push(`Referrer-Policy is ${header(reply, "referrer-policy") || "missing"}`);
   if (!header(reply, "x-request-id")) problems.push("no X-Request-Id");
   if (header(reply, "access-control-allow-origin")) problems.push(`Access-Control-Allow-Origin: ${header(reply, "access-control-allow-origin")}`);

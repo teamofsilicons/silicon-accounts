@@ -145,7 +145,7 @@ Our answers are shaped so they don't reveal more than the caller already knows:
 API responses (JSON):
 
 - `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`: nothing in a JSON response may load or be framed;
-- `Cache-Control: no-store` under ``: tokens, codes and personal data never sit in a cache;
+- `Cache-Control: no-store` under `/v1`: tokens, codes and personal data never sit in a cache;
 - `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and HSTS (`max-age=63072000; includeSubDomains`) wherever cookies are secure.
 
 Account site pages:

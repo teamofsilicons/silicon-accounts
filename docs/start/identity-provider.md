@@ -125,7 +125,7 @@ be the blueprint's credential:
 
 ```sh
 az rest --method POST \
-  --uri "https://graph.microsoft.com.0/applications/BLUEPRINT_OBJECT_ID/federatedIdentityCredentials" \
+  --uri "https://graph.microsoft.com/v1.0/applications/BLUEPRINT_OBJECT_ID/federatedIdentityCredentials" \
   --headers 'Content-Type=application/json' 'OData-Version=4.0' \
   --body '{
     "name": "si-scout",
@@ -203,7 +203,7 @@ In the Admin Console, under **Security > Identity Providers > SPIFFE providers**
 Or with Okta's API:
 
 ```sh
-curl -s -X POST "https://acme.okta.com/spiffe/api/trust-domains" \
+curl -s -X POST "https://acme.okta.com/spiffe/api/v1/trust-domains" \
   -H "Authorization: SSWS $OKTA_API_TOKEN" -H 'Content-Type: application/json' \
   -d '{"trustDomain":"accounts.teamofsilicons.com","bundleUrl":"https://accounts.teamofsilicons.com/.well-known/spiffe-bundle.json"}'
 ```
@@ -235,7 +235,7 @@ Tokens subscription, and a custom scope and an access policy rule on the authori
 ([the same preparation as for signing in from Okta](agent-identity-providers.md#okta)).
 
 ```sh
-curl -s -X POST https://acme.okta.com/oauth2/default/token \
+curl -s -X POST https://acme.okta.com/oauth2/default/v1/token \
   -d grant_type=client_credentials \
   -d client_id="$OKTA_CLIENT_ID" \
   -d scope=your.scope \

@@ -115,7 +115,7 @@ async function standIn(name: string): Promise<{ url: string; received: Received[
         setTimeout(() => response.end("data: last\n\n"), 1500);
         return;
       }
-      if (path.startsWith("/oauth/callback/")) {
+      if (path.startsWith("/v1/oauth/callback/")) {
         response.writeHead(303, { location: `${SITE_URL}/authorize/flow/flow_1`, "set-cookie": "__Host-sa_session=signed-in; Path=/; HttpOnly; Secure; SameSite=Lax" });
         response.end();
         return;
@@ -167,7 +167,7 @@ test("the API behind the site: forwarded paths, the visitor's address, and the k
       assert.equal(session.headers.get("x-stand-in"), "first");
 
       const before = first.received.length;
-      for (const path of ["/v1/me", "/v1/session", "/v1/oauth/token", "/openapi.json", "/api/../../v1/me"]) assert.equal((await ask(path)).status, 404, path);
+      for (const path of ["/v1/me", "/v1/session", "/v1/oauth/token", "/openapi.json", "/api/v1/../../v1/me"]) assert.equal((await ask(path)).status, 404, path);
       assert.equal(first.received.length, before, "a refused address never reaches the API");
 
       const apple = await ask("/oauth/callback/apple", {
@@ -178,7 +178,7 @@ test("the API behind the site: forwarded paths, the visitor's address, and the k
       assert.equal(apple.status, 303, diagnostics());
       assert.equal(apple.headers.get("location"), `${SITE_URL}/authorize/flow/flow_1`);
       assert.match(apple.headers.get("set-cookie") ?? "", /^__Host-sa_session=signed-in;/);
-      assert.deepEqual([first.received.at(-1)!.url, first.received.at(-1)!.body, first.received.at(-1)!.headers.origin], ["/oauth/callback/apple", "code=one&state=two", "https://appleid.apple.com"]);
+      assert.deepEqual([first.received.at(-1)!.url, first.received.at(-1)!.body, first.received.at(-1)!.headers.origin], ["/v1/oauth/callback/apple", "code=one&state=two", "https://appleid.apple.com"]);
       assert.equal((await ask("/oauth/callback/google?code=1&state=2")).status, 303);
 
       assert.equal((await ask("/.well-known/openid-configuration")).headers.get("x-stand-in"), "first");

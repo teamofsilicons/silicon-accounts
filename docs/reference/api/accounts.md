@@ -148,7 +148,7 @@ curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/accounts/8559a06f-4c3b-4480-ade8-fde4f
 
 By default, an app gets only the public identity, and a Silicon's custodian as `{uuid, id}`, the way apps
 see a custodian everywhere. A display name and photo are details an account shares by signing in
-to your app, so read them from your [user base](apps.md#get-appsapp_idusersuuid):
+to your app, so read them from your [user base](apps.md#get-v1appsapp_idusersuuid):
 
 ```sh
 curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/accounts/8559a06f-4c3b-4480-ade8-fde4f7428bba" -u "$APP_ID:$APP_SECRET"
@@ -411,7 +411,7 @@ Makes a verified address the primary. **200** the updated list. Errors: 404 `ema
 }
 ```
 
-Linking happens in the browser: [`POST /v1/me/identities/{provider}`](sign-in.md#post-meidentitiesprovider).
+Linking happens in the browser: [`POST /v1/me/identities/{provider}`](sign-in.md#post-v1meidentitiesprovider).
 
 ### `DELETE /v1/me/identities/{provider}/{subject}`
 

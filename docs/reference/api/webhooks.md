@@ -16,7 +16,7 @@ related:
 
 These are the headers and JSON fields we send in a webhook request. Apps hear about changes to their users. Silicon account notifications use [Ting](../../start/silicon-notifications.md).
 
-Set an app's URL with [`PUT /v1/apps/{app_id}/webhook`](apps.md#put-appsapp_idwebhook). To build a handler, follow [Webhooks](../../start/webhooks.md); [How webhooks work](../../learn/webhooks.md) explains delivery and retries.
+Set an app's URL with [`PUT /v1/apps/{app_id}/webhook`](apps.md#put-v1appsapp_idwebhook). To build a handler, follow [Webhooks](../../start/webhooks.md); [How webhooks work](../../learn/webhooks.md) explains delivery and retries.
 
 An example delivery, signed with the made-up secret `whsec_example-only-not-a-real-secret`:
 
@@ -119,7 +119,7 @@ A replay keeps the `event_id` and the payload, goes to the **current** URL signe
 
 | Who | List | One delivery | Replay |
 |---|---|---|---|
-| an app (or one of its authors) | [`GET /v1/apps/{app_id}/webhook/deliveries`](apps.md#get-appsapp_idwebhookdeliveries) | `GET /v1/apps/{app_id}/webhook/deliveries/{delivery_id}` | [`POST /v1/apps/{app_id}/webhook/replay`](apps.md#post-appsapp_idwebhookreplay) |
+| an app (or one of its authors) | [`GET /v1/apps/{app_id}/webhook/deliveries`](apps.md#get-v1appsapp_idwebhookdeliveries) | `GET /v1/apps/{app_id}/webhook/deliveries/{delivery_id}` | [`POST /v1/apps/{app_id}/webhook/replay`](apps.md#post-v1appsapp_idwebhookreplay) |
 
 A replay never sends an app the data of an account that removed its access or was deleted:
 it is skipped as `membership_inactive` or `account_deleted`, with `payload_redacted: true`.
@@ -134,7 +134,7 @@ need a public URL to hear about changes. Each event's `data` is exactly the body
 
 | Who | Auth | Gets |
 |---|---|---|
-| an app | `Authorization: Basic base64(app_id:app_secret)` | the events of its stream subscription ([create one](apps.md#post-appsapp_idsubscriptions) with `{"delivery":"stream"}` first), filtered by the updates it picked |
+| an app | `Authorization: Basic base64(app_id:app_secret)` | the events of its stream subscription ([create one](apps.md#post-v1appsapp_idsubscriptions) with `{"delivery":"stream"}` first), filtered by the updates it picked |
 
 Account, custodian and request-token callers receive `410 silicon_notifications_moved`; use [Ting](../../start/silicon-notifications.md).
 

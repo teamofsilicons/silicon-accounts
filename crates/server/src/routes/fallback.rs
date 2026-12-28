@@ -15,7 +15,7 @@ pub fn route_not_found(method: &Method, path: &str, docs_url: &str) -> ApiError 
         "route_not_found",
         format!("There is no endpoint {method} {path} in Silicon Accounts."),
     )
-    .hint(format!("Check the method and the path: the API lives at the backend root and /.well-known (it also answers /healthz and /readyz). GET /v1/meta describes this server; the API reference is at {docs_url}."))
+    .hint(format!("Check the method and the path: the API lives under /v1 and /.well-known (it also answers /healthz and /readyz). GET /v1/meta describes this server; the API reference is at {docs_url}."))
 }
 
 /// The router's fallback.
@@ -38,7 +38,7 @@ pub async fn fallback(State(state): State<AppState>, req: Request) -> Response {
         ),
     )
     .hint(format!(
-        "Open the account site at {}, or call an endpoint at the backend root.",
+        "Open the account site at {}, or call an endpoint under /v1.",
         state.settings.public_url
     ))
     .into_response()

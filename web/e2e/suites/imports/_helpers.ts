@@ -46,7 +46,7 @@ export const basicAuth = (app: { app_id: string; secret: string }) =>
 
 type Caller = { env: Env; ip: string };
 
-/** A call as the app (its credentials), through the site's /api unless `direct`. `auth: null` sends none. */
+/** A call as the app (its credentials), through the site's /v1 unless `direct`. `auth: null` sends none. */
 export function appCall<T = unknown>(ctx: Caller, app: FakeApp | null, path: string, init: ApiInit & { auth?: string | null } = {}): Promise<JsonAnswer<T>> {
   const { auth, ...rest } = init;
   const headers = new Headers(rest.headers);
@@ -1034,7 +1034,7 @@ export interface DeveloperAnswer<T = unknown> {
 }
 
 /**
- * A raw call to the developer site's BFF (`{developer}/api/accounts<path>` → accounts-api `<path>`) with the
+ * A raw call to the developer site's BFF (`{developer}/api/accounts<path>` → accounts-api `/v1<path>`) with the
  * context's sealed session cookie: any body (CSV text, a 51 MB buffer…), any content type, and the Origin the caller
  * chooses (default: the developer site's own; null: none). lib's developerApi only sends JSON.
  */

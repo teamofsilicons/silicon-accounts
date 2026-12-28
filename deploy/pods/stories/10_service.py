@@ -5,7 +5,6 @@ from api_test import story
 
 @story("Health, version and discovery")
 def discovery(t):
-    t.call("GET /health")
     t.check(t.call("GET /healthz") == b"ok", "healthz says ok")
     t.check(t.call("GET /readyz") == {"database": "ok"}, "the database answers")
     t.call("GET /v1/meta")

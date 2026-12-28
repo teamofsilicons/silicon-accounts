@@ -156,8 +156,8 @@ export const journeys: Journey[] = [
       const carbon = await signedInCarbon(ctx, "uxa.states");
       const { page } = carbon;
       // A taken id is answered "not available"; the browser logs nothing for 200s, but a 409 on a taken id would show.
-      results.watch(page, "account-states", [/status of 4\d\d .*\/ids\/available/]);
-      collectConsole(page, [/status of 4\d\d .*\/ids\/available/]);
+      results.watch(page, "account-states", [/status of 4\d\d .*\/v1\/ids\/available/]);
+      collectConsole(page, [/status of 4\d\d .*\/v1\/ids\/available/]);
       const t = tag();
       // Something to remove and revoke: briefcase and dm (dm holds a user verification proof), a second email, a Silicon.
       await signIntoApp(ctx, page, "briefcase");

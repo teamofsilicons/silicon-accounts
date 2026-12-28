@@ -157,7 +157,7 @@ async function walk(ctx: Parameters<Journey["run"]>[0], dir: string): Promise<vo
   results.check("a wrong secret: exit 3, invalid_app_credentials, the secret never printed", wrong.code === 3 && (wrong.json as CliJob | null)?.error?.code === "invalid_app_credentials" && !wrong.stdout.includes(wrongSecret) && !wrong.stderr.includes(wrongSecret), show(wrong));
   // Files over the 50 MB limit (52,428,800 bytes): the CLI refuses them itself, precisely, before uploading anything
   // (an upload the service would refuse anyway, often before it ends).
-  const importPosts = () => countApiLog(env, /method=POST route=\/apps\/\{app_id\}\/imports /);
+  const importPosts = () => countApiLog(env, /method=POST route=\/v1\/apps\/\{app_id\}\/imports /);
   const postsBefore = importPosts();
   const oversized = join(dir, `oversized-${t}.csv`);
   const huge = Buffer.alloc(51 * 1024 * 1024, 0x61);

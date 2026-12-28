@@ -709,7 +709,7 @@ export async function answerOnSite(env: Env, page: Page, siliconId: string, kind
   await card.waitFor({ timeout: 30_000 });
   await sleep(600);
   // Caught at once: a click that throws must not leave a rejected promise behind (it would end the whole run).
-  const decided = page.waitForResponse(response => /\/me\/custodian-requests\/[^/]+\/(accept|decline)$/.test(new URL(response.url()).pathname), { timeout: 30_000 }).catch(() => null);
+  const decided = page.waitForResponse(response => /\/v1\/me\/custodian-requests\/[^/]+\/(accept|decline)$/.test(new URL(response.url()).pathname), { timeout: 30_000 }).catch(() => null);
   if (decision === "accept") {
     await card.getByRole("button", { name: kind === "initial" ? "Accept and become custodian" : "Accept the transfer" }).click();
   } else {

@@ -181,7 +181,7 @@ const logs: Journey = {
     const developerLog = developerLogPath ? readFileSync(developerLogPath, "utf8") : "";
     const logFiles: Array<[string, string]> = [["accounts-api.log", apiLog], ["web.log", webLog], ["developer.log", developerLog]];
     const grew = apiLog.length - sizeBefore;
-    const requestLines = apiLog.split("\n").filter(line => /route=\//.test(line)).length;
+    const requestLines = apiLog.split("\n").filter(line => /route=\/v1\//.test(line)).length;
     results.check("the stack's accounts-api log is being written (this journey's requests are in it)", grew > 0 && requestLines > 20, `${logPath.replace(`${ROOT}/`, "")}: ${apiLog.split("\n").length} lines, ${requestLines} request lines, grew ${grew} bytes during this journey`);
 
     // 1. Every secret the suite saw.

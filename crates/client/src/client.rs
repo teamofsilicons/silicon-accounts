@@ -296,12 +296,6 @@ impl AccountsClient {
         let mut url = self.base.clone();
         if let Ok(mut path) = url.path_segments_mut() {
             path.pop_if_empty();
-            // API resources are versioned under `/v1`. Discovery documents remain
-            // at the backend root, so callers can use the same endpoint helper for
-            // both resource and discovery URLs.
-            if segments.first().copied() != Some(".well-known") {
-                path.push("v1");
-            }
             path.extend(segments);
         }
         url
@@ -819,23 +813,23 @@ mod tests {
     #[test]
     fn endpoint_encodes_segments() {
         let client = AccountsClient::new("https://example.com/prefix").unwrap();
-        let url = client.endpoint(&["me", "emails", "a+b@x.com"]);
+        let url = client.endpoint(&["v1", "me", "emails", "a+b@x.com"]);
         assert_eq!(
             url.as_str(),
             "https://example.com/prefix/v1/me/emails/a+b@x.com"
         );
-        let url = client.endpoint(&["accounts", "by-id", "c:saket"]);
+        let url = client.endpoint(&["v1", "accounts", "by-id", "c:saket"]);
         assert_eq!(
             url.as_str(),
             "https://example.com/prefix/v1/accounts/by-id/c:saket"
         );
-        let url = client.endpoint(&["x", "a/b?c#d"]);
+        let url = client.endpoint(&["v1", "x", "a/b?c#d"]);
         assert_eq!(
             url.as_str(),
             "https://example.com/prefix/v1/x/a%2Fb%3Fc%23d"
         );
         let url = client.endpoint_with_query(
-            &["ids", "available"],
+            &["v1", "ids", "available"],
             &[("id", Some("c:a b".into())), ("x", None)],
         );
         assert_eq!(
@@ -853,7 +847,7 @@ mod tests {
             .max_retries(0)
             .build()
             .unwrap();
-        let request = Request::new(Method::GET, client.endpoint(&["me"]), Auth::None)
+        let request = Request::new(Method::GET, client.endpoint(&["v1", "me"]), Auth::None)
             .timeout(Duration::from_secs(1));
         let Err(err) = client.execute(request).await else {
             panic!("expected a timeout");

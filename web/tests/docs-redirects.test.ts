@@ -84,7 +84,7 @@ test("\"/\" is the public landing without a session cookie, and the account site
     const live = await proxy(new NextRequest("https://accounts.example.test/", { headers: { cookie: "sa_session=live" } }));
     assert.equal(surface(live), "site");
     assert.equal(rewrite(live), null);
-    assert.match(asked.at(-1) ?? "", /\/session sa_session=live$/);
+    assert.match(asked.at(-1) ?? "", /\/v1\/session sa_session=live$/);
     answer = 401;
     const stale = await proxy(new NextRequest("https://accounts.example.test/", { headers: { cookie: "sa_session=old; other=1" } }));
     assert.equal(surface(stale), "public");

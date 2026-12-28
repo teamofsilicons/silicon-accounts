@@ -4,8 +4,8 @@
  * the dock's clearance on every account page (ux-audit-account-*), and "Powered by" on card, split and minimal layouts
  * at 390 and 1440 (ux-audit-hosted-*, ux-audit-opening). v2 adds: a 12 MB import through the developer site's BFF.
  *
- *   4  the site's rewrites (/api, /.well-known), bodies over 10 MB through the proxy, proxyTimeout, agentRules
- *   5  /api and /.well-known outside the page proxy (no page CSP), Set-Cookie, absolute Location, Origin and
+ *   4  the site's rewrites (/v1, /.well-known), bodies over 10 MB through the proxy, proxyTimeout, agentRules
+ *   5  /v1 and /.well-known outside the page proxy (no page CSP), Set-Cookie, absolute Location, Origin and
  *      X-Forwarded-For passing through unchanged
  *   6  the default dark primary #1F5FB8 with #F7F8FA text; the server's 4.5:1 rule for button and page text
  *   7  allowed_origins, docs_url, ids/available `for=`, a custodian's Silicon photo, the sign-up photo, "Not you?"
@@ -57,7 +57,7 @@ export const journeys: Journey[] = [
       results.check("note 4: next.config.ts sets agentRules: false", /agentRules:\s*false/.test(config));
       // The rest of the API is on the backend's own address; security.txt is the site's own.
       const statuses = await Promise.all(["/v1/meta", "/v1/me", "/openapi.json"].map(async path => (await fetch(`${env.site}${path}`)).status));
-      results.check("note 4: /* and /openapi.json answer 404 on the page address", statuses.every(status => status === 404), statuses.join(", "));
+      results.check("note 4: /v1/* and /openapi.json answer 404 on the page address", statuses.every(status => status === 404), statuses.join(", "));
 
       // A 12 MB import through the site's proxy (Next cuts proxied bodies at 10 MB by default: a 500 after 30 s).
       const owner = await signedInCarbon(ctx, "uxa.notes.big");
@@ -162,7 +162,7 @@ export const journeys: Journey[] = [
       // A custodian, a Silicon whose id changes, and the reclaim check with for=.
       const carbon = await signedInCarbon(ctx, "uxa.notes.api");
       const { page } = carbon;
-      results.watch(page, "notes-api", [/status of 4\d\d .*\/ids\/available/]);
+      results.watch(page, "notes-api", [/status of 4\d\d .*\/v1\/ids\/available/]);
       collectConsole(page);
       const t = tag();
       const created = await pageFetch<{ silicon?: { uuid?: string; id?: string } }>(page, "/v1/me/silicons", { method: "POST", body: { id: `si:uxa-old-${t}`, display_name: `Reclaim ${t}` } });
@@ -219,7 +219,7 @@ export const journeys: Journey[] = [
       const uploaded = await uploadPng(signup, `/v1/flows/${flowId}/signup/photo`);
       results.check("note 7: POST /v1/flows/{id}/signup/photo takes a photo for the sign-up (pfp_url back)", (uploaded.status === 200 || uploaded.status === 201) && typeof uploaded.body === "object" && !!uploaded.body && typeof (uploaded.body as { pfp_url?: string }).pfp_url === "string", `${uploaded.status} ${JSON.stringify(uploaded.body).slice(0, 200)}`);
       const before = (await context.cookies(env.site)).filter(cookie => /sa_signup$/.test(cookie.name)).map(cookie => cookie.name);
-      const switched = signup.waitForResponse(response => /\/flows\/[^/]+\/switch$/.test(new URL(response.url()).pathname), { timeout: 20_000 });
+      const switched = signup.waitForResponse(response => /\/v1\/flows\/[^/]+\/switch$/.test(new URL(response.url()).pathname), { timeout: 20_000 });
       await signup.getByRole("button", { name: "Not you? Use another account" }).click();
       const response = await switched.catch(() => null);
       const setCookie = (await response?.headerValue("set-cookie").catch(() => null)) ?? "";

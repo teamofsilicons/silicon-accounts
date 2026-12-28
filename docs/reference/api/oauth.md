@@ -545,7 +545,7 @@ The access token's claims (first-party tokens have `aud: "silicon-accounts"`):
 `sub` is the account uuid, `id` the c:id or si:id at the time the token was issued, `mid` the
 membership id and `fid` the token family (the sign-in). To check a token yourself, verify the
 signature against the JWKS, check `exp` and `nbf`, and check that `aud` equals your app id. A
-local check can't see a revocation, so call [introspection](#post-oauthintrospect) when you
+local check can't see a revocation, so call [introspection](#post-v1oauthintrospect) when you
 need to know about a sign-out at once.
 
 The `id_token`'s claims (header `{"alg":"EdDSA","kid":"…"}`):

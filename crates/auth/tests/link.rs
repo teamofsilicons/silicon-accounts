@@ -40,7 +40,7 @@ async fn google_back(ctx: &TestContext, b: &mut Browser, code: &str, state: &str
     let qs = serde_urlencoded::to_string([("code", code), ("state", state)]).expect("qs");
     b.call(
         ctx,
-        Req::get(&format!("/oauth/callback/google?{qs}")).header("accept", "text/html"),
+        Req::get(&format!("/v1/oauth/callback/google?{qs}")).header("accept", "text/html"),
     )
     .await
 }
@@ -195,7 +195,7 @@ async fn apple_connects_through_its_form_post() {
     let r = ctx
         .call(
             router(),
-            Req::post("/oauth/callback/apple")
+            Req::post("/v1/oauth/callback/apple")
                 .form(&[("code", code.as_str()), ("state", state.as_str())])
                 .header("origin", &mock.base)
                 .header("accept", "text/html"),
@@ -320,7 +320,7 @@ async fn refusals_leave_the_account_unchanged() {
     let r = b
         .call(
             &ctx,
-            Req::get(&format!("/oauth/callback/google?{qs}")).header("accept", "text/html"),
+            Req::get(&format!("/v1/oauth/callback/google?{qs}")).header("accept", "text/html"),
         )
         .await;
     assert!(

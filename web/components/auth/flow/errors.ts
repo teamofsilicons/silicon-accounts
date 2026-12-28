@@ -38,7 +38,7 @@ export interface ErrorContext {
  * Hints that instruct an API client (endpoints, FlowView fields, query parameters such as `redirect_uri=…` or a whole
  * `/authorize?…`, cookies, settings, curl).
  */
-const API_SPEAK = /\b(GET|POST|PATCH|PUT|DELETE)\s+\/|\\/|\/authorize\?|\b[a-z_]+=|FlowView|details\.|remember_browser|\bsa_[a-z]+\b|\bcookie\b|credentials:|\.mode\s*=|ACCOUNTS_[A-Z_]+|\bcurl\b|Content-Type/;
+const API_SPEAK = /\b(GET|POST|PATCH|PUT|DELETE)\s+\/|\/v1\/|\/authorize\?|\b[a-z_]+=|FlowView|details\.|remember_browser|\bsa_[a-z]+\b|\bcookie\b|credentials:|\.mode\s*=|ACCOUNTS_[A-Z_]+|\bcurl\b|Content-Type/;
 
 /** True for text that instructs an API client rather than a person (endpoints, FlowView fields, settings). */
 export const isApiSpeak = (text: string | null | undefined): boolean => !!text && API_SPEAK.test(text);

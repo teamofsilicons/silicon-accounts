@@ -143,7 +143,7 @@ export const journey: Journey = {
       // Short enough for the page's check (2048 characters), too long for the server's once the é are encoded (%C3%A9).
       const overlong = `${env.apps}/hooks/${"é".repeat(400)}`;
       await field.fill(overlong);
-      // The page saves through the developer site's BFF: PUT /api/accounts/v1/apps/<app>/webhook → the API's PUT /v1/apps/<app>/webhook.
+      // The page saves through the developer site's BFF: PUT /api/accounts/apps/<app>/webhook → the API's PUT /v1/apps/<app>/webhook.
       const answered = page.waitForResponse(response => response.url() === `${env.developer}/api/accounts/apps/${APP}/webhook` && response.request().method() === "PUT", { timeout: 15_000 }).catch(() => null);
       await tab.getByRole("button", { name: "Save the new URL" }).click();
       const response = await answered;

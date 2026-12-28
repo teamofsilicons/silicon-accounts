@@ -20,7 +20,7 @@ export const journeys: Journey[] = [
       const context = await auditContext(browser);
       const page = await context.newPage();
       // Asked for on purpose: the 404 of /no-such-page, the 422 of a wrong code and the 400 of a link that cannot start.
-      const expected = [/status of 404 .*\/no-such-page/, /status of 422 .*\/flows\/[^/ ]+\/verify/, /status of 400 .*\/flows\b/];
+      const expected = [/status of 404 .*\/no-such-page/, /status of 422 .*\/v1\/flows\/[^/ ]+\/verify/, /status of 400 .*\/v1\/flows\b/];
       results.watch(page, "landing", expected);
       collectConsole(page, expected);
       const meta = await json<{ developer_url?: string }>(`${env.site}/api/v1/meta`);

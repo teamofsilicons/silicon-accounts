@@ -4,7 +4,7 @@
  * purpose. Screenshots of the same pages are in ./screens.ts.
  *
  *   pnpm -C web exec tsx components/auth/checks.ts --base http://localhost:8590
- *        mock API (the browser's  calls answered by scripts/mock with ./mocks/flows.ts), against any running site
+ *        mock API (the browser's /v1 calls answered by scripts/mock with ./mocks/flows.ts), against any running site
  *   … --engine webkit                    the same in WebKit (Safari)
  *   … --only phone                       checks whose name contains "phone"
  *   pnpm -C web exec tsx components/auth/checks.ts --live http://localhost:8590
@@ -268,18 +268,18 @@ function png(): Buffer {
 }
 
 let sdkBundle: Promise<string> | undefined;
-/** sdk.ts built the way `pnpm build:sdk` ships it (one IIFE), so the checks always run the current source. */
+/** sdk/v1.ts built the way `pnpm build:sdk` ships it (one IIFE), so the checks always run the current source. */
 function sdkCode(): Promise<string> {
   sdkBundle ??= esbuild
-    .build({ entryPoints: [join(webRoot, "sdk.ts")], bundle: true, write: false, format: "iife", globalName: "SiliconAccountsSdk", platform: "browser", target: ["es2019"], minify: true, define: { __ACCOUNTS_WEB_VERSION__: JSON.stringify("checks") }, logLevel: "error" })
+    .build({ entryPoints: [join(webRoot, "sdk/v1.ts")], bundle: true, write: false, format: "iife", globalName: "SiliconAccountsSdk", platform: "browser", target: ["es2019"], minify: true, define: { __ACCOUNTS_WEB_VERSION__: JSON.stringify("checks") }, logLevel: "error" })
     .then(result => result.outputFiles[0]?.text ?? "");
   return sdkBundle;
 }
 
-/** Serves the current SDK at {base}/sdk.js for this context. */
+/** Serves the current SDK at {base}/sdk/v1.js for this context. */
 async function serveSdk(context: BrowserContext, base: string): Promise<void> {
   const code = await sdkCode();
-  await context.route(`${base}/sdk.js`, route => route.fulfill({ status: 200, contentType: "text/javascript", headers: { "access-control-allow-origin": "*" }, body: code }));
+  await context.route(`${base}/sdk/v1.js`, route => route.fulfill({ status: 200, contentType: "text/javascript", headers: { "access-control-allow-origin": "*" }, body: code }));
 }
 
 /**
@@ -655,7 +655,7 @@ const hostedChecks: MockCheck[] = [
       await page.getByRole("button", { name: "Share and continue" }).click();
       const alert = page.locator('[data-error-code="session_required"]');
       await expect(alert).toContainText("You were signed out");
-      await expect(alert).not.toContainText("/");
+      await expect(alert).not.toContainText("/v1/");
       await expect(alert).not.toContainText("flow '");
       await alert.getByRole("button", { name: "Sign In Again" }).click();
       await expect(heading(page, "Sign in to Briefcase")).toBeVisible();
@@ -673,7 +673,7 @@ const hostedChecks: MockCheck[] = [
       await page.getByRole("button", { name: "Send Code" }).click();
       const alert = page.locator('[data-error-code="session_required"]');
       await expect(alert).toContainText("You were signed out");
-      await expect(page.getByText(/\\//)).toHaveCount(0);
+      await expect(page.getByText(/\/v1\//)).toHaveCount(0);
       await alert.getByRole("button", { name: "Sign In Again" }).click();
       await expect(heading(page, "Sign in to DM")).toBeVisible();
     },
@@ -1390,7 +1390,7 @@ const deviceChecks: MockCheck[] = [
 /* ------------------------------------------------------------------------------------------------------------------ */
 
 const sdkTag = (base: string, appOrigin: string, attributes = "", appId = "briefcase") =>
-  `<div id="sa" style="width:360px"></div><script src="${base}/sdk.js" data-app-id="${appId}" data-redirect-uri="${appOrigin}/${appId}/callback" data-target="#sa" ${attributes}></script>`;
+  `<div id="sa" style="width:360px"></div><script src="${base}/sdk/v1.js" data-app-id="${appId}" data-redirect-uri="${appOrigin}/${appId}/callback" data-target="#sa" ${attributes}></script>`;
 
 /** The start of briefcase's public config: an answer whose body was cut off on its way (headers said 200). */
 const CUT_CONFIG = '{"app_id":"briefcase","name":"Briefcase","methods":["email"';
@@ -1400,7 +1400,7 @@ const cutConfig = (times: number): MockRoute[] => {
   return [["GET /v1/apps/:appId/public", () => (left-- > 0 ? { status: 200, text: CUT_CONFIG, headers: { "content-type": "application/json", "access-control-allow-origin": "*" } } : null)]];
 };
 /** A read of briefcase's public config: through the site from the embed, from the backend's address by the SDK. */
-const isConfigRead = (url: string | URL) => /^(\/api)?\\/apps\/briefcase\/public$/.test(new URL(url).pathname);
+const isConfigRead = (url: string | URL) => /^(\/api)?\/v1\/apps\/briefcase\/public$/.test(new URL(url).pathname);
 /** Counts the page's (and its frames') reads of briefcase's public config from now on. */
 function configReads(page: Page): () => number {
   let count = 0;
@@ -1843,7 +1843,7 @@ const liveChecks: LiveCheck[] = [
       await page.getByRole("button", { name: "Share and continue" }).click();
       const alert = page.locator('[data-error-code="session_required"]');
       await expect(alert).toContainText("You were signed out");
-      await expect(alert).not.toContainText("/");
+      await expect(alert).not.toContainText("/v1/");
       await alert.getByRole("button", { name: "Sign in again" }).click();
       await expect(heading(page, "Sign in to Briefcase")).toBeVisible();
       await expect(page.getByRole("textbox", { name: "Email" })).toBeVisible();
@@ -2101,7 +2101,7 @@ const liveChecks: LiveCheck[] = [
       const query = new URLSearchParams({ app_id: "briefcase", redirect_uri: `${env.appOrigin}/briefcase/callback`, state: "st-frame", theme: "light" });
       const pages = {
         "/__checks/embed": doc(`<script>window.heights=[];addEventListener("message",function(e){if(e.data&&e.data.type==="silicon-accounts:resize")heights.push(e.data.height)})</script><iframe id="embed" title="Sign in" src="${env.base}/embed/v1/buttons?${query}" style="width:360px;border:0"></iframe>`),
-        "/__checks/mount": doc(`<div id="mount"></div><script src="${env.base}/sdk.js"></script><script>window.SiliconAccounts.mountFrame("#mount",{appId:"briefcase",redirectUri:"${env.appOrigin}/briefcase/callback",pkce:"S256"}).then(function(m){window.mounted=m.iframe.src})</script>`),
+        "/__checks/mount": doc(`<div id="mount"></div><script src="${env.base}/sdk/v1.js"></script><script>window.SiliconAccounts.mountFrame("#mount",{appId:"briefcase",redirectUri:"${env.appOrigin}/briefcase/callback",pkce:"S256"}).then(function(m){window.mounted=m.iframe.src})</script>`),
       };
       await env.patchConfig("spacestation", { allowed_origins: [] });
       const { context, page } = await env.open({ pages });
@@ -2131,8 +2131,8 @@ const liveChecks: LiveCheck[] = [
     name: "sdk end to end: state + PKCE in sessionStorage, handleCallback, the code exchanged with the verifier",
     run: async env => {
       const pages = {
-        "/__checks/sdk": doc(`<div id="sa"></div><script src="${env.base}/sdk.js" data-app-id="briefcase" data-redirect-uri="${env.appOrigin}/briefcase/callback" data-target="#sa" data-pkce="S256" data-scope="openid email" data-method="email"></script>`),
-        "/briefcase/callback": doc(`<pre id="out"></pre><script src="${env.base}/sdk.js"></script><script>try{document.getElementById("out").textContent=JSON.stringify(window.SiliconAccounts.handleCallback())}catch(e){document.getElementById("out").textContent="ERR "+e.code+" "+e.message}</script>`),
+        "/__checks/sdk": doc(`<div id="sa"></div><script src="${env.base}/sdk/v1.js" data-app-id="briefcase" data-redirect-uri="${env.appOrigin}/briefcase/callback" data-target="#sa" data-pkce="S256" data-scope="openid email" data-method="email"></script>`),
+        "/briefcase/callback": doc(`<pre id="out"></pre><script src="${env.base}/sdk/v1.js"></script><script>try{document.getElementById("out").textContent=JSON.stringify(window.SiliconAccounts.handleCallback())}catch(e){document.getElementById("out").textContent="ERR "+e.code+" "+e.message}</script>`),
       };
       const { context, page } = await env.open({ pages });
       try {

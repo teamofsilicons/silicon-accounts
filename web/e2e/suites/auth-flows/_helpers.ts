@@ -7,7 +7,7 @@
  * code, optional details unticked until the Carbon ticks them) → review (when the app's flow has one) → complete. The
  * v1 `requirements` and `consent` steps are gone, and so is `login_hint` (an app never hands us an email or phone).
  *
- * - `Browserish`: a cookie-jar HTTP client that plays a browser at the site's /api (sa_flow, sa_session and sa_signup
+ * - `Browserish`: a cookie-jar HTTP client that plays a browser at the site's /v1 (sa_flow, sa_session and sa_signup
  *   cookies, the site's Origin on POSTs, its own X-Forwarded-For), so the deep cases (limits, lockouts, time travel,
  *   PKCE, token reuse…) run as fast API journeys next to the real-browser ones.
  * - flow drivers: start an app's sign-in (`startSignIn`, with intent, method, prompt…), send and type a code, and
@@ -242,7 +242,7 @@ export interface CallOptions {
 }
 
 /**
- * A browser at the site's /api: its cookies, the site's Origin on mutations (the CSRF guard wants it), and its own
+ * A browser at the site's /v1: its cookies, the site's Origin on mutations (the CSRF guard wants it), and its own
  * client address (X-Forwarded-For through the site, so its per-network limits are its own).
  */
 export class Browserish {
@@ -612,7 +612,7 @@ export async function userinfo(env: Env, accessToken: string): Promise<Reply<Rec
   return { status: response.status, body: parseBody(text) as Record<string, unknown> & ApiErrorBody, headers: response.headers, location: null, ms: performance.now() - started, text };
 }
 
-/** A JSON call to accounts-api root paths as the fake app (HTTP Basic with its fixed secret), through the site. */
+/** A JSON call to accounts-api /v1 as the fake app (HTTP Basic with its fixed secret), through the site. */
 export async function asApp<T = unknown>(env: Env, appId: string, method: string, path: string, payload?: unknown, headers: Record<string, string> = {}): Promise<Reply<T>> {
   const started = performance.now();
   const response = await fetch(siteAddress(env.site, path), {

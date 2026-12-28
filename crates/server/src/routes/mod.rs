@@ -29,7 +29,6 @@ pub mod reports;
 /// The server crate's routes.
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/health", get(health::health))
         .route("/healthz", get(health::healthz))
         .route("/readyz", get(health::readyz))
         .route("/v1/meta", get(health::meta))

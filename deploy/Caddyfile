@@ -12,7 +12,7 @@ backend.accounts.teamofsilicons.com {
 			redir {uri} 308
 		}
 	}
-	@apiTrailing path_regexp apiTrailing ^(/\.well-known(?:/.*)?)/$
+	@apiTrailing path_regexp apiTrailing ^(/(?:v1|\.well-known)(?:/.*)?)/$
 	handle @apiTrailing {
 		route {
 			uri strip_suffix /

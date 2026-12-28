@@ -15,7 +15,7 @@
 //  - /<app>/_state, /_events, /_webhook-secret, /_webhook-faults … for test assertions.
 //
 // Silicon Accounts is reached at ACCOUNTS_URL (server to server, default accounts-api at
-// http://127.0.0.1:8589; the public site, which proxies /*, works too); browser links use
+// http://127.0.0.1:8589; the public site, which proxies /v1/*, works too); browser links use
 // ACCOUNTS_PUBLIC_URL, else /v1/meta's public_url, else ACCOUNTS_URL.
 
 import { createLocalJWKSet, decodeJwt, jwtVerify, type JSONWebKeySet, type JWTPayload } from 'jose';

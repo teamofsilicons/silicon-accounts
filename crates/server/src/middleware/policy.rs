@@ -4,7 +4,7 @@
 //! `Referrer-Policy: strict-origin-when-cross-origin`, plus `Strict-Transport-Security` when
 //! cookies are secure (production). The few HTML answers (a provider sign-in that
 //! failed) get [`HTML_CSP`] (`frame-ancestors 'none'`) unless the handler set its own policy, and
-//! `X-Frame-Options: DENY`. JSON under `/` defaults to
+//! `X-Frame-Options: DENY`. JSON under `/v1` defaults to
 //! `Cache-Control: no-store` (tokens, codes and personal data must never sit in a cache) and a
 //! `default-src 'none'` CSP.
 //!
@@ -171,7 +171,7 @@ pub fn finish(response: &mut Response, settings: &Settings, path: &str, public_c
     } else if is_json(h) {
         h.entry(header::CONTENT_SECURITY_POLICY)
             .or_insert(HeaderValue::from_static(API_CSP));
-        if paths::is_api_path(path) {
+        if path == "/v1" || path.starts_with("/v1/") {
             h.entry(header::CACHE_CONTROL)
                 .or_insert(HeaderValue::from_static("no-store"));
         }

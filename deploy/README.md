@@ -99,11 +99,11 @@ accounts.teamofsilicons.com. The site's own server passes these on to this host 
 
 | On accounts.teamofsilicons.com | On this host | Why |
 | --- | --- | --- |
-| `/api/v1/*` | `/*` | every call a page makes |
-| `/oauth/callback/google`, `/apple` | the same | the addresses registered with Google and Apple |
+| `/api/v1/*` | `/v1/*` | every call a page makes |
+| `/oauth/callback/google`, `/apple` | `/v1/oauth/callback/{provider}` | the public addresses registered with Google and Apple |
 | `/.well-known/*`, except `security.txt` | the same | OpenID Connect looks for these at the issuer |
 
-Any other `/*` there is a 404 that names this host. Vercel limits a request body to 4.5 MB; the largest a page sends
+Any other `/v1/*` there is a 404 that names this host. Vercel limits a request body to 4.5 MB; the largest a page sends
 is a 2 MB photo. [Caddyfile](Caddyfile) is this host's whole routing, exactly as it runs;
 `python3 -m unittest discover -s deploy` checks it with stand-ins.
 

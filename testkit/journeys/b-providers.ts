@@ -34,7 +34,7 @@ async function providerSignIn(appId: string, provider: 'google' | 'apple', ident
     // the answer and sends the browser (303) to a same-site GET that does carry it.
     const bare = new HttpClient({ baseUrl: accounts.url, headers: accounts.headers });
     const res = await bare.post(await accounts.toServerUrl(outcome.action), { form: outcome.fields, headers: { Accept: 'text/html' }, origin: new URL(authorizeUrl).origin });
-    check(res.status === 303 && /\\/oauth\/callback\/apple\?ticket=/.test(res.location ?? ''), `cookieless form_post → 303 ${res.location}`, { status: res.status, body: res.text.slice(0, 300) });
+    check(res.status === 303 && /\/v1\/oauth\/callback\/apple\?ticket=/.test(res.location ?? ''), `cookieless form_post → 303 ${res.location}`, { status: res.status, body: res.text.slice(0, 300) });
     flowId = await browser.deliverProviderCallback({ method: 'GET', url: new URL(res.location!, accounts.siteUrl ?? accounts.url).toString() });
   } else if (outcome.kind === 'form_post') {
     flowId = await browser.deliverProviderCallback({ method: 'POST', url: outcome.action, fields: outcome.fields, origin: new URL(authorizeUrl).origin });

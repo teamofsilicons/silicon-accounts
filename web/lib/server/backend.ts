@@ -2,10 +2,10 @@
  * How this site reaches the API (accountsBackendUrl in lib/endpoints.ts). The browser only ever calls this site, so its
  * cookies stay on this host and the API's Origin check sees this site's own address. proxy.ts asks `forward` first:
  *
- *   /api/v1/*                                     → {backend}/*          every call a page makes (lib/api/v1/http.ts)
- *   /oauth/callback/google, …/apple            → {backend}, same path    Google and Apple send people back here
+ *   /api/v1/*                                     → {backend}/v1/*          every call a page makes (lib/api/http.ts)
+ *   /oauth/callback/google, …/apple              → {backend}/v1/oauth/callback, keeping the provider URL unversioned
  *   /.well-known/* (but security.txt, our own)    → {backend}, same path    where discovery looks for it
- *   any other legacy /*, /openapi.json                → 404, naming the backend's address
+ *   any other /v1/*, /openapi.json                → 404, naming the backend's address
  *
  * Forwarding is a rewrite: method, body, cookies, Origin, query, Set-Cookie, Location and streams pass through as they
  * are. The one thing added is who the visitor is: the API sees this server's address, not the visitor's, so the site
@@ -20,7 +20,7 @@ import { errorResponse } from "./public-response";
 const VISITOR_ADDRESS = "x-accounts-visitor-address";
 const SITE_KEY = "x-accounts-site-key";
 
-/** Provider callbacks registered with Google and Apple on this site's address (Apple's is a form POST). */
+/** Provider callbacks have a stable public URL while the API route remains versioned internally. */
 const CALLBACKS = new Set(["/oauth/callback/google", "/oauth/callback/apple"]);
 
 /** The visitor's address as the host (Vercel) tells it, or null. */
@@ -44,12 +44,11 @@ export function nameVisitor(headers: Headers, visitor: Headers): Headers {
 
 /** Where an address of this site goes on the API: a path there, null for a 404, undefined when it is not the API's. */
 export function backendPath(pathname: string): string | null | undefined {
-  if (pathname === "/api") return null;
+  if (pathname === "/api/v1/oauth/callback" || pathname.startsWith("/api/v1/oauth/callback/")) return null;
   if (pathname.startsWith("/api/v1/")) return pathname.slice("/api".length);
-  if (CALLBACKS.has(pathname)) return pathname;
-  if (pathname === "/oauth" || pathname.startsWith("/oauth/")) return null;
+  if (CALLBACKS.has(pathname)) return `/v1${pathname}`;
   if (pathname.startsWith("/.well-known/") && pathname !== "/.well-known/security.txt") return pathname;
-  if (pathname === "/openapi.json") return null;
+  if (pathname === "/v1" || pathname.startsWith("/v1/") || pathname === "/openapi.json") return null;
   return undefined;
 }
 
@@ -60,7 +59,7 @@ export function forward(request: NextRequest): Response | null {
   if (path === undefined) return null;
   const backend = accountsBackendUrl();
   if (path === null) {
-    return errorResponse(404, { code: "not_found", message: "The Silicon Accounts API is not at this address.", hint: `Use ${backend}${pathname === "/openapi.json" ? pathname : "/"} instead.` });
+    return errorResponse(404, { code: "not_found", message: "The Silicon Accounts API is not at this address.", hint: `Use ${backend}${pathname === "/openapi.json" ? pathname : "/v1"} instead.` });
   }
   return NextResponse.rewrite(`${backend}${path}${search}`, { request: { headers: nameVisitor(new Headers(request.headers), request.headers) } });
 }

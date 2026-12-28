@@ -101,7 +101,7 @@ const intents: Journey = {
     const context = await newContext(browser);
     const page = await context.newPage();
     // The link mistakes answer 400 (the page shows why and offers "Back to the app").
-    results.watch(page, "intents", [/status of 400 .*\/flows\b/]);
+    results.watch(page, "intents", [/status of 400 .*\/v1\/flows\b/]);
 
     // The app's "Create an account" button: the sign-up version of the methods page.
     const href = await startAtApp(env, page, "briefcase", { intent: "signup" });

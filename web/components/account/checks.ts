@@ -13,7 +13,7 @@
  *
  *   privacy-delete    deleting the account on Delete your account (/privacy/delete) lands on Account deletion requested (/goodbye) without calling
  *                     POST /v1/session/signout (the deletion already ended every session, so it could only answer 401,
- *                     which browsers log as a failed request) or any other  call that fails
+ *                     which browsers log as a failed request) or any other /v1 call that fails
  *   silicon-tiles     every word a Silicon tile's button shows is part of its accessible name (WCAG 2.5.3, axe
  *                     label-content-name-mismatch), the name still starts "Manage <si:id>", a click anywhere on the tile
  *                     opens the Silicon, and keyboard focus on the button shows on the whole tile
@@ -140,7 +140,7 @@ async function outboxCode(base: string, email: string, after: number): Promise<s
 async function newCarbon(env: Env, label: string, viewport = { width: 1440, height: 900 }): Promise<Carbon> {
   const context = await env.browser.newContext({ viewport, locale: "en-US", timezoneId: "Asia/Kolkata" });
   await context.addInitScript({ content: env.axe });
-  // Its own forwarded address on the site's  (the stacks trust it), so the per-network limits are its own.
+  // Its own forwarded address on the site's /v1 (the stacks trust it), so the per-network limits are its own.
   const ip = `10.${byte()}.${byte()}.${byte()}`;
   await context.route(`${env.base}/api/v1/**`, route => route.continue({ headers: { ...route.request().headers(), "x-forwarded-for": ip } }));
   const page = await context.newPage();

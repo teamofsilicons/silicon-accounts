@@ -20,7 +20,7 @@ import { addOnPage, appErrorPage, backAtApp, button, detailRows, freshEmail, fre
 /** From the app's own sign-in link (with `extra` query parameters): "Continue as …", then what the server answered. */
 async function continueAs(env: Env, page: Page, app: string, extra?: Record<string, string>): Promise<{ step: string | null }> {
   await startAtApp(env, page, app, extra ? { extra } : {});
-  const answered = page.waitForResponse(response => response.request().method() === "POST" && /\/flows\/[^/]+\/continue$/.test(new URL(response.url()).pathname), { timeout: 30_000 });
+  const answered = page.waitForResponse(response => response.request().method() === "POST" && /\/v1\/flows\/[^/]+\/continue$/.test(new URL(response.url()).pathname), { timeout: 30_000 });
   await page.getByRole("button", { name: /^Continue as / }).click({ timeout: 30_000 });
   const body = (await (await answered).json().catch(() => null)) as { flow?: { step?: string } } | null;
   return { step: body?.flow?.step ?? null };

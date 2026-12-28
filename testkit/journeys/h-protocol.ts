@@ -116,7 +116,7 @@ section('embed origins (public config), SDK + discovery CORS');
     const none = /frame-ancestors[^;]*/.exec((await fetch(`${accounts.siteUrl}/embed/v1/buttons?app_id=no-such-app`)).headers.get('content-security-policy') ?? '')?.[0] ?? '';
     check(none.includes("'none'"), `unknown app embed (site): ${none}`);
     const sdk = await fetch(`${accounts.siteUrl}/sdk/v1.js`);
-    check(sdk.status === 200 && sdk.headers.get('access-control-allow-origin') === '*', `sdk.js (site) → ${sdk.status}, CORS ${sdk.headers.get('access-control-allow-origin')}`);
+    check(sdk.status === 200 && sdk.headers.get('access-control-allow-origin') === '*', `sdk/v1.js (site) → ${sdk.status}, CORS ${sdk.headers.get('access-control-allow-origin')}`);
   }
   const disc = await accounts.discovery();
   check(disc.issuer === (await accounts.publicUrl()) && String(disc.authorization_endpoint).endsWith('/authorize'), `discovery issuer ${disc.issuer}`);

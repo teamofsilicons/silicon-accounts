@@ -19,7 +19,7 @@ related:
 
 Create your app in Silicon Apps first. Then use these endpoints to set up its sign-in, look after its users, bring in the users you already have and hear about changes through webhooks.
 
-Most `/v1/apps/{app_id}/…` routes take **app or author** authentication: either the app's own credentials (`-u app_id:app_secret`) or the session of one of its authors, meaning its owner or a co-author who accepted an invite in Silicon Apps. Three routes work differently: `/public`, `/account-verification-request` and [verification history](proofs.md#get-appsapp_idproofsproof_idhistory) at `/proofs/{proof_id}/history`. Their sections say what access they need.
+Most `/v1/apps/{app_id}/…` routes take **app or author** authentication: either the app's own credentials (`-u app_id:app_secret`) or the session of one of its authors, meaning its owner or a co-author who accepted an invite in Silicon Apps. Three routes work differently: `/public`, `/account-verification-request` and [verification history](proofs.md#get-v1appsapp_idproofsproof_idhistory) at `/proofs/{proof_id}/history`. Their sections say what access they need.
 
 When the caller is wrong, we say how. Credentials for a different app get `403 app_mismatch`, an account that isn't one of the app's authors gets `403 not_app_owner`, and an unknown app gets `404 unknown_app`. A disabled app's own credentials get `403 app_disabled`, but its authors can still manage it.
 
@@ -432,12 +432,12 @@ production the URL must be https and reach a public address
 - **The secret.** Saving the URL, the same one or another, keeps the stored signing secret:
   the answer has `"secret": null`, and your receiver keeps working. A new secret is made, and
   shown once, only when none is stored: on the first PUT, or the first after
-  [`DELETE`](#delete-appsapp_idwebhook) (and not after
-  [`generate-secret`](#post-appsapp_idwebhookgenerate-secret), whose secret is kept). To
-  replace the secret, use [`rotate-secret`](#post-appsapp_idwebhookrotate-secret). A retry with
+  [`DELETE`](#delete-v1appsapp_idwebhook) (and not after
+  [`generate-secret`](#post-v1appsapp_idwebhookgenerate-secret), whose secret is kept). To
+  replace the secret, use [`rotate-secret`](#post-v1appsapp_idwebhookrotate-secret). A retry with
   the same key within 10 minutes returns the same answer. `preserve_secret` (true or false) is
   still accepted and changes nothing, since keeping the secret is what every PUT does; it is
-  deprecated. Creating the webhook with [`POST …/subscriptions`](#post-appsapp_idsubscriptions)
+  deprecated. Creating the webhook with [`POST …/subscriptions`](#post-v1appsapp_idsubscriptions)
   instead always makes a new secret.
 - **The updates.** `events` takes the update names of [Event subscriptions](#event-subscriptions).
   Leave it out to keep the updates already picked (a new webhook gets every update), send `null`
@@ -460,7 +460,7 @@ the picks. So the secret is the same whichever you use (this endpoint,
 `silicon-accounts app webhook set`, the developer platform's Webhooks tab, Silicon Apps' API,
 `silicon-apps webhook APP set`, or the publishing step on the developer platform), and the last
 save decides the URL and the updates. Moving the URL with
-[`PATCH …/subscriptions/{subscription_id}`](#patch-appsapp_idsubscriptionssubscription_id)
+[`PATCH …/subscriptions/{subscription_id}`](#patch-v1appsapp_idsubscriptionssubscription_id)
 keeps the secret too.
 
 ### `GET /v1/apps/{app_id}/webhook`
@@ -615,7 +615,7 @@ The Subscription object:
 **Idempotent** (10 minutes). `url` is required for a webhook and refused for a stream. Leave
 `updates` out to get the defaults above, or send `null` for every update. `status` defaults to
 `active`. Creating the webhook subscription always makes a new signing secret, even when one
-made with [`generate-secret`](#post-appsapp_idwebhookgenerate-secret) is stored (unlike
+made with [`generate-secret`](#post-v1appsapp_idwebhookgenerate-secret) is stored (unlike
 `PUT …/webhook`, which keeps it), and returns it once, in `secret`; a retry with the same key
 returns the same secret. Unknown fields are refused.
 

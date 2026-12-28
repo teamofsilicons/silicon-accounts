@@ -274,5 +274,5 @@ here is only the account and the policy it must follow (`src/organizations.rs`, 
 
 ### Interfaces
 
-`GET` and `PATCH /v1/interface-accounts/me`, `POST …/v1/me/id` and `POST …/v1/me/photo` do the same as the `/v1/me` routes for
+`GET` and `PATCH /v1/interface-accounts/me`, `POST …/me/id` and `POST …/me/photo` do the same as the `/v1/me` routes for
 an Interface. They accept only a token made for the account management app (core's `InterfaceGrant`).

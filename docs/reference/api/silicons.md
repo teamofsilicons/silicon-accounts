@@ -331,7 +331,7 @@ A trust names three things, and a token must match all of them:
 
 | Field | Meaning |
 |---|---|
-| `issuer` | an https OpenID Connect issuer with discovery: `https://token.actions.githubusercontent.com` (GitHub Actions), `https://gitlab.com` (GitLab.com), one of the [providers known by name](#get-federationproviders), or any other public one |
+| `issuer` | an https OpenID Connect issuer with discovery: `https://token.actions.githubusercontent.com` (GitHub Actions), `https://gitlab.com` (GitLab.com), one of the [providers known by name](#get-v1federationproviders), or any other public one |
 | `audience` | the `aud` the token must carry; our public URL, `https://accounts.teamofsilicons.com`, when you leave it out (Microsoft Entra needs its own) |
 | `conditions` | claims that must equal a value exactly, at least one and at most 10, for example `{"repository": "acme/scout", "ref": "refs/heads/main"}` |
 
@@ -413,7 +413,7 @@ The rules, each refused with 422 `validation_failed` and the field in `details.f
   `repository_owner`, `repository_owner_id` or `job_workflow_ref`, and for GitLab.com `sub`,
   `project_path`, `project_id`, `namespace_path` or `namespace_id`, because every job on the
   platform can get a token from the same issuer;
-- for every other [provider known by name](#get-federationproviders) one condition names one of
+- for every other [provider known by name](#get-v1federationproviders) one condition names one of
   its `scoping_claims`, for the same reason: every application and agent identity of a Microsoft
   Entra tenant, every client of an Okta authorization server, every Google service account and
   every role of an AWS account gets its tokens from one issuer;
@@ -641,14 +641,14 @@ through `/id`; sending a different `id` here is 422 `validation_failed`, naming 
 ### `POST /v1/me/silicons/{uuid}/id`
 
 `{"id": "si:scout-two"}` → **200** Silicon view. The same rules as
-[`POST /v1/me/id`](accounts.md#post-meid): the old id is reserved for the Silicon for 10 days
-(take it back with [`?for=`](accounts.md#get-idsavailable)), at most 5 changes per 24 hours,
+[`POST /v1/me/id`](accounts.md#post-v1meid): the old id is reserved for the Silicon for 10 days
+(take it back with [`?for=`](accounts.md#get-v1idsavailable)), at most 5 changes per 24 hours,
 `account.id_changed` to apps and `silicon.id_changed` to the Silicon.
 
 ### `POST /v1/me/silicons/{uuid}/photo`
 
 The Silicon's profile photo, uploaded by its custodian, with the same rules as
-[`POST /v1/me/photo`](accounts.md#post-mephoto). **Idempotent.** **201**
+[`POST /v1/me/photo`](accounts.md#post-v1mephoto). **Idempotent.** **201**
 `{"pfp_url", "photo", "silicon": Silicon view}`.
 
 ### Retired Silicon webhook endpoints
@@ -696,7 +696,7 @@ Cancels the pending transfer. **204.** 404 `transfer_not_found`.
 ### `GET /v1/me/silicons/{uuid}/apps`
 
 The apps the Silicon signed into, most recently used first, with the same items as
-[`GET /v1/me/apps`](accounts.md#get-meapps): `app`, `membership_id`, `status` (`active`,
+[`GET /v1/me/apps`](accounts.md#get-v1meapps): `app`, `membership_id`, `status` (`active`,
 `access_removed`, `imported`), `source`, `granted_scopes`, `first_signed_in_at`,
 `last_signed_in_at`, `access_removed_at`, `active_sessions`. Takes `?status=`, `?limit=` and
 `?cursor=`. `{uuid}` takes the si:id too.
@@ -739,7 +739,7 @@ exchanged its short-lived token), `slt_public_client` (an app's own tool exchang
 
 ### `GET` and `PUT /v1/me/silicons/{uuid}/allowed-apps`
 
-The apps the Silicon may get [short-lived tokens](#post-meshort-lived-tokens) for:
+The apps the Silicon may get [short-lived tokens](#post-v1meshort-lived-tokens) for:
 `{"silicon": {"uuid", "id"}, "allowed_apps": null | ["app_id", …]}`. `null` (the default) allows
 every app, a list allows only those, and an empty list allows none. `PUT` takes
 `{"allowed_apps": …}` and answers with the same object. The list only decides new short-lived
@@ -756,7 +756,7 @@ Errors: 422 `validation_failed` (not an app id, Silicon Accounts' own apps, more
 ### `DELETE /v1/me/silicons/{uuid}`
 
 Deletes the Silicon's account. Send `{"confirm": "si:scout"}` with its current id. **204.** The
-effects are the same as [deleting an account](accounts.md#delete-me): apps get
+effects are the same as [deleting an account](accounts.md#delete-v1me): apps get
 `account.deleted`, the id is reserved for 10 days, and sign-ins and User verification proofs end.
 Pending full account notifications are cancelled after deletion; a bound anonymous request session can receive only a minimal request hint. Errors: 422
 `confirmation_required` / `confirmation_mismatch`.

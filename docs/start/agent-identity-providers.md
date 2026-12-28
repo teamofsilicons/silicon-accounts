@@ -102,7 +102,7 @@ API_OBJECT_ID=5d4c3b2a-9999-4888-8777-666655554444
 az ad app update --id "$API_CLIENT_ID" --identifier-uris "api://$API_CLIENT_ID"
 
 az rest --method PATCH \
-  --uri "https://graph.microsoft.com.0/applications/$API_OBJECT_ID" \
+  --uri "https://graph.microsoft.com/v1.0/applications/$API_OBJECT_ID" \
   --headers 'Content-Type=application/json' \
   --body '{"api":{"requestedAccessTokenVersion":2}}'
 
@@ -278,7 +278,7 @@ authorization server, or an org on its own domain, pass the whole issuer:
 ### 3. Get a token and sign in
 
 ```sh
-export OKTA_TOKEN=$(curl -s -X POST https://acme.okta.com/oauth2/default/token \
+export OKTA_TOKEN=$(curl -s -X POST https://acme.okta.com/oauth2/default/v1/token \
   -u "$OKTA_CLIENT_ID:$OKTA_CLIENT_SECRET" \
   -d grant_type=client_credentials -d scope=silicon.signin | jq -r .access_token)
 
@@ -329,7 +329,7 @@ metadata server gives the token:
 
 ```sh
 export GOOGLE_TOKEN=$(curl -s -H 'Metadata-Flavor: Google' \
-  "http://metadata.google.internal/computeMetadata/instance/service-accounts/default/identity?audience=https://accounts.teamofsilicons.com")
+  "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity?audience=https://accounts.teamofsilicons.com")
 
 silicon-accounts login --silicon si:scout --federated env:GOOGLE_TOKEN
 ```

@@ -112,7 +112,7 @@ export const journeys: Journey[] = [
       const hugeDirect = await postExpectContinue(`${env.api}/v1/apps/legacy-crm/imports?dry_run=true`, hugeHeaders, huge);
       const directError = errorOf(hugeDirect.text);
       results.check("a 51 MB body straight to the API: 413 payload_too_large from the headers alone (the body is never sent)", hugeDirect.status === 413 && directError?.code === "payload_too_large" && !hugeDirect.sent && /50 MB/.test(directError.message ?? ""), `${hugeDirect.status} sent=${hugeDirect.sent} ${hugeDirect.text.slice(0, 240)}`);
-      // Through the public origin (the account site's /api rewrite, as apps and the CLI call it): three tries, since
+      // Through the public origin (the account site's /v1 rewrite, as apps and the CLI call it): three tries, since
       // what comes back can depend on how far the upload got when the API answered.
       const viaSite: string[] = [];
       for (let attempt = 0; attempt < 3; attempt++) {
@@ -120,7 +120,7 @@ export const journeys: Journey[] = [
         const siteError = errorOf(hugeSite.text);
         viaSite.push(siteError?.code === "payload_too_large" && hugeSite.status === 413 ? "413 payload_too_large" : `${hugeSite.status} ${hugeSite.text.replace(/\s+/g, " ").slice(0, 80)}`);
       }
-      results.check("a 51 MB body through the account site's /api gets the API's own 413 payload_too_large (3 of 3 tries)", viaSite.every(answer => answer === "413 payload_too_large"), viaSite.join(" | "));
+      results.check("a 51 MB body through the account site's /v1 gets the API's own 413 payload_too_large (3 of 3 tries)", viaSite.every(answer => answer === "413 payload_too_large"), viaSite.join(" | "));
 
       // Without Expect: 100-continue, the way fetch, browsers, proxies and the CLI upload: the whole body is on its way
       // when the API refuses it from the headers, and the client must still read the 413 (not a reset connection).
@@ -132,7 +132,7 @@ export const journeys: Journey[] = [
         plainSite.push(await postPlain(`${env.site}/api/v1/apps/legacy-crm/imports?dry_run=true`, hugeHeaders, huge));
       }
       results.check("a 51 MB body sent whole (no Expect) straight to the API: 413 payload_too_large every time (3 of 3), never a reset", plainDirect.every(tooLarge), plainDirect.map(describeRaw).join(" | "));
-      results.check("…and through the account site's /api: the API's own 413 every time (3 of 3), never the proxy's 500", plainSite.every(tooLarge), plainSite.map(describeRaw).join(" | "));
+      results.check("…and through the account site's /v1: the API's own 413 every time (3 of 3), never the proxy's 500", plainSite.every(tooLarge), plainSite.map(describeRaw).join(" | "));
       for (const [i, answer] of plainSite.entries()) results.metric(`51 MB refused through the site, no Expect (try ${i + 1})`, answer.ms, "ms");
       // Chunked: no Content-Length, so only the body stream itself can be found too large.
       const chunkedHeaders = { authorization: basicAuth(crm), "content-type": "text/csv", "x-forwarded-for": ctx.ip };

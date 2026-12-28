@@ -3,7 +3,7 @@
   "info": {
     "title": "Silicon Accounts API",
     "version": "0.3.0",
-    "description": "Silicon Accounts gives every Carbon (a person) and every Silicon (an agent) one account. Apps use it to sign them in, to prove who is acting for whom (App verification and User verification proofs), and to hear about changes through webhooks or an event stream.\n\n**Start here.** `GET /v1/capabilities` says what this server supports (send `?require=sse,subscriptions` to check a list at once); `GET /v1/meta` says which deployment answered.\n\n**Versions.** Every response carries `Accounts-Version`, the API version that served it (today `2026-10-01`). Send the same header to pin a version; an unknown one is 400 `unsupported_version`.\n\n**Request ids.** Every response carries `X-Request-Id`. Send your own (1 to 128 characters of `A-Z a-z 0-9 - _ . :`) or let the server make one, and quote it when you report a problem.\n\n**Errors.** One shape everywhere: `{\"error\": {\"code\", \"message\", \"hint\", \"details\"}}`. Branch on `code`, never on the message. The three OAuth endpoints (`/v1/oauth/token`, `/v1/oauth/revoke`, `/v1/oauth/introspect`) answer RFC 6749 bodies instead: `{\"error\", \"error_description\"}`.\n\n**Limits.** Over a rate limit the answer is 429 `rate_limited`; too many wrong codes or STKs lock with 423. Both carry `Retry-After` (seconds) and `details.retry_after_seconds`: wait that long.\n\n**Lists** are `{\"items\": [...], \"next_cursor\": \"...\" | null}`; pass `next_cursor` back as `cursor`. **Writes** that take an `Idempotency-Key` replay their first answer on a retry, with `Idempotent-Replayed: true`.\n\nTimestamps are RFC 3339 in UTC with milliseconds. Every API response is `Cache-Control: no-store` unless an operation says otherwise.",
+    "description": "Silicon Accounts gives every Carbon (a person) and every Silicon (an agent) one account. Apps use it to sign them in, to prove who is acting for whom (App verification and User verification proofs), and to hear about changes through webhooks or an event stream.\n\n**Start here.** `GET /v1/capabilities` says what this server supports (send `?require=sse,subscriptions` to check a list at once); `GET /v1/meta` says which deployment answered.\n\n**Versions.** Every response carries `Accounts-Version`, the API version that served it (today `2026-10-01`). Send the same header to pin a version; an unknown one is 400 `unsupported_version`.\n\n**Request ids.** Every response carries `X-Request-Id`. Send your own (1 to 128 characters of `A-Z a-z 0-9 - _ . :`) or let the server make one, and quote it when you report a problem.\n\n**Errors.** One shape everywhere: `{\"error\": {\"code\", \"message\", \"hint\", \"details\"}}`. Branch on `code`, never on the message. The three OAuth endpoints (`/v1/oauth/token`, `/v1/oauth/revoke`, `/v1/oauth/introspect`) answer RFC 6749 bodies instead: `{\"error\", \"error_description\"}`.\n\n**Limits.** Over a rate limit the answer is 429 `rate_limited`; too many wrong codes or STKs lock with 423. Both carry `Retry-After` (seconds) and `details.retry_after_seconds`: wait that long.\n\n**Lists** are `{\"items\": [...], \"next_cursor\": \"...\" | null}`; pass `next_cursor` back as `cursor`. **Writes** that take an `Idempotency-Key` replay their first answer on a retry, with `Idempotent-Replayed: true`.\n\nTimestamps are RFC 3339 in UTC with milliseconds. Every `/v1` response is `Cache-Control: no-store` unless an operation says otherwise.",
     "contact": {
       "name": "Team of Silicons",
       "url": "https://teamofsilicons.com"
@@ -78,51 +78,12 @@
     }
   ],
   "paths": {
-    "/health": {
-      "get": {
-        "tags": [
-          "Service"
-        ],
-        "operationId": "health",
-        "summary": "Process health snapshot",
-        "description": "A dependency-free process snapshot for load balancers and operators.",
-        "security": [],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/AccountsVersionHeader"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The process is healthy.",
-            "headers": {
-              "X-Request-Id": {
-                "$ref": "#/components/headers/RequestId"
-              },
-              "Accounts-Version": {
-                "$ref": "#/components/headers/AccountsVersion"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          }
-        }
-      }
-    },
-    "/v1/openapi.json": {
+    "/openapi.json": {
       "get": {
         "tags": [
           "Discovery"
         ],
-        "operationId": "getVersionedOpenApiDocument",
+        "operationId": "getOpenApiDocument",
         "summary": "This OpenAPI document",
         "description": "The OpenAPI 3.1 description of the whole API, served verbatim. Cacheable for 5 minutes.",
         "security": [],
@@ -168,12 +129,12 @@
         }
       }
     },
-    "/openapi.json": {
+    "/v1/openapi.json": {
       "get": {
         "tags": [
           "Discovery"
         ],
-        "operationId": "getOpenApiDocument",
+        "operationId": "getOpenApiDocumentV1",
         "summary": "This OpenAPI document",
         "description": "The OpenAPI 3.1 description of the whole API, served verbatim. Cacheable for 5 minutes.",
         "security": [],
@@ -4461,7 +4422,7 @@
         }
       }
     },
-    "/oauth/callback/{provider}": {
+    "/v1/oauth/callback/{provider}": {
       "get": {
         "tags": [
           "Sign-in"
@@ -4656,7 +4617,7 @@
         ],
         "operationId": "providerCallbackPost",
         "summary": "Apple's form_post returns here",
-        "description": "Apple's `form_post` is a cross-site POST without cookies, so it is answered 303 to `GET /oauth/callback/apple?ticket=...`, a same-site request that carries the binding cookie.",
+        "description": "Apple's `form_post` is a cross-site POST without cookies, so it is answered 303 to the account site's `GET /oauth/callback/apple?ticket=...` (forwarded here as `/v1/oauth/callback/apple`), a same-site request that carries the binding cookie.",
         "security": [
           {
             "flowCookie": []
@@ -4699,7 +4660,7 @@
         },
         "responses": {
           "303": {
-            "description": "To `GET /oauth/callback/{provider}?ticket=...`.",
+            "description": "To `GET /v1/oauth/callback/{provider}?ticket=...`.",
             "headers": {
               "X-Request-Id": {
                 "$ref": "#/components/headers/RequestId"

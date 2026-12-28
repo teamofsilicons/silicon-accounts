@@ -18,7 +18,6 @@ use axum::response::Response;
 use tracing::Instrument as _;
 
 use crate::paths;
-use crate::routes::health;
 
 /// The route label: the matched template, or what kind of unmatched request it was.
 fn route_label(matched: Option<&MatchedPath>, path: &str) -> String {
@@ -43,9 +42,6 @@ pub async fn observe(req: Request, next: Next) -> Response {
     let quiet = paths::is_health_path(&path);
     let span = tracing::info_span!("request", %method, route = %route, request_id = %request_id);
     let response = next.run(req).instrument(span).await;
-    if path != "/health" && path != "/healthz" && path != "/readyz" {
-        health::record(&format!("{method} {route}"));
-    }
     let status = response.status().as_u16();
     let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
     if quiet {

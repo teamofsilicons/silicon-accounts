@@ -17,7 +17,7 @@ let flow = await codeStep(browser, b.flow, { email });
 check(flow.step === 'signup' && flow.signup?.email === email && flow.signup?.finishing_import === false, `signup step prefilled (${flow.signup?.id}, ${flow.signup?.display_name})`, flow.signup);
 // The sign-up page uploads the chosen photo before the account exists; it becomes the prefill.
 const photo = await browser.signupPhoto(flow.id, pngBytes(96, 96));
-check(/\\/photos\/[0-9a-f-]{36}$/.test(photo.pfp_url) && photo.photo.width === 96, `sign-up photo uploaded: ${photo.pfp_url}`, photo);
+check(/\/v1\/photos\/[0-9a-f-]{36}$/.test(photo.pfp_url) && photo.photo.width === 96, `sign-up photo uploaded: ${photo.pfp_url}`, photo);
 flow = await browser.flow(flow.id);
 check(flow.signup?.pfp_url === photo.pfp_url, 'the uploaded photo is the sign-up prefill', flow.signup);
 const served = await fetch(await accounts.toServerUrl(photo.pfp_url));

@@ -768,7 +768,7 @@ async fn hosted_google_and_apple_handoff_keep_the_interface_identity_and_pkce_fl
             let callback = browser
                 .call(
                     &ctx,
-                    Req::get(&format!("/oauth/callback/google?{qs}"))
+                    Req::get(&format!("/v1/oauth/callback/google?{qs}"))
                         .header("accept", "text/html"),
                 )
                 .await;
@@ -777,7 +777,7 @@ async fn hosted_google_and_apple_handoff_keep_the_interface_identity_and_pkce_fl
             let posted = ctx
                 .call(
                     router(),
-                    Req::post("/oauth/callback/apple")
+                    Req::post("/v1/oauth/callback/apple")
                         .header("origin", &mock.base)
                         .header("accept", "text/html")
                         .form(&[("code", &provider_code), ("state", &provider_state)]),
@@ -1213,7 +1213,7 @@ async fn interface_managed_providers_respect_domain_and_signup_restrictions() {
                 browser
                     .call(
                         &ctx,
-                        Req::get(&format!("/oauth/callback/google?{qs}"))
+                        Req::get(&format!("/v1/oauth/callback/google?{qs}"))
                             .header("accept", "text/html")
                     )
                     .await
@@ -1224,7 +1224,7 @@ async fn interface_managed_providers_respect_domain_and_signup_restrictions() {
             let posted = ctx
                 .call(
                     router(),
-                    Req::post("/oauth/callback/apple")
+                    Req::post("/v1/oauth/callback/apple")
                         .header("origin", &mock.base)
                         .header("accept", "text/html")
                         .form(&[("code", &provider_code), ("state", &provider_state)]),

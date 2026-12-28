@@ -285,7 +285,7 @@ async fn google_and_apple_work_against_the_testkit_mock() {
     let r = ctx
         .call(
             router(),
-            Req::post("/oauth/callback/apple")
+            Req::post("/v1/oauth/callback/apple")
                 .form(&pairs)
                 .header("origin", &kit.oidc),
         )

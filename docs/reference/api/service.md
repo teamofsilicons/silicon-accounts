@@ -202,7 +202,7 @@ Its names are its own (`streaming`, `target:linux-x86_64`, …) and must match e
 `require` is ignored, and its 422 `capabilities_missing` lists `details.missing` as objects with a
 reason each. See [the Apps HTTP API](/docs/apps/reference/api#discovery-versions-and-limits).
 
-## `GET /openapi.json` and `GET /openapi.json`
+## `GET /openapi.json` and `GET /v1/openapi.json`
 
 The OpenAPI 3.1 document of every endpoint: methods, paths, authentication
 (`bearerAuth`, `appBasic`, `requestToken` and the others), parameters, bodies, responses and the
@@ -256,12 +256,12 @@ On the API address, any unknown path gets:
   "error": {
     "code": "route_not_found",
     "message": "There is no endpoint GET /v1/nope in Silicon Accounts.",
-    "hint": "Check the method and the path: the API lives at the backend root and /.well-known (it also answers /healthz and /readyz). GET /v1/meta describes this server; the API reference is at https://developers.teamofsilicons.com/docs/accounts."
+    "hint": "Check the method and the path: the API lives under /v1 and /.well-known (it also answers /healthz and /readyz). GET /v1/meta describes this server; the API reference is at https://developers.teamofsilicons.com/docs/accounts."
   }
 }
 ```
 
-On the pages address, `/*` and `/openapi.json` answer 404 with a hint that names the API
+On the pages address, `/v1/*` and `/openapi.json` answer 404 with a hint that names the API
 address, and any other unknown path gets the account site's HTML 404 page.
 
 A known path with the wrong method is 405 `method_not_allowed`, with an `Allow` header listing

@@ -2,7 +2,7 @@
  * Helpers of the proofs-perf suite (User verification and App verification proofs end to end, their failure modes, and their latency).
  *
  * Kept in the suite (README: "keep it in the suite (_helpers.ts) and say so"): a Carbon signed into a fake app without
- * a browser (the v2 hosted flow driven through the site's /api: email code, sign-up, the app's details pages — a missing
+ * a browser (the v2 hosted flow driven through the site's /v1: email code, sign-up, the app's details pages — a missing
  * required email or phone added there with a code, optional details shared only when asked — and the review page; the
  * fake app exchanging the code itself, so the fake app server holds the account's tokens exactly as after a browser
  * sign-in), a sign-in to the first-party `developer` app with PKCE (a developer-platform token, aud=developer), calls
@@ -199,7 +199,7 @@ export const short = (value: unknown, max = 300) => {
 /* ------------------------------------------------------------------------------------------------------------------ */
 
 /**
- * Calls the site's /api as a browser would: its own cookie jar (sa_flow, sa_signup, sa_session), an Origin header (the
+ * Calls the site's /v1 as a browser would: its own cookie jar (sa_flow, sa_signup, sa_session), an Origin header (the
  * CSRF guard of cookie-authenticated mutations) and its own forwarded address (per-network limits of its own).
  */
 export class SiteSession {
@@ -302,7 +302,7 @@ async function flowStep(session: SiteSession, path: string, body: unknown, what:
 
 /**
  * Signs a Carbon into a fake app through the v2 hosted flow without a browser: the fake app starts the sign-in (its
- * state, PKCE pair and session cookie), the flow runs through the site's /api — an email code (or "Continue as" for a
+ * state, PKCE pair and session cookie), the flow runs through the site's /v1 — an email code (or "Continue as" for a
  * session already signed in), sign-up with the prefill, then the app's details pages: a required email or phone the
  * account lacks is added there with a code (dm requires a phone), the optional details in `share` are ticked (none by
  * default: optional details stay unticked), and a review page is approved — and the fake app's callback exchanges the

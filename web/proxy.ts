@@ -229,13 +229,13 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     // The API's paths, whatever headers the request has (lib/server/backend.ts). security.txt is this site's own file.
-    "/api/v1/:path*", "/oauth/:path*", "/openapi.json", "/.well-known/((?!security\\.txt$).*)",
+    "/api/v1/:path*", "/v1/:path*", "/oauth/callback/:path*", "/openapi.json", "/.well-known/((?!security\\.txt$).*)",
     // Documentation must redirect even for prefetch/RSC requests and generated static Markdown files.
     "/docs/:path*", "/docs.md",
     {
       // Every page: not the API's paths (above), Next's static assets, the SDK, public files or the agent files (route
       // handlers with their own headers).
-      source: "/((?!api/|v1/|v1$|\\.well-known/|openapi\\.json|_next/static|_next/image|sdk/|fonts/|favicon\\.ico|icon\\.svg|icon-\\d+\\.png|icon-maskable-\\d+\\.png|apple-touch-icon\\.png|og\\.png|robots\\.txt|sitemap\\.xml|llms\\.txt|llms-full\\.txt|manifest\\.webmanifest).*)",
+      source: "/((?!api/v1/|v1/|v1$|\\.well-known/|openapi\\.json|_next/static|_next/image|sdk/|fonts/|favicon\\.ico|icon\\.svg|icon-\\d+\\.png|icon-maskable-\\d+\\.png|apple-touch-icon\\.png|og\\.png|robots\\.txt|sitemap\\.xml|llms\\.txt|llms-full\\.txt|manifest\\.webmanifest).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },

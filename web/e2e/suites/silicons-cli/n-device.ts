@@ -35,7 +35,7 @@ export const journey: Journey = {
     const context = await carbonContext(browser, carbon);
     const page = await context.newPage();
     // The unknown code at the end answers 404 on purpose (the browser logs that as a console error).
-    results.watch(page, "scli-device", [/status of 404 .*\/device\/ZZZZ-ZZZZ/]);
+    results.watch(page, "scli-device", [/status of 404 .*\/v1\/device\/ZZZZ-ZZZZ/]);
 
     // 1. Approve on the site.
     const home = freshDir();

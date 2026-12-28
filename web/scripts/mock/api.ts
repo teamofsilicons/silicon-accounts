@@ -1,7 +1,7 @@
 /**
  * A Playwright-side mock of the Silicon Accounts API for screenshots and page work without the Rust server.
  * `mockApi(page, options)` answers the API's paths inside the browser from the fixtures, wherever they are called: on
- * the site (/api/v1/*, /.well-known/*) and on the backend's own address (/*, for the SDK). Routes name the API's
+ * the site (/api/v1/*, /.well-known/*) and on the backend's own address (/v1/*, for the SDK). Routes name the API's
  * paths (/v1/me); add or override them per screen with `routes`. Unknown routes answer 404 with an API error body, like
  * the server.
  *
@@ -117,7 +117,7 @@ export async function mockApi(page: Page, options: MockOptions = {}): Promise<vo
   const handle = async (route: Route) => {
     const request = route.request();
     const url = new URL(request.url());
-    const path = url.pathname.replace(/^\/api(?=\/)/, "");
+    const path = url.pathname.replace(/^\/api(?=\/v1\/)/, "");
     let body: unknown = null;
     try {
       body = request.postDataJSON();

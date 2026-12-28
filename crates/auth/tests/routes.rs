@@ -32,7 +32,7 @@ async fn routes_merge_with_the_oauth_crate() {
     let r = ctx
         .call(
             app(),
-            Req::get("/oauth/callback/google?state=x").header("accept", "application/json"),
+            Req::get("/v1/oauth/callback/google?state=x").header("accept", "application/json"),
         )
         .await;
     assert_eq!(r.status, 400);

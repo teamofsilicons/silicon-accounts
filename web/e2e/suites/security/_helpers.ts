@@ -346,7 +346,7 @@ export interface FlowView {
   app: { app_id: string; name?: string };
 }
 
-/** Where a client talks to Silicon Accounts: `url` + `/…` receives the requests, `origin` is the public origin (Origin header). */
+/** Where a client talks to Silicon Accounts: `url` + `/v1/…` receives the requests, `origin` is the public origin (Origin header). */
 export interface Target {
   env: Env;
   url: string;

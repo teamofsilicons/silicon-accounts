@@ -13,7 +13,7 @@ backend.accounts.teamofsilicons.com {
 			redir {uri} 308
 		}
 	}
-	@apiTrailing path_regexp apiTrailing ^(/\.well-known(?:/.*)?)/$
+	@apiTrailing path_regexp apiTrailing ^(/(?:v1|\.well-known)(?:/.*)?)/$
 	handle @apiTrailing {
 		route {
 			uri strip_suffix /
@@ -47,7 +47,7 @@ backend.accounts.teamofsilicons.com {
 }
 
 accounts.teamofsilicons.com {
-	# Repeated or trailing slashes are redirected, as the hosted site does.
+	# Repeated or trailing slashes are redirected, as the Next.js site in front of the API did.
 	@doubled expression `{http.request.uri.path}.contains("//")`
 	handle @doubled {
 		route {
@@ -55,7 +55,7 @@ accounts.teamofsilicons.com {
 			redir {uri} 308
 		}
 	}
-	@apiTrailing path_regexp apiTrailing ^(/api(?:/.*)?|/\.well-known(?:/.*)?)/$
+	@apiTrailing path_regexp apiTrailing ^(/(?:v1|oauth/callback|\.well-known)(?:/.*)?)/$
 	handle @apiTrailing {
 		route {
 			uri strip_suffix /
@@ -81,14 +81,37 @@ accounts.teamofsilicons.com {
 			flush_interval -1
 		}
 	}
-	# The hosted pages call /api/*. Strip that site-local prefix before forwarding root API paths.
-	@api path /api /api/* /.well-known/*
+	# The API. Sign-in, tokens and every product's calls never leave this server.
+	@old_provider_callbacks path /v1/oauth/callback /v1/oauth/callback/* /api/v1/oauth/callback /api/v1/oauth/callback/*
+	handle @old_provider_callbacks {
+		respond 404
+	}
+	@api {
+		path /v1 /v1/* /.well-known/*
+		not path /.well-known/security.txt
+	}
 	handle @api {
 		encode {
 			gzip
 			minimum_length 1024
 		}
+		reverse_proxy 127.0.0.1:8589 {
+			header_up X-Forwarded-For {remote_host}
+		}
+	}
+	# The new pages call /api/v1/*. Those calls are answered here: through Vercel they would arrive without the sign-in
+	# cookies' values (see below), and every visitor would share this host's address.
+	@page_calls path /api/v1/*
+	handle @page_calls {
 		uri strip_prefix /api
+		reverse_proxy 127.0.0.1:8589 {
+			header_up X-Forwarded-For {remote_host}
+		}
+	}
+	# Provider callbacks have an unversioned public address. Forward them to the versioned API route.
+	@provider_callbacks path /oauth/callback/*
+	handle @provider_callbacks {
+		rewrite * /v1{uri}
 		reverse_proxy 127.0.0.1:8589 {
 			header_up X-Forwarded-For {remote_host}
 		}

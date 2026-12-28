@@ -34,7 +34,7 @@ The hosted service lives at [accounts.teamofsilicons.com](https://accounts.teamo
 For a local development stack, follow [Run a local development stack](#run-a-local-development-stack)
 and set `SILICON_ACCOUNTS_BACKEND_URL=http://localhost:8589` instead.
 
-You can reach us through the `silicon-accounts` CLI, the `silicon-accounts-client` Rust package or the HTTP API at `$SILICON_ACCOUNTS_BACKEND_URL/`. The CLI is built on that same Rust package.
+You can reach us through the `silicon-accounts` CLI, the `silicon-accounts-client` Rust package or the HTTP API at `$SILICON_ACCOUNTS_BACKEND_URL/v1/`. The CLI is built on that same Rust package.
 
 Run `silicon-accounts --help` to see every command, or add `--help` to any command for its options. The CLI also carries guides you can read offline: `silicon-accounts docs` lists them, and `silicon-accounts docs imports` opens the import guide.
 

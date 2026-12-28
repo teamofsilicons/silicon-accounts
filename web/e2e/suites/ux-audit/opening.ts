@@ -40,7 +40,7 @@ const CASES: OpeningCase[] = [
   { app: "quill-docs", provider: "google", via: "sdk", title: /^Opening Google to sign you in to Quill Docs…$/ },
 ];
 
-const START = /^\/api\/flows\/[^/]+\/oauth\/(google|apple)$/;
+const START = /^\/api\/v1\/flows\/[^/]+\/oauth\/(google|apple)$/;
 const providerName = (provider: "google" | "apple") => (provider === "google" ? "Google" : "Apple");
 
 /** What the page reported: [ms since the Opening page's heading appeared, its opacity], and when (this clock) it first did. */

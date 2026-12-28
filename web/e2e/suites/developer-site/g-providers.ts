@@ -35,7 +35,7 @@ async function oidcLog(ctx: Ctx, provider: "google" | "apple", clientId: string)
 async function providerSignIn(ctx: Ctx, provider: "google" | "apple", label: string): Promise<{ page: Page; providerText: string; account: Record<string, unknown> | null; close: () => Promise<void> }> {
   const context = await newContext(ctx.browser);
   const page = await context.newPage();
-  ctx.results.watch(page, label, [/status of 4\d\d .* @ .*\/flows\//, /status of 502/]);
+  ctx.results.watch(page, label, [/status of 4\d\d .* @ .*\/v1\/flows\//, /status of 502/]);
   await startAtApp(ctx.env, page, APP, { method: provider });
   await waitForOpening(ctx.env, page, provider);
   await page.waitForURL(url => url.href.startsWith(ctx.env.oidc), { timeout: 30_000 });

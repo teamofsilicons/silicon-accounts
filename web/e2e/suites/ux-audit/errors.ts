@@ -22,11 +22,11 @@ import { VARIANTS, auditContext, auditVariants, collectConsole, findingsFor, fre
 
 const FLOW_PATH = /\/authorize\/flow\/([^/?#]+)/;
 /** The refusals this journey provokes on purpose; the browser logs each 4xx answer as a console error of its own. */
-const PROVOKED = [/status of 4\d\d .*\/flows\b/];
+const PROVOKED = [/status of 4\d\d .*\/v1\/flows\b/];
 /** "1" with a plural noun ("1 more tries", "1 errors"): a count that does not agree with its word. */
 const ONE_PLURAL = /\b1 (?:more |wrong |new )?(?:tries|attempts|codes|errors|rows|seconds|minutes|hours|days)\b/gi;
 /** Words written for API clients or developers, which never belong in what a Carbon reads. */
-const API_WORDS = /\b(POST|GET|PATCH)\s+\/|\/|FlowView|flow_id|signup_session|otp_challenge|_[a-z]+_[a-z]+\b|\bnull\b|undefined|\[object/;
+const API_WORDS = /\b(POST|GET|PATCH)\s+\/|\/v1\/|FlowView|flow_id|signup_session|otp_challenge|_[a-z]+_[a-z]+\b|\bnull\b|undefined|\[object/;
 
 /** Opens briefcase's hosted sign-in in `page`; returns the flow id once the email field is on screen. */
 async function openFlow(ctx: Ctx, page: Page): Promise<string> {

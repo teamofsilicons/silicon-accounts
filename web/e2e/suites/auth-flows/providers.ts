@@ -283,7 +283,7 @@ const apple: Journey = {
     results.check("Apple answers with a form_post carrying code, state and the first-time user JSON", first.kind === "form_post" && !!first.fields.code && !!first.fields.state && /"firstName":"Ada"/.test(first.fields.user ?? ""), first.kind === "form_post" ? Object.keys(first.fields).join(",") : first.kind);
     if (first.kind === "form_post") {
       const posted = await b.call("POST", first.action, { form: first.fields, origin: env.oidc, cookies: false, headers: { accept: "text/html" } });
-      results.check("the cookie-less cross-site POST → 303 to a same-site GET with a one-time ticket", posted.status === 303 && /\/oauth\/callback\/apple\?ticket=/.test(posted.location ?? ""), `${posted.status} ${posted.location}`);
+      results.check("the cookie-less cross-site POST → 303 to a same-site GET with a one-time ticket", posted.status === 303 && /\/v1\/oauth\/callback\/apple\?ticket=/.test(posted.location ?? ""), `${posted.status} ${posted.location}`);
       const again = await b.call("POST", first.action, { form: first.fields, origin: env.oidc, cookies: false, headers: { accept: "application/json" } });
       results.check("the same form_post again → 400 invalid_state (already received)", again.status === 400 && errorCode(again) === "invalid_state", brief(again));
       const stranger = new Browserish(env, ctx.ip);

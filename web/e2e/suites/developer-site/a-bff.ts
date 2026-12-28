@@ -37,7 +37,7 @@ export const journey: Journey = {
     const browserTokenCalls: string[] = [];
     let callback: { url: string; status: number } | null = null;
     page.on("request", request => {
-      if (/\/oauth\/(token|revoke)/.test(request.url())) browserTokenCalls.push(`${request.method()} ${request.url()}`);
+      if (/\/v1\/oauth\/(token|revoke)/.test(request.url())) browserTokenCalls.push(`${request.method()} ${request.url()}`);
     });
     page.on("response", (response: Response) => {
       const url = response.url();
