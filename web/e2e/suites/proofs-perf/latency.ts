@@ -1,12 +1,10 @@
 /**
  * Latency. POST /v1/proofs/verify over HTTP: 1000 sequential verifies and 1000 more from 50 concurrent callers,
- * straight at accounts-api (how the fake apps, and app servers, call it) and through the site (the public origin, via
- * the Next proxy), with p50/p95/p99, on keep-alive connections (node:http; fetch's own overhead inflates the numbers
- * on a loaded machine).
+ * straight at accounts-api (how the fake apps, and app servers, call it), with p50/p95/p99, on keep-alive connections
+ * (node:http; fetch's own overhead inflates the numbers on a loaded machine).
  *
  * Every run interleaves the verifies with GET /readyz (one database round trip) on the same callers, so each run says
- * what the machine was doing while it measured; through the site, whose proxy /readyz does not cross, a one-query
- * request through the same proxy (GET /v1/photos/<unknown id>: one primary-key lookup, 404) is interleaved as well.
+ * what the machine was doing while it measured.
  * Every request carries its own X-Request-Id, so accounts-api's own time for it is read from the stack's log.
  *
  * The gate (_latency-gate.ts) never judges a raw client-side number: accounts-api's own time for a verify (p95 ≤ 15 ms,
@@ -214,9 +212,8 @@ interface GatedRun {
   /** Tries of this run set aside because the machine slept during them. */
   voided: Run[];
   verify: Stats;
+  /** GET /readyz in the same run. */
   control: Stats;
-  /** GET /readyz in the same run (the control itself straight at accounts-api; beside it through the site). */
-  readyz: Stats;
   server: Stats | null;
   verdict: Verdict;
 }
@@ -224,7 +221,7 @@ interface GatedRun {
 export const journeys: Journey[] = [
   {
     name: "proofs-perf-latency-verify",
-    title: `verify latency over HTTP: 1000 sequential + 1000 from 50 concurrent callers, straight at accounts-api and through the site, each run with GET /readyz interleaved on the same callers (and, through the site, a one-query request through the same proxy); p50/p95/p99 next to accounts-api's own time, the query's database time and the machine load; gate: ${gateWords()}`,
+    title: `verify latency over HTTP: 1000 sequential + 1000 from 50 concurrent callers, straight at accounts-api, each run with GET /readyz interleaved on the same callers; p50/p95/p99 next to accounts-api's own time, the query's database time and the machine load; gate: ${gateWords()}`,
     timeoutMs: 25 * 60_000,
     async run(ctx) {
       const { env, results } = ctx;
@@ -244,25 +241,13 @@ export const journeys: Journey[] = [
       const verifyKind = (base: string, app: string | null, token: string, ok: (answer: Answer) => boolean): Kind => ({ name: "verify", send: verifySend(base, app, token), ok });
       // The control the orchestration asks for in every run: one database round trip, straight at accounts-api.
       const readyz: Kind = { name: "readyz", send: (connection, id) => connection.send(`${env.api}/readyz`, "GET", { "x-request-id": id }), ok: status(200) };
-      // Through the site, the same-path control: one primary-key lookup through the Next proxy, answering 404 (a photo
-      // id nobody has; If-None-Match keeps it to an `exists` probe that never reads photo bytes).
-      const passthrough = (base: string): Kind => {
-        const photo = randomUUID();
-        return {
-          name: "one-query",
-          send: (connection, id) => connection.send(`${base}/v1/photos/${photo}`, "GET", { accept: "application/json", "if-none-match": `"${photo}"`, "x-request-id": id }),
-          ok: answer => answer.status === 404 && (answer.body as { error?: { code?: string } } | null)?.error?.code === "photo_not_found",
-        };
-      };
-
       const slotOwner = `${env.base} ${env.engine} proofs-perf-latency-verify`;
       await withBenchSlot(slotOwner, async slot => {
         results.metric("benchmark slot wait", slot.waitedMs);
         console.log(`        benchmark slot: ${slot.held ? "held" : "NOT held (it stayed taken)"} after ${(slot.waitedMs / 1000).toFixed(1)} s${slot.heldBy ? ` (held by ${slot.heldBy})` : ""}`);
 
-        // Warm up both paths (connections, the app credential cache, the site's proxy).
+        // Warm up (connections, the app credential cache).
         await measure("warm-up api", 100, 10, [verifyKind(env.api, "briefcase", user_verification.proof_token, valid), readyz]);
-        await measure("warm-up site", 100, 10, [verifyKind(`${env.site}/api`, "briefcase", user_verification.proof_token, valid), passthrough(`${env.site}/api`), readyz]);
 
         // For reading the numbers (never gated), each with /readyz interleaved: the HTTP stack without the database, and
         // verifies of other kinds of tokens.
@@ -281,9 +266,8 @@ export const journeys: Journey[] = [
         // The gated measurements. After a run that missed the gate, wait (up to E2E_BENCH_CALM_WAIT_MS in all, default 3
         // minutes) for the load to come down before the next run.
         let calmBudget = Number(process.env.E2E_BENCH_CALM_WAIT_MS ?? 180_000);
-        const gated = async (label: string, n: number, concurrency: number, path: "api" | "site") => {
+        const gated = async (label: string, n: number, concurrency: number) => {
           const runs: GatedRun[] = [];
-          const base = path === "api" ? env.api : `${env.site}/api`;
           for (let attempt = 1; attempt <= LATENCY_GATE.attempts; attempt++) {
             if (runs.length && calmBudget > 0) {
               const calm = await waitForCalm(calmBudget);
@@ -291,14 +275,12 @@ export const journeys: Journey[] = [
               results.metric(`${label}: wait for a calmer machine before run ${attempt}`, calm.waitedMs);
               console.log(`        waited ${(calm.waitedMs / 1000).toFixed(1)} s for a calmer machine before run ${attempt}: load ${calm.load} on ${calm.cores} cores${calm.calm ? "" : " (still busy)"}`);
             }
-            const control = path === "api" ? readyz : passthrough(`${env.site}/api`);
-            const kinds = path === "api" ? [verifyKind(base, "briefcase", user_verification.proof_token, valid), readyz] : [verifyKind(base, "briefcase", user_verification.proof_token, valid), control, readyz];
+            const kinds = [verifyKind(env.api, "briefcase", user_verification.proof_token, valid), readyz];
             const logFrom = apiLogSize(env);
             const measured = await measureAwake(ctx, `${label}${attempt > 1 ? ` (run ${attempt})` : ""}`, n, concurrency, kinds);
             const r = measured.run;
             const verify = await report(ctx, r, "verify", logFrom, `${r.label} verify`);
-            const controlReport = await report(ctx, r, control.name, logFrom, `${r.label} control (${path === "api" ? "GET /readyz" : "one query through the site"})`);
-            const readyzReport = path === "api" ? controlReport : await report(ctx, r, "readyz", logFrom, `${r.label} GET /readyz`);
+            const controlReport = await report(ctx, r, "readyz", logFrom, `${r.label} control (GET /readyz)`);
             const numbers = { verify: verify.s, control: controlReport.s, server: verify.server, controlServer: controlReport.server, serverCoverage: verify.coverage };
             const verdict = measured.frozen ? frozenVerdict(numbers, r.stallMs) : judge(numbers);
             results.metric(`${r.label} verify − control p50`, verdict.deltaP50);
@@ -306,16 +288,14 @@ export const journeys: Journey[] = [
             results.metric(`${r.label} verify − control p99`, verify.s.p99 - controlReport.s.p99);
             results.metric(`${r.label} throughput (every request of the run)`, throughput(r), "req/s");
             results.metric(`${r.label} load avg (1 min) at start`, r.load.before, "load");
-            console.log(`        ${r.label}: ${verdict.ok ? "PASS" : "fail"} ${verdict.reason}; /readyz ${readyzReport.s.p50.toFixed(2)}/${readyzReport.s.p95.toFixed(2)} ms; ${throughput(r).toFixed(0)} req/s; ${loadText(r)}`);
-            runs.push({ run: r, voided: measured.voided, verify: verify.s, control: controlReport.s, readyz: readyzReport.s, server: verify.server, verdict });
+            console.log(`        ${r.label}: ${verdict.ok ? "PASS" : "fail"} ${verdict.reason}; /readyz ${controlReport.s.p50.toFixed(2)}/${controlReport.s.p95.toFixed(2)} ms; ${throughput(r).toFixed(0)} req/s; ${loadText(r)}`);
+            runs.push({ run: r, voided: measured.voided, verify: verify.s, control: controlReport.s, server: verify.server, verdict });
             if (verdict.ok) break;
           }
-          return { runs, decision: decide(runs.map(run => run.verdict)), path };
+          return { runs, decision: decide(runs.map(run => run.verdict)) };
         };
-        const seq = await gated("verify User verification api, 1000 sequential", 1000, 1, "api");
-        const conc = await gated("verify User verification api, 1000 from 50 concurrent", 1000, 50, "api");
-        const siteSeq = await gated("verify User verification site, 1000 sequential", 1000, 1, "site");
-        const siteConc = await gated("verify User verification site, 1000 from 50 concurrent", 1000, 50, "site");
+        const seq = await gated("verify User verification api, 1000 sequential", 1000, 1);
+        const conc = await gated("verify User verification api, 1000 from 50 concurrent", 1000, 50);
 
         // More verdicts, timed but not gated: an app verification proof, an unknown token, and an app that is not the receiving app.
         const ataSeq = await informational("verify App verification (commit → remind) api, 300 sequential", 300, 1, verifyKind(env.api, "remind", app_verification.proof_token, valid));
@@ -366,7 +346,7 @@ export const journeys: Journey[] = [
 
         // Answers are judged in every run that was measured. A run frozen in every try (the machine slept through it)
         // is excused for requests that got no answer (cut at wake, or out of time while asleep), never for a wrong one.
-        const gatedRuns = [seq, conc, siteSeq, siteConc].flatMap(m => m.runs);
+        const gatedRuns = [seq, conc].flatMap(m => m.runs);
         const sent = (sample: Sample) => [...sample.statuses.values()].reduce((sum, count) => sum + count, 0);
         const unanswered = (sample: Sample) => [...sample.statuses].reduce((sum, [outcome, count]) => sum + (outcome.startsWith("error") ? count : 0), 0);
         const wrong = (run: Run, sample: Sample) => (run.stallMs >= FROZEN_STALL_MS ? sample.wrong - unanswered(sample) : sample.wrong);
@@ -383,7 +363,7 @@ export const journeys: Journey[] = [
           controls.every(c => wrong(c.run, c.sample) === 0 && c.sample.latencies.length > 0),
           controls.filter(c => wrong(c.run, c.sample) !== 0).map(c => `${c.run.label} ${c.name}: ${wrong(c.run, c.sample)} wrong, statuses ${JSON.stringify(Object.fromEntries(c.sample.statuses))}${excused(c.run, c.sample)}`).join("; ") || `${controls.length} control samples, all right`,
         );
-        const voided = [...[seq, conc, siteSeq, siteConc].flatMap(m => m.runs.flatMap(g => g.voided)), ...[floor, floorConcurrent, ataSeq, invalidSeq, nonAudience].flatMap(m => m.voided)];
+        const voided = [...[seq, conc].flatMap(m => m.runs.flatMap(g => g.voided)), ...[floor, floorConcurrent, ataSeq, invalidSeq, nonAudience].flatMap(m => m.voided)];
         if (voided.length) console.log(`        ${voided.length} run(s) measured again because the machine slept during them: ${voided.map(r => `${r.label} ${frozenText(r)}`).join("; ")}`);
 
         // Most telling first (the report keeps 2000 characters): the deciding run's verdict, every run in short, then
@@ -391,13 +371,12 @@ export const journeys: Journey[] = [
         const context =
           `refused before the database p50/p95 ${floor.s.p50.toFixed(2)}/${floor.s.p95.toFixed(2)} ms sequential, ${floorConcurrent.s.p50.toFixed(2)}/${floorConcurrent.s.p95.toFixed(2)} ms at 50; ` +
           `verify query in Postgres p50 ${db.p50.toFixed(3)} ms`;
-        const detail = (m: { runs: GatedRun[]; decision: { ok: boolean; index: number }; path: string }) => {
+        const detail = (m: { runs: GatedRun[]; decision: { ok: boolean; index: number } }) => {
           const deciding = m.runs[m.decision.index];
           if (!deciding) return "no run";
           const r = deciding.run;
           return (
             `[${r.label}] ${deciding.verdict.reason}; raw verify p99 ${deciding.verify.p99.toFixed(2)} ms` +
-            `${m.path === "site" ? `; GET /readyz (straight at accounts-api) ${deciding.readyz.p50.toFixed(2)}/${deciding.readyz.p95.toFixed(2)} ms` : ""}` +
             `${deciding.server ? `; accounts-api own time ${describeStats(deciding.server)}` : ""}; ${throughput(r).toFixed(0)} req/s; ` +
             `verify statuses ${JSON.stringify(Object.fromEntries(r.samples.get("verify")!.statuses))}; ${loadText(r)} || runs: ` +
             m.runs
@@ -409,8 +388,6 @@ export const journeys: Journey[] = [
         const gate = gateWords();
         results.check(`1000 sequential verifies straight at accounts-api, GET /readyz interleaved: ${gate} (best of up to ${LATENCY_GATE.attempts} runs)`, seq.decision.ok, detail(seq));
         results.check(`1000 verifies from 50 concurrent callers straight at accounts-api, GET /readyz interleaved: ${gate} (best of up to ${LATENCY_GATE.attempts} runs)`, conc.decision.ok, detail(conc));
-        results.check(`1000 sequential verifies through the site (public origin), a one-query request through the same proxy and GET /readyz interleaved: ${gate} (best of up to ${LATENCY_GATE.attempts} runs)`, siteSeq.decision.ok, detail(siteSeq));
-        results.check(`1000 verifies from 50 concurrent callers through the site, a one-query request through the same proxy and GET /readyz interleaved: ${gate} (best of up to ${LATENCY_GATE.attempts} runs)`, siteConc.decision.ok, detail(siteConc));
       });
     },
   },

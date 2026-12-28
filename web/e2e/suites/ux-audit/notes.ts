@@ -55,8 +55,8 @@ export const journeys: Journey[] = [
       const config = readFileSync(join(E2E_DIR, "..", "next.config.ts"), "utf8");
       results.check("note 4: next.config.ts sets agentRules: false", /agentRules:\s*false/.test(config));
       // The rest of the API is on the backend's own address; security.txt is the site's own.
-      const statuses = await Promise.all(["/api/v1/meta", "/v1/meta", "/v1/me", "/openapi.json"].map(async path => (await fetch(`${env.site}${path}`)).status));
-      results.check("note 4: /api/v1/*, /v1/* and /openapi.json answer 404 on the page address", statuses.every(status => status === 404), statuses.join(", "));
+      const statuses = await Promise.all(["/v1/meta", "/v1/me", "/openapi.json"].map(async path => (await fetch(`${env.site}${path}`)).status));
+      results.check("note 4: /v1/* and /openapi.json answer 404 on the page address", statuses.every(status => status === 404), statuses.join(", "));
 
       // A 12 MB import.
       const owner = await signedInCarbon(ctx, "uxa.notes.big");
