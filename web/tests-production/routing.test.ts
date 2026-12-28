@@ -151,7 +151,7 @@ test("the API is at its own address: the site redirects or refuses, and passes n
       const home = await ask("/", { headers: { cookie } });
       assert.equal(home.status, 200, diagnostics());
       assert.ok((home.headers.get("content-security-policy") ?? "").includes(`connect-src 'self' ${backend.url};`));
-      assert.match(home.headers.getSetCookie().join("\n"), /^__Host-sa_session=; Path=\/;/m);
+      assert.deepEqual(home.headers.getSetCookie(), [], "a page sets no cookie");
       assert.ok((await home.text()).includes(backend.url), "the page knows where to call");
       const embed = await ask("/embed/v1/buttons?app_id=briefcase", { headers: { cookie } });
       assert.match(embed.headers.get("content-security-policy") ?? "", /frame-ancestors 'self' https:\/\/app\.example\.test/);

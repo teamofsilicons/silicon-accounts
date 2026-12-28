@@ -288,6 +288,8 @@ export class Browserish {
       // Not JSON (an HTML page): keep the text.
     }
     const location = response.headers.get("location");
+    // The site sends a provider's answer on to the API: a 307, which a browser follows with the same method and body.
+    if (response.status === 307 && location && url.startsWith(`${this.env.site}/oauth/callback/`)) return this.call<T>(method, location, options);
     return { status: response.status, body: parsed as T, headers: response.headers, location: location ? new URL(location, url).toString() : null, ms, text };
   }
 
@@ -569,7 +571,7 @@ export interface AppCallOptions {
   secret?: string;
   /** Credentials in the form (client_secret_post) instead of HTTP Basic. */
   post?: boolean;
-  /** Straight at accounts-api instead of through the site. */
+  /** At the stack's own address for accounts-api instead of the one the pages use. */
   direct?: boolean;
   /** No client authentication at all (a public client: client_id in the form only). */
   publicClient?: boolean;
@@ -595,7 +597,7 @@ export async function appForm<T = unknown>(env: Env, appId: string, path: string
     else headers.authorization = `Basic ${Buffer.from(`${encodeURIComponent(appId)}:${encodeURIComponent(secret)}`).toString("base64")}`;
   }
   const started = performance.now();
-  const response = await fetch(`${options.direct ? env.api : env.site}${path}`, { method: "POST", headers, body: new URLSearchParams(fields).toString(), redirect: "manual" });
+  const response = await fetch(`${options.direct ? env.api : backendAddress(env)}${path}`, { method: "POST", headers, body: new URLSearchParams(fields).toString(), redirect: "manual" });
   const text = await response.text();
   return { status: response.status, body: parseBody(text) as T, headers: response.headers, location: response.headers.get("location"), ms: performance.now() - started, text };
 }
