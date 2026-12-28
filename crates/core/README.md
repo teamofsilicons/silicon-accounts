@@ -34,7 +34,7 @@ the end.
 
 ## Settings and addresses
 
-`src/config.rs` reads all 63 settings of the server (`ACCOUNTS_*`, `SILICON_*` for the addresses of services, and `TRUSTED_PROXY_NETWORKS`) and
+`src/config.rs` reads every setting of the server (`ACCOUNTS_*`, `SILICON_*` for the addresses of services, and `TRUSTED_PROXY_NETWORKS`) and
 knows their defaults; `VARIABLES` there is the list. [`.env.example`](../../.env.example) explains each one. Locally
 none is needed. `src/endpoints.rs` holds every address of another Silicon service. In production the server refuses to
 start with development keys, `http://` addresses or test switches turned on, and lists every problem at once.
@@ -174,7 +174,7 @@ async fn change_my_id(
 | `repo::contacts` | emails/phones | `lookup` → `Holder` (who an address signs in to), `after_proof`, `prove`, `drop_unverified`, `list_emails`, `list_phones`, `primary_email`, `primary_phone`, `owner`, `check_can_add`, `add_verified(_email/_phone)`, `mark_verified`, `set_primary(_email)`, `remove(_email/_phone)`, `verified_emails` |
 | `repo::photos` | uploaded photos | `insert_for_account`, `check_usable` (an account's own or its custodian's upload), `prune`; sign-up uploads: `insert_for_signup`, `signup_photo`, `check_usable_for_signup`, `attach_signup_photo`, `discard_signup_photos`, `sweep_signup_photos` |
 | `repo::identities` | Google/Apple links | `find`, `link`, `list_for_account`, `remove` |
-| `repo::apps` | apps | `get`, `require_active`, `signin_row` → `AppSigninRow`, `effective_config`, `webhook_target`, `AppCredentialCache`, `AppAuthError`, `unknown_app`, `app_disabled` |
+| `repo::apps` | apps | `get`, `require_active`, `signin_row` → `AppSigninRow`, `effective_config`, `webhook_target`, `verify_credentials`, `AppAuthError`, `unknown_app`, `app_disabled` |
 | `repo::memberships` | `{app_id}:{uuid}` | `get`, `upsert_signin` (+`GrantMode`), `upsert_imported`, `list_for_account`, `remove_access`, `webhook_targets` (one row per member app and active subscription) |
 | `repo::subscriptions` | app event subscriptions | `Subscription`, `list`, `get`, `by_delivery`, `lock`, `insert_stream`, `set_webhook_updates` (the webhook's updates live in `app_signin_configs.webhook_events`; a trigger keeps its row in step), `set_stream_updates`, `set_status`, `delete_stream`, `validate_updates`, `wants` |
 | `repo::tokens` | grants | `issue_tokens`, `issue_tokens_for` (a sign-in with its own end, for token exchanges), `issue_tokens_until` (a sign-in that ends by a given moment, for an SLT minted by a token-exchange sign-in), `refresh`, `verify_access_token`, `find_family`, `family_for_refresh_token`, `revoke_family`, `revoke_families` (+`RevokeFilter`), `create_code`/`consume_code`, `create_slt`/`create_slt_within` (+`SltBound`)/`consume_slt`, `create_device`/`create_app_device`/`device_by_user_code`/`decide_device`/`poll_device`/`poll_app_device`, `GrantError` |
@@ -186,7 +186,7 @@ async fn change_my_id(
 | `repo::passkeys` | a Carbon's passkeys and the ones being added | `list_for_account`, `insert`, `rename`, `remove`, `open_registration`, `take_registration`, `MAX_PER_ACCOUNT` |
 | `repo::organizations` | work accounts, linked accounts and the policy copied from Silicon Organizations | `organization`, `require_work`, `check`, `update_policy`, `linked_accounts`, `link` |
 | `repo::publishing` | who in an organization may manage its apps | `permitted`, `manageable_apps` |
-| `repo::refresh_recovery`, `repo::exchange_recovery` | answering again when the reply to a refresh or a code exchange was lost | `REPLAY_SECONDS`, `purge` |
+| `repo::refresh_recovery`, `repo::exchange_recovery` | answering again when the reply to a refresh or a code exchange was lost | `refresh_recovery::{REPLAY_SECONDS, purge}`, `exchange_recovery::Operation` |
 | `access` | admitting a Carbon without the hosted pages | `carbon_may_sign_in` (domain rule, required details) |
 | `federation` | workload identity federation: trusted outside OIDC tokens (CI jobs) sign a Silicon in | `validate` (`NewFederation` → `ValidFederation`), `check_url` (https, public addresses; loopback only with `federation_allow_loopback`), `FederationClient` (SSRF-guarded fetch, JWKS cache: `discover`, `age_cache`, `clear`), `peek`, `verify` → `VerifiedToken` (`mismatch(trust)`), `sign_in` (the token exchange), `session_seconds`, `live_federations`, `is_federated_session`, `federated_session_refused`, `Federation` |
 | `identity_providers` | the outside identity providers known by name, and what a trust for each must pin | `PROVIDERS`, `by_id`, `detect`, `problems`, `GITHUB_ACTIONS_ISSUER`, `GITLAB_ISSUER` |
@@ -209,14 +209,14 @@ Constants: `FIRST_PARTY_APP_ID = "silicon-accounts"`, `DEVELOPER_APP_ID = "devel
 
 ### config / state
 
-`Settings::from_env()` loads `.env` (unless the process env says production), reads all 58
-variables (`config::VARIABLES`, documented in `/.env.example`) and returns every problem at once.
+`Settings::from_env()` loads `.env` (unless the process env says production), reads every
+variable (`config::VARIABLES`, documented in `/.env.example`) and returns every problem at once.
 Without a `.env`, development uses built-in DEV ONLY secrets, so local runs work out of the box.
 Production refuses: missing/dev pepper, keyring or JWT key; the published development values of
 `ACCOUNTS_INTERNAL_TOKEN` and `ACCOUNTS_INTERFACES_INTERNAL_TOKEN`, one shorter than 32 characters, or
 the same value for both; `ACCOUNTS_DELIVERY=local`; no Postmark token; `ACCOUNTS_EXPOSE_DEV_OUTBOX=true`;
 `ACCOUNTS_WEBHOOK_ALLOW_PRIVATE=true` (the SSRF guard off); `ACCOUNTS_FEDERATION_ALLOW_LOOPBACK=true`;
-a public, developer or Ting URL that is not https; insecure cookies; non-contract TTLs (`OTP_TTL 600`,
+a public, backend, developer, Interfaces or Ting URL that is not https; insecure cookies; non-contract TTLs (`OTP_TTL 600`,
 `OTP_LOCK 60`, `ACCESS_TOKEN_TTL 1800`).
 
 Useful methods: `settings.issuer()`, `settings.page("/device")` (the account site), `settings.backend("/v1/photos/x")` (this service), `settings.public_origin`,
@@ -696,7 +696,7 @@ Postmark posts to `{ACCOUNTS_POSTMARK_API_URL}/email`; Twilio to
 - `ClientMeta { ip, user_agent, ip_timezone, origin }` — serve with
   `into_make_service_with_connect_info::<SocketAddr>()`; with TRUSTED_PROXY_NETWORKS the IP is
   the last `X-Forwarded-For` entry outside these networks, if the connection comes from inside them;
-  with only ACCOUNTS_TRUST_FORWARDED_FOR it is the right-most entry. For the account site's visitors it is the address the site
+  with only ACCOUNTS_TRUST_FORWARDED_FOR it is the right-most entry. For the developer site's visitors it is the address that site's server
   names in `X-Accounts-Visitor-Address`, only with the right `X-Accounts-Site-Key`.
 - `Json<T>` (in and out), `Query<T>`, `Path<T>` — rejections are `ApiError`s naming the field.
   `parse_form_or_json::<T>(&headers, &bytes)` for the token endpoint (wrap the `String` error in
@@ -763,7 +763,7 @@ cargo run -p silicon-accounts-server --bin accounts-migrate  # applies migration
   address); access token 1800 s; refresh 900 days; codes and SLTs 120 s; device codes 600 s (poll
   5 s); id reservations 10 days; 10 emails and 10 phones. Beyond the contract: 5 id changes per
   24 hours; 10 wrong STKs lock a Silicon's sign-in for 60 s.
-- Migrations: there are 47, `0001_init` to `0047_event_feeds_after_a_move`; the file names say what each is for.
+- Migrations: the file names in `migrations/` say what each is for.
   The first five: `0001_init` (the first schema) and `0002_hardening` (removes unverified rows left on
   non-imported accounts, `browser_sessions.authenticated_at`, `authorization_codes.auth_time`,
   `token_families.auth_time`, `webhook_deliveries.requeued_at`, and indexes for proof listings and

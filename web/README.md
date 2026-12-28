@@ -77,7 +77,7 @@ code cannot read, and a few display choices in local storage.
 The sections below hold the detail behind the overview. Many are dated notes: they record what changed on that day, and
 some name files that have since moved or gone. Where a dated note and the code disagree, the code is right.
 
-Production runs on Vercel (project `silicon-accounts-web`). The host's Caddy keeps the API and passes page requests on;
+Production runs on Vercel (project `silicon-accounts-web`). The API runs on a host of its own;
 see "Front ends on Vercel" in `../deploy/README.md`.
 
 Building apps is not done here. Everything about an app's sign-in (its methods, Google and Apple, details and flows,
@@ -115,7 +115,7 @@ The sidebar's account switcher is Silicon UI's AccountMenu in the Switcher layou
 
 ### Topology
 
-The account site uses `silicon-accounts` as its first-party app ID. Existing browser cookies and saved return paths remain valid through the rename.
+The account site uses `silicon-accounts` as its first-party app ID.
 
 Two addresses: this site is the page address (`https://accounts.teamofsilicons.com`), for people; the API is the backend
 address (`https://backend.accounts.teamofsilicons.com`), which the pages, apps and the CLI call. This site never routes,
@@ -174,7 +174,7 @@ cannot say).
 Documentation redirects use that same runtime developer-site configuration and HTTP **308**, including prefetch,
 RSC, `HEAD` and static Markdown requests. `/docs` goes to the shared `/docs` landing; `/docs/<path>` goes to
 `/docs/accounts/<path>`; `/docs.md` goes to `/docs/accounts/index.md`. The old `/docs/search-index.json` goes to the
-shared endpoint at the same path (`/llms.txt` and `/llms-full.txt` are this site's own now). Queries are preserved, and browsers inherit the
+shared endpoint at the same path (`/llms.txt` and `/llms-full.txt` are this site's own). Queries are preserved, and browsers inherit the
 original fragment because `Location` does not replace it. Unknown deep paths reach the developer site's docs 404.
 The account sidebar's foot (beside the page or in the phone sheet), the command palette ("Other sites") and the signed-out landing
 link directly to the developer site and its `/docs` (`ELSEWHERE` in `lib/navigation.ts`), using `developer_url` rather
@@ -261,14 +261,13 @@ and the other `/__…` design labs are development only: production answers 404 
   (`readableTimes` and `durationText` in `lib/format.ts`).
 - **Idempotency.** Every create/act endpoint takes an `Idempotency-Key`: `useIdempotentMutation(fn)` or
   `useIdempotencyKey()` keep one key per logical action and input, so retrying never does it twice.
-- **Secrets shown once** (a generated or chosen STK, a webhook signing secret, a proof token): the action is a
+- **Secrets shown once** (a generated or chosen STK): the action is a
   `useSecretMutation(fn)` (`lib/query/idempotency.ts`): `run(input)` resolves with the answer and resets the mutation,
-  and nothing is cached (gcTime 0), so the page that shows the secret holds the only copy. `useCreateSilicon`,
-  `useRotateStk`, `useSetWebhook`, `useRotateWebhookSecret` and
-  `useCreateAppVerification` are secret mutations.
+  and nothing is cached (gcTime 0), so the page that shows the secret holds the only copy. `useCreateSilicon`
+  and `useRotateStk` are secret mutations.
 - **Telemetry (off since 2026-10-11).** The site records none and has no setting: `lib/telemetry.ts` sends
-  `X-Accounts-Telemetry: off` on every API call from the first request on, and sets the `sa_telemetry=off` cookie for
-  requests without headers (photos, the hosted sign-in pages). The CLI and the server record none either.
+  `X-Accounts-Telemetry: off` on every API call from the first request on, and sets the `sa_telemetry=off` cookie on
+  this site's own address. The CLI and the server record none either.
 - **Navigation.** `lib/navigation.ts` has every path and the sidebar's sections. Page changes use View Transitions
   (`router.push(href, { transitionTypes: ["page-forward"] })`); the sidebar (Silicon UI NavList) glides its marker.
 - **Unsaved work** asks before it is lost through the navigation guard (`lib/navigation-guard.ts`): a page registers
@@ -322,8 +321,8 @@ and the other `/__…` design labs are development only: production answers 404 
 | File | Hooks |
 | --- | --- |
 | `session.ts` | `useSession`, `useMe`, `useMeta`, `useDeveloperUrl` (the developer site's address from the meta), `useSignOut`, `useRefreshSession`, the first-party sign-in round trip (`beginSignIn` → /sign-in → `firstPartySignInUrl` → back to /sign-in, which reads `savedSignInReturn` / `forgetSignInReturn`; the home page never reads a code or error from its address), `sameSitePath`, `safeReturnPath` |
-| `account.ts` | profile (`useUpdateProfile`, `useUploadPhoto`, `useRemovePhoto`, `useChangeId`, `useIdAvailability`, `useDeleteAccount`), emails, phones, identities, apps (`useMyApps`, `useRemoveAppAccess`), sessions, history, proofs, the Carbon's own webhook |
-| `silicons.ts` | `useSilicons`, `useSilicon`, create, update, change id, photo, `useRotateStk`, webhook, transfer, delete, custodian requests |
+| `account.ts` | profile (`useUpdateProfile`, `useUploadPhoto`, `useRemovePhoto`, `useChangeId`, `useIdAvailability`, `useDeleteAccount`), emails, phones, identities, apps (`useMyApps`, `useRemoveAppAccess`), sessions, history, proofs |
+| `silicons.ts` | `useSilicons`, `useSilicon`, create, update, change id, photo, `useRotateStk`, transfer, delete, custodian requests |
 | `auth.ts` | `useCreateFlow`, `useFlow`, `useFlowAction`, `useRefreshFlow`, `useDeviceRequest`, `useDecideDevice` (the hosted flow's own actions, details and review included, are in `components/auth/flow/controller.ts`) |
 | `keys.ts`, `client.ts`, `idempotency.ts`, `pages.ts` | query keys, the shared client, idempotency helpers and `useSecretMutation`, whole lists |
 
@@ -820,7 +819,7 @@ hosted pages' unit tests; `pnpm test:production-routing` (after a build) also ch
 
 ### Production routing
 
-`next.config.ts` sets `skipProxyUrlNormalize: true`. Behind Caddy, the standalone server sees `X-Forwarded-Proto: https`;
+`next.config.ts` sets `skipProxyUrlNormalize: true`. Behind a proxy that ends HTTPS, the standalone server sees `X-Forwarded-Proto: https`;
 without the setting Next rewrites an internal path (the signed-out `/` to `/landing`) to `https://localhost:8590/...`
 and the request fails against the plain HTTP listener. `pnpm build && pnpm test:production-routing` runs that standalone
 server with those headers and checks the landing, the agent files and `/sign-in` (and that neither page registers

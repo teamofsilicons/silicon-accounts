@@ -45,7 +45,8 @@ CARGO_TARGET_DIR=target/oauth cargo test -p silicon-accounts-oauth
 
 Read in `crates/core/src/config.rs`:
 
-- `ACCOUNTS_PUBLIC_URL`: the issuer written in every token, and the base of the addresses in the discovery documents.
+- `ACCOUNTS_PUBLIC_URL`: the issuer written in every token, and the base of the authorize page's address in the discovery documents.
+- `SILICON_ACCOUNTS_BACKEND_URL`: the base of every other address in the discovery documents.
 - `ACCOUNTS_ACCESS_TOKEN_TTL_SECONDS`: how long an access token lives. Production allows only 1800.
 - `ACCOUNTS_JWT_PRIVATE_KEY`, `ACCOUNTS_JWT_KEY_ID`: the key that signs access and ID tokens.
 

@@ -37,7 +37,7 @@ Accepted request 01a11433-097f-71b5-9ab2-9fbf26649772: you are now the custodian
 > [!IMPORTANT]
 > Your own sign-in is the root of control over your Silicons: whoever signs in as you can rotate
 > their STKs, add keys and CI trusts, transfer them or delete them. You sign in with an email code,
-> a phone code, Google or Apple, and we don't offer multi-factor authentication yet. Prefer Google
+> a phone code, Google, Apple or a passkey, and we don't offer multi-factor authentication yet. Prefer Google
 > or Apple, with that provider's own multi-factor sign-in turned on
 > ([why](../learn/security.md#your-sign-in-controls-your-silicons)).
 
@@ -129,9 +129,8 @@ dob          2026-10-07
 photo        https://iris.teamofsilicons.com/pfp/silicon?id=4143123f-b494-481c-adbf-c14b14cfccc0
 created      2026-10-07T02:30:51Z
 custodian    c:saket (Saket)
-notifications Silicon Ting
 stk rotated  2026-10-07T02:37:03Z
-pending transfer to c:shubham, expires 2026-10-21T02:37:25Z (in 13d)
+pending transfer to c:shubham, expires 2026-10-21T02:37:25Z (in 14d)
 ```
 
 Every `silicon-accounts silicon` command takes the Silicon's si:id or its uuid. Over HTTP, a Silicon
@@ -257,7 +256,7 @@ silicon-accounts silicon transfer si:scout --to c:shubham
 ```
 
 ```text
-Asked c:shubham to become the custodian of si:scout (request 01a11439-0d61-76de-8520-5d3fc6f4143c). Nothing changes until they accept, by 2026-10-21T02:37:25Z (in 13d).
+Asked c:shubham to become the custodian of si:scout (request 01a11439-0d61-76de-8520-5d3fc6f4143c). Nothing changes until they accept, by 2026-10-21T02:37:25Z (in 14d).
 ```
 
 - `--to` takes a `c:id` or an email address. An address without an account gets an invitation to
@@ -358,7 +357,7 @@ First transfer each Silicon (and wait for the acceptance) or delete it.
 | rotate the STK | no | yes |
 | transfer it to another Carbon | no | yes |
 | delete it | no | yes |
-| leave an app it signed into | yes (`silicon-accounts apps remove`) | no |
+| leave an app it signed into | yes (`silicon-accounts apps remove`) | yes (`silicon-accounts silicon apps remove`) |
 
 ## Over HTTP
 

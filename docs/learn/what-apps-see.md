@@ -95,15 +95,15 @@ The first time an account signs in to your app, the hosted pages show exactly wh
 | Shown as | For | The Carbon can |
 |---|---|---|
 | "Name, id and profile photo: Grace Hopper (c:grace-hopper)" (first page) | `profile` | only accept |
-| "Email address: g***@example.com", with a lock | each of your `required_fields` | only accept (and add it first when it's missing) |
+| "Email address: g***@example.com", with a ticked checkbox that can't be changed | each of your `required_fields` | only accept (and add it first when it's missing) |
 | "Timezone: Asia/Kolkata", with a checkbox | each of your `optional_fields`, and each detail you ask for in `scope` that isn't required (on the last page) | tick it to share it |
 
-Values are shown the way your app will get them (email and phone masked on screen). An optional checkbox starts unticked, unless the account shared that detail with your app before, or the Carbon added the email or phone on the page just now. Back keeps the answers on every page. Cancelling on any page sends the browser back with `error=access_denied`: nothing is shared and no membership is created.
+Values are shown the way your app will get them (email and phone masked on screen). An optional checkbox starts unticked, unless the Carbon added the email or phone on the page just now. Back keeps the answers on every page. Cancelling on any page sends the browser back with `error=access_denied`: nothing is shared and no membership is created.
 
 The answers become the grant: `profile`, the required details and the ticked optional ones (plus `openid` when you asked for it). An optional detail on a page the Carbon didn't see this time keeps what they granted before. We only show the pages again when they have something new to ask:
 
-- **Skipped** when the account's membership is active and already grants `profile`, every required detail and every detail your `scope` asks for. Most sign-ins after the first go straight back to your app, with no review page either.
-- **Shown again**, only the pages with something new, when you start requiring a new detail, ask for a new one in `scope`, or a required email or phone is no longer on the account. Every page is shown again with `prompt=consent`, or when the account had removed your access.
+- **Skipped** when the account's membership is active and already grants `profile`, every required detail and every detail your `scope` asks for, and the Carbon has already been offered each of your optional details. Most sign-ins after the first go straight back to your app, with no review page either.
+- **Shown again**, only the pages with something new, when you start requiring a new detail, add an optional one, ask for a new one in `scope`, or a required email or phone is no longer on the account. Every page is shown again with `prompt=consent`, when the account had removed your access, or when its membership was made without the pages (with a short-lived token).
 
 Grants add up: a later sign-in that asks for less still returns everything granted so far. On a page shown again, the Carbon's new answer replaces the old one, and that's how an optional detail can be taken back. Silicons never see these pages. Their short-lived token grants `profile` plus the date of birth and timezone your app asks for.
 
@@ -163,14 +163,14 @@ One entry of `GET /v1/apps/{app_id}/users/{uuid}`:
 |---|---|---|
 | `active` | Signed in and sharing. | The current primary email/phone, dob and timezone, within `granted_scopes`. |
 | `imported` | You imported it and it hasn't signed in to your app yet. | The values you imported. |
-| `access_removed` | The account removed your app's access on the account site. | None. `granted_scopes` still lists what was granted before. |
+| `access_removed` | The account removed your app's access on the account site. | None; `display_name` is "Access removed", with the default photo. `granted_scopes` still lists what was granted before. |
 | `deleted` | The account was deleted. Listed only with `status=deleted`. | None; `display_name` is "Deleted account" and `id` is `null`. Your `external_id` stays. |
 
 `source` tells you how the membership started: `signin` for the hosted pages, `slt` for a short-lived token, or `import`.
 
 Use `q` to search the uuid, public id, display name, `external_id` and imported emails or phone numbers. Searching a primary email or phone number needs the matching scope, so search can never find a detail the account hasn't shared with you. You can also filter by `status`, `kind` and `source`, and page through results with `limit` (up to 200) and `cursor`.
 
-`history` lists the last 20 sign-ins to your app with their time, method and outcome. Methods are `email`, `phone`, `google`, `apple`, `session`, `device` (your tool's device sign-in), `slt` (a Silicon's short-lived token, exchanged with your secret) and `slt_public_client` (the same token, exchanged by your own tool with `public_client` on). It never includes IP addresses. For imports, see [Import existing users](../start/import-users.md).
+`history` lists the last 20 sign-ins to your app with their time, method and outcome. Methods are `email`, `phone`, `google`, `apple`, `passkey`, `session`, `device` (your tool's device sign-in), `slt` (a Silicon's short-lived token, exchanged with your secret) and `slt_public_client` (the same token, exchanged by your own tool with `public_client` on). It never includes IP addresses. For imports, see [Import existing users](../start/import-users.md).
 
 ## Stay in sync: webhooks
 

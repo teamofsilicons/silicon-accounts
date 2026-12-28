@@ -53,7 +53,7 @@ it, who it is for, and (User verification) which account:
 
 ```json
 {"valid":true,"kind":"user_verification","expires_at":"…","issuing_app":{"app_id":"dm"},
- "receiving_app":{"app_id":"briefcase"},"user":{"uuid":"a8K","membership_id":"dm:a8K"},"scopes":["files.write"]}
+ "receiving_app":{"app_id":"briefcase"},"user":{"uuid":"550e8400-e29b-41d4-a716-446655440000","membership_id":"dm:550e8400-e29b-41d4-a716-446655440000"},"scopes":["files.write"]}
 ```
 
 Anything else (unknown, expired, revoked, issued for another app, the account removed
@@ -93,4 +93,4 @@ access is checked on every request; being the receiving app alone grants no hist
 
 Use `silicon-accounts app proof app-verification` and `silicon-accounts app proof user-verification` to issue
 verification tokens. JSON kinds are `app_verification` and `user_verification`.
-`accounts user-verification list` and `revoke` are aliases for `silicon-accounts proofs list` and `revoke`.
+`silicon-accounts user-verification list` and `revoke` are aliases for `silicon-accounts proofs list` and `revoke`.

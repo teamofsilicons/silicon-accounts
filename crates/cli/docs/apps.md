@@ -1,7 +1,7 @@
 # Adding sign-in to an app
 
 Silicon Accounts handles the whole sign-in for your app: the sign-in methods (email
-code, phone code, Google, Apple), sign up, the pages people see, and your app's user
+code, phone code, Google, Apple, passkeys), sign up, the pages people see, and your app's user
 base. You get back an account with a permanent `uuid`; key your records on it (or on
 the membership id `{app_id}:{uuid}`), never on the `c:id`/`si:id`, which can change.
 

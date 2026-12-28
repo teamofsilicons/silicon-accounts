@@ -7,7 +7,7 @@ order: 20
 
 # Account UUID migration
 
-Accounts now creates random UUIDv4 identities: 128 bits (16 bytes), serialized as
+Accounts creates random UUIDv4 identities: 128 bits (16 bytes), serialized as
 36 lowercase characters with hyphens. Public `c:` / `si:` handles and private
 resource identifiers retain their existing meaning. The SQL identity columns
 remain text so existing SQL clients retain their binding types; their values are

@@ -28,6 +28,7 @@ curl -s -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" "$SILICON_ACCOUNTS_BACKEN
   "access_token": "eyJ0eXAiOiJKV1QiLCJhbGci…",
   "token_type": "Bearer",
   "expires_in": 1800,
+  "access_token_expires_at": "2026-10-07T03:26:36.117Z",
   "refresh_token": "sar_5320RfvmiC21o0R_lANs…",
   "refresh_token_expires_at": "2029-03-25T02:56:36.117Z",
   "scope": "profile email openid",
@@ -305,7 +306,7 @@ A token for another app fails with `JWTClaimValidationFailed: unexpected "aud" c
 an expired one with `JWTExpired: "exp" claim timestamp check failed`.
 
 **Locally in Rust**, `app.verify_access_token_locally(&client.jwks().await?, token)` checks the
-signature, `exp`/`nbf` (with 30 seconds of leeway) and `aud`. See the
+signature, `exp`/`nbf` (with 30 seconds of leeway), `iss` and `aud`. See the
 [Rust example](hosted-pages.md#the-same-flow-in-rust). **From the CLI**, run
 `silicon-accounts app token verify <token>`. It exits 0 when the token is valid and 2 when it
 isn't:

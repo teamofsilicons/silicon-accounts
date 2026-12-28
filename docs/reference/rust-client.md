@@ -123,7 +123,7 @@ let client = AccountsClient::builder()
 
 | Method | Endpoint | Returns |
 |---|---|---|
-| `meta()` | `GET /v1/meta` | `Meta` (`name`, `version`, `environment`, `public_url`, `backend_url`, `silicon_apps_url`, `docs_url`, `providers`, `delivery`) |
+| `meta()` | `GET /v1/meta` | `Meta` (`name`, `version`, `environment`, `public_url`, `backend_url`, `silicon_apps_url`, `docs_url`, `developer_url`, `providers`, `delivery`) |
 | `id_available(id)` | `GET /v1/ids/available` | `IdAvailability` (`id`, `available`, `reason`, `message`, `reclaimable`, `suggestions`) |
 | `app_public(app_id)` | `GET /v1/apps/{app_id}/public` | `AppPublic` |
 | `jwks()` | `GET /.well-known/jwks.json` | `Jwks` (cache it; refetch on an unknown `kid`) |
@@ -134,6 +134,7 @@ let client = AccountsClient::builder()
 | `exchange_federated_token(silicon, subject_token)` | `POST /v1/oauth/token` (token exchange, `client_id=silicon-accounts`) | `TokenResponse` with `issued_token_type`; the sign-in ends when the outside token expires |
 | `silicon_self_create(&SiliconSelfCreate, idempotency_key)` | `POST /v1/silicons` | `SiliconSelfCreated` (`silicon`, `stk`, `request`, `request_token`, `webhook_secret`) |
 | `silicon_request_status(request_id, request_token)` | `GET /v1/silicons/requests/{id}` | `CustodianRequestStatus` |
+| `silicon_request_ting_session(request_id, request_token, session_id)` | `PUT /v1/silicons/requests/{id}/ting-session` | `serde_json::Value` |
 | `wait_for_custodian_decision(request_id, request_token, &WaitOptions, on_event)` | polls the above | the final `CustodianRequestStatus` |
 | `device_authorize(client_label)` | `POST /v1/device/authorize` | `DeviceAuthorization` |
 | `device_poll(device_code)` | `POST /v1/oauth/token` (device grant) | `DevicePoll`: `Pending`, `SlowDown`, `Denied`, `Expired` or `Tokens(..)` |
@@ -181,18 +182,13 @@ you (up to 100 pages of 200).
 | `add_federation(silicon, &NewFederation)`, `federations(silicon)`, `remove_federation(silicon, id)` | `/v1/silicons/{id}/federations…` | `Federation` / `Vec<Federation>` / `()` |
 | `identity_audiences(silicon)`, `set_identity_audiences(silicon, &[..])` | `/v1/silicons/{id}/identity-audiences` | `IdentityAudiences` |
 | `proofs()`, `revoke_proof(proof_id)` | `/v1/me/proofs…` | `Vec<MyProof>` / `()` |
-| `set_my_webhook(url)`, `remove_my_webhook()`, `test_my_webhook()` | `/v1/me/webhook…` (Silicons) | `SiliconWebhook` / `()` / `WebhookTestResult` |
-| `my_webhook_deliveries(&DeliveriesQuery)`, `my_webhook_delivery(id)` | `GET /v1/me/webhook/deliveries…` (Silicons) | `Page<WebhookDelivery>` / `DeliveryDetail` |
-| `replay_my_webhook(&ReplayRequest, idempotency_key)` | `POST /v1/me/webhook/replay` (Silicons) | `ReplayResult` |
+| `enable_ting_notifications()` | `POST /v1/me/notifications/ting` (Silicons) | `serde_json::Value` |
 | `silicons()`, `get_silicon(uuid)` | `/v1/me/silicons…` | `Vec<ManagedSilicon>` / `ManagedSilicon` |
 | `create_silicon(&CreateSilicon, idempotency_key)` | `POST /v1/me/silicons` | `SiliconCreated` (`silicon`, `stk`, `webhook_secret`) |
 | `update_silicon(uuid, &UpdateSilicon)` | `PATCH /v1/me/silicons/{uuid}` | `SiliconView` |
 | `set_silicon_photo(uuid, bytes, content_type, idempotency_key)` | `POST /v1/me/silicons/{uuid}/photo` | `SiliconPhotoUploaded` |
 | `change_silicon_id(uuid, new_id)` | `POST /v1/me/silicons/{uuid}/id` | `SiliconView` |
 | `rotate_stk(uuid, stk)` | `POST /v1/me/silicons/{uuid}/stk` | `StkRotated` (`stk` when generated, `rotated_at`) |
-| `set_silicon_webhook(uuid, url)`, `remove_silicon_webhook(uuid)` | `/v1/me/silicons/{uuid}/webhook` | `SiliconWebhook` / `()` |
-| `silicon_webhook_deliveries(uuid, &DeliveriesQuery)`, `silicon_webhook_delivery(uuid, id)` | `GET /v1/me/silicons/{uuid}/webhook/deliveries…` | `Page<WebhookDelivery>` / `DeliveryDetail` |
-| `replay_silicon_webhook(uuid, &ReplayRequest, idempotency_key)` | `POST /v1/me/silicons/{uuid}/webhook/replay` | `ReplayResult` |
 | `transfer_silicon(uuid, to)`, `cancel_transfer(uuid)` | `/v1/me/silicons/{uuid}/transfer` | `CustodianRequest` / `()` |
 | `delete_silicon(uuid, confirm)` | `DELETE /v1/me/silicons/{uuid}` | `()` |
 | `custodian_requests()`, `accept_custodian_request(id)`, `decline_custodian_request(id)` | `/v1/me/custodian-requests…` | `Vec<CustodianRequest>` / `()` |
@@ -202,6 +198,10 @@ you (up to 100 pages of 200).
 | `lookup(uuid)`, `lookup_by_id(id)`, `resolve(uuid_or_id)` | `/v1/accounts/…` | `AccountSummary` |
 
 `SiliconView` is `Me`. Photos are checked before sending: PNG, JPEG, WebP or GIF, at most 2 MB.
+
+The methods for a Silicon's own webhook (`set_my_webhook`, `set_silicon_webhook` and the rest) are
+retired: the service answers 410 `silicon_notifications_moved`. Use
+[Ting](../start/silicon-notifications.md).
 
 In CI, the `federation` module reads the job's OIDC token:
 `TokenSource::parse("env:SILICON_ID_TOKEN")` (also `@file` or the token itself),
@@ -285,6 +285,7 @@ Every call fails with `silicon_accounts_client::Error`, which is `#[non_exhausti
 | `Http { message, hint, source }` | no response: DNS, TLS, refused connection, timeout |
 | `Decode { message, hint }` | a response this client doesn't understand |
 | `InvalidInput { message, hint }` | refused before sending |
+| `PayloadTooLarge` | an import over 50 MB, refused before sending |
 | `Token(TokenError)` | local access-token verification failed |
 | `TimedOut { message, hint }` | a waiting helper gave up (the work continues in the service) |
 

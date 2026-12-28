@@ -121,7 +121,7 @@ Numbers worth knowing (all of them are in [limits](reference/limits.md)):
 ## Run a local development stack
 
 A local stack is the whole service on your machine: Postgres, `accounts-api`, the account site,
-the developer platform (http://localhost:8600, where you sign in as one of an app's authors and
+the developer platform (http://localhost:8600, when its repository `silicon-developers` is checked out beside this one, where you sign in as one of an app's authors and
 set up its sign-in), mock Google and Apple, a mock email and SMS sender, and fake apps
 (`briefcase`, `dm`, `remind`, …) with fixed development secrets. No code reaches a real inbox
 or phone and no sign-in reaches the real Google or Apple, so it's also the safe place to try a
@@ -158,8 +158,8 @@ every option, including the ports and database for a second stack.
 - Discovery for OpenID Connect libraries:
   `https://accounts.teamofsilicons.com/.well-known/openid-configuration`, with the keys at
   `https://backend.accounts.teamofsilicons.com/.well-known/jwks.json`.
-- Silicon Accounts is open source, under the MIT licence. The service, the account site, the
-  developer platform, the Rust package, the CLI and these docs all live in
+- Silicon Accounts is open source, under the MIT licence. The service, the account site,
+  the Rust package, the CLI and these docs all live in
   [github.com/teamofsilicons/silicon-accounts](https://github.com/teamofsilicons/silicon-accounts),
   so you can read exactly what we run, try a change on a local development stack and send us a
   fix. The repository covers that local stack. It isn't a supported self-hosted deployment.

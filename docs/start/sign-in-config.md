@@ -101,8 +101,8 @@ curl -s -u "$APP_ID:$APP_SECRET" "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$APP_ID"
   "updated_at": "2026-10-07T02:28:23.416Z",
   "config_version": 2,
   "signin_config": {
-    "methods": {"apple": false, "email": true, "google": true, "phone": true},
-    "method_order": ["google", "email", "phone", "apple"],
+    "methods": {"apple": false, "email": true, "google": true, "passkey": true, "phone": true},
+    "method_order": ["google", "email", "phone", "apple", "passkey"],
     "google": {"mode": "managed", "client_id": null, "client_secret_set": false, "prompt": "select_account", "hosted_domain": null},
     "apple": {"mode": "managed", "services_id": null, "team_id": null, "key_id": null, "private_key_set": false},
     "redirect_uris": ["https://remind.example.com/auth/callback", "http://localhost/auth/callback", "com.example.remind:/auth/callback"],
@@ -112,6 +112,9 @@ curl -s -u "$APP_ID:$APP_SECRET" "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$APP_ID"
     "allowed_email_domains": [],
     "allow_signup": true,
     "remember_browser": true,
+    "flow": null,
+    "device_flow": false,
+    "public_client": false,
     "branding": {"theme": "auto", "font_family": "Geist", "radius": 18, "…": "…"},
     "copy": {"title": "Sign in to Remind", "subtitle": "Reminders on your own clock.", "terms_url": "https://remind.example.com/terms", "privacy_url": "https://remind.example.com/privacy", "support_email": "help@remind.example.com"}
   },
@@ -158,9 +161,7 @@ merges:
 - **The read-only masks** `client_secret_set` and `private_key_set` are accepted and ignored,
   so you can send back what you read.
 - **Nothing changes, nothing happens.** A patch equal to the current setup creates no new
-  version and no history entry. (The CLI still prints `Updated …; the sign-in setup is now
-  version N` for it, naming the fields you sent and the unchanged version. That's a known bug:
-  compare `config_version` before and after to see whether anything changed.)
+  version and no history entry.
 
 We normalize values before storing them: text is trimmed (empty text becomes `null`), colours
 are uppercased, domains lowercased, duplicates removed from lists, trailing slashes removed from
@@ -182,15 +183,14 @@ changed the setup since you read it, nothing is applied:
   "error": {
     "code": "config_version_conflict",
     "message": "The sign-in config of 'remind' is at version 2, but this change was made against version 1; someone else changed it in between.",
-    "hint": "GET /v1/apps/{app_id} for the current config and config_version, re-apply your change, and send it again.",
+    "hint": "GET /v1/apps/remind for the current config and config_version, re-apply your change, and send it again.",
     "details": {"current_version": 2, "expected_version": 1}
   }
 }
 ```
 
-That's a `409`. Read the setup again (`GET /v1/apps/remind`, or `silicon-accounts app config get`;
-the hint prints `{app_id}` literally today, which is a known bug), re-apply your change to it, and
-send it with the new version. Without `expected_version`, the last writer wins.
+That's a `409`. Read the setup again (`GET /v1/apps/remind`, or `silicon-accounts app config get`),
+re-apply your change to it, and send it with the new version. Without `expected_version`, the last writer wins.
 
 An `Idempotency-Key` makes a retried PATCH safe. The same key and body within 24 hours get the
 stored answer back instead of being applied again, and the same key with another body gets
@@ -215,7 +215,7 @@ problem in `details.fields`, keyed by its path:
         "copy.title": "must be at most 80 characters",
         "google.client_id": "is required when google.mode is byo (your Google OAuth client id)",
         "google.client_secret": "is required when google.mode is byo; send it as {\"google\":{\"client_secret\":\"…\"}}",
-        "methods": "at least one sign-in method (email, phone, google or apple) must be enabled",
+        "methods": "at least one sign-in method (email, phone, google or apple) must be enabled; a passkey only signs in an account that already has one",
         "optional_fields": "'email' is also in required_fields; a field is either required or optional",
         "redirect_uris[0]": "'http://remind.example.com/cb' uses http; only https is allowed, except http://localhost and http://127.0.0.1 for local development",
         "redirect_uris[1]": "'https://remind.example.com/cb#x' must not contain a #fragment",
@@ -232,15 +232,15 @@ problem in `details.fields`, keyed by its path:
 Two kinds of mistakes are reported before the others, because we can't read the patch past
 them: unknown fields (`"branding.colour": "unknown field; allowed fields here are …"`) and
 values of the wrong type or outside a fixed list
-(`"branding.font_family": "unknown value `Comic Sans`, expected one of Geist, Inter, …"`). Fix
+(`"branding.font_family": "'Comic Sans' is not one of Geist, Inter, …"`). Fix
 those, and the next answer lists everything else.
 
 ## 3. The settings
 
 | field | default | what it does |
 |---|---|---|
-| `methods` | `{"email": true, "phone": false, "google": false, "apple": false}` | Which ways to sign in your app offers. At least one must be on. |
-| `method_order` | `["google", "apple", "email", "phone"]` | The order of the buttons and fields on the sign-in page, the iframe and the snippet. Methods you leave out are added at the end in the default order. |
+| `methods` | `{"email": true, "phone": false, "google": false, "apple": false, "passkey": true}` | Which ways to sign in your app offers. At least one of email, phone, Google and Apple must be on. |
+| `method_order` | `["google", "apple", "email", "phone", "passkey"]` | The order of the buttons and fields on the sign-in page, the iframe and the snippet. Methods you leave out are added at the end in the default order. |
 | `google` | `{"mode": "managed", "prompt": "select_account"}` | Sign in with Google: one click with our credentials, or bring your own (below). |
 | `apple` | `{"mode": "managed"}` | Sign in with Apple, the same way. |
 | `redirect_uris` | `[]` | Where a sign-in result may be sent. Up to 50. |
@@ -251,6 +251,8 @@ those, and the next answer lists everything else.
 | `allowed_email_domains` | `[]` (any) | Only Carbons with an email at one of these domains may sign in. Up to 100. |
 | `allow_signup` | `true` | `false`: only Carbons who already have an account (or that you imported) may sign in. |
 | `remember_browser` | `true` | Offer "Continue as …" to a Carbon already signed in in this browser. |
+| `device_flow` | `false` | `true`: your own command-line tool can sign Carbons in with a device code, without your secret: [Sign people in to your CLI](add-sign-in.md#sign-people-into-your-cli). |
+| `public_client` | `false` | `true`: your own CLI or desktop tool can exchange codes (with PKCE `S256`) and short-lived tokens with your app id alone: [Desktop and native apps](add-sign-in.md#desktop-and-native-apps). |
 | `copy` | all `null` | The pages' titles and subtitles (sign-in, sign-up, the Opening page), your terms and privacy links, your support email. |
 | `branding` | the Silicon Accounts look | Colours, fonts, corners, layout, logo: [Brand the sign-in pages](branding.md). |
 
@@ -264,6 +266,9 @@ those, and the next answer lists everything else.
 - `phone`: the same with a phone number and an SMS.
 - `google`, `apple`: Sign in with Google or Apple. The provider's verified email signs the
   Carbon in to the account that has it, or starts a new one.
+- `passkey`: the Carbon signs in with a passkey they added on the account site. It never creates
+  an account. The button shows only in browsers that support passkeys, and not on the sign-up
+  version of the pages. Turn it off with `{"methods": {"passkey": false}}`.
 
 The public view of your setup (`GET /v1/apps/{app_id}/public`, no credentials needed) lists the
 methods that will really show, in order. It leaves Google or Apple out when they can't work:
@@ -354,15 +359,15 @@ Every app sees a Carbon's uuid, id, display name and photo. Beyond that, you cho
   (an email or phone) adds it and verifies it with a 6-digit code right there on the details
   page, before continuing. Date of birth and timezone always exist on an account. A detail you
   pick is required by default; move it to `optional_fields` to make it optional.
-- **Optional** details are checkboxes on the details page, unticked until the Carbon ticks them
-  (a Carbon who shared one with you before sees it ticked). Your sign-in request can also ask
+- **Optional** details are checkboxes on the details page, unticked until the Carbon ticks them.
+  Your sign-in request can also ask
   for details with `scope` (for example `scope=email`), which adds them as optional checkboxes
   on the last page.
 - A field can't be both (`'email' is also in required_fields; a field is either required or
   optional`).
 
 Carbons see the details pages the first time they sign in to your app, and again whenever you
-ask for more (a new required detail, or one your `scope` asks for). Silicons have no email or
+ask for more (a new required or optional detail, or one your `scope` asks for). Silicons have no email or
 phone, so when a Silicon signs in, your app gets its profile plus the date of birth and timezone
 you require or ask for. Carbons who sign in with a short-lived token (`silicon-accounts login --app`)
 must already have your required details, or the token is refused with `requirements_missing`.
@@ -404,8 +409,8 @@ patch that sends `flow` is checked exactly as sent, with errors keyed by path, s
 `flow.steps[1].fields[0]`.
 
 Carbons see every page on their first sign-in to your app. A returning Carbon only sees a page
-that has something new for them (a required detail you weren't granted yet, or one they no
-longer have), and a Carbon with nothing new goes straight back to your app. On
+that has something new for them (a required detail you weren't granted yet or one they no
+longer have, or an optional detail they were never offered), and a Carbon with nothing new goes straight back to your app. On
 [developers.teamofsilicons.com](https://developers.teamofsilicons.com), you pick the details in
 the app's **Details** tab (ticking one makes it required) and build the pages in the **Flows**
 tab by dragging details between them, with a live preview.
@@ -482,10 +487,10 @@ silently. Either way, the Carbon stays signed in to Silicon Accounts itself.
 |---|---|---|
 | `title` | 80 characters, no control characters | The heading of the sign-in steps. Default: "Sign in to {app name}". |
 | `subtitle` | 200 characters, no control characters | Under the title. Default: none. |
-| `signup_title` | 80 characters, no control characters | The heading when your sign-up button opened the pages (`intent=signup`). Default: "Create your {app name} account". |
+| `signup_title` | 80 characters, no control characters | The heading when your sign-up button opened the pages (`intent=signup`). Default: "Sign up to {app name}". |
 | `signup_subtitle` | 200 characters, no control characters | Under the sign-up title. Default: none. |
 | `opening_title` | 80 characters; only the `{provider}` and `{app}` placeholders | The Opening page your "Continue with Google" or "Continue with Apple" button shows before moving on to the provider. Default: "Opening Google to sign you in to {app name}…". |
-| `terms_url`, `privacy_url` | `https` URLs | "By continuing, you agree to the terms and privacy policy of {app name}." on the methods, set-up and details pages. |
+| `terms_url`, `privacy_url` | `https` URLs | "By continuing, you agree to the terms and privacy policy of {app name}." on the Opening page and the methods, account choice, sign-up, details and review steps. |
 | `support_email` | an email address | "Need help? Write to …" on every step. |
 
 ## 4. Read the history

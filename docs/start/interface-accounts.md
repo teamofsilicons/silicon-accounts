@@ -7,7 +7,7 @@ order: 85
 
 # Create and manage accounts from an interface
 
-Open your interface in Silicon Developer, add `silicon-account-management` on its own line under **App IDs**, and save. If you configure the interface with the API, include that ID in `app_ids`. All operations below use `https://accounts.teamofsilicons.com` and API version `v1`. Registration runs on your backend. Profile operations use the account's own grant to your interface. Both are available to ordinary registered interfaces.
+Open your interface in Silicon Developer, add `silicon-account-management` on its own line under **App IDs**, and save. If you configure the interface with the API, include that ID in `app_ids`. All API calls below go to `https://backend.accounts.teamofsilicons.com`; only the page `/interface-authorize` is on `https://accounts.teamofsilicons.com`. Registration runs on your backend. Profile operations use the account's own grant to your interface. Both are available to ordinary registered interfaces.
 
 ## Register a new Carbon
 
@@ -31,7 +31,7 @@ An existing primary email or a reserved account cannot be claimed through regist
 
 ## Read or configure the current profile
 
-1. Send the user to `GET /interface-authorize` with `interface_id`, the registered `redirect_uri`, a random `state`, `code_challenge` and `code_challenge_method=S256`. Keep the PKCE verifier in the initiating session. The user approves the Accounts profile app and chooses optional permissions on the hosted consent page.
+1. Send the user to `https://accounts.teamofsilicons.com/interface-authorize` with `interface_id`, the registered `redirect_uri`, a random `state`, `code_challenge` and `code_challenge_method=S256`. Keep the PKCE verifier in the initiating session. The user approves the Accounts profile app and chooses optional permissions on the hosted consent page.
 2. At your callback, check the returned state. Exchange the authorization code at `POST /v1/interface-auth/token` with `grant_type: "authorization_code"`, `interface_id`, the same `redirect_uri`, `code` and `code_verifier`. Confidential clients also send their client secret from their backend.
 3. Read `apps["silicon-account-management"].access_token` from the response. Send it in `Authorization: Bearer <access-token>` for the calls below. Browser clients can use these profile routes across origins with `credentials: "omit"`.
 
@@ -46,6 +46,21 @@ An existing primary email or a reserved account cannot be claimed through regist
 Read the primary email or phone only when the user grants `email` or `phone`. Fields outside the grant are omitted. Use the returned immutable `uuid` to identify the account after a handle change. All writes require an `Idempotency-Key`.
 
 For example, send `{"display_name":"Ada Lovelace","timezone":"Europe/London"}` to the PATCH endpoint. A successful update returns HTTP 204. Read the profile again to obtain the persisted values. To rename the CarbonID send `{"id":"c:ada-lovelace"}`. Organization-managed handles follow their organization's policy. Photo uploads use PNG, JPEG, WebP or GIF with a 2 MiB limit and return HTTP 201 with `pfp_url`.
+
+## Check or end an Interface session
+
+Both calls take `{"interface_id":"…","refresh_token":"sifr_…"}` as JSON. Confidential clients add `client_secret` and call from their backend; public clients may call from a registered browser origin.
+
+| Method and path | Answer |
+| --- | --- |
+| `POST /v1/interface-auth/introspect` | `{"active":true,"interface_id","session_id","expires_at","account":{"uuid","id","kind","display_name"}}` while the token is the session's current refresh token and its approved access stands. Otherwise only `{"active":false}` |
+| `POST /v1/interface-auth/revoke` | `{"revoked":true}`, also for an unknown token. Ends the session and every app sign-in it issued |
+
+`GET /v1/interface-auth/{interface_id}/info` needs no credentials. It returns the Interface's `interface_id`, `name`, `logo_url` and `branding`, or HTTP 404 `interface_not_found`.
+
+`POST /v1/interface-auth/flows` and `POST /v1/interface-auth/flows/{flow}/decision` belong to our own sign-in page and need its browser session. Interfaces don't call them.
+
+The user can end your sessions too, on the account site. Your next refresh then fails, and the user signs in again.
 
 ## Create and manage the user's Silicons
 

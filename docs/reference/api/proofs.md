@@ -101,8 +101,9 @@ because we don't show a consent screen for proofs.
 | 403 | `account_not_active` | the account isn't active (`details.status`) |
 | 403 | `membership_inactive` | the account has no active membership with your app (`details.membership_id`) |
 | 400 | `unknown_receiving_app` | no such app (`details.app_ids`) |
-| 400 | `invalid_receiving_app` | your own app, or `silicon-accounts` |
+| 400 | `invalid_receiving_app` | your own app, or `silicon-accounts`/`developer` |
 | 403 | `receiving_app_disabled` | the receiving app is disabled (`details.app_ids`) |
+| 403 | `organization_app_not_allowed` | the account is an organization's work account, and the organization doesn't allow it at one of the two apps (`details.org`, `details.app_id`) |
 | 422 | `validation_failed` | `scopes[i]`, `access_ttl_seconds` |
 
 ```json
@@ -160,7 +161,7 @@ If a refresh token that was already used is presented again, we revoke the whole
 ```
 
 Other errors: 400 `invalid_proof_refresh_token` (not a `sapr_` token, or unknown), 403
-`not_issuing_app`, 410 `proof_expired`, and 410 `proof_revoked` (revoked, or a User verification
+`not_issuing_app`, 403 `organization_app_not_allowed`, 410 `proof_expired`, and 410 `proof_revoked` (revoked, or a User verification
 proof whose sign-in ended).
 
 ## `POST /v1/proofs/verify`
@@ -179,7 +180,8 @@ A proof is valid only when all of these hold:
 - the calling app is its receiving app;
 - the issuing app is active;
 - for User verification, the account is active, its membership with the issuing app is active,
-  and the sign-in behind the subject token is still live.
+  the sign-in behind the subject token is still live, and the account's organization, if it has
+  one, allows both apps.
 
 Every other case gets the same body, so a caller learns nothing about proofs that aren't theirs.
 A malformed input (a refresh token, a JWT, an empty string) adds an `x-accounts-hint` header that

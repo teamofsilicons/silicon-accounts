@@ -42,7 +42,7 @@ local fake apps) and `accounts-migrate-uuids` (a one-time offline id change, see
   `SILICON_ACCOUNTS_BACKEND_URL` (this service's own address, for programs), `ACCOUNTS_PUBLIC_URL` (the account site and
   token issuer), `SILICON_DEVELOPERS_URL` (the developer site), `ACCOUNTS_WORKER_ENABLED` (background work on or off),
   `TRUSTED_PROXY_NETWORKS` or `ACCOUNTS_TRUST_FORWARDED_FOR` (take the caller's address from the proxy in front), `ACCOUNTS_SITE_KEY` (lets the
-  sites name their visitors' addresses).
+  developer site name its visitors' addresses).
 - Production's addresses and files are in [deploy/README.md](../../deploy/README.md).
 
 ## Where data is kept
@@ -71,8 +71,8 @@ site only redirects here: the Google and Apple callbacks and most of `/.well-kno
 
 The client address is the right-most `X-Forwarded-For` entry with
 `ACCOUNTS_TRUST_FORWARDED_FOR=true` (Caddy in front must set it), or with `TRUSTED_PROXY_NETWORKS`
-the last one outside the load balancer's networks. For the site's
-visitors that would be the site's address, so the site names the visitor in
+the last one outside the load balancer's networks. The account site's pages
+call from the visitor's browser. The developer site calls from its server, so it names the visitor in
 `X-Accounts-Visitor-Address`, which counts only with the shared `ACCOUNTS_SITE_KEY` in
 `X-Accounts-Site-Key`.
 
@@ -136,19 +136,19 @@ PORT=8590 SILICON_ACCOUNTS_BACKEND_URL=http://localhost:8589 pnpm -C web dev   #
 Configuration is the `ACCOUNTS_*` environment, plus `SILICON_<APP>_URL` and
 `SILICON_<APP>_BACKEND_URL` for where apps live (see `/.env.example`); development works with no
 variables at all. `accounts-api` refuses to start (exit 2) on invalid configuration, and (exit 1) when the database is unreachable or has
-pending migrations. On Ctrl-C / SIGTERM, at the same moment, it stops accepting connections and
-lets in-flight requests finish (30 s at most), and the worker stops claiming work and finishes the
+pending migrations. On Ctrl-C / SIGTERM `/readyz` answers 503 at once. After SIGTERM new requests are still
+answered for 5 s, after Ctrl-C not. Then in-flight requests finish. Meanwhile the worker stops claiming work and finishes the
 webhooks and emails it is sending (normally within one 10 s send timeout; anything still running
 after 20 s is cut off and, still claimed, retried by a node once its 60 s claim ends). The whole
-stop takes at most 30 s. Open event streams (`GET /v1/events/stream`) end at
+stop takes at most 25 s. Open event streams (`GET /v1/events/stream`) end at
 once with `stream.closed` (`server_restarting`), so clients reconnect elsewhere with `Last-Event-ID`.
 
 ### Endpoints owned here
 
 | route | |
 |---|---|
-| `GET /healthz` | `200 ok` (liveness; no dependencies checked) |
-| `GET /readyz` | `200 {"database":"ok"}`, or `503` with an error object |
+| `GET /healthz`, `GET /health` | `200 ok` (liveness; no dependencies checked) |
+| `GET /readyz` | `200 {"database":"ok"}`, or `503` with an error object (also while the server stops) |
 | `GET /v1/meta` | name, version, environment, pages address (`public_url`), API address (`backend_url`), Silicon Apps URL, docs URL (`docs_url`, ACCOUNTS_DOCS_URL, default `https://developers.teamofsilicons.com/docs/accounts`), developer platform (`developer_url`, SILICON_DEVELOPERS_URL, default `https://developers.teamofsilicons.com`, `http://localhost:8600` outside production), managed providers, delivery mode |
 | `POST /v1/reports` | bug report (optional session; 5/hour per IP; message 1..10000 chars; `pr_url` https; `Idempotency-Key`) mailed to every `ACCOUNTS_REPORT_RECIPIENTS` address → `201 {"report_id","status":"queued","recipients":3}` |
 | `GET /openapi.json`, `GET /v1/openapi.json` | the OpenAPI 3.1 document (`openapi.json` in this crate, served without indentation; `tests/discovery.rs` keeps it equal to the routes) |
@@ -156,7 +156,7 @@ once with `stream.closed` (`server_restarting`), so clients reconnect elsewhere 
 | `GET /v1/capabilities[?require=a,b]` | what this deployment supports; 422 `capabilities_missing` when a required one isn't |
 | `GET /v1/events/stream` | account events as Server-Sent Events (`routes::events`: feeds, resume, limits, `StreamHub`) |
 | `GET /v1/dev/outbox?to=&purpose=&limit=` | recorded messages with the parsed OTP `code`; only with `ACCOUNTS_EXPOSE_DEV_OUTBOX=true` outside production (production answers like an unknown route) |
-| anything else | `404 route_not_found` JSON, with a hint that names the account site |
+| anything else | `404 route_not_found` JSON; its hint names the API reference for an API path, else the account site. A path with repeated or trailing slashes is redirected (308) to its one address |
 
 ### Middleware (outermost first)
 
@@ -164,9 +164,7 @@ once with `stream.closed` (`server_restarting`), so clients reconnect elsewhere 
 2. **Linger**: reads and throws away whatever request body the layers below answered without
    reading to its end (the 413 for a declared `Content-Length` over the limit, a 401 or 429 on an
    upload, a streamed body past the limit), so a client or proxy that is still uploading reads the
-   answer instead of a reset connection. Without it, a 2 MB + 1 byte photo or a 51 MB import sent
-   through the account site got a bare `500` from the site (its proxy hit EPIPE
-   mid-upload), and direct clients got `ECONNRESET`. Without `Expect: 100-continue` the rest of
+   answer instead of a reset connection. Without `Expect: 100-continue` the rest of
    the body is read first and the answer follows (the connection stays usable when the whole
    body came). With `Expect: 100-continue` and a body nobody asked for, the answer goes out at
    once (no `100 Continue`, so a waiting client never sends the body) and ends once the client
@@ -174,14 +172,16 @@ once with `stream.closed` (`server_restarting`), so clients reconnect elsewhere 
    Bounded: at most 64 MB read, whatever the declared length (a proxy in front must still get the 413), the
    route's time budget, 5 s without data; past those, and after a time-budget 503, the answer
    carries `Connection: close`. HTTP/1 only (HTTP/2 resets an unread stream on its own).
-3. **Observe**: one log line per request inside a span carrying the request id (route template,
+3. **Compression**: gzip for text of 1 KB and more when the client accepts it, JSON included. Event streams
+   and photos stay as they are.
+4. **Observe**: one log line per request inside a span carrying the request id (route template,
    method, status, duration — never raw paths or query strings); health probes log at debug
    level. Silicon Accounts records no telemetry: the `X-Accounts-Telemetry` header and the
    `sa_telemetry` cookie older clients send are accepted and ignored.
-4. **Policy**: `X-Content-Type-Options: nosniff`, `Referrer-Policy`, HSTS when cookies are secure;
+5. **Policy**: `X-Content-Type-Options: nosniff`, `Referrer-Policy`, HSTS when cookies are secure;
    HTML gets `HTML_CSP` (`frame-ancestors 'none'`) + `X-Frame-Options: DENY`; JSON gets
    `default-src 'none'` and, under `/v1`, `Cache-Control: no-store` unless the handler set one.
-   CORS `*` only for `/v1/apps/{app_id}/public`, `/v1/photos/{id}`, `/sdk/*`, `/.well-known/*`, the discovery documents
+   CORS `*` only for `/v1/apps/{app_id}/public`, `/v1/photos/{id}`, `/.well-known/*`, the discovery documents
    (`/openapi.json`, `/v1/openapi.json`, `/v1/capabilities`, `/v1/federation/providers`), the Interface
    token calls (`/v1/interface-auth/token`, `/revoke`, `/introspect`) and `/v1/interface-accounts/me`
    with `/me/id` and `/me/photo` (`paths::is_public_cors_path`; preflights answered here). The routes the account site's pages use
@@ -189,16 +189,16 @@ once with `stream.closed` (`server_restarting`), so clients reconnect elsewhere 
    credentials and `Vary: Origin` (`paths::is_site_cors_path`). Every other response leaves without
    CORS headers. Plain-text 4xx/5xx (axum's 405,
    framework rejections) are rewritten into `{"error":{"code","message","hint"}}`.
-5. **Version**: `Accounts-Version` on a request pins the API version (400 `unsupported_version`
+6. **Version**: `Accounts-Version` on a request pins the API version (400 `unsupported_version`
    with the supported list for any other); every API answer names the version that served it.
-6. **Limits**: body limits by route — 64 KB default, 2 MB for the photo uploads
+7. **Limits**: body limits by route — 64 KB default, 2 MB for the photo uploads
    (`POST /v1/me/photo`, `/v1/me/silicons/{uuid}/photo`, `/v1/flows/{id}/signup/photo`,
    `/v1/interface-accounts/me/photo`), 50 MB
    (+64 KB envelope) `POST /v1/apps/{app_id}/imports`, 5 MB `POST /v1/internal/apps/sync`,
    512 KB `PATCH /v1/apps/{app_id}/signin-config` (two inline logos of up to 128 KB) —
    enforced on `Content-Length` and on the body stream (`413 payload_too_large`); time budgets
    30 s / 60 s (photo, sync) / 5 min (imports) → `503 request_timeout`.
-7. **Panic recovery**: a panicking handler becomes `500 internal` with `details.request_id`.
+8. **Panic recovery**: a panicking handler becomes `500 internal` with `details.request_id`.
 
 Errors these layers make (413, 503 time budget, 500 panic, rewritten 405 / plain-text errors)
 use the API error object everywhere except `/v1/oauth/token`, `/v1/oauth/revoke` and
@@ -206,13 +206,9 @@ use the API error object everywhere except `/v1/oauth/token`, `/v1/oauth/revoke`
 (`{"error":"invalid_request"|"temporarily_unavailable"|"server_error","error_description":"…"}`,
 same status, `Cache-Control: no-store`, the request id in the description of 5xx).
 
-Static files: `/assets/*` (content-hashed) are `public, max-age=31536000, immutable`; a missing
-asset is a 404, never the HTML; other build files are `no-cache`; dotfiles are never served;
-text is gzip-compressed when accepted (API JSON is not compressed).
-
 ### No telemetry
 
-Silicon Accounts records no telemetry. `POST /v1/telemetry/events` is gone (404; the released
+Silicon Accounts records no telemetry. `POST /v1/telemetry/events` answers 404 (the released
 CLI ignores the answer). `ACCOUNTS_TELEMETRY_ENABLED`, `ACCOUNTS_TELEMETRY_TABLE_KEY`,
 `SPACE_STATION_HOME` and `SPACE_STATION_URL` are retired: `accounts-api` ignores them and logs a
 warning at boot for each one still set.
@@ -225,7 +221,7 @@ CARGO_TARGET_DIR=target/server cargo test -p silicon-accounts-server   # needs s
 
 Driven in-process through `build_router` (tower `oneshot`) against a throwaway database:
 endpoints, security headers, CORS, that no page is served here, every body-limit class
-(64 KB, 2 MB photos — all three routes, 512 KB sign-in config, 5 MB sync, 50 MB imports —
+(64 KB, 2 MB photos, 512 KB sign-in config, 5 MB sync, 50 MB imports —
 declared and streamed), every time budget, RFC 6749 errors on the OAuth endpoints, panics,
 background start/stop, the removed telemetry route and the ignored opt-out, and a custodian's Silicon
 photo plus the history entries that name the Silicon.

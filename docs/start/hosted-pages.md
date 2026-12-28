@@ -147,8 +147,8 @@ it, and the hosted pages create a sign-in flow bound to that browser.
 | `scope` | no | Space-separated: `profile` (always granted), `email`, `phone`, `dob`, `timezone`, `openid` (adds an `id_token`), `offline_access` (accepted, ignored: refresh tokens are always issued). Unknown scopes are `invalid_scope`. Without `scope` the request asks for `profile`. |
 | `nonce` | with `openid` | Up to 512 printable characters, copied into the `id_token`. |
 | `prompt` | no | `none`, `login`, `consent`, `select_account`, several separated by spaces; `none` alone. See [prompt](#prompt). |
-| `intent` | no | `signin` (default) or `signup`: the sign-in or the sign-up version of the pages ("Sign in to Briefcase" or "Create your Briefcase account"). Anything else is `invalid_request`. |
-| `method` | no | `google`, `apple`, `email` or `phone`: open that method directly. It must be one of the app's enabled methods, else `method_not_enabled`. |
+| `intent` | no | `signin` (default) or `signup`: the sign-in or the sign-up version of the pages ("Sign in to Briefcase" or "Sign up to Briefcase"). Anything else is `invalid_request`. |
+| `method` | no | `google`, `apple`, `email`, `phone` or `passkey`: open that method directly. It must be one of the app's enabled methods, else `method_not_enabled`. |
 
 `login_hint` is accepted and ignored. Your app can never hand us a Carbon's email or phone
 number: the Carbon always types it on the hosted pages.
@@ -181,8 +181,8 @@ http://localhost:3000/callback?error=access_denied&error_description=The+Carbon+
 |---|---|---|
 | `access_denied` | The Carbon cancelled on a details or review page. | Show your signed-out page and offer to try again. Nothing was shared. |
 | `login_required` | `prompt=none`, and the browser isn't signed in to Silicon Accounts (or your app has `remember_browser` off, so the browser's account can't be reused). | Send the browser to `/authorize` without `prompt=none`. |
-| `consent_required` | `prompt=none`, and the account hasn't granted everything you now ask for. | Same: without `prompt=none`, so the Carbon sees the details pages. |
-| `interaction_required` | `prompt=none`, and the account misses a detail you require (a verified email or phone), or has no verified email at your `allowed_email_domains`. | Same: the pages ask for the missing detail or another account. |
+| `consent_required` | `prompt=none`, and the account hasn't granted everything you ask for, or was never offered one of your optional details. | Same: without `prompt=none`, so the Carbon sees the details pages. |
+| `interaction_required` | `prompt=none`, and the account misses a detail you require (a verified email or phone), or has no verified email at your `allowed_email_domains`, or there are several accounts to choose from. | Same: the pages ask for the missing detail or the account. |
 | `invalid_request`, `invalid_scope`, `unsupported_response_type` | Your authorize URL has a mistake (bad `prompt`, PKCE, `method`, scope, response type). The hosted page says so and offers "Back to the app", which lands here. | Read `error_description` and fix the URL. |
 
 Some mistakes never come back to you, because sending the browser to an address your app never
@@ -236,10 +236,10 @@ token field. Refusals are RFC 6749 errors with an exact description:
 | 400 `invalid_grant` | `PKCE verification failed: the code_verifier does not match the code_challenge sent to /authorize (method S256: BASE64URL(SHA256(code_verifier)) must equal the code_challenge).` | Wrong verifier (often the verifier of another sign-in). |
 | 400 `invalid_grant` | `code_verifier was sent, but the authorization request had no code_challenge. …` | Refused to stop PKCE downgrade attacks: send the challenge to `/authorize`, or no verifier. |
 | 400 `invalid_grant` | `The authorization code was issued to a different app, not to 'dm'; …` | Each app exchanges only its own codes. |
-| 400 `unsupported_grant_type` | `grant_type 'password' is not supported; …` | Only `authorization_code`, `refresh_token`, the SLT grant and the device grant exist. |
+| 400 `unsupported_grant_type` | `grant_type 'password' is not supported; …` | The message lists the grant types that exist. |
 
-Any refused exchange uses the code up, so a retry with the same code always fails. Start a
-new sign-in instead.
+An exchange refused with `invalid_grant` uses the code up, so a retry with the same code always
+fails. Start a new sign-in instead.
 
 ## prompt
 
@@ -270,8 +270,8 @@ with `method=…`:
   with `copy.opening_title`.
 
 Or keep it to a "Sign in" and a "Sign up" button. Send `intent=signup` from your sign-up
-button, and the hosted pages show the sign-up version (`copy.signup_title`, default "Create
-your {app name} account"). The sign-in button sends nothing extra. The account logic is the
+button, and the hosted pages show the sign-up version (`copy.signup_title`, default "Sign up
+to {app name}"). The sign-in button sends nothing extra. The account logic is the
 same either way: a first visit with an email, phone, Google or Apple is a sign-up. `intent` and
 `method` combine, and the [SDK](sdk.md) and [iframe](iframe.md) render either set of buttons
 for you.
@@ -285,14 +285,14 @@ After the Carbon proves who they are, the hosted pages show your app's details p
 sending them back. That is one page with everything you ask for, or the pages of your own
 [flow](sign-in-config.md#flows), with an optional review page at the end.
 
-- **Required details** are listed as shared (with a lock). If your `required_fields` include
+- **Required details** are shown as ticked checkboxes that can't be changed. If your `required_fields` include
   `phone` (or `email`) and the account has no verified one, the Carbon adds it right there on
   that page, with a 6-digit code. Date of birth and timezone are never missing, because every
   account has them.
 - **Optional details** are checkboxes, unticked until the Carbon ticks them.
 - **When.** Every page shows the first time an account signs in to your app (and with
-  `prompt=consent`). After that, only a page with something new shows, such as a detail you
-  now require. A Carbon with nothing new comes straight back.
+  `prompt=consent`). After that, only a page with something new shows, such as a new
+  required or optional detail. A Carbon with nothing new comes straight back.
 
 The exact rules are in [What your app sees about an account](../learn/what-apps-see.md).
 
@@ -304,7 +304,7 @@ Three settings in your [sign-in setup](sign-in-config.md) decide who gets throug
 |---|---|---|
 | `allow_signup` | `true` | `false`: no new Silicon Accounts account can be created through your sign-in. A Carbon who proves an email or phone nobody has gets `403 signup_not_allowed` ("Legacy CRM doesn't accept new accounts: …"). Existing accounts still sign in and become members, and Carbons you [imported](import-users.md) finish their setup. It doesn't limit *which* existing accounts sign in. |
 | `allowed_email_domains` | `[]` (any) | Only these domains, checked before an email code is sent (`403 email_domain_not_allowed`), for Google and Apple emails, for "Continue as" (the account needs a verified email at one of them), after a phone code (the same: a phone-only account, or one whose emails are all elsewhere, is refused), and for an email added on the way because you require one. A new Carbon signing up by phone must add an email at your domains when you require an email, and is refused when you don't. |
-| `remember_browser` | `true` | `false`: never offer "Continue as …"; every sign-in proves the Carbon again. `POST …/continue` answers `403 continue_not_allowed`, and `prompt=none` always ends with `login_required` (its message says no Carbon is signed in in this browser even when one is: a known bug; the code is the part to trust). |
+| `remember_browser` | `true` | `false`: never offer "Continue as …"; every sign-in proves the Carbon again. `POST …/continue` answers `403 continue_not_allowed`, and `prompt=none` always ends with `login_required`. |
 
 A Silicon never meets these pages. When it signs in with a short-lived token, your
 `allowed_email_domains` don't apply to it (Silicons have no email). A Carbon getting a
@@ -378,13 +378,12 @@ started the sign-in is in [How the hosted sign-in works](../learn/sign-in-flow.m
 
 The Rust package builds the authorize URL and makes every token call. This program prints the
 URL, reads back the address the browser lands on, then exchanges, checks, refreshes and
-revokes. The crate isn't on crates.io yet, so it's a `path` dependency on a checkout of the
-repository ([Install](../reference/rust-client.md#install) says why):
+revokes. [Install](../reference/rust-client.md#install) has the details.
 
 ```toml
 # Cargo.toml
 [dependencies]
-silicon-accounts-client = { path = "/path/to/silicon-accounts/crates/client" }   # your checkout
+silicon-accounts-client = "0.10"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 url = "2"
 ```
@@ -472,8 +471,8 @@ the service's message and a hint. The whole package is in the
 
 | You see | Why | Fix |
 |---|---|---|
-| The hosted page says "This sign-in link is not set up right" | `redirect_uri` isn't one of your `redirect_uris` (`redirect_uri_not_registered`): a trailing slash, another host (`127.0.0.1` vs `localhost`) or `http` in production all count as different. | Register the exact URI, or send the registered one. |
-| "This app is not on Silicon Accounts" | Unknown `app_id`. | Check the app id in the link. |
+| The hosted page says "Can’t verify the return address" | `redirect_uri` isn't one of your `redirect_uris` (`redirect_uri_not_registered`): a trailing slash, another host (`127.0.0.1` vs `localhost`) or `http` in production all count as different. | Register the exact URI, or send the registered one. |
+| "App not recognized" | Unknown `app_id`. | Check the app id in the link. |
 | The callback gets `error=invalid_request` | A bad `prompt`, `method`, PKCE parameter or `state` (over 1,024 characters or with control characters). | `error_description` names the parameter. |
 | `invalid_grant` "already used" right after a successful sign-in | Your callback ran twice (a double request, a browser prefetch, a retry), so the second exchange revoked the first one's tokens. | Exchange each code once, and make the callback idempotent per `state`. |
 | The Carbon lands on your callback with a `state` you don't know | The sign-in was started in another browser, or your state store forgot it. | Refuse it and start a new sign-in. Never exchange a code whose state you can't match. |

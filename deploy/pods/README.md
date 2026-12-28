@@ -142,8 +142,8 @@ Silicon Apps and Silicon Interfaces call Accounts, never the other way round. Ac
   load balancer's own address is never limited, because that would lock everybody out: a request without a visitor's
   address has only the limits per account and per email or phone number. A list that can't be read stops the start.
   Without this setting `ACCOUNTS_TRUST_FORWARDED_FOR` counts, as on the server today.
-- Visitors of the account site arrive through Vercel. The site names their address, and it counts only together with
-  `ACCOUNTS_SITE_KEY`.
+- Visitors of the developer site arrive through its server on Vercel. That server names their address, and it counts only
+  together with `ACCOUNTS_SITE_KEY`. The account site's pages call from the visitor's own browser.
 - It ends HTTPS and sends plain HTTP to port 8080.
 - It asks `/readyz` at least every 5 seconds and stops sending requests to a copy that says 503.
 - It lets an event stream stay open for an hour and doesn't hold its data back. The server sends something every 15 seconds.

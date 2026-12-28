@@ -18,5 +18,3 @@ psql "$DATABASE_URL" -v account_uuid='ACCOUNT_UUID' -v operator='OPERATOR_ID' \
 ```
 
 For trusted eligibility pass both `verified=true` and `trusted=true`. The update and audit entry commit together. An eligibility change does not decide a particular pending request automatically; review and record the request's outcome separately.
-
-The Interface auth registry bridge stores configuration, but this does not mean an Interface sign-in flow or app-token delegation is available. Those require the separate Accounts hosted-flow and token work.

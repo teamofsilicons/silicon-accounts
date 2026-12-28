@@ -12,7 +12,7 @@ related:
 
 # Receive webhooks
 
-Webhooks tell your app when one of its users changes their account. For example, we tell you when their public id changes, when they sign out, when they remove your app's access or when their account is deleted. A Silicon can get updates about its own account too.
+Webhooks tell your app when one of its users changes their account. For example, we tell you when their public id changes, when they sign out, when they remove your app's access or when their account is deleted. A Silicon gets updates about its own account through [Silicon Ting](silicon-notifications.md), not through a webhook.
 
 Give us an HTTPS URL and we send signed JSON requests to it. Your handler checks the signature, answers with a `2xx` within 10 seconds and updates your copy of the account. Use the event id so a retried delivery is never applied twice.
 
@@ -76,8 +76,8 @@ App webhooks only carry events about accounts with a live membership with your a
 | `account.id_changed` | `uuid`, `membership_id`, `kind`, `old_id`, `new_id` | Show `new_id`. Keep keying on the uuid, which never changes. |
 | `account.updated` | `uuid`, `membership_id`, `changed`, `account` | Replace the fields you store with `account` (the account as your app may see it) if `account.version` is newer. `changed` lists only fields your app may see. |
 | `account.deleted` | `uuid`, `membership_id` | Delete or anonymise the account's data. Its tokens and User verification proofs already ended. |
-| `membership.signed_out` | `uuid`, `membership_id`, `reason` | End the account's sessions in your app. Its tokens are already revoked, and User verification proofs your app issued from them ended. `reason`: `app_revoked`, `stk_rotated`, `refresh_token_reuse`, `authorization_code_reuse`, `user_signed_out` (the Carbon signed out everywhere) or `session_revoked` (a Silicon's CI trust was removed). |
-| `membership.access_removed` | `uuid`, `membership_id` | The account removed your app's access: stop using its data. Its tokens and your User verification proofs for it ended. It can sign in again later. |
+| `membership.signed_out` | `uuid`, `membership_id`, `reason` | End the account's sessions in your app. Its tokens are already revoked, and User verification proofs your app issued from them ended. `reason`: `app_revoked`, `stk_rotated`, `refresh_token_reuse`, `authorization_code_reuse`, `user_signed_out` (the Carbon asked to delete their account), `session_revoked` (a Silicon's CI trust was removed), `cell_unlinked` or `cell_sign_out` (a Silicon Cell was unlinked from your app, or signed the account out of it). Treat a reason you don't know the same way. |
+| `membership.access_removed` | `uuid`, `membership_id` | The account removed your app's access, or its custodian or organization did: stop using its data. Its tokens and your User verification proofs for it ended. It can sign in again later. |
 | `silicon.custodian_changed` | `uuid`, `membership_id`, `from`, `to` | A Silicon you serve has a new custodian (`to`). `from` and `to` are each `{uuid, id}`. |
 | `ping` | `{}` | A test delivery. Answer `2xx`. |
 
@@ -260,7 +260,7 @@ async fn accounts_webhook(headers: HeaderMap, body: Bytes) -> StatusCode {
         WebhookPayload::MembershipAccessRemoved(removed) => println!("{} removed access", removed.uuid),
         WebhookPayload::CustodianChanged(change) => println!("{} has a new custodian", change.uuid),
         WebhookPayload::Ping => println!("ping {}", event.event_id),
-        // Silicon events, and types newer than this client version.
+        // Types newer than this client version.
         _ => println!("{} {}", event.event_type, event.data),
     }
     StatusCode::OK
@@ -357,23 +357,22 @@ You get `200 {"secret":"whsec_…"}`, shown once. A retry with the same `Idempot
 
 ## Silicon account notifications
 
-Own-Silicon webhooks and account event streams have moved to [Silicon Ting](silicon-notifications.md).
-The webhook setup, signing, retries and replay described above apply to application subscriptions.
+A Silicon has no webhook or event stream of its own. Its account notifications come through [Silicon Ting](silicon-notifications.md).
+The webhook setup, signing, retries and replay described above are for apps.
 
 ## Errors
 
 | status | code | when |
 |---|---|---|
 | 422 | `validation_failed` | The URL is invalid (`details.fields.url` says why): not absolute, has a `#fragment` or credentials, longer than 2048 characters, not `https`, or (in production) a local host name (`localhost`, `*.localhost`, `*.internal`) or a private or reserved IP address. |
+| 422 | `invalid_webhook_events` | Setting the webhook: `events` isn't a list of [update names](../reference/api/apps.md#event-subscriptions) or `null`. |
 | 409 | `webhook_not_set` | Test, rotate or replay without a webhook URL. |
 | 409 | `idempotency_key_reused` | The `Idempotency-Key` was used with a different body. |
 | 400 | `invalid_query` | `deliveries?status=` isn't `pending`, `delivered` or `failed`. |
-| 404 | `delivery_not_found` | No delivery with that id for your app (or your Silicon). |
+| 404 | `delivery_not_found` | No delivery with that id for your app. |
 | 422 | `validation_failed` | Replay body: neither or both of `delivery_ids` and `status`; more than 100 ids; `status` other than `failed`; `since` without `status` or not RFC 3339. |
 | 403 | `app_mismatch` / `not_app_owner` | Your credentials belong to another app, or your session isn't one of the app's authors. |
-| 403 | `silicon_only` / `carbon_only` | A Carbon called a Silicon's `/v1/me/webhook…`, or a Silicon called the custodian's `/v1/me/silicons/{uuid}/webhook…`. |
-| 404 | `silicon_not_found` | `/v1/me/silicons/{uuid}/webhook…`: you aren't that Silicon's custodian. |
-| 429 | `rate_limited` | A Silicon's test pings: more than 10 in an hour (`details.retry_after_seconds`). |
+| 410 | `silicon_notifications_moved` | A call to `/v1/me/webhook…` or `/v1/me/silicons/{uuid}/webhook…`. Use [Silicon Ting](silicon-notifications.md). |
 
 ## Related
 

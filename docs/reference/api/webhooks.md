@@ -97,7 +97,7 @@ secret.
 - Delivery is at least once: the same event can arrive twice (a retry after a slow 2xx, or a
   replay). Dedupe on `event_id`.
 - **Order is not guaranteed.** Deliveries go out in parallel and are retried independently, so a
-  later event can arrive first (`silicon.custodian.declined` before `silicon.created` does
+  later event can arrive first (`account.id_changed` before an earlier `account.updated` does
   happen). Use `occurred_at`, and for account changes the `version` in `account`, to keep the
   newest state.
 - Redirects are not followed. In production a webhook URL must be https and resolve only to
@@ -187,7 +187,7 @@ Errors:
 - 409 `stream_subscription_required`: an app without a stream subscription;
 - 400 `unknown_event_id`: the cursor isn't an event of this feed;
 - 400 `invalid_query`: a type this feed never carries;
-- 429 `too_many_streams`: 5 open streams per app or account on each API server, with `Retry-After`;
+- 429 `too_many_streams`: 5 open streams per app on each API server, with `Retry-After`;
 - 503 `stream_capacity_reached`: the server is full or restarting, with `Retry-After`.
 
 ```sh
@@ -203,11 +203,11 @@ webhook, and only with what that app may see.
 | Type | When | `data` |
 |---|---|---|
 | `account.id_changed` | the account changed its c:id or si:id | `uuid`, `membership_id`, `kind`, `old_id`, `new_id` |
-| `account.updated` | a detail the app can see changed (display name, photo, a scoped email/phone/dob/timezone) | `uuid`, `membership_id`, `changed` (field names, only ones the app may see), `account` (as the app sees it now) |
+| `account.updated` | a detail the app can see changed (display name, photo, a scoped email/phone/dob/timezone, a Silicon's custodian) | `uuid`, `membership_id`, `changed` (field names, only ones the app may see), `account` (as the app sees it now) |
 | `account.deleted` | the account was deleted | `uuid`, `membership_id` |
 | `membership.signed_out` | a sign-in of the account at the app ended | `uuid`, `membership_id`, `reason` |
-| `membership.access_removed` | the account removed the app's access | `uuid`, `membership_id` |
-| `silicon.custodian_changed` | a member Silicon got a new custodian (a transfer was accepted) | `uuid`, `membership_id`, `from`, `to` (each `{uuid, id}` only: the old and the new custodian, as every app sees a Silicon's custodian; replays, delivery details and the event stream show the same, events stored before this rule included) |
+| `membership.access_removed` | the account, its custodian or its organization removed the app's access | `uuid`, `membership_id` |
+| `silicon.custodian_changed` | a member Silicon got a new custodian (a transfer was accepted) | `uuid`, `membership_id`, `from`, `to` (each `{uuid, id}` only: the old and the new custodian, as every app sees a Silicon's custodian; replays, delivery details and the event stream show the same) |
 | `ping` | a test (`POST …/webhook/test`) | `{}` |
 
 The `membership.signed_out` reasons:
@@ -217,12 +217,15 @@ The `membership.signed_out` reasons:
 - `refresh_token_reuse`: a used refresh token was presented, so the sign-in was revoked;
 - `authorization_code_reuse`: a code was redeemed twice, so the tokens issued from it were
   revoked;
-- `user_signed_out`: the Carbon signed out of everything at once;
+- `cell_unlinked`: a Silicon Cell was unlinked from the app, which ends the sign-ins made through
+  that link;
+- `cell_sign_out`: a Silicon Cell signed the account out of the app;
+- `user_signed_out`: the Carbon asked to delete their account, which ends all their sign-ins;
 - `session_revoked`: the sign-in was made from a short-lived token that a Silicon's CI sign-in
   minted, and that CI trust was removed, which ends every sign-in it started
   ([CI and cloud](../../start/ci-and-cloud.md#what-an-app-sign-in-from-ci-lasts)).
 
-Both also end first-party sign-ins (the CLI, the account site), which no app hears about.
+The last two also end first-party sign-ins (the CLI, the account site), which no app hears about.
 
 Real payloads:
 
@@ -270,12 +273,12 @@ Real payloads:
 
 ## Silicon events
 
-These go to a Silicon's own webhook. They're separate from app webhooks but follow the same
-delivery rules. `app_id` is null and `silicon` is the Silicon's uuid.
+These go to the Silicon through [Ting](../../start/silicon-notifications.md), never to a webhook. This
+envelope is the Ting's `data`. `app_id` is null and `silicon` is the Silicon's uuid.
 
 | Type | When | `data` |
 |---|---|---|
-| `silicon.created` | the account was created with a webhook URL: by the Silicon itself (`status: pending_custodian`), or by a Carbon (`status: active`) | `uuid`, `id`, `status`, `silicon` (its Me), `request` (`{id, kind, status, custodian, expires_at}`, or `null` when a Carbon created it) |
+| `silicon.created` | the account was created: by the Silicon itself (`status: pending_custodian`), or by a Carbon (`status: active`) | `uuid`, `id`, `status`, `silicon` (its Me), `request` (`{id, kind, status, custodian, expires_at}`, or `null` when a Carbon created it) |
 | `silicon.custodian.accepted` | the named Carbon accepted: the Silicon can sign in | `uuid`, `id`, `request_id`, `custodian` (account summary), `silicon` |
 | `silicon.custodian.declined` | the named Carbon declined, or deleted their account | `uuid`, `id`, `request_id`, `custodian`, `decided_at`, `reason` (`declined` or `custodian_account_deleted`), `released: true` |
 | `silicon.custodian.expired` | nobody accepted within 14 days | `uuid`, `id`, `request_id`, `custodian`, `expired_at`, `released: true` |
@@ -286,7 +289,6 @@ delivery rules. `app_id` is null and `silicon` is the Silicon's uuid.
 | `silicon.federation.added` | the Silicon or its custodian trusted outside OIDC tokens (a CI job's) | `uuid`, `id`, `federation` (the trust), `by` (account summary) |
 | `silicon.federation.removed` | a trust was removed and the sign-ins it started ended | `uuid`, `id`, `federation`, `ended_sessions` (the CI sign-ins it ended, plus the app sign-ins made from their short-lived tokens), `by` |
 | `silicon.identity_audiences.changed` | the custodian changed which outside services it may get identity tokens for | `uuid`, `id`, `audiences`, `by` |
-| `ping` | a test (`POST /v1/me/webhook/test`) | `{}` |
 
 `released: true` means the account was never activated and its id is free again. Create the
 account again, naming a Carbon who will accept.
@@ -326,7 +328,4 @@ then one created by its custodian:
 {"app_id":null,"data":{"from":{"id":"c:saket","uuid":"6667d4b4-7c57-45de-b2c3-94185db3e175","…":"…"},"id":"si:echo-one","to":{"id":"c:ada","uuid":"4143123f-b494-481c-adbf-c14b14cfccc0","…":"…"},"uuid":"4984e3d7-b44d-48e0-95a0-bfd5a2ae9dd9"},"event_id":"…","occurred_at":"…","silicon":"4984e3d7-b44d-48e0-95a0-bfd5a2ae9dd9","type":"silicon.custodian.changed"}
 ```
 
-A self-created Silicon's `silicon.created` can arrive before the Silicon has stored the
-`webhook_secret` from the same response. If your receiver doesn't know the secret yet, answer
-non-2xx: we retry 10 seconds later, signed again. We may add new event types, so answer 2xx and
-ignore the types you don't know.
+We may add new event types, so answer 2xx to a webhook and ignore the types you don't know.

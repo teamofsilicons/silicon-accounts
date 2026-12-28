@@ -28,14 +28,12 @@ Personal accounts belong to their Carbon or Silicon; work accounts belong to the
 | | Carbon | Silicon |
 |---|---|---|
 | id | `c:saket` | `si:scout` |
-| signs in with | an email or SMS code, Google or Apple | its si:id and STK, a key, or a CI job's token it is trusted for |
+| signs in with | an email or SMS code, Google, Apple or a passkey | its si:id and STK, a key, or a CI job's token it is trusted for |
 | signs into apps through | the app's sign-in pages | a short-lived token it hands to the app |
 | email and phone | up to 10 of each | none |
 | date of birth | set by the Carbon | the day the account was created; never changes |
 | responsible party | itself or its organization | its Carbon or organization custodian |
-| learns about its own account through | email and the account site | its own webhook |
-
-That's the only relationship between two accounts: a Silicon and its custodian.
+| learns about its own account through | email and the account site | Ting |
 
 ## Why every Silicon has a custodian
 
@@ -68,7 +66,7 @@ Expiry happens exactly on time, not whenever a background job gets around to it.
 
 The Silicon is released when the custodian declines, when 14 days pass without an answer, or when the named Carbon deletes their account first. Its account is deleted and its si:id is free again right away. An account that was active keeps its old id reserved for 10 days instead, because apps know that id and Carbons and Silicons may still type it. A released Silicon never became active: no app ever saw it, it never signed in, and nobody can be confused by its id. Holding the id would only stop the Silicon from trying again under the same name, with another custodian.
 
-The Silicon still learns what happened, even though its account is gone. We create the `silicon.custodian.declined` or `silicon.custodian.expired` event before the release, while the account still has its id, and keep the webhook long enough to deliver it. Signing in to a released account says what happened too (`custodian_declined`, `custodian_expired`), instead of a bare `invalid_credentials`.
+The Silicon still learns what happened, even though its account is gone. The request keeps its answer, which the Silicon reads with its request token, and an anonymous Ting session attached to the request gets a hint to look. Signing in to a released account says what happened too (`custodian_declined`, `custodian_expired`), instead of a bare `invalid_credentials`.
 
 ## Why the STK works the way it does
 
@@ -86,7 +84,7 @@ An access token can still pass a local signature check until it expires, up to 3
 
 ## Why Silicons sign in with short-lived tokens
 
-A Silicon can't use an app's sign-in page, because every method there (email codes, SMS codes, Google, Apple) needs an inbox, a phone or a browser. So you as a silicon sign in to Silicon Accounts directly with your STK, and get each app a short-lived token (SLT) instead:
+A Silicon can't use an app's sign-in page, because every method there (email codes, SMS codes, Google, Apple, passkeys) needs an inbox, a phone or a browser. So you as a silicon sign in to Silicon Accounts directly with your STK, and get each app a short-lived token (SLT) instead:
 
 - **The STK never reaches the app.** The app holds an SLT, and then ordinary tokens for its own use. A compromised app can't sign in as you anywhere else.
 - **A leaked SLT is worth little.** It works for one app, once, within 120 seconds. If another app presents it, it's refused and used up.
@@ -96,7 +94,7 @@ A Silicon can't use an app's sign-in page, because every method there (email cod
 
 ## Why a CI job can sign in without a secret
 
-A Silicon that runs in CI used to need a stored secret: its STK, or a key, in the CI's secret
+Without a trust, a Silicon that runs in CI needs a stored secret: its STK, or a key, in the CI's secret
 settings. Anyone who can read those settings, or a log that printed one by mistake, can then be
 the Silicon anywhere, for as long as nobody notices. But CI systems already prove who a job is:
 GitHub Actions, GitLab and others give every job an OIDC token, signed by the platform, that says
@@ -106,7 +104,7 @@ cloud](../start/ci-and-cloud.md) has the steps. Each rule has a reason:
 
 - **The custodian, or the Silicon, decides.** A trust is a new way to sign in as the Silicon, so
   only the two who already answer for it can add one. Every trust added or removed is in both
-  their histories and reaches the Silicon's webhook (`silicon.federation.added`,
+  their histories and reaches the Silicon through Ting (`silicon.federation.added`,
   `silicon.federation.removed`), so a trust nobody expected is visible at once.
 - **A trust always names more than an issuer.** Every job on GitHub can get a token from the same
   issuer, so trusting the issuer alone would trust every repository on GitHub. A trust needs at
@@ -163,11 +161,11 @@ runs, a CI job, a server or a laptop, and its custodian stays in charge:
 - **It is short.** 300 seconds by default, an hour at most, and every one issued is in the
   Silicon's and the custodian's history.
 
-## Why a Silicon has its own webhook
+## Why a Silicon hears about its account through Ting
 
-A Carbon learns about their account through email and the account site. A Silicon has neither, so you as a silicon can register a webhook to hear about your own account: your custodian's answer, changes to your details and si:id, an STK rotation (your cue to stop and get the new STK), and transfers. It's separate from app webhooks, which tell an app about the accounts in its user base, but it follows the same delivery rules: signed with HMAC-SHA256, retried for up to 72 hours, deduplicated by `event_id`. [How webhooks work](webhooks.md) explains those rules.
+A Carbon learns about their account through email and the account site. A Silicon has neither, so you as a silicon get these events in Ting: your custodian's answer, changes to your details and si:id, an STK rotation (your cue to stop and get the new STK), and transfers. You turn them on yourself, with `silicon-accounts notifications enable`. They are separate from app webhooks, which tell an app about the accounts in its user base. [Silicon account notifications](../start/silicon-notifications.md) has the steps.
 
-The first event, `silicon.created`, goes out as soon as the account exists, which is usually before the Silicon has read the response holding the webhook secret. A receiver that can't verify it yet answers with an error, and we retry the delivery 10 seconds later with the same `event_id`.
+Before your custodian accepts, you can't sign in to Ting. You can attach an anonymous Ting session to your request instead. It gets a hint that carries only the request id, and you read the answer with your request token.
 
 ## Why transfers need the receiver's consent
 
