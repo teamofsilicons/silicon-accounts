@@ -231,7 +231,7 @@ export const journey: Journey = {
     const victimContext = await newContext(browser, { forwardedFor: null });
     const host = new URL(env.site).hostname;
     const sessionCookie = victim.jar.get("sa_session") ?? "";
-    const plant = () => victimContext.addCookies([{ name: "sa_session", value: sessionCookie, domain: host, path: "/", httpOnly: true, sameSite: "Lax", secure: false, expires: Math.floor(Date.now() / 1000) + 3600 }]);
+    const plant = () => victimContext.addCookies([{ name: "sa_session", value: sessionCookie, domain: host, path: "/", httpOnly: true, sameSite: "Lax", secure: false, expires: Math.floor(Date.now() / 1000) + 3600 }, { name: "sa_signed_in", value: "1", domain: host, path: "/", httpOnly: true, sameSite: "Lax", secure: false, expires: Math.floor(Date.now() / 1000) + 3600 }]);
     await plant();
     const crossSite = `http://127.0.0.1:${sparePort(env, 6)}`;
     const attackerPage = (kind: string) => `<!doctype html><title>${kind}</title>

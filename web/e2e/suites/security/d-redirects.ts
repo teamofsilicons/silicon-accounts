@@ -196,6 +196,15 @@ export const journey: Journey = {
     ];
     const published = async (base: string, headers: Record<string, string>) => {
       const discovery = await raw(base, "/.well-known/openid-configuration", { headers });
+      // The site publishes redirects (its own, and those to the API); the API the device flow's verification URLs.
+      if (base === env.site) {
+        const redirects: string[] = [];
+        for (const path of ["/identity", "/docs/index", "/sign-in/", "/.well-known/jwks.json", "/oauth/callback/google?code=x"]) {
+          const reply = await raw(base, path, { headers });
+          redirects.push(`${path} ${reply.status} ${reply.headers.location ?? ""}`);
+        }
+        return { discovery: `${discovery.status} ${discovery.text}`, published: redirects.join(", "), answered: redirects.every(line => / 30[1278] \S/.test(line)) };
+      }
       const device = await raw(base, "/v1/device/authorize", { method: "POST", headers: { ...headers, "content-type": "application/json", "x-forwarded-for": ctx.ip }, body: JSON.stringify({ client_label: "host header probe" }) });
       let deviceBody: { device_code?: string; verification_uri?: string; verification_uri_complete?: string; user_code?: string } = {};
       try {
@@ -204,18 +213,16 @@ export const journey: Journey = {
         // Not JSON: compared as missing.
       }
       remember(ctx, "device code", deviceBody.device_code);
-      const redirects: string[] = [];
-      if (base === env.site) for (const path of ["/identity", "/docs/index", "/sign-in/"]) redirects.push(`${path} ${(await raw(base, path, { headers })).headers.location ?? ""}`);
-      return { discovery: `${discovery.status} ${discovery.text}`, device: `${device.status} ${deviceBody.verification_uri ?? ""} ${(deviceBody.verification_uri_complete ?? "").replace(deviceBody.user_code ?? "\u0000", "<code>")}`, redirects: redirects.join(", ") };
+      return { discovery: `${discovery.status} ${discovery.text}`, published: `${device.status} ${deviceBody.verification_uri ?? ""} ${(deviceBody.verification_uri_complete ?? "").replace(deviceBody.user_code ?? "\u0000", "<code>")}`, answered: device.status === 200 && !!deviceBody.verification_uri };
     };
     const poisoned: string[] = [];
     for (const [label, base, headers] of forgedHosts) {
       const control = await published(base, {});
       const forged = await published(base, headers);
-      for (const part of ["discovery", "device", "redirects"] as const) {
-        if (forged[part] !== control[part] || /evil\.example/.test(forged[part])) poisoned.push(`${label}: ${part} differs (${forged[part].slice(0, 120)} vs ${control[part].slice(0, 120)})`);
+      for (const part of ["discovery", "published"] as const) {
+        if (forged[part] !== control[part] || /evil\.example/.test(forged[part])) poisoned.push(`${label}: ${part} differs (${forged[part].slice(0, 300)} vs ${control[part].slice(0, 300)})`);
       }
-      if (!control.discovery.startsWith("200") || !control.device.startsWith("200")) poisoned.push(`${label}: control ${control.discovery.slice(0, 40)} / ${control.device.slice(0, 60)}`);
+      if (!control.discovery.startsWith("200") || !control.answered) poisoned.push(`${label}: control ${control.discovery.slice(0, 40)} / ${control.published.slice(0, 300)}`);
     }
     results.check(`a forged Host, X-Forwarded-Host or Forwarded header (${forgedHosts.length} cases, site and accounts-api) changes nothing the service publishes: the discovery document, the device flow's verification URLs and the site's redirects are byte-identical to those without it`, poisoned.length === 0, poisoned.join(" | ") || "identical in every case");
 
@@ -260,7 +267,7 @@ export const journey: Journey = {
     await shot(env, page, "security-redirects-01-unregistered");
 
     // Signed in: /sign-in?return_to=… goes straight to return_to, so only a path on this site may come through.
-    await context.addCookies([{ name: "sa_session", value: carbon.jar.get("sa_session") ?? "", domain: site.hostname, path: "/", httpOnly: true, sameSite: "Lax", secure: false, expires: Math.floor(Date.now() / 1000) + 3600 }]);
+    await context.addCookies([{ name: "sa_session", value: carbon.jar.get("sa_session") ?? "", domain: site.hostname, path: "/", httpOnly: true, sameSite: "Lax", secure: false, expires: Math.floor(Date.now() / 1000) + 3600 }, { name: "sa_signed_in", value: "1", domain: site.hostname, path: "/", httpOnly: true, sameSite: "Lax", secure: false, expires: Math.floor(Date.now() / 1000) + 3600 }]);
     const payloads = ["https://evil.example/x", "//evil.example/x", "/\\evil.example/x", "/\t/evil.example/x", "\\\\evil.example/x", "javascript:window.__pwned=1", "data:text/html,<script>window.__pwned=1</script>", `http://${site.host}@evil.example/`, `${env.site}.evil.example/`, "https:evil.example", "/%2F%2Fevil.example/x"];
     const escaped: string[] = [];
     for (const payload of payloads) {

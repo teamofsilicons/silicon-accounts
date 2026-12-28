@@ -82,7 +82,7 @@ const pkce: Journey = {
     const page = await context.newPage();
     results.watch(page, "pkce", [/status of 400 .*\/briefcase\/callback/]);
     const session = b.jar.get("sa_session") ?? "";
-    await context.addCookies([{ name: "sa_session", value: session, url: env.site, httpOnly: true, sameSite: "Lax" }]);
+    await context.addCookies([{ name: "sa_session", value: session, url: env.site, httpOnly: true, sameSite: "Lax" }, { name: "sa_signed_in", value: "1", url: env.site, httpOnly: true, sameSite: "Lax" }]);
     await page.goto(`${env.apps}/briefcase/?tamper=verifier`);
     await page.locator("#signin-hosted").click();
     await page.getByRole("button", { name: /^Continue as/ }).click({ timeout: 30_000 });
