@@ -10,6 +10,8 @@
 //! - While the feed is connected and everything missed was worked through, an answer counts until
 //!   the token expires: a sign-out after it was heard. While it isn't connected, an answer counts for
 //!   `remember_for`. The same goes for answers from before the feed began, or began again (`Reset`).
+//! - The feed doesn't say that a refresh token was exchanged for the next one, so its answers count for
+//!   `remember_for` too, unless the app says that it never exchanges them.
 
 use std::collections::{BTreeMap, HashMap};
 use std::convert::Infallible;
@@ -36,6 +38,9 @@ const FIRST_KEYS_AGAIN: Duration = Duration::from_secs(3);
 /// How long an inactive answer is remembered, so a program that keeps sending an ended token
 /// doesn't cost a question each time.
 const REMEMBER_INACTIVE: Duration = Duration::from_secs(10);
+/// How long the answer about a refresh token that is never exchanged is used at most, so that a new
+/// `id` or `username` arrives. An access token lives as long.
+const REMEMBER_REFRESH: Duration = Duration::from_secs(30 * 60);
 /// The pause after Accounts refused the feed.
 const REFUSED_PAUSE: Duration = Duration::from_secs(30);
 /// Expired answers are thrown away this often.
@@ -49,6 +54,10 @@ pub struct TokenCheckerOptions {
     pub remember_for: Duration,
     /// How many tokens are remembered at most (default 20,000). The oldest answers go first.
     pub max_tokens: usize,
+    /// Set it if your app checks refresh tokens and never exchanges them (default `false`). While the
+    /// sign-out feed is connected, an answer about one is then used for up to 30 minutes instead of
+    /// `remember_for`. A token that was exchanged would still pass as live for that long.
+    pub never_refreshes: bool,
 }
 
 impl Default for TokenCheckerOptions {
@@ -56,6 +65,7 @@ impl Default for TokenCheckerOptions {
         Self {
             remember_for: Duration::from_secs(180),
             max_tokens: 20_000,
+            never_refreshes: false,
         }
     }
 }
@@ -163,7 +173,8 @@ impl TokenChecker {
     /// Access tokens are verified here first (signature, issuer, audience, expiry), so a forged,
     /// expired or foreign token is inactive without a request. Refresh tokens work too, but can only
     /// be asked about, and an answer is used for `remember_for` at most, because the feed doesn't say
-    /// when a refresh token was exchanged for the next one. `id` and `username` are as of when
+    /// when a refresh token was exchanged for the next one (see
+    /// [`never_refreshes`](TokenCheckerOptions::never_refreshes)). `id` and `username` are as of when
     /// Accounts was asked; key your data on `sub`.
     ///
     /// Errors never mean that the token is bad. [`Error::Unavailable`]: Accounts could not be asked
@@ -522,8 +533,12 @@ impl Memory {
         {
             return false;
         }
-        // The feed doesn't say that a refresh token was exchanged for the next one.
-        let heard = value.token_type.as_deref() == Some("access_token")
+        let announced = match value.token_type.as_deref() {
+            Some("access_token") => true,
+            Some("refresh_token") => self.options.never_refreshes && age < REMEMBER_REFRESH,
+            _ => false,
+        };
+        let heard = announced
             && self.connected
             && self
                 .complete_since
@@ -734,6 +749,20 @@ mod tests {
         assert!(!known(&m, "before"), "asked before the feed was there");
         assert!(known(&m, "after"));
         assert!(!known(&m, "refresh"), "its exchange isn't announced");
+
+        // An app that never exchanges its refresh tokens.
+        m.options.never_refreshes = true;
+        remember(&mut m, "kept", &refresh);
+        tokio::time::advance(30 * MINUTE - Duration::from_secs(1)).await;
+        assert!(known(&m, "kept"));
+        m.connected = false;
+        assert!(!known(&m, "kept"), "without the feed 3 minutes count");
+        m.connected = true;
+        tokio::time::advance(Duration::from_secs(1)).await;
+        assert!(!known(&m, "kept"), "a new name must arrive");
+        remember(&mut m, "kept", &refresh);
+        m.hear(signed_out("ada"));
+        assert!(!known(&m, "kept"));
 
         // Tokens expire by the clock on the wall, which a paused test can't move.
         let ended = Introspection {

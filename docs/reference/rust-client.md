@@ -379,9 +379,11 @@ let token = checker.check_live(access_token).await?;
 - The answer is an `Introspection`, plus `fid`, the sign-in the token belongs to. `id` and `username` are as of when we
   were asked, so key your data on `sub`.
 - Refresh tokens work too, but an answer is used for 3 minutes at most, because nothing announces that a refresh token
-  was exchanged.
-- `TokenChecker::with_options(.., TokenCheckerOptions { remember_for, max_tokens })` changes the 3 minutes and how many
-  tokens are remembered (20,000). Only hashes of tokens are kept, in memory.
+  was exchanged. If your app never exchanges the ones it checks, set `never_refreshes`: an answer is then used for up to
+  30 minutes while the connection is open.
+- `TokenChecker::with_options(.., TokenCheckerOptions { max_tokens: 50_000, ..Default::default() })` changes a setting:
+  `remember_for` (the 3 minutes), `max_tokens` (how many tokens are remembered, 20,000) and `never_refreshes`. Only
+  hashes of tokens are kept, in memory.
 - It needs a tokio runtime. The connection opens at the first check and closes when the last clone is dropped.
 
 ### Receive events
