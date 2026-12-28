@@ -76,9 +76,7 @@ impl Browser {
         // The real account site forwards the unversioned provider callback and strips /api from API calls.
         // These tests call that router in-process, so apply the same forwarding.
         let mut req = req;
-        req.uri = if req.uri.starts_with("/oauth/callback/") {
-            format!("/v1{}", req.uri)
-        } else if req.uri == "/api/v1" {
+        req.uri = if req.uri == "/api/v1" {
             "/v1".into()
         } else {
             req.uri
