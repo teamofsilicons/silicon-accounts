@@ -155,7 +155,7 @@ API responses (JSON):
 Account site pages:
 
 - a per-request nonce CSP: `default-src 'self'; script-src 'self' 'nonce-…' 'strict-dynamic';
-  style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; font-src 'self' data:;
+  style-src 'self' 'unsafe-inline'; img-src 'self' https://backend.accounts.teamofsilicons.com https: data: blob:; font-src 'self' data:;
   connect-src 'self' https://backend.accounts.teamofsilicons.com; object-src 'none'; frame-ancestors 'none'; form-action 'self' https:;
   base-uri 'none'`;
 - `X-Frame-Options: DENY`, so no page can be framed for clickjacking;

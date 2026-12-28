@@ -186,7 +186,7 @@ interface StoredCookie {
   expires: number | null;
 }
 
-/** One origin's cookies, the way a browser keeps them for the site (path / only, which is all Accounts sets). */
+/** One host's cookies, the way a browser keeps them for the site and the API (path / only, which is all Accounts sets). */
 export class Jar {
   readonly cookies = new Map<string, StoredCookie>();
 
@@ -252,6 +252,11 @@ export class Browserish {
     readonly ip: string,
   ) {}
 
+  /** The site and the API share one host here (two ports), and with it their cookies. */
+  private keepsCookiesOf(url: string): boolean {
+    return url.startsWith(this.env.site) || url.startsWith(backendAddress(this.env));
+  }
+
   async call<T = unknown>(method: string, pathOrUrl: string, options: CallOptions = {}): Promise<Reply<T>> {
     const url = /^https?:\/\//.test(pathOrUrl) ? pathOrUrl : siteAddress(this.env, pathOrUrl);
     const headers: Record<string, string> = { accept: "application/json", "x-forwarded-for": this.ip, ...options.headers };
@@ -265,7 +270,7 @@ export class Browserish {
     }
     const origin = options.origin === undefined ? (method === "GET" || method === "HEAD" ? null : this.env.site) : options.origin;
     if (origin) headers.origin = origin;
-    if (options.cookies !== false && url.startsWith(this.env.site)) {
+    if (options.cookies !== false && this.keepsCookiesOf(url)) {
       const cookie = this.jar.header();
       if (cookie) headers.cookie = cookie;
     }
@@ -275,7 +280,7 @@ export class Browserish {
     const response = await fetch(url, { method, headers, body, redirect: "manual" });
     const text = await response.text();
     const ms = performance.now() - started;
-    if (url.startsWith(this.env.site)) this.jar.take(response.headers);
+    if (this.keepsCookiesOf(url)) this.jar.take(response.headers);
     let parsed: unknown = text;
     try {
       parsed = text ? JSON.parse(text) : null;
