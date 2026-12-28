@@ -6,6 +6,7 @@ from api_test import story
 @story("Health, version and discovery")
 def discovery(t):
     t.check(t.call("GET /healthz") == b"ok", "healthz says ok")
+    t.check(t.call("GET /health") == b"ok", "health says ok, and nothing else")
     t.check(t.call("GET /readyz") == {"database": "ok"}, "the database answers")
     t.call("GET /v1/meta")
     first = t.call("GET /openapi.json")

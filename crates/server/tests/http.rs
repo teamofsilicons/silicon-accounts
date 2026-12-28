@@ -96,11 +96,14 @@ async fn long_text_is_compressed_when_asked() {
 #[tokio::test]
 async fn health_ready_and_meta() {
     let ctx = TestContext::new().await;
-    let r = send(&ctx, Req::get("/healthz")).await;
-    assert_eq!(r.status, 200);
-    assert_eq!(r.body, b"ok");
-    assert_eq!(header(&r, "cache-control"), Some("no-store"));
-    assert!(header(&r, "x-request-id").is_some());
+    // Both are public, so the answer is `ok` and nothing about the server.
+    for path in ["/healthz", "/health"] {
+        let r = send(&ctx, Req::get(path)).await;
+        assert_eq!(r.status, 200, "{path}");
+        assert_eq!(r.body, b"ok", "{path}");
+        assert_eq!(header(&r, "cache-control"), Some("no-store"), "{path}");
+        assert!(header(&r, "x-request-id").is_some(), "{path}");
+    }
 
     let r = send(&ctx, Req::get("/readyz")).await;
     assert_eq!(r.status, 200);

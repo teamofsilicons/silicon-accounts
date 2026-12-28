@@ -6,15 +6,16 @@ use std::time::Duration;
 use axum::http::Method;
 
 /// Path prefixes the service owns. Everything else is unknown here: pages are on the account site.
-pub const API_PREFIXES: [&str; 5] = [
+pub const API_PREFIXES: [&str; 6] = [
     "/v1",
     "/.well-known",
+    "/health",
     "/healthz",
     "/readyz",
     "/openapi.json",
 ];
 
-/// True for `/v1`, `/v1/…`, `/.well-known/…`, `/healthz`, `/readyz`,
+/// True for `/v1`, `/v1/…`, `/.well-known/…`, `/health`, `/healthz`, `/readyz`,
 /// `/openapi.json`.
 pub fn is_api_path(path: &str) -> bool {
     API_PREFIXES.iter().any(|prefix| {
@@ -42,7 +43,7 @@ pub fn one_address(path: &str) -> Option<String> {
 
 /// True for liveness / readiness probes (logged at debug level only).
 pub fn is_health_path(path: &str) -> bool {
-    path == "/healthz" || path == "/readyz"
+    path == "/health" || path == "/healthz" || path == "/readyz"
 }
 
 /// Public discovery documents outside `/.well-known`: the OpenAPI document (both paths), the

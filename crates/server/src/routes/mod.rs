@@ -2,7 +2,7 @@
 //!
 //! | route | auth | |
 //! |---|---|---|
-//! | `GET /healthz` | public | liveness: `200 ok` |
+//! | `GET /healthz`, `GET /health` | public | liveness: `200 ok`, and nothing else |
 //! | `GET /readyz` | public | readiness: `200 {"database":"ok"}` or `503` |
 //! | `GET /v1/meta` | public | service name, version, environment, URLs (public, Silicon Apps, docs, developer platform), providers, delivery |
 //! | `POST /v1/reports` | optional session | bug report mailed to the report recipients |
@@ -30,6 +30,7 @@ pub mod reports;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/healthz", get(health::healthz))
+        .route("/health", get(health::healthz))
         .route("/readyz", get(health::readyz))
         .route("/v1/meta", get(health::meta))
         .route("/v1/reports", post(reports::create))

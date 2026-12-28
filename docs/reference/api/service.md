@@ -23,6 +23,10 @@ curl -s "$SILICON_ACCOUNTS_BACKEND_URL/readyz"    # {"database":"ok"}
 
 Liveness: **200** `ok` (plain text, `no-store`). It checks nothing but the process.
 
+## `GET /health`
+
+The same answer as `GET /healthz`, under the name most tools try first. It never says more than `ok`.
+
 ## `GET /readyz`
 
 Readiness: **200** `{"database": "ok"}` when Postgres

@@ -534,6 +534,7 @@ event type. The endpoints that set a webhook and list or replay its deliveries a
 | Method and path | Auth | Idem. | Success |
 |---|---|---|---|
 | `GET /healthz` | public, on `accounts-api`'s own address only | | 200 `ok` |
+| `GET /health` | public, on `accounts-api`'s own address only | | 200 `ok` |
 | `GET /readyz` | public, on `accounts-api`'s own address only | | 200 / 503 |
 | `GET /v1/meta` | public | | 200 deployment |
 | `POST /v1/reports` | public (account optional) | yes | 201 report |
