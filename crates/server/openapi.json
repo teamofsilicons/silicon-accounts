@@ -23843,6 +23843,699 @@
         "x-internal": true
       }
     },
+    "/v1/internal/analytics": {
+      "get": {
+        "tags": [
+          "Internal"
+        ],
+        "operationId": "readAnalytics",
+        "summary": "Analytics for Silicon Observatory",
+        "description": "Silicon Observatory only. Counts of accounts, sign-ins, issued tokens and proofs, interface sessions, webhooks and messages, with a histogram in bars of 5 minutes. Counted when asked, from the history Silicon Accounts keeps anyway: nothing is recorded for it, and the answer names no account.",
+        "security": [
+          {
+            "appBasic": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hours",
+            "in": "query",
+            "required": false,
+            "description": "How far back the window goes: 1 to 168 hours. It ends at the last full bar.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 168,
+              "default": 72
+            }
+          },
+          {
+            "$ref": "#/components/parameters/AccountsVersionHeader"
+          }
+        ],
+        "x-internal": true,
+        "responses": {
+          "200": {
+            "description": "The counts.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "generated_at",
+                    "window",
+                    "accounts",
+                    "totals",
+                    "signins",
+                    "apps",
+                    "interfaces",
+                    "cross_app",
+                    "deliveries",
+                    "histogram"
+                  ],
+                  "properties": {
+                    "generated_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "window": {
+                      "type": "object",
+                      "required": [
+                        "from",
+                        "to",
+                        "bucket_seconds",
+                        "buckets"
+                      ],
+                      "properties": {
+                        "from": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "to": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "bucket_seconds": {
+                          "type": "integer"
+                        },
+                        "buckets": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "accounts": {
+                      "type": "object",
+                      "required": [
+                        "carbons",
+                        "silicons"
+                      ],
+                      "properties": {
+                        "carbons": {
+                          "type": "object",
+                          "required": [
+                            "active",
+                            "work",
+                            "unclaimed",
+                            "pending_custodian",
+                            "archived",
+                            "deleted",
+                            "created_last_day",
+                            "created_last_7_days",
+                            "created_last_30_days",
+                            "used_last_hour",
+                            "used_last_day",
+                            "used_last_7_days",
+                            "used_last_30_days"
+                          ],
+                          "properties": {
+                            "active": {
+                              "type": "integer"
+                            },
+                            "work": {
+                              "type": "integer"
+                            },
+                            "unclaimed": {
+                              "type": "integer"
+                            },
+                            "pending_custodian": {
+                              "type": "integer"
+                            },
+                            "archived": {
+                              "type": "integer"
+                            },
+                            "deleted": {
+                              "type": "integer"
+                            },
+                            "created_last_day": {
+                              "type": "integer"
+                            },
+                            "created_last_7_days": {
+                              "type": "integer"
+                            },
+                            "created_last_30_days": {
+                              "type": "integer"
+                            },
+                            "used_last_hour": {
+                              "type": "integer"
+                            },
+                            "used_last_day": {
+                              "type": "integer"
+                            },
+                            "used_last_7_days": {
+                              "type": "integer"
+                            },
+                            "used_last_30_days": {
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        "silicons": {
+                          "type": "object",
+                          "required": [
+                            "active",
+                            "work",
+                            "unclaimed",
+                            "pending_custodian",
+                            "archived",
+                            "deleted",
+                            "created_last_day",
+                            "created_last_7_days",
+                            "created_last_30_days",
+                            "used_last_hour",
+                            "used_last_day",
+                            "used_last_7_days",
+                            "used_last_30_days"
+                          ],
+                          "properties": {
+                            "active": {
+                              "type": "integer"
+                            },
+                            "work": {
+                              "type": "integer"
+                            },
+                            "unclaimed": {
+                              "type": "integer"
+                            },
+                            "pending_custodian": {
+                              "type": "integer"
+                            },
+                            "archived": {
+                              "type": "integer"
+                            },
+                            "deleted": {
+                              "type": "integer"
+                            },
+                            "created_last_day": {
+                              "type": "integer"
+                            },
+                            "created_last_7_days": {
+                              "type": "integer"
+                            },
+                            "created_last_30_days": {
+                              "type": "integer"
+                            },
+                            "used_last_hour": {
+                              "type": "integer"
+                            },
+                            "used_last_day": {
+                              "type": "integer"
+                            },
+                            "used_last_7_days": {
+                              "type": "integer"
+                            },
+                            "used_last_30_days": {
+                              "type": "integer"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "totals": {
+                      "type": "object",
+                      "required": [
+                        "signins",
+                        "signins_failed",
+                        "tokens_issued",
+                        "short_lived_tokens_issued",
+                        "proofs_issued",
+                        "interface_sessions",
+                        "interface_tokens_issued",
+                        "carbons_created",
+                        "silicons_created",
+                        "webhooks_created",
+                        "webhooks_failed",
+                        "messages_created",
+                        "messages_failed",
+                        "apps",
+                        "interfaces"
+                      ],
+                      "properties": {
+                        "signins": {
+                          "type": "integer"
+                        },
+                        "signins_failed": {
+                          "type": "integer"
+                        },
+                        "tokens_issued": {
+                          "type": "integer"
+                        },
+                        "short_lived_tokens_issued": {
+                          "type": "integer"
+                        },
+                        "proofs_issued": {
+                          "type": "integer"
+                        },
+                        "interface_sessions": {
+                          "type": "integer"
+                        },
+                        "interface_tokens_issued": {
+                          "type": "integer"
+                        },
+                        "carbons_created": {
+                          "type": "integer"
+                        },
+                        "silicons_created": {
+                          "type": "integer"
+                        },
+                        "webhooks_created": {
+                          "type": "integer"
+                        },
+                        "webhooks_failed": {
+                          "type": "integer"
+                        },
+                        "messages_created": {
+                          "type": "integer"
+                        },
+                        "messages_failed": {
+                          "type": "integer"
+                        },
+                        "apps": {
+                          "type": "integer"
+                        },
+                        "interfaces": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "signins": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "method",
+                          "outcome",
+                          "count"
+                        ],
+                        "properties": {
+                          "method": {
+                            "type": "string"
+                          },
+                          "outcome": {
+                            "type": "string",
+                            "enum": [
+                              "success",
+                              "new_account",
+                              "failed"
+                            ]
+                          },
+                          "count": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    },
+                    "apps": {
+                      "type": "array",
+                      "maxItems": 100,
+                      "description": "The apps Accounts issued the most to come first.",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "app_id",
+                          "users",
+                          "signed_in_accounts",
+                          "signins",
+                          "signins_failed",
+                          "tokens_issued",
+                          "short_lived_tokens_issued",
+                          "proofs_issued",
+                          "histogram"
+                        ],
+                        "properties": {
+                          "app_id": {
+                            "type": "string"
+                          },
+                          "users": {
+                            "type": "integer"
+                          },
+                          "signed_in_accounts": {
+                            "type": "integer"
+                          },
+                          "signins": {
+                            "type": "integer"
+                          },
+                          "signins_failed": {
+                            "type": "integer"
+                          },
+                          "tokens_issued": {
+                            "type": "integer"
+                          },
+                          "short_lived_tokens_issued": {
+                            "type": "integer"
+                          },
+                          "proofs_issued": {
+                            "type": "integer"
+                          },
+                          "histogram": {
+                            "type": "array",
+                            "items": {
+                              "type": "integer"
+                            },
+                            "description": "One number for each bar, the oldest first."
+                          }
+                        }
+                      }
+                    },
+                    "interfaces": {
+                      "type": "array",
+                      "maxItems": 100,
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "interface_id",
+                          "live_sessions",
+                          "sessions",
+                          "tokens_issued",
+                          "app_tokens_issued",
+                          "histogram"
+                        ],
+                        "properties": {
+                          "interface_id": {
+                            "type": "string"
+                          },
+                          "live_sessions": {
+                            "type": "integer"
+                          },
+                          "sessions": {
+                            "type": "integer"
+                          },
+                          "tokens_issued": {
+                            "type": "integer"
+                          },
+                          "app_tokens_issued": {
+                            "type": "integer"
+                          },
+                          "histogram": {
+                            "type": "array",
+                            "items": {
+                              "type": "integer"
+                            },
+                            "description": "One number for each bar, the oldest first."
+                          }
+                        }
+                      }
+                    },
+                    "cross_app": {
+                      "type": "array",
+                      "maxItems": 100,
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "from",
+                          "to",
+                          "kind",
+                          "proofs"
+                        ],
+                        "properties": {
+                          "from": {
+                            "type": "string"
+                          },
+                          "to": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "app_verification",
+                              "user_verification"
+                            ]
+                          },
+                          "proofs": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    },
+                    "deliveries": {
+                      "type": "object",
+                      "required": [
+                        "webhooks",
+                        "messages"
+                      ],
+                      "properties": {
+                        "webhooks": {
+                          "type": "object",
+                          "required": [
+                            "delivered",
+                            "failed",
+                            "waiting",
+                            "median_ms",
+                            "p95_ms",
+                            "oldest_waiting_seconds"
+                          ],
+                          "properties": {
+                            "delivered": {
+                              "type": "integer"
+                            },
+                            "failed": {
+                              "type": "integer"
+                            },
+                            "waiting": {
+                              "type": "integer"
+                            },
+                            "median_ms": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            },
+                            "p95_ms": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            },
+                            "oldest_waiting_seconds": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            }
+                          }
+                        },
+                        "messages": {
+                          "type": "object",
+                          "required": [
+                            "sent",
+                            "failed",
+                            "emails",
+                            "texts",
+                            "waiting",
+                            "median_ms",
+                            "p95_ms",
+                            "oldest_waiting_seconds"
+                          ],
+                          "properties": {
+                            "sent": {
+                              "type": "integer"
+                            },
+                            "failed": {
+                              "type": "integer"
+                            },
+                            "emails": {
+                              "type": "integer"
+                            },
+                            "texts": {
+                              "type": "integer"
+                            },
+                            "waiting": {
+                              "type": "integer"
+                            },
+                            "median_ms": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            },
+                            "p95_ms": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            },
+                            "oldest_waiting_seconds": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "histogram": {
+                      "type": "object",
+                      "required": [
+                        "signins",
+                        "signins_failed",
+                        "tokens_issued",
+                        "short_lived_tokens_issued",
+                        "proofs_issued",
+                        "interface_sessions",
+                        "interface_tokens_issued",
+                        "carbons_created",
+                        "silicons_created",
+                        "webhooks_created",
+                        "webhooks_failed",
+                        "messages_created",
+                        "messages_failed"
+                      ],
+                      "properties": {
+                        "signins": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer"
+                          },
+                          "description": "One number for each bar, the oldest first."
+                        },
+                        "signins_failed": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer"
+                          },
+                          "description": "One number for each bar, the oldest first."
+                        },
+                        "tokens_issued": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer"
+                          },
+                          "description": "One number for each bar, the oldest first."
+                        },
+                        "short_lived_tokens_issued": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer"
+                          },
+                          "description": "One number for each bar, the oldest first."
+                        },
+                        "proofs_issued": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer"
+                          },
+                          "description": "One number for each bar, the oldest first."
+                        },
+                        "interface_sessions": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer"
+                          },
+                          "description": "One number for each bar, the oldest first."
+                        },
+                        "interface_tokens_issued": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer"
+                          },
+                          "description": "One number for each bar, the oldest first."
+                        },
+                        "carbons_created": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer"
+                          },
+                          "description": "One number for each bar, the oldest first."
+                        },
+                        "silicons_created": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer"
+                          },
+                          "description": "One number for each bar, the oldest first."
+                        },
+                        "webhooks_created": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer"
+                          },
+                          "description": "One number for each bar, the oldest first."
+                        },
+                        "webhooks_failed": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer"
+                          },
+                          "description": "One number for each bar, the oldest first."
+                        },
+                        "messages_created": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer"
+                          },
+                          "description": "One number for each bar, the oldest first."
+                        },
+                        "messages_failed": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer"
+                          },
+                          "description": "One number for each bar, the oldest first."
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/AppUnauthorized"
+          },
+          "403": {
+            "description": "Not allowed.\n\n- `observatory_required`: the credentials are another app's: only Silicon Observatory may read this\n- `app_disabled`: the app is disabled",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "observatory_required",
+                    "message": "Only Silicon Observatory may read the analytics of Silicon Accounts."
+                  }
+                }
+              }
+            },
+            "x-error-codes": [
+              "organizations_service_required",
+              "app_disabled"
+            ]
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
     "/v1/internal/apps": {
       "get": {
         "tags": [

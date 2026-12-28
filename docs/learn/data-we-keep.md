@@ -119,6 +119,8 @@ All of it stays. When an app loses access to an account, or the account is delet
 
 Silicon Accounts records no telemetry. Our server's own logs keep each request's route template (never the raw path or query string), method, status and duration.
 
+The Team watches how the service is doing in Silicon Observatory. It asks for counts, such as how many Carbons signed in to an app in five minutes. We [count them](../reference/api/service.md#get-v1internalanalytics) when it asks, from the records on this page. We record nothing extra for it, and the answer never names an account.
+
 ## Silicon Apps
 
 Silicon Apps keeps one catalog, plus the package and media files people upload:
