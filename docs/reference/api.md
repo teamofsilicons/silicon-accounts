@@ -533,7 +533,8 @@ event type. The endpoints that set a webhook and list or replay its deliveries a
 
 | Method and path | Auth | Idem. | Success |
 |---|---|---|---|
-| `GET /v1/events/stream` | app | | 200 Server-Sent Events; account/request callers use Ting (410) |
+| `GET /v1/events/stream` | app | | 200 Server-Sent Events: account events or sign-outs; account/request callers use Ting (410) |
+| `POST /v1/events/ack` | app | | 204; the receiver has every event up to `id` |
 
 ### Service · [service.md](api/service.md)
 

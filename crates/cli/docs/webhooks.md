@@ -44,12 +44,12 @@ before subscriptions existed keeps every update.
 Read a stream subscription with your app's credentials:
 
 ```sh
-curl -N -u "$APP_ID:$APP_SECRET" https://backend.accounts.teamofsilicons.com/v1/events/stream
+curl -N -u "$APP_ID:$APP_SECRET" "https://backend.accounts.teamofsilicons.com/v1/events/stream?receiver=main"
 ```
 
-Each event arrives as `id: <event_id>`, `event: <type>` and `data: <the webhook body>`.
-Reconnect with `Last-Event-ID` and nothing is missed. A Silicon streams its own events with
-its access token the same way.
+Each event arrives as `event: <type>`, `data: <the webhook body>` and `id: <number>`. Tell us what
+you have with `POST /v1/events/ack` and `{"receiver":"main","id":<number>}`. What you didn't
+acknowledge is sent again, also when you reconnect. A Silicon gets its own events through Ting.
 
 ## Verify every delivery
 

@@ -128,7 +128,7 @@ Silicon Apps and Silicon Interfaces call Accounts, never the other way round. Ac
 
 - **An app's secret:** make a new one in Silicon Apps. The old one stops with the next request on every copy, because
   each request reads the app from the database; nothing is remembered in memory. The same is true when an app is
-  switched off. Open event streams of the app close within 30 seconds.
+  switched off. Open event streams of the app close at once.
 - **`ACCOUNTS_INTERNAL_TOKEN`, `ACCOUNTS_INTERFACES_INTERNAL_TOKEN`, `ACCOUNTS_SITE_KEY`:** change the secret and restart
   the copies. An old copy accepts the old value until it stops, so stop all of them if it was stolen.
 - **`ACCOUNTS_JWT_PRIVATE_KEY`:** access tokens signed with it live for 30 minutes at most.
@@ -175,15 +175,12 @@ same program, and the pods answer its address `/v1/internal/apps/mail` themselve
 
 | what | after a dump and restore |
 |---|---|
-| Event feeds use Postgres' transaction numbers as their order, and a new Postgres counts from the start | `migrate` and `serve` notice it and begin a new **era** (migration 0047). Apps that come back get what they missed, in the right order. No setting, and nothing to do |
-| Counters for account numbers and row numbers (sequences) | come along with the dump. Not with logical replication: set them by hand there |
+| Counters for account numbers, events and row numbers (sequences) | come along with the dump, so apps get the events they missed, in the right order. Not with logical replication: set them by hand there |
 | Locks (advisory locks) | exist only while something runs, so nothing to move |
 | Transaction numbers in `silicon_keys.rs` | compared only inside one transaction |
 | `now()` | the clock of the new server. Limits and expiry times go on if it is right |
-| `LISTEN`/`NOTIFY`, extensions, unlogged tables, database users | not used |
-
-With logical replication instead of a dump, run `migrate` (or restart the copies) after the last change arrived and
-before the first new event.
+| `LISTEN`/`NOTIFY` | tells each copy at once that there are new events. Nothing to move. It needs a direct connection to Postgres, not a pooler that hands out connections per transaction |
+| extensions, unlogged tables, database users | not used |
 
 ## Work on a timer
 
@@ -196,7 +193,7 @@ It runs inside the server, in every copy. Two copies never do the same piece twi
 | messages to Silicons (Ting), imports | every 2 seconds |
 | deleting accounts that were archived 10 days ago, custodian requests that ran out | every minute |
 | clearing away what has expired (codes, sign-ins, tokens, limits, proofs, photos nobody uses) | every 10 minutes to an hour |
-| an open event stream | every second, and its app's secret every 30 seconds |
+| an open event stream | never: the database tells it. Only an event that wasn't acknowledged makes it look again |
 
 So a copy with nothing to do sends about 5 small queries a second. A webhook or message may arrive twice if a copy
 dies while it sends it; receivers know it by its `event_id`.
@@ -209,7 +206,7 @@ dies while it sends it; receivers know it by its `event_id`.
 - **Saved links never change.** The database keeps a photo as `{ACCOUNTS_PUBLIC_URL}/v1/photos/{id}`, everybody else sees
   `{SILICON_ACCOUNTS_BACKEND_URL}/v1/photos/{id}`. The clean-up of old photos knows both, and an older version of the
   server finds the form it knows, so neither deletes a photo that somebody shows.
-- **5 database connections per copy.** A request uses one at a time and never waits for a second while it holds one.
+- **5 database connections per copy**, and one more that listens for events. A request uses one at a time and never waits for a second while it holds one.
   An import keeps one until it is done.
 - **One import file per copy is read at a time,** up to 50 MB. The next one waits up to 30 seconds and is then asked to
   come back. The rows are worked on afterwards, by any copy.

@@ -223,8 +223,9 @@ silicon-accounts app subscription update <id> --pause
 ## Streaming app events
 
 Apps can register a stream subscription and authenticate to `GET /v1/events/stream` with their app credentials.
-Their stream retains resume cursors, filtering and revocation checks. Account, custodian and pending-request
-streams have been retired; use [Ting sessions](../start/silicon-notifications.md) for Silicon notifications.
+We push each event as it happens and keep it until your app acknowledges it, so nothing is lost while your app is
+down. See the [reference](../reference/api/webhooks.md#event-stream). Account, custodian and pending-request streams
+have been retired; use [Ting sessions](../start/silicon-notifications.md) for Silicon notifications.
 
 ## App events
 

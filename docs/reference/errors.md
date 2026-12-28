@@ -324,9 +324,12 @@ Import rows carry their own message codes (`missing_identifier`, `ambiguous_matc
 | `invalid_updates` | 422 | `updates` names something that isn't an update (`details.allowed` lists them) |
 | `invalid_webhook_events` | 422 | `PUT /v1/apps/{app_id}/webhook` `events` names something that isn't an update |
 | `stream_subscription_required` | 409 | an app opened `GET /v1/events/stream` without a stream subscription: create one with `POST /v1/apps/{app_id}/subscriptions` `{"delivery":"stream"}` |
-| `unknown_event_id` | 400 | the stream's `Last-Event-ID` or `after` isn't an event of this feed: resume with the last id this stream sent you, or connect without one |
-| `too_many_streams` | 429 | 5 streams are already open for this app or account on this API server: close one (one stream carries every event of the feed), then retry after `Retry-After` |
-| `stream_capacity_reached` | 503 | this server is full or restarting: reconnect after `Retry-After` with `Last-Event-ID` |
+| `invalid_receiver` | 400 | the event stream or an acknowledgement has no `receiver`, or one that isn't 1 to 64 letters, digits, `-`, `_`, `.` or `:` |
+| `receiver_not_found` | 404 | an acknowledgement for a receiver that never opened this feed, or that we forgot: open the stream |
+| `unknown_event_id` | 422 | an acknowledgement for an id that no event of this feed has yet: send the id of the last event you saved |
+| `too_many_streams` | 429 | 20 streams are already open for this app on this API server: close one, or give the new one a receiver name you use already, which replaces that one. Then retry after `Retry-After` |
+| `stream_capacity_reached` | 503 | this server is full or restarting: reconnect after `Retry-After` |
+| `events_unavailable` | 503 | the server can't follow its database right now, so it can't tell you what happens: reconnect after `Retry-After`. Nothing is lost |
 
 When we end a stream on purpose, we send `event: stream.closed` with a `reason` first. See
 [Event stream](api/webhooks.md#event-stream).
@@ -407,6 +410,7 @@ codes for failures that never got a response:
 | `request_timeout` | `Error::Http` | no answer within the client timeout (30 s by default) |
 | `unexpected_response` | `Error::Decode` | an answer that isn't what this client expects (wrong URL, newer service) |
 | `invalid_input` | `Error::InvalidInput` | refused before sending (an empty STK, an http URL to a remote host…) |
+| `unavailable` | `Error::Unavailable` | `TokenChecker` could not ask whether a token is live; it says nothing about the token |
 | `timed_out` | `Error::TimedOut` | a waiting helper gave up (the work goes on in the service) |
 | `token_malformed`, `token_unsupported_algorithm`, `token_unknown_key`, `token_invalid_key`, `token_bad_signature`, `token_expired`, `token_not_yet_valid`, `token_wrong_audience`, `token_wrong_issuer`, `token_missing_claim` | `Error::Token` | local access-token verification failed |
 | `http_<status>` | `Error::Api` | a non-Silicon-Accounts error body (a proxy or load balancer answered) |

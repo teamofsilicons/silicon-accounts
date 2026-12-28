@@ -1,5 +1,33 @@
 # Moving to a newer silicon-accounts-client
 
+## To 0.11.0
+
+Nothing you use today changes. Set `silicon-accounts-client = "0.11"`, then run
+`cargo update -p silicon-accounts-client`.
+
+If your app calls `introspect` on every request, use the new `TokenChecker` instead. Keep one for as long as the app
+runs, and use `check_live` before something that can't be undone:
+
+```rust
+// before, on every request
+let token = client.as_app(app_id, app_secret).introspect(access_token).await?;
+// after: once, when the app starts
+let checker = TokenChecker::new(client, app_id, app_secret);
+// and on every request
+let token = checker.check(access_token).await?;
+```
+
+Answer 503 to its new error, `Error::Unavailable`. A sign-out reaches your app normally within a second, and at most 3
+minutes later. Against a Silicon Accounts that has no `sign_outs` feed yet it works too, with 3 minutes for every
+sign-out.
+
+Also new: `EventReceiver`, which receives the events Silicon Accounts pushes and acknowledges them after your code
+handled them, and `Introspection::fid`. Silicon Organizations uses it instead of calling `organization_events` every 2
+seconds.
+
+If you read `GET /v1/events/stream` yourself: it now needs `?receiver=<a name>`, an event's `id` is a number (its
+`event_id` is still in `data`), and you acknowledge with `POST /v1/events/ack` instead of sending `Last-Event-ID`.
+
 ## To 0.10.0
 
 **Not before `https://backend.accounts.teamofsilicons.com` answers.** 0.10.0 calls that address by default; until then,

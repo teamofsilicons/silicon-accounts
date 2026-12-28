@@ -4,7 +4,8 @@
 //! a reused authorization code can still revoke the tokens issued from it. Token families and
 //! refresh tokens are sign-in history and are never swept here. Expired or revoked encrypted
 //! refresh recovery replies are retired while their request bindings remain, and code and SLT
-//! exchange receipts are deleted like the grants they replay.
+//! exchange receipts are deleted like the grants they replay. It also deletes old sign-outs from the
+//! event feeds and forgets their receivers that stayed away ([`accounts_core::repo::feeds::sweep`]).
 
 use std::time::Duration;
 
@@ -108,6 +109,9 @@ pub(crate) async fn run(state: AppState) {
             Err(e) => {
                 tracing::warn!(error = %e, "could not purge expired grants; retrying at the next sweep");
             }
+        }
+        if let Err(e) = accounts_core::repo::feeds::sweep(&state.db).await {
+            tracing::warn!(error = %e, "could not sweep the event feeds; retrying at the next sweep");
         }
     }
 }

@@ -426,7 +426,7 @@ and `membership.signed_out` or `membership.access_removed` when the sign-in ends
 
 **Rotating an STK ends the Silicon’s sign-ins.** Its CLI session answers `session_ended`, its refresh tokens stop working, and introspection reports its tokens as inactive. Each app gets `membership.signed_out` with `reason: stk_rotated`. The Silicon has to sign in again with the new STK and get another SLT.
 
-One catch: a local signature check can't see that a session has ended. An existing access token can still pass a check against the JWKS until it expires, up to 30 minutes later. If your app needs to cut access off immediately, use introspection or handle the sign-out webhook.
+One catch: a local signature check can't see that a session has ended. An existing access token can still pass a check against the JWKS until it expires, up to 30 minutes later. If your app needs to cut access off immediately, use introspection, or follow the [sign-out feed](../reference/api/oauth.md#hear-about-sign-outs) or the sign-out webhook.
 
 **The Silicon can see and leave the apps it signed into:**
 

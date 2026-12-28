@@ -629,3 +629,116 @@ async fn proof_receiver_policy_revokes_and_logs_without_receiver_membership() {
         .is_ok()
     );
 }
+
+fn events(secret: &str, query: &str) -> Req {
+    Req::get(&format!("/v1/internal/organizations/events?{query}"))
+        .basic(organizations::APP_ID, secret)
+}
+
+/// Records a work event of `uuid` in an open transaction.
+async fn record(conn: &mut sqlx::PgConnection, uuid: &str, kind: &str) {
+    organizations::record(conn, uuid, None, None, kind, json!({}))
+        .await
+        .unwrap();
+}
+
+fn kinds(r: &Resp) -> Vec<&str> {
+    let items = r.json["items"].as_array().unwrap();
+    items.iter().map(|i| i["kind"].as_str().unwrap()).collect()
+}
+
+/// The newest cursor there is.
+async fn latest(ctx: &TestContext, secret: &str) -> i64 {
+    let r = send(ctx, events(secret, "limit=1000")).await;
+    assert_eq!(r.status, 200, "{}", r.json);
+    r.json["next_cursor"].as_i64().unwrap()
+}
+
+#[tokio::test]
+async fn a_work_event_that_commits_late_is_not_skipped() {
+    let (ctx, secret, _, actor) = setup().await;
+    let work = work(&ctx, &secret, &actor).await;
+    let after = latest(&ctx, &secret).await;
+    // The first to insert is the last to commit.
+    let mut slow = ctx.state.db.begin().await.unwrap();
+    record(&mut slow, &work.uuid, "test.slow").await;
+    record(&mut slow, &work.uuid, "test.slow_too").await;
+    let mut fast = ctx.state.db.begin().await.unwrap();
+    record(&mut fast, &work.uuid, "test.fast").await;
+    fast.commit().await.unwrap();
+    let r = send(&ctx, events(&secret, &format!("after={after}"))).await;
+    assert_eq!(kinds(&r), ["test.fast"]);
+    let next = r.json["next_cursor"].as_i64().unwrap();
+    slow.commit().await.unwrap();
+    let r = send(&ctx, events(&secret, &format!("after={next}"))).await;
+    assert_eq!(kinds(&r), ["test.slow", "test.slow_too"]);
+}
+
+/// As Silicon Organizations runs it: the server on a socket, the published client, and a handler
+/// that fails once.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn organizations_receives_work_events_from_where_it_is() {
+    use silicon_accounts_client::{AccountsClient, EventFeed, EventReceiver, Received};
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
+    let (ctx, secret, _, actor) = setup().await;
+    let work = work(&ctx, &secret, &actor).await;
+    let after = latest(&ctx, &secret).await;
+    let mut conn = ctx.conn().await;
+    record(&mut conn, &work.uuid, "test.missed").await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let router = accounts_server::build_router(ctx.state.clone());
+    tokio::spawn(async move { axum::serve(listener, router).await });
+
+    let receiver = EventReceiver::new(
+        AccountsClient::new(&url).unwrap(),
+        organizations::APP_ID,
+        &secret,
+        EventFeed::WorkEvents,
+        "organizations",
+    )
+    .starting_after(after);
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let notes = seen.clone();
+    tokio::spawn(async move {
+        let handler = |received| {
+            let result = match received {
+                Received::Event(event) => {
+                    let mut notes = notes.lock().unwrap();
+                    notes.push((event.data["cursor"] == event.id, event.event_type.clone()));
+                    let first = notes.iter().filter(|n| n.1 == event.event_type).count() == 1;
+                    if event.event_type == "test.hard" && first {
+                        Err(())
+                    } else {
+                        Ok(())
+                    }
+                }
+                other => panic!("{other:?}"),
+            };
+            async move { result }
+        };
+        receiver.run(handler).await
+    });
+    let acked = async |id: i64| {
+        for _ in 0..1_000 {
+            let acked: Option<i64> = sqlx::query_scalar("select acked from event_receivers")
+                .fetch_optional(&ctx.state.db)
+                .await
+                .unwrap()
+                .flatten();
+            if acked == Some(id) {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("{id} was never acknowledged");
+    };
+    acked(latest(&ctx, &secret).await).await;
+    record(&mut conn, &work.uuid, "test.hard").await;
+    record(&mut conn, &work.uuid, "test.after").await;
+    acked(latest(&ctx, &secret).await).await;
+    let seen = seen.lock().unwrap().clone();
+    let expected = ["test.missed", "test.hard", "test.hard", "test.after"];
+    assert_eq!(seen, expected.map(|kind| (true, kind.to_string())));
+}

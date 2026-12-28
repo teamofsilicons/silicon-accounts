@@ -135,14 +135,14 @@ curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/capabilities?require=sse,subscriptions
   "capabilities": {
     "sse": {
       "supported": true,
-      "description": "Event streaming with Server-Sent Events: the same events and bodies as webhooks, live, with heartbeats.",
+      "description": "Events pushed to an app with Server-Sent Events: account events with the same bodies as webhooks, and whose sign-ins ended.",
       "endpoints": ["GET /v1/events/stream"],
       "docs": "https://developers.teamofsilicons.com/docs/accounts/learn/webhooks#streaming-events"
     },
     "…": "…"
   },
   "auth_methods": [{ "name": "bearer_access_token", "description": "…", "header": "Authorization" }, "…"],
-  "limits": { "page_size_max": 200, "streams_per_caller": 5, "stream_heartbeat_seconds": 15, "stream_max_seconds": 3600, "webhook_retry_hours": 72, "…": "…" },
+  "limits": { "page_size_max": 200, "streams_per_caller": 20, "stream_heartbeat_seconds": 15, "stream_max_seconds": 3600, "webhook_retry_hours": 72, "…": "…" },
   "links": {
     "openapi": "https://backend.accounts.teamofsilicons.com/openapi.json",
     "agent_card": "https://backend.accounts.teamofsilicons.com/.well-known/agent.json",

@@ -394,6 +394,20 @@ impl AccountsClient {
         }
     }
 
+    /// A request for a stream of events, which lasts longer than any timeout: the caller watches it.
+    pub(crate) fn event_stream(
+        &self,
+        url: Url,
+        username: &str,
+        password: &str,
+    ) -> reqwest::RequestBuilder {
+        self.http
+            .get(url)
+            .basic_auth(username, Some(password))
+            .header(header::ACCEPT, "text/event-stream")
+            .header(OPT_OUT_HEADER, "off")
+    }
+
     fn transport_error(&self, err: reqwest::Error, what: &str, timeout: Duration) -> Error {
         let base = self.base.as_str().trim_end_matches('/');
         let cause = root_cause(&err);

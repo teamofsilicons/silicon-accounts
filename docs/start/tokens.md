@@ -242,15 +242,15 @@ answer is `invalid_grant` with the reason:
 
 ## Check an access token
 
-Your API gets access tokens from your own pages, apps and clients. There are two ways to check
+Your API gets access tokens from your own pages, apps and clients. There are three ways to check
 them:
 
-| | Locally, with the JWKS | Introspection |
-|---|---|---|
-| How | Verify the JWT signature with `/.well-known/jwks.json` | `POST /v1/oauth/introspect` |
-| Cost | No network call per request (the key set is cached) | One call per check |
-| Sees revocation | No: a revoked token stays valid until its `exp`, at most 30 minutes | Yes, at once |
-| Use for | Most requests | Sensitive actions, or right after `membership.signed_out` |
+| | Locally, with the JWKS | Remembered introspection | Introspection |
+|---|---|---|---|
+| How | Verify the JWT signature with `/.well-known/jwks.json` | Introspect a token once, remember the answer, follow the sign-out feed. `TokenChecker` in Rust | `POST /v1/oauth/introspect` |
+| Cost | No network call per request (the key set is cached) | One call per token, one open connection | One call per check |
+| Sees revocation | No: a revoked token stays valid until its `exp`, at most 30 minutes | Yes, normally within a second, at most 3 minutes later | Yes, at once |
+| Use for | Where 30 minutes is soon enough | Every request | What can't be undone, such as moving money |
 
 An access token carries these claims:
 
@@ -347,6 +347,17 @@ leeway), revoked or spent, a token of another app, an account that isn't active,
 that isn't active (the account removed your app's access). `id` and `username` are the account's
 current `c:`/`si:` id. Introspection needs your app's own credentials (otherwise you get
 `invalid_client`). We accept `token_type_hint` and ignore it.
+
+**Don't introspect on every request.** Most of those questions are about a token you asked about a
+moment ago. In Rust, share one [`TokenChecker`](../reference/rust-client.md#check-the-token-of-every-request):
+
+```rust
+let checker = TokenChecker::new(client, app_id, app_secret); // once, when your app starts
+let token = checker.check(access_token).await?;              // on every request
+```
+
+In another language, follow the [sign-out feed](../reference/api/oauth.md#hear-about-sign-outs) and
+its rules.
 
 ## Read the account (userinfo)
 

@@ -26,7 +26,7 @@
 
 ```toml
 [dependencies]
-silicon-accounts-client = "0.10"
+silicon-accounts-client = "0.11"
 ```
 
 ```rust

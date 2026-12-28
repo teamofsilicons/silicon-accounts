@@ -1,6 +1,6 @@
 # silicon-accounts-oauth (`accounts_oauth`)
 
-Last updated: 2026-12-26
+Last updated: 2026-12-29
 
 ## What this is
 
@@ -14,7 +14,7 @@ do the `silicon-accounts` command line tool, the developer site and any standard
 |---|---|
 | `POST /v1/oauth/token` | gives tokens for a code, a refresh token, a short-lived token (SLT), a device code, a Silicon's key-signed assertion or a trusted outside token |
 | `POST /v1/oauth/revoke` | ends the sign-in behind a token |
-| `POST /v1/oauth/introspect` | tells an app if one of its tokens is live right now |
+| `POST /v1/oauth/introspect` | tells an app if one of its tokens is live right now. Apps remember the answer and follow the `sign_outs` feed of `GET /v1/events/stream`, which is in [crates/server](../server/README.md) |
 | `GET` or `POST /v1/userinfo` | the account, as the token's app may see it |
 | `POST /v1/device/authorize` | starts a sign-in on another device, for the command line tool and for apps that turned this on |
 | `/.well-known/openid-configuration`, `/.well-known/oauth-authorization-server` | what the server supports |

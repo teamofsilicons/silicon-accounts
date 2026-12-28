@@ -155,17 +155,16 @@ def outbox_code(copy, email):
 class Stream(threading.Thread):
     """An app's open event stream on one copy."""
 
-    def __init__(self, copy, basic, last_event_id=None):
+    def __init__(self, copy, basic):
         super().__init__(daemon=True)
+        self.copy, self.basic = copy, basic
         self.events, self.closed = [], threading.Event()
         headers = {
             "Authorization": "Basic " + base64.b64encode(":".join(basic).encode()).decode(),
             "Accept": "text/event-stream",
         }
-        if last_event_id:
-            headers["Last-Event-ID"] = last_event_id
         self.connection = copy.connect(timeout=120)
-        self.connection.request("GET", "/v1/events/stream", headers=headers)
+        self.connection.request("GET", "/v1/events/stream?receiver=main", headers=headers)
         self.response = self.connection.getresponse()
         if self.response.status != 200:
             raise AssertionError(f"stream: {self.response.status} {self.response.read()[:400]!r}")
@@ -186,6 +185,13 @@ class Stream(threading.Thread):
         except (OSError, http.client.HTTPException, ValueError, AttributeError):
             pass
         self.closed.set()
+
+    def happened(self, kind="account."):
+        """The events so far whose type starts like this."""
+        return [e for _, e in self.events if e.get("event", "").startswith(kind)]
+
+    def acknowledge(self, event):
+        self.copy.call("POST", "/v1/events/ack", {"receiver": "main", "id": int(event["id"])}, basic=self.basic).expect(204)
 
     def wait_for(self, kind, seconds=10):
         end = time.time() + seconds
@@ -314,7 +320,8 @@ def part1(run, state):
     time.sleep(1)
     started = time.time()
     two.call("PATCH", "/v1/me", {"display_name": "Ada L."}, headers={"Cookie": f"sa_session={ada.cookies['sa_session']}", "Origin": SITE}).expect(200)
-    at, _ = stream.wait_for("account.updated")
+    at, event = stream.wait_for("account.updated")
+    stream.acknowledge(event)
     ok(f"the event arrived after {at - started:.1f} s")
 
     print("3. work on a timer happens once", flush=True)
@@ -418,13 +425,14 @@ def part1(run, state):
     check(not failures, f"none of {answered[0]} requests failed", failures[:5])
     code = docker("inspect", "-f", "{{.State.ExitCode}}", one.container)
     check(code == "0" and took < 28, f"copy 1 stopped by itself in {took:.1f} s, exit code {code}")
-    last = [e["id"] for _, e in stream.events if e.get("id")][-1]
+    stream.acknowledge(stream.happened()[-1])
     two.call("PATCH", "/v1/me", {"display_name": "Ada again"}, headers={"Cookie": f"sa_session={ada.cookies['sa_session']}", "Origin": SITE}).expect(200)
-    Stream(two, (APP, secret), last).wait_for("account.updated")
-    ok("the stream goes on at copy 2 from the last event")
+    _, event = Stream(two, (APP, secret)).wait_for("account.updated")
+    check("Ada again" in event["data"], "nothing that was acknowledged comes again", event)
+    ok("the stream goes on at copy 2 from the last acknowledged event")
 
     watch.on = False
-    check(watch.most <= 10, f"at most {watch.most} database connections, 5 per copy")
+    check(watch.most <= 12, f"at most {watch.most} database connections, 5 per copy and one that listens")
     state.update(
         secret=secret,
         session=ada.cookies["sa_session"],
@@ -587,10 +595,11 @@ def before_move(run, state):
     time.sleep(1)
     rename(copies[1], state, "Seen")
     _, seen = stream.wait_for("account.updated")
+    stream.acknowledge(seen)
     stream.connection.close()
     for i in range(3):
         rename(copies[i % 2], state, f"Missed {i}")
-    state.update(last_event=seen["id"], accounts=sql(run, "select count(*) from accounts"))
+    state.update(accounts=sql(run, "select count(*) from accounts"))
 
 
 def after_move(run, state):
@@ -605,22 +614,21 @@ def after_move(run, state):
     ok("the app's refresh token from before the move still works, on both")
     check(sql(run, "select count(*) from accounts") == state["accounts"], f"all {state['accounts']} accounts are there")
     for c in copies:
-        stream = Stream(c, (APP, state["secret"]), state["last_event"])
+        stream = Stream(c, (APP, state["secret"]))
         end = time.time() + 10
-        while len(stream.events) < 3 and time.time() < end:
+        while len(stream.happened()) < 3 and time.time() < end:
             time.sleep(0.02)
         started = time.time()
         rename(copies[0], state, "After the move" if c is copies[0] else "Later")
-        while len(stream.events) < (4 if c is copies[0] else 5) and time.time() < end:
+        while len(stream.happened()) < (4 if c is copies[0] else 5) and time.time() < end:
             time.sleep(0.02)
-        got = [json.loads(e["data"])["data"]["account"]["display_name"] for _, e in stream.events]
+        got = [json.loads(e["data"])["data"]["account"]["display_name"] for e in stream.happened()]
         want = ["Missed 0", "Missed 1", "Missed 2", "After the move"] + (["Later"] if c is copies[1] else [])
         check(got == want, f"{c.container}: the app gets what it missed, in order, and what is new", got)
         took = stream.events[-1][0] - started
         check(took < 2, f"{c.container}: the new event arrived after {took:.1f} s")
     docker("restart", copies[0].container)
     Copy(run, 1).wait_ready()
-    check(sql(run, "select era from webhook_feed") == "1", "starting again changes nothing")
     encrypted = "select bool_and(s.ssl) from pg_stat_activity a join pg_stat_ssl s using (pid) where a.client_addr is not null"
     check(sql(run, encrypted) == "t", "every connection to the database is encrypted")
 

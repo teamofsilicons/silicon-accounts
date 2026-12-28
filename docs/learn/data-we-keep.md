@@ -75,6 +75,7 @@ Background sweeps delete this working data once nobody can use it, a little afte
 | Id reservations | 1 day after the 10-day hold ends (the id history keeps the change) |
 | Stored answers for retried requests (`Idempotency-Key`) | after 24 hours, or 10 minutes when the answer held a new secret |
 | Rate-limit counters (by network address, account or app) | 1 day after their window |
+| Notes that an account's sign-in at an app ended (the app and the account), kept until the app's servers heard of them | 45 minutes later |
 | The `jti` of each Silicon key sign-in and each CI token we accepted | when it expires |
 | Proof tokens (HMACs) | 1 day after a proof token expires, and every token of a proof 30 days after the proof ended |
 
@@ -104,7 +105,7 @@ Every User verification and App verification proof keeps the app that issued it,
 
 ### Webhooks, events and deliveries
 
-Every event we create is stored once for each receiver (an app's webhook or stream, or a Silicon's own webhook), with the exact JSON we sign and send, the account it's about and when it happened. Event streams read from the same store.
+Every event we create is stored once for each receiver (an app's webhook or stream, or a Silicon's own webhook), with the exact JSON we sign and send, the account it's about and when it happened. Event streams read from the same store. For each receiver of a stream we keep its name, the number it acknowledged and when it was last there, until it stays away for 30 days.
 
 Every delivery keeps its URL, its status, how many attempts it took, the last status code and error, when it was delivered and how often it was replayed. Every attempt keeps its status code, its error and how long it took.
 

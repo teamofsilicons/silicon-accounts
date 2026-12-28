@@ -550,8 +550,8 @@ The access token's claims (first-party tokens have `aud: "silicon-accounts"`):
 `sub` is the account uuid, `id` the c:id or si:id at the time the token was issued, `mid` the
 membership id and `fid` the token family (the sign-in). To check a token yourself, verify the
 signature against the JWKS, check `exp` and `nbf`, and check that `aud` equals your app id. A
-local check can't see a revocation, so call [introspection](#post-v1oauthintrospect) when you
-need to know about a sign-out at once.
+local check can't see a revocation; [introspection](#post-v1oauthintrospect) and the
+[sign-out feed](#hear-about-sign-outs) tell you about it.
 
 The `id_token`'s claims (header `{"alg":"EdDSA","kid":"…"}`):
 
@@ -655,6 +655,42 @@ curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/oauth/introspect" -u "$APP_ID:
 
 An active refresh token reports `token_type: "refresh_token"`, with the session's end as `exp`. A
 token that is expired, revoked, unknown or another app's returns exactly `{"active": false}`.
+
+Don't ask on every request your app receives. Ask once per token, remember the answer, and let us
+tell you when it stops being true. In Rust, use
+[`TokenChecker`](../rust-client.md#check-the-token-of-every-request), which does both.
+
+### Hear about sign-outs
+
+Every running copy of your app opens
+[`GET /v1/events/stream?feed=sign_outs`](webhooks.md#event-stream) with a `receiver` name of its own.
+We push an event as soon as a sign-in ends:
+
+```text
+event: signed_out
+data: {"account_uuid":"4143123f-b494-481c-adbf-c14b14cfccc0"}
+id: 81
+```
+
+It means that any token of this account at your app may have ended: a sign-out, removed access, a
+rotated STK, an archived or deleted account, a changed organization rule. Now and then the account
+turns out to be still signed in. Forget what you remember about it, then
+[acknowledge the event](webhooks.md#post-v1eventsack). With these rules an answer is safe to
+remember:
+
+1. While the stream is open and `ready` arrived, an active answer is good until the token's `exp`,
+   or until `signed_out` names its account.
+2. While it isn't, use an answer for at most 3 minutes after you asked. Once the stream is `ready`
+   again you heard everything you missed, so rule 1 applies again, to older answers too.
+3. After a `reset` you may have missed something: answers from before it are good for 3 minutes
+   after you asked.
+4. If `signed_out` arrives while you are waiting for an answer about that account, don't remember
+   that answer. We may have written it before the sign-out.
+5. Before something that can't be undone, such as moving money, always introspect.
+
+A sign-out then reaches your app normally within a second, and at most 3 minutes later when the
+connection is broken. The feed doesn't say when a refresh token was exchanged for the next one, or
+when a token simply expired.
 
 ## `GET` / `POST /v1/userinfo`
 

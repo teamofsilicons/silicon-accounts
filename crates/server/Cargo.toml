@@ -58,6 +58,7 @@ url.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+silicon-accounts-client.workspace = true
 silicon-accounts-core = { workspace = true, features = ["test-support"] }
 base64.workspace = true
 ed25519-dalek.workspace = true

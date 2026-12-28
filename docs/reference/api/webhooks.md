@@ -126,26 +126,34 @@ it is skipped as `membership_inactive` or `account_deleted`, with `payload_redac
 
 ## Event stream
 
+We push events to your app over one long HTTP response, as
+[Server-Sent Events](https://html.spec.whatwg.org/multipage/server-sent-events.html), so you don't
+need a public URL. Your app acknowledges what it has. We keep the rest and send it again, also after
+your app or the connection was down. In Rust,
+[`EventReceiver`](../rust-client.md#receive-events) does all of this.
+
 ### `GET /v1/events/stream`
 
-App events, pushed over one long HTTP response as
-[Server-Sent Events](https://html.spec.whatwg.org/multipage/server-sent-events.html), so you don't
-need a public URL to hear about changes. Each event's `data` is exactly the body a webhook gets.
-
-| Who | Auth | Gets |
-|---|---|---|
-| an app | `Authorization: Basic base64(app_id:app_secret)` | the events of its stream subscription ([create one](apps.md#post-v1appsapp_idsubscriptions) with `{"delivery":"stream"}` first), filtered by the updates it picked |
-
-Account, custodian and request-token callers receive `410 silicon_notifications_moved`; use [Ting](../../start/silicon-notifications.md).
+Needs your app's own credentials: `Authorization: Basic base64(app_id:app_secret)`.
 
 | Parameter | |
 |---|---|
-| `Last-Event-ID` (header) | resume after this `event_id`: nothing after it is missed. Browsers' `EventSource` sends it on reconnect |
-| `after` (query) | the same, for clients that can't set headers; `Last-Event-ID` wins when both are sent |
-| `types` (query) | comma-separated event types to keep, like `account.updated,account.deleted` |
+| `receiver` | who receives: a name you pick, 1 to 64 letters, digits, `-`, `_`, `.` or `:`. We remember what each name acknowledged |
+| `feed` | which events: `account_events` (the default) or `sign_outs` |
+| `after` | where a receiver starts that we don't know yet: after the event with this id, `0` for the first one we have. Without it, with what happens next |
+| `types` | comma-separated event types to keep, like `account.updated,account.deleted`. An acknowledgement also covers the ones you left out |
 
-Without a cursor, the stream starts with new events. Here is a real one, an app's, read with
-`curl -N`:
+| Feed | What it carries |
+|---|---|
+| `account_events` | the events of your app's stream subscription, filtered by the updates it picked. [Create one](apps.md#post-v1appsapp_idsubscriptions) with `{"delivery":"stream"}` first. `data` is exactly the body a webhook gets |
+| `sign_outs` | `signed_out` with `{"account_uuid"}`: a sign-in of this account at your app may have ended. [What to do with it](oauth.md#hear-about-sign-outs) |
+| `work_events` | what happened to work accounts, for Silicon Organizations only |
+
+**Pick names like this.** Copies of your app that each keep something in memory need every event
+for themselves: give each its own name. Copies that share a database need each event once: give them
+one name. A name has one stream at a time; a newer one replaces the older.
+
+A new receiver of `account_events`, read with `curl -N`:
 
 ```http
 HTTP/1.1 200 OK
@@ -153,47 +161,78 @@ content-type: text/event-stream
 cache-control: no-store
 accounts-version: 2026-10-01
 
-retry: 5000
 : connected
+retry: 5000
 
-id: 01a11e45-ed2c-70ad-9042-652eb141059c
+event: reset
+data: {}
+id: 4711
+
+event: ready
+data: {}
+
 event: account.updated
 data: {"app_id":"briefcase","data":{"account":{"display_name":"Saket Streamed","…":"…","version":2},"changed":["display_name"],"membership_id":"briefcase:6667d4b4-7c57-45de-b2c3-94185db3e175","uuid":"6667d4b4-7c57-45de-b2c3-94185db3e175"},"event_id":"01a11e45-ed2c-70ad-9042-652eb141059c","occurred_at":"2026-10-09T01:27:41.612Z","silicon":null,"type":"account.updated"}
-
-id: 01a11e45-eec2-774a-83b0-138146e4f988
-event: ping
-data: {"app_id":"briefcase","data":{},"event_id":"01a11e45-eec2-774a-83b0-138146e4f988","occurred_at":"2026-10-09T01:27:42.018Z","silicon":null,"type":"ping"}
+id: 4712
 
 : heartbeat
 
 event: stream.closed
-data: {"message":"The app's stream subscription was deleted, so nothing more is kept for this stream.","reason":"subscription_deleted"}
+data: {"message":"Streams last at most an hour. Reconnect.","reason":"max_duration"}
 ```
 
-- Every event has `id:` (its `event_id`), `event:` (its type) and `data:` (the webhook body).
-- `: heartbeat` comes after 15 seconds without events, so proxies keep the connection open.
-- `stream.closed` (with no `id`) comes right before we end a stream. Its `reason` is
-  `access_removed` (a rotated app secret or disabled app), `subscription_deleted`,
-  `max_duration` (a stream lasts at most an hour) or `server_restarting`. Reconnect with
-  `Last-Event-ID` for anything except `subscription_deleted`.
-- Delivery is at least once, like webhooks: a resumed stream can repeat an event, so dedupe on
-  `event_id`. Within one stream, events arrive in the order their changes were saved.
-- We check the credentials again every 30 seconds while the stream is open.
+- **First comes everything this receiver hasn't acknowledged**, oldest first. Then `ready`, once.
+  Then what happens, as soon as it is saved.
+- `id:` is a number. Events arrive in the order they were saved, and later ones have higher numbers.
+- `reset` means that events before it may be missing: this receiver is new to us, or it was away for
+  so long that we deleted its events or forgot it. If you keep something that the events update, read
+  it again. Acknowledge a `reset` like an event.
+- An event that isn't acknowledged within 10 seconds is sent again, then after 20 seconds, 40 and so
+  on, up to 5 minutes. So drop an id you have. After 1,000 events without an acknowledgement we wait
+  for one.
+- `: heartbeat` comes after 15 seconds without events. After 45 seconds without anything, take the
+  connection for dead and open a new one.
+- `stream.closed` (with no `id`) comes right before we end a stream. Its `reason` is `max_duration`
+  (an hour), `server_restarting`, `events_unavailable` (the server can't follow its database),
+  `replaced` (a newer stream has this name), `access_removed` (your secret changed or your app was
+  disabled) or `subscription_deleted`. Reconnect after the first three.
+
+We keep account events, and sign-outs for 45 minutes, which is longer than an access token lives. A
+receiver that has no stream for 30 days (`sign_outs`: 1 day) is forgotten.
 
 Errors:
 
+- 400 `invalid_receiver`, `invalid_query`;
 - 401: no or bad credentials;
-- 410 `silicon_notifications_moved`: account or request-token credentials;
-- 409 `stream_subscription_required`: an app without a stream subscription;
-- 400 `unknown_event_id`: the cursor isn't an event of this feed;
-- 400 `invalid_query`: a type this feed never carries;
-- 429 `too_many_streams`: 5 open streams per app or account on each API server, with `Retry-After`;
-- 503 `stream_capacity_reached`: the server is full or restarting, with `Retry-After`.
+- 403 `organizations_service_required`: only Silicon Organizations receives work events;
+- 409 `stream_subscription_required`: `account_events` without a stream subscription;
+- 410 `silicon_notifications_moved`: an account's or request token's credentials. Use
+  [Ting](../../start/silicon-notifications.md);
+- 429 `too_many_streams`: your app has 20 streams open on this API server, with `Retry-After`;
+- 503 `events_unavailable`, `stream_capacity_reached`: the server can't follow its database, is full or
+  restarts, with `Retry-After`.
 
 ```sh
-curl -N "$SILICON_ACCOUNTS_BACKEND_URL/v1/events/stream" -u "$APP_ID:$APP_SECRET"
-curl -N "$SILICON_ACCOUNTS_BACKEND_URL/v1/events/stream" -u "$APP_ID:$APP_SECRET" -H "Last-Event-ID: $LAST_EVENT_ID"
+curl -N "$SILICON_ACCOUNTS_BACKEND_URL/v1/events/stream?receiver=main" -u "$APP_ID:$APP_SECRET"
+curl -N "$SILICON_ACCOUNTS_BACKEND_URL/v1/events/stream?feed=sign_outs&receiver=copy-1" -u "$APP_ID:$APP_SECRET"
 ```
+
+### `POST /v1/events/ack`
+
+Says that a receiver has every event up to `id`, so one call can acknowledge many. Do it after the
+work is saved, not when the event arrives. Returns 204, also when you say it twice.
+
+```sh
+curl -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/events/ack" -u "$APP_ID:$APP_SECRET" \
+  -H "Content-Type: application/json" -d '{"feed":"account_events","receiver":"main","id":4712}'
+```
+
+`feed` is `account_events` when you leave it out. If your app stops between saving and
+acknowledging, the event comes again: save its id together with the work, and skip an id you have.
+
+Errors: 400 `invalid_receiver`, `invalid_query`; 401; 403 `organizations_service_required`; 404
+`receiver_not_found` (it never opened this feed, or we forgot it: open the stream); 422
+`unknown_event_id` (no event has this id yet).
 
 ## App events
 

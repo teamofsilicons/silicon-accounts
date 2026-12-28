@@ -249,14 +249,14 @@ const CAPABILITIES: &[Capability] = &[
     },
     Capability {
         name: "sse",
-        description: "App event streaming with Server-Sent Events: the same events and bodies as webhooks, live, with heartbeats.",
+        description: "Events pushed to an app with Server-Sent Events: account events with the same bodies as webhooks, and whose sign-ins ended.",
         endpoints: &["GET /v1/events/stream"],
         docs: "learn/webhooks#streaming-events",
     },
     Capability {
         name: "stream_resume",
-        description: "Resume a stream where it stopped with Last-Event-ID (or ?after=): nothing is skipped.",
-        endpoints: &["GET /v1/events/stream"],
+        description: "Each receiver acknowledges what it has. The rest is sent again, also after it was away: nothing is skipped.",
+        endpoints: &["GET /v1/events/stream", "POST /v1/events/ack"],
         docs: "learn/webhooks#streaming-events",
     },
     Capability {

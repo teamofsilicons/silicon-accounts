@@ -51,7 +51,7 @@ hand slt_f_92poub5NdUOgmXcmMSPdMIhg3HvS18a1v147ycz3M to briefcase
 
 ```toml
 [dependencies]
-silicon-accounts-client = "0.10"
+silicon-accounts-client = "0.11"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
@@ -227,7 +227,7 @@ provider](../start/identity-provider.md).
 | `exchange_slt(slt)` | token endpoint, SLT grant | `TokenResponse` |
 | `refresh(refresh_token)` | token endpoint, `refresh_token` | `TokenResponse` (store the new refresh token) |
 | `revoke(token)` | `POST /v1/oauth/revoke` | `()` |
-| `introspect(token)` | `POST /v1/oauth/introspect` | `Introspection` |
+| `introspect(token)` | `POST /v1/oauth/introspect` | `Introspection`. To check every request, use [`TokenChecker`](#check-the-token-of-every-request) |
 | `userinfo(access_token)` | `GET /v1/userinfo` | `UserInfo` (the `AccountForApp` plus OIDC claims) |
 | `verify_access_token_locally(&jwks, token)` | none | `Claims` (EdDSA signature, `exp`/`nbf`, `aud == app_id`; can't see revocation) |
 | `app()` | `GET /v1/apps/{app_id}` | `AppDetails` |
@@ -286,6 +286,7 @@ Every call fails with `silicon_accounts_client::Error`, which is `#[non_exhausti
 | `Decode { message, hint }` | a response this client doesn't understand |
 | `InvalidInput { message, hint }` | refused before sending |
 | `Token(TokenError)` | local access-token verification failed |
+| `Unavailable { message, hint }` | `TokenChecker` could not ask whether a token is live; the token may be fine |
 | `TimedOut { message, hint }` | a waiting helper gave up (the work continues in the service) |
 
 Helpers on `Error`: `code()`, `message()`, `hint()`, `status()`, `request_id()`, `details()`,
@@ -342,6 +343,84 @@ let rotated = app.refresh(tokens.refresh_token.as_ref().unwrap().expose()).await
 aud=["briefcase"] scopes=["profile", "timezone"]
 active=true
 ```
+
+### Check the token of every request
+
+`TokenChecker` says whether a token is live without asking Silicon Accounts about the same one every time. Make one
+when your app starts and share it: clones are cheap and share everything.
+
+```rust
+use silicon_accounts_client::{AccountsClient, Error, TokenChecker};
+
+let client = AccountsClient::new(backend_url)?;
+let checker = TokenChecker::new(client, "briefcase", app_secret);
+
+// On every request your app receives:
+match checker.check(access_token).await {
+    Ok(token) if token.active => { /* token.sub, kind, membership_id, scope, exp, fid … */ }
+    Ok(_) => { /* 401: forged, expired, signed out, or another app's */ }
+    Err(Error::Unavailable { .. }) => { /* 503: Accounts can't be reached; the token may be fine */ }
+    Err(err) => return Err(err), // such as invalid_client: the app's secret is wrong
+}
+
+// Before something that can't be undone, such as moving money:
+let token = checker.check_live(access_token).await?;
+```
+
+- `check` verifies an access token here first (signature, issuer, audience, expiry), so a forged or expired token costs
+  no request. Then it uses the answer it remembers, or asks once. Callers with the same token share one request.
+- **A sign-out reaches your app normally within a second, and at most 3 minutes later.** The checker keeps one
+  connection open on which Silicon Accounts [tells it about sign-outs](api/oauth.md#hear-about-sign-outs). While it is
+  connected, an answer is used until the token expires or its account signs out. While it isn't, for 3 minutes.
+  `checker.hears_sign_outs()` says which. What happened meanwhile is told when the connection is back.
+- `check_live` always asks, and updates what `check` remembers.
+- When Silicon Accounts can't be reached and nothing usable is remembered, both return `Error::Unavailable` (code
+  `unavailable`), never an active token.
+- The answer is an `Introspection`, plus `fid`, the sign-in the token belongs to. `id` and `username` are as of when we
+  were asked, so key your data on `sub`.
+- Refresh tokens work too, but an answer is used for 3 minutes at most, because nothing announces that a refresh token
+  was exchanged.
+- `TokenChecker::with_options(.., TokenCheckerOptions { remember_for, max_tokens })` changes the 3 minutes and how many
+  tokens are remembered (20,000). Only hashes of tokens are kept, in memory.
+- It needs a tokio runtime. The connection opens at the first check and closes when the last clone is dropped.
+
+### Receive events
+
+`EventReceiver` receives [events that Silicon Accounts pushes](api/webhooks.md#event-stream): your code handles one,
+then it is acknowledged. What wasn't acknowledged comes again, also after your app or Accounts was down.
+
+```rust
+use silicon_accounts_client::{AccountsClient, EventFeed, EventReceiver, Received};
+
+let client = AccountsClient::new(backend_url)?;
+let receiver = EventReceiver::new(client, "briefcase", app_secret, EventFeed::AccountEvents, "main");
+let stopped = receiver
+    .run(|received| {
+        let db = db.clone();
+        async move {
+            match received {
+                // Returns Ok after its transaction is committed.
+                Received::Event(event) => save(&db, event.id, &event.event_type, &event.data).await,
+                Received::Reset => read_everything_again(&db).await,
+                _ => Ok(()),
+            }
+        }
+    })
+    .await;
+tracing::error!("Silicon Accounts refused: {stopped}");
+```
+
+- The handler gets one event at a time, in order. `Ok` acknowledges it. After an `Err` it comes again, and nothing
+  overtakes it.
+- An event arrives at least once. After a crash between saving and acknowledging it comes again, so save `event.id`
+  in the same transaction and skip an id you have.
+- `"main"` is the receiver's name. Copies that share a database share one name; copies that each keep something in
+  memory need one each.
+- `Received::Reset` means that events before the next one may be missing, because this receiver is new or was away for
+  too long. `.starting_after(id)` says where a new receiver starts instead.
+- `run` connects again by itself. It returns only when Silicon Accounts refuses, for example because the secret is
+  wrong. Drop the future to stop.
+- For sign-outs use [`TokenChecker`](#check-the-token-of-every-request), which does this for you.
 
 ### Send a browser to the hosted sign-in
 
@@ -542,7 +621,7 @@ The wire format is in [Webhook deliveries and events](api/webhooks.md).
 | `pkce_challenge(verifier)`, `random_state()`, `random_nonce()`, `random_token(bytes)` | base64url values from the OS random generator |
 
 Local verification can't see revocation (a sign-out, removed access), and access tokens live at
-most 30 minutes. Call `introspect` when you need to know at once.
+most 30 minutes. [`TokenChecker`](#check-the-token-of-every-request) can.
 
 ## Constants
 

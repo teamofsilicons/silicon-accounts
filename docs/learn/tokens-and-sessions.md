@@ -34,7 +34,7 @@ Since the browser session outlives your sign-in, a Carbon who signs out of your 
 An access token is a JWT signed with Ed25519 (`alg: EdDSA`), issued to your app (`aud` is your app id) for 30 minutes, or until its sign-in ends if that comes sooner: an access token never outlives its sign-in. It carries everything an API needs to decide who is calling: the account's uuid (`sub`), its kind, its id when the token was issued, the membership id, the sign-in it belongs to (`fid`) and the granted scopes.
 
 - **Self-contained**, so your API can verify it with the public keys at `/.well-known/jwks.json` without calling us on every request. Keys are named by `kid`. Cache the key set, and fetch it again when a token names a key you don't have.
-- **Short**, because a self-contained token can't be called back: once issued, it verifies until `exp`. Thirty minutes caps how long an API that only checks locally can still accept a revoked sign-in. When an action can't wait that long (deleting data, moving money), ask [introspection](../start/tokens.md#check-an-access-token). It knows about revocation right away, and it also refuses tokens whose membership is no longer active.
+- **Short**, because a self-contained token can't be called back: once issued, it verifies until `exp`. Thirty minutes caps how long an API that only checks locally can still accept a revoked sign-in. To hear about it sooner, [remember what introspection answered and follow the sign-out feed](../start/tokens.md#check-an-access-token): normally within a second, at most 3 minutes later. When an action can't wait at all (deleting data, moving money), ask introspection itself. It knows about revocation right away, and it also refuses tokens whose membership is no longer active.
 - **Sealed**: besides the signature it carries a `seal` in its header that only we can make and check. It protects the tokens we're shown even if the signing key could be worked out one day ([security](security.md)). Your API ignores it.
 - **Audience-bound**, so a token minted for one app is useless at another. Your API must check `aud`; the libraries do it when you pass your app id. To act at another app on an account's behalf, apps use [User verification proofs](../start/user-verification.md), never each other's tokens.
 
@@ -71,7 +71,7 @@ retain the old behavior and need an update to use this protection.
 
 When an account removes your access, we revoke every sign-in your app holds for it (and the User verification proofs your app issued about it), mark the membership `access_removed` in your user base, and stop showing you its contact details. They come back only when the account signs in to your app again, through the what's-shared screen.
 
-The access tokens of an ended sign-in keep verifying locally until their `exp`, at most 30 minutes. Introspection answers `{"active":false}` for them at once, and `/v1/userinfo` refuses them with `token_revoked` and the reason.
+The access tokens of an ended sign-in keep verifying locally until their `exp`, at most 30 minutes. Introspection answers `{"active":false}` for them at once, the [sign-out feed](../reference/api/oauth.md#hear-about-sign-outs) tells your servers, and `/v1/userinfo` refuses them with `token_revoked` and the reason.
 
 ## Codes and short-lived tokens: one use, two minutes
 

@@ -11,7 +11,8 @@
 //! | `GET /.well-known/agent.json` | public | the A2A agent card |
 //! | `GET /v1/capabilities` | public | what this deployment supports; `?require=` answers 200 or 422 |
 //! | `GET /v1/internal/analytics` | app, Silicon Observatory only | counts of accounts, sign-ins, tokens, proofs and deliveries |
-//! | `GET /v1/events/stream` | app, account or request token | account events as Server-Sent Events |
+//! | `GET /v1/events/stream` | app | its event feeds as Server-Sent Events |
+//! | `POST /v1/events/ack` | app | acknowledges what a feed's receiver has |
 //!
 //! Plus the fallback: JSON 404 for unknown API routes, the account site for everything else.
 //! Silicon Accounts records no telemetry: `POST /v1/telemetry/events` is gone and answers 404.
@@ -43,4 +44,5 @@ pub fn router() -> Router<AppState> {
         .route("/v1/capabilities", get(discovery::capabilities))
         .route("/v1/internal/analytics", get(analytics::read))
         .route("/v1/events/stream", get(events::stream))
+        .route("/v1/events/ack", post(events::acknowledge))
 }
