@@ -674,3 +674,41 @@ async fn a_thousand_checks_of_twenty_tokens() {
     println!("introspections for 1,000 checks of 20 tokens: {before} before, {after} after");
     assert_eq!((before, after), (1_000, 20));
 }
+
+/// An idle connection can break just when it is used again. Asking about a token changes nothing, so
+/// it is asked again, but nobody waits for a second timeout.
+#[tokio::test]
+async fn a_broken_connection_is_no_outage() {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let client = AccountsClient::builder()
+        .base_url(format!("http://{}", listener.local_addr().unwrap()))
+        .timeout(Duration::from_millis(400))
+        .build()
+        .unwrap();
+    let asked = Arc::new(Mutex::new(0));
+    let counted = asked.clone();
+    tokio::spawn(async move {
+        let mut open = vec![];
+        for number in 1.. {
+            let (mut connection, _) = listener.accept().await.unwrap();
+            let mut request = vec![];
+            while !String::from_utf8_lossy(&request).contains("token=") {
+                assert!(connection.read_buf(&mut request).await.unwrap() > 0);
+            }
+            *counted.lock().unwrap() = number;
+            if number == 2 {
+                let answer = "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 16\r\nconnection: close\r\n\r\n{\"active\":false}";
+                connection.write_all(answer.as_bytes()).await.unwrap();
+            } else if number > 2 {
+                // Never answered.
+                open.push(connection);
+            }
+        }
+    });
+    let app = client.as_app(APP, SECRET);
+    assert!(!app.introspect("sar_one").await.unwrap().active);
+    assert_eq!(*asked.lock().unwrap(), 2);
+    app.introspect("sar_two").await.unwrap_err();
+    assert_eq!(*asked.lock().unwrap(), 3);
+}

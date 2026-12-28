@@ -558,7 +558,8 @@ impl<'a> AppClient<'a> {
             self.client.endpoint(&["v1", "oauth", "introspect"]),
             auth,
         )
-        .form(&[("token", token.trim())]);
+        .form(&[("token", token.trim())])
+        .changes_nothing();
         self.client.execute(request).await?.json()
     }
 

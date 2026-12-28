@@ -94,7 +94,7 @@ Exchanging a short-lived token needs app briefcase's own credentials (app_id + a
 | `.connect_timeout(d)` | 10 s | |
 | `.user_agent("my-app/1.2")` | No custom prefix | prepended to `silicon-accounts-client/<version>` |
 | `.allow_insecure_http(true)` | `false` | plain `http://` is refused for any host but this machine (`localhost`, `*.localhost`, loopback IPs): STKs and tokens would travel unencrypted |
-| `.max_retries(n)` | 2 | retries, with backoff, after a 502/503/504 or a timeout only for GET requests and requests carrying an idempotency key (safe to repeat); any request is retried when the connection never opened |
+| `.max_retries(n)` | 2 | retries, with backoff, after a broken connection, a timeout or a 502/503/504, only for requests that are safe to repeat: GET, requests carrying an idempotency key, and introspection (not after a timeout); any request is retried when the connection never opened |
 
 `client.with_timeout(d)` returns an adjusted copy.
 

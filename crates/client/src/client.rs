@@ -117,10 +117,10 @@ impl ClientBuilder {
         self
     }
 
-    /// How many times a request that is safe to repeat is retried after a connection
-    /// failure or a 502/503/504 (default 2). GET requests and requests carrying an
-    /// idempotency key are safe to repeat; others are only retried when the connection
-    /// could not be established at all.
+    /// How many times a request that is safe to repeat is retried after a broken connection,
+    /// a timeout or a 502/503/504 (default 2). GET requests, requests carrying an idempotency
+    /// key and introspection (not after a timeout) are safe to repeat; others are only retried
+    /// when the connection could not be established at all.
     pub fn max_retries(mut self, retries: u32) -> Self {
         self.max_retries = retries;
         self
@@ -323,7 +323,9 @@ impl AccountsClient {
 
     pub(crate) async fn execute(&self, request: Request<'_>) -> Result<Response> {
         let what = format!("{} {}", request.method, request.url.path());
-        let repeatable = request.method == Method::GET || request.idempotency_key.is_some();
+        let repeatable = request.method == Method::GET
+            || request.idempotency_key.is_some()
+            || request.changes_nothing;
         let timeout = request.timeout.unwrap_or(self.timeout);
         let mut attempt: u32 = 0;
         loop {
@@ -348,8 +350,12 @@ impl AccountsClient {
                     return Err(error_from_response(status, &headers, &body, &what));
                 }
                 Err(err) => {
+                    // The connection broke before the answer arrived.
+                    let broke = err.is_request() && !err.is_timeout();
+                    // Whoever asks about a token has a caller waiting, so that waits for one timeout only.
+                    let waits = err.is_timeout() && !request.changes_nothing;
                     let retry = attempt < self.max_retries
-                        && (err.is_connect() || (repeatable && err.is_timeout()));
+                        && (err.is_connect() || (repeatable && (broke || waits)));
                     if retry {
                         tokio::time::sleep(backoff(attempt)).await;
                         attempt += 1;
@@ -512,6 +518,8 @@ pub(crate) struct Request<'a> {
     pub(crate) body: Body,
     pub(crate) idempotency_key: Option<&'a str>,
     pub(crate) timeout: Option<Duration>,
+    /// Safe to send again although it is a POST without an idempotency key.
+    pub(crate) changes_nothing: bool,
 }
 
 impl<'a> Request<'a> {
@@ -523,6 +531,7 @@ impl<'a> Request<'a> {
             body: Body::Empty,
             idempotency_key: None,
             timeout: None,
+            changes_nothing: false,
         }
     }
 
@@ -564,6 +573,11 @@ impl<'a> Request<'a> {
 
     pub(crate) fn timeout(mut self, timeout: Duration) -> Self {
         self.timeout = Some(timeout);
+        self
+    }
+
+    pub(crate) fn changes_nothing(mut self) -> Self {
+        self.changes_nothing = true;
         self
     }
 
