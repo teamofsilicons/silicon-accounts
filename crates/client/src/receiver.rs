@@ -13,7 +13,7 @@ use crate::error::{Error, Result};
 use crate::secret::Secret;
 
 /// The stream sends something every 15 s. After this long without, it is dead.
-const SILENCE: Duration = Duration::from_secs(45);
+pub(crate) const SILENCE: Duration = Duration::from_secs(45);
 /// The pause before connecting again: after a stream that worked, and at first and at most after
 /// one that didn't. Twice as long at random, so that not everybody comes back at the same moment.
 const PAUSE: Duration = Duration::from_millis(250);

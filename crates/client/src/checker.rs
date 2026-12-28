@@ -8,8 +8,10 @@
 //!   its question was asked after the account's last sign-out, so an answer that was on its way
 //!   while the sign-out arrived is never believed later.
 //! - While the feed is connected and everything missed was worked through, an answer counts until
-//!   the token expires: a sign-out after it was heard. While it isn't connected, an answer counts for
-//!   `remember_for`. The same goes for answers from before the feed began, or began again (`Reset`).
+//!   the token expires: a sign-out after it was heard. When the feed breaks, that was so until then, so
+//!   the answer counts for `remember_for` from then on. A restart of Accounts makes nobody ask again.
+//! - Any other answer counts for `remember_for`, also one from before the feed began, or began again
+//!   (`Reset`).
 //! - The feed doesn't say that a refresh token was exchanged for the next one, so its answers count for
 //!   `remember_for` too, unless the app says that it never exchanges them.
 
@@ -27,7 +29,7 @@ use tokio::time::Instant;
 use crate::client::AccountsClient;
 use crate::error::{ApiError, Error, OAuthError, Result, TokenError};
 use crate::jwt::{Claims, VerifyOptions, verify_access_token};
-use crate::receiver::{EventFeed, EventReceiver, Received};
+use crate::receiver::{EventFeed, EventReceiver, Received, SILENCE};
 use crate::secret::Secret;
 use crate::types::{Introspection, Jwks};
 
@@ -50,7 +52,8 @@ const SWEEP_EVERY: Duration = Duration::from_secs(60);
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TokenCheckerOptions {
     /// How long an active answer is used while the checker isn't connected to the sign-out feed
-    /// (default 3 minutes). It is the longest a sign-out can take to reach your app.
+    /// (default 3 minutes), counted from the moment the feed was lost or, if that is later, from when
+    /// Accounts was asked. It is the longest a sign-out can take to reach your app.
     pub remember_for: Duration,
     /// How many tokens are remembered at most (default 20,000). The oldest answers go first.
     pub max_tokens: usize,
@@ -453,7 +456,7 @@ async fn follow(shared: Arc<Shared>) {
         std::future::ready(Ok::<(), Infallible>(()))
     };
     loop {
-        let connected = |connected| shared.memory().connected = connected;
+        let connected = |connected| shared.memory().listening(connected);
         // Refused, for example by a Silicon Accounts that is too old. Asking still works.
         receiver.receive(&mut handler, connected).await;
         tokio::time::sleep(REFUSED_PAUSE).await;
@@ -482,6 +485,8 @@ struct Memory {
     connected: bool,
     /// Since when none was missed.
     complete_since: Option<Instant>,
+    /// Before the feed broke last: from when to when no sign-out was missed.
+    heard: Option<(Instant, Instant)>,
     swept: Instant,
 }
 
@@ -511,6 +516,7 @@ impl Memory {
             forgotten: 0,
             connected: false,
             complete_since: None,
+            heard: None,
             swept: Instant::now(),
         }
     }
@@ -543,7 +549,23 @@ impl Memory {
             && self
                 .complete_since
                 .is_some_and(|since| answer.asked > since);
-        heard || age < self.options.remember_for
+        heard || age.min(self.unheard(answer, announced)) < self.options.remember_for
+    }
+
+    /// For how long a sign-out may have gone unheard since this answer.
+    fn unheard(&self, answer: &Answer, announced: bool) -> Duration {
+        match self.heard {
+            Some((from, until)) if announced && answer.asked > from => until.elapsed(),
+            _ => Duration::MAX,
+        }
+    }
+
+    fn listening(&mut self, connected: bool) {
+        if self.connected && !connected {
+            // A dead connection is noticed this late.
+            self.heard = self.complete_since.zip(Instant::now().checked_sub(SILENCE));
+        }
+        self.connected = connected;
     }
 
     fn asked_since_sign_out(&self, number: u64, account: &str) -> bool {
@@ -704,7 +726,7 @@ mod tests {
     /// The feed is there.
     fn hears(memory: &mut Memory) {
         memory.hear(Received::Reset);
-        memory.connected = true;
+        memory.listening(true);
     }
 
     fn event(data: serde_json::Value) -> Received {
@@ -742,7 +764,7 @@ mod tests {
         remember(&mut m, "after", &active("ada"));
         let refresh = Introspection {
             token_type: Some("refresh_token".into()),
-            ..active("ada")
+            ..active("kim")
         };
         remember(&mut m, "refresh", &refresh);
         tokio::time::advance(60 * MINUTE).await;
@@ -755,13 +777,13 @@ mod tests {
         remember(&mut m, "kept", &refresh);
         tokio::time::advance(30 * MINUTE - Duration::from_secs(1)).await;
         assert!(known(&m, "kept"));
-        m.connected = false;
-        assert!(!known(&m, "kept"), "without the feed 3 minutes count");
-        m.connected = true;
+        m.listening(false);
+        assert!(known(&m, "kept"), "it was so until the feed broke");
+        m.listening(true);
         tokio::time::advance(Duration::from_secs(1)).await;
         assert!(!known(&m, "kept"), "a new name must arrive");
         remember(&mut m, "kept", &refresh);
-        m.hear(signed_out("ada"));
+        m.hear(signed_out("kim"));
         assert!(!known(&m, "kept"));
 
         // Tokens expire by the clock on the wall, which a paused test can't move.
@@ -772,25 +794,33 @@ mod tests {
         remember(&mut m, "ended", &ended);
         assert!(!known(&m, "ended"));
 
-        // The feed is lost: the old answer is too old at once, a young one has its 3 minutes.
+        // The feed is lost, maybe up to 45 seconds ago: the old answer has the rest of 3 minutes, and
+        // a new one all of them.
         remember(&mut m, "young", &active("bob"));
-        m.connected = false;
+        m.listening(false);
+        tokio::time::advance(3 * MINUTE - SILENCE - Duration::from_secs(1)).await;
+        // Trying again and failing doesn't make it longer.
+        m.listening(false);
+        assert!(known(&m, "after"));
+        tokio::time::advance(Duration::from_secs(1)).await;
         assert!(!known(&m, "after"));
         assert!(known(&m, "young"));
-        tokio::time::advance(3 * MINUTE).await;
+        tokio::time::advance(SILENCE).await;
         assert!(!known(&m, "young"));
 
         // It is back, and said what was missed: answers about the others count again.
         m.hear(signed_out("ada"));
         assert!(!known(&m, "young"), "not before everything was heard");
-        m.connected = true;
+        m.listening(true);
         assert!(!known(&m, "after"));
         assert!(known(&m, "young"));
 
-        // It was away for too long, so it doesn't know what was missed.
-        m.connected = false;
+        // It was away for too long, so it doesn't know what was missed since it was lost.
+        m.listening(false);
         m.hear(Received::Reset);
-        m.connected = true;
+        m.listening(true);
+        assert!(known(&m, "young"));
+        tokio::time::advance(3 * MINUTE - SILENCE).await;
         assert!(!known(&m, "young"));
         tokio::time::advance(Duration::from_secs(1)).await;
         remember(&mut m, "young", &active("bob"));
@@ -880,7 +910,7 @@ mod tests {
 
         // Expired answers go without being asked for.
         remember(&mut m, "last", &active("ada"));
-        m.connected = false;
+        m.listening(false);
         tokio::time::advance(3 * MINUTE).await;
         remember(&mut m, "next", &active("ada"));
         assert_eq!(m.tokens.len(), 1);

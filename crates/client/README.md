@@ -50,8 +50,8 @@ More: [EXAMPLES.md](EXAMPLES.md) (Silicons, refresh, proofs, webhooks, imports),
 4. `EventReceiver` (`src/receiver.rs`) receives the events Accounts pushes over one open connection
    (`GET /v1/events/stream`). Your code handles an event, then it is acknowledged. What wasn't comes again.
 5. `TokenChecker` (`src/checker.rs`) checks the token of every request. It asks Accounts about a token once and
-   remembers the answer. An `EventReceiver` tells it when a sign-in ends: normally within a second. Without that
-   connection an answer is used for 3 minutes at most. `check_live` always asks, for what can't be undone.
+   remembers the answer. An `EventReceiver` tells it when a sign-in ends: normally within a second. When that
+   connection breaks, an answer is used for 3 more minutes at most. `check_live` always asks, for what can't be undone.
 6. Every error says what went wrong (`message()`) and what to do next (`hint()`).
 
 ## Run and test it

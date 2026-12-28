@@ -371,7 +371,8 @@ let token = checker.check_live(access_token).await?;
   no request. Then it uses the answer it remembers, or asks once. Callers with the same token share one request.
 - **A sign-out reaches your app normally within a second, and at most 3 minutes later.** The checker keeps one
   connection open on which Silicon Accounts [tells it about sign-outs](api/oauth.md#hear-about-sign-outs). While it is
-  connected, an answer is used until the token expires or its account signs out. While it isn't, for 3 minutes.
+  connected, an answer is used until the token expires or its account signs out. When the connection breaks, for 3 more
+  minutes, so a restart of Silicon Accounts doesn't make your app ask about everybody again.
   `checker.hears_sign_outs()` says which. What happened meanwhile is told when the connection is back.
 - `check_live` always asks, and updates what `check` remembers.
 - When Silicon Accounts can't be reached and nothing usable is remembered, both return `Error::Unavailable` (code

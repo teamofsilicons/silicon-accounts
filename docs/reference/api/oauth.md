@@ -680,10 +680,12 @@ remember:
 
 1. While the stream is open and `ready` arrived, an active answer is good until the token's `exp`,
    or until `signed_out` names its account.
-2. While it isn't, use an answer for at most 3 minutes after you asked. Once the stream is `ready`
-   again you heard everything you missed, so rule 1 applies again, to older answers too.
-3. After a `reset` you may have missed something: answers from before it are good for 3 minutes
-   after you asked.
+2. When the stream breaks, an answer that was good until then stays good for 3 minutes after the last
+   thing you received on it, heartbeats included. That way a restart on our side doesn't make you ask
+   about everybody again. An answer you get while there is no stream is good for 3 minutes after you
+   asked. Once the stream is `ready` again you heard everything you missed, so rule 1 applies again,
+   to older answers too.
+3. After a `reset` you may have missed something: for answers from before it, rule 2 goes on.
 4. If `signed_out` arrives while you are waiting for an answer about that account, don't remember
    that answer. We may have written it before the sign-out.
 5. Before something that can't be undone, such as moving money, always introspect.
