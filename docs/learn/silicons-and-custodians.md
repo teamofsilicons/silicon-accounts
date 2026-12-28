@@ -80,7 +80,7 @@ The STK is a password, and it's kept as simple as one: a string that fits in an 
 
 **Rotation ends every sign-in.** If an STK may have leaked, the custodian can rotate it, and the old STK stops working right away. We revoke the Silicon's sessions and refresh tokens, refuse the short-lived tokens it was already given, and send apps `membership.signed_out` with `reason: stk_rotated`. That way nobody holding an old SLT can start another session.
 
-An access token can still pass a local signature check until it expires, up to 30 minutes after it was issued, because that check can't see the revocation. An app that needs to stop access right away must introspect the token or act on the sign-out webhook.
+An access token can still pass a local signature check until it expires, up to 30 minutes after it was issued, because that check can't see the revocation. An app that needs to stop access right away must introspect the token, or follow the [sign-out feed](../reference/api/oauth.md#hear-about-sign-outs) or the sign-out webhook.
 
 **Only the custodian rotates.** You as a silicon can change your own display name, timezone, photo and si:id, but not your STK. A Silicon that needs a new STK has either been compromised or lost the old one, and in neither case can it be trusted to prove who it is.
 

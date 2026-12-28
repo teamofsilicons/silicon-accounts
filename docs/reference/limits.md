@@ -162,12 +162,17 @@ sign in once per job and reuse the session, not sign in once per command.
 
 | What | Value |
 |---|---|
-| Open streams (`GET /v1/events/stream`) | 5 per app or account on each API server (counted in that server's memory); 500 per server (429 `too_many_streams` / 503 `stream_capacity_reached`, with `Retry-After`). Silicon Apps' streams differ: 10 per token or session, 30 minutes each |
-| How often a stream looks for new events | every second, at most 100 events per read |
+| Open streams (`GET /v1/events/stream`) | 20 per app on each API server (counted in that server's memory); 500 per server (429 `too_many_streams` / 503 `stream_capacity_reached`, with `Retry-After`). Silicon Apps' streams differ: 10 per token or session, 30 minutes each |
+| How soon an event arrives | as soon as it is saved: the database tells the server, nothing is polled |
 | Heartbeat (`: heartbeat`) | after 15 seconds without events |
 | Reconnect delay told to clients (`retry:`) | 5 seconds |
-| Credentials checked again | every 30 seconds |
-| Longest stream | 1 hour, then `stream.closed` with `max_duration`: reconnect with `Last-Event-ID` |
+| An event without an acknowledgement is sent again | after 10 seconds, then after twice as long each time, up to 5 minutes |
+| Events sent without an acknowledgement | 1,000, then the stream waits for one |
+| Longest stream | 1 hour, then `stream.closed` with `max_duration`: reconnect |
+| Receiver name | 1 to 64 letters, digits, `-`, `_`, `.` or `:` |
+| Receivers are forgotten | after 30 days without a stream, those of `sign_outs` after 1 day |
+| Sign-outs are kept | 45 minutes |
+| How long an introspection answer may be used without the `sign_outs` feed | 3 minutes after you asked |
 | Event types in `?types=` | at most 20 |
 | Subscriptions per app | one webhook and one stream |
 
@@ -182,7 +187,8 @@ Every 10 minutes a sweep deletes, in batches:
 - id reservations, 1 day after they ended;
 - sign-up sessions, 7 days after they expired or were used;
 - used `jti`s of Silicon key assertions and of outside tokens, once they expired;
-- rate-limit windows older than a day.
+- rate-limit windows older than a day;
+- sign-outs in the event feed after 45 minutes, and [receivers](api/webhooks.md#event-stream) that stayed away.
 
 Proof tokens are deleted 1 day after they expire, and every token of a proof 30 days after the
 proof ended.

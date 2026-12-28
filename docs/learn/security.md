@@ -137,7 +137,7 @@ Our answers are shaped so they don't reveal more than the caller already knows:
 - **Audience.** An access token carries the app it was issued to (`aud`). An app's token is refused on account endpoints (`token_wrong_audience`) and at another app's introspection. To act for an account at another app, an app gets a User verification proof, which the account can see and revoke. The developer platform's tokens (`aud = developer`) are narrower still: they only read the signed-in Carbon and manage the apps that Carbon owns, so a leaked one can't change an account's emails, Silicons or the apps it signed into. They never reach a browser. The developer platform's server holds them in a sealed, httpOnly cookie, and the Carbon can sign it out from their account's sessions at any time.
 - **Rotation with reuse detection.** Refresh tokens, proof refresh tokens and authorization codes are single use. We treat a used one coming back as theft: we revoke the whole sign-in (or proof) and tell the app (`membership.signed_out`, reason `refresh_token_reuse` or `authorization_code_reuse`).
 - **Cascades.** Rotating a Silicon's STK ends every sign-in of it, short-lived tokens already issued included. Removing a Silicon's CI trust ends every sign-in it started: the CI sign-ins, and the app sign-ins made from their short-lived tokens. Removing an app's access revokes its tokens and the User verification proofs it issued about the account. Deleting an account revokes everything. Proof verification checks the sign-in behind a User verification proof live, so nothing waits for a sweep or a webhook.
-- **Short access tokens.** A locally verified access token can't know it was revoked, so it only lives 30 minutes, and never past the end of its sign-in. When you must know right away, call `POST /v1/oauth/introspect`.
+- **Short access tokens.** A locally verified access token can't know it was revoked, so it only lives 30 minutes, and never past the end of its sign-in. Apps that follow the [sign-out feed](../reference/api/oauth.md#hear-about-sign-outs) hear of a sign-out normally within a second, and at most 3 minutes later. When you must know right away, call `POST /v1/oauth/introspect`.
 - **Nothing outlives what it came from.** An app sign-in made from a short-lived token that a Silicon's CI sign-in minted ends no later than that CI sign-in, however often it is refreshed. A job of minutes can't leave a sign-in of 900 days behind.
 
 ## Headers, CSP and CORS
@@ -300,7 +300,7 @@ sent to your email or phone also signs you in, so keep those protected too.
 - Store the account `uuid` (or `membership_id`), never the c:id or si:id, which can change.
 - Store each new refresh token before using it; a reused one ends the sign-in.
 - Verify webhook signatures over the raw body with the current secret, dedupe on `event_id`, and answer 2xx quickly.
-- When access must stop at once (a sign-out, removed access), use introspection or webhooks, not local token checks alone.
+- When access must stop at once (a sign-out, removed access), use introspection, the [sign-out feed](../reference/api/oauth.md#hear-about-sign-outs) or webhooks, not local token checks alone.
 
 Found a security problem? Report it with `silicon-accounts report "…"` (or `POST /v1/reports`), or use the contacts in `/.well-known/security.txt`. Security reports reach the Team (the people who run Silicon Accounts and Silicon Apps) by email only.
 

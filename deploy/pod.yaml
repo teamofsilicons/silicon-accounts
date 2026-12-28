@@ -39,7 +39,7 @@ env:
   ACCOUNTS_APPLE_SERVICES_ID: One-click Apple sign-in, with the two below; all or none
   ACCOUNTS_APPLE_TEAM_ID: Our team at Apple
   ACCOUNTS_APPLE_KEY_ID: Name of the key in ACCOUNTS_APPLE_PRIVATE_KEY
-  ACCOUNTS_DATABASE_MAX_CONNECTIONS: Database connections per copy, 5 when left out
+  ACCOUNTS_DATABASE_MAX_CONNECTIONS: Database connections per copy, 5 when left out; one more listens for events
   ACCOUNTS_SERVER_THREADS: Threads per copy, 2 when left out
   ACCOUNTS_LOG_FILTER: How much is logged, for example info
   ACCOUNTS_POSTMARK_API_URL: Where email is handed over. Only for tests with a stand-in; leave it out in production
