@@ -214,7 +214,7 @@ export class SiteSession {
     const all: Record<string, string> = { accept: "application/json", "x-forwarded-for": this.ip, origin: this.env.site, ...headers };
     if (body !== undefined) all["content-type"] = "application/json";
     if (this.jar.size) all.cookie = [...this.jar].map(([name, value]) => `${name}=${value}`).join("; ");
-    const response = await fetch(siteAddress(this.env.site, path), { method, headers: all, redirect: "manual", ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    const response = await fetch(siteAddress(this.env, path), { method, headers: all, redirect: "manual", ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     for (const line of response.headers.getSetCookie()) {
       const [pair = ""] = line.split(";");
       const at = pair.indexOf("=");

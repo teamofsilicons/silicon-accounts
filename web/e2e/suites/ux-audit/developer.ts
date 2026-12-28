@@ -20,7 +20,7 @@
  */
 import type { Cookie, Page, Route } from "@playwright/test";
 import type { Ctx, Journey } from "../../context";
-import { appAccount, developerApi, json, live, signInWithCode, sleep, startAtApp, tag } from "../../lib";
+import { backendAddress, appAccount, developerApi, json, live, signInWithCode, sleep, startAtApp, tag } from "../../lib";
 import { DEVELOPER_EXPECTED, POWERED_HREF, TABS, VARIANTS, tabPath, waitUntil, auditContext, auditVariants, collectConsole, developerCarbon, findingsFor, freshEmail, openDeveloperPage, ownedApp, saveFindings, settle, signInAsSeededOwnerOnDeveloper, stepReady, LEDGERLY_OWNER_EMAIL, type Findings } from "./_audit";
 import { auditStep } from "./_hosted";
 
@@ -167,7 +167,7 @@ export const journeys: Journey[] = [
       const notice = await wordsOf(page, "main");
       findings.notes.push(`signed-out page: ${notice.slice(0, 300)}`);
       await auditVariants(ctx, page, findings, "developer-signed-out", [VARIANTS[0]!, VARIANTS[3]!], { expectedConsole: expected });
-      const account = await page.request.get(`${env.site}/api/v1/me`);
+      const account = await page.request.get(`${backendAddress(env)}/v1/me`);
       results.check("developer: signing out of the developer site leaves the account site signed in", account.status() === 200, String(account.status()));
       results.check("developer-signin: findings saved", true, saveFindings(ctx, findings));
       await context.close();
@@ -296,7 +296,7 @@ export const journeys: Journey[] = [
         results.check(`developer-ledgerly-pages: the preview offers ${wanted.source}`, names.some(name => wanted.test(name)), names.join(" | "));
       }
       // Only pages a Carbon can meet: ledgerly offers no Apple, so no Carbon ever sees "Opening Apple" for it.
-      const methods = (await json<{ methods?: string[] }>(`${env.site}/api/v1/apps/ledgerly/public`)).body.methods ?? [];
+      const methods = (await json<{ methods?: string[] }>(`${backendAddress(env)}/v1/apps/ledgerly/public`)).body.methods ?? [];
       if (!methods.includes("apple")) results.check("developer-ledgerly-pages: the preview offers no page the app cannot show (no Opening Apple: ledgerly has no Apple)", !names.some(name => /Opening Apple/.test(name)), `methods ${methods.join(", ")}; pages ${names.join(" | ")}`);
       for (const [index, chip] of names.entries()) {
         await chips.nth(index).click();

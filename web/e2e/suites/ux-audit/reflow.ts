@@ -185,7 +185,7 @@ export const journeys: Journey[] = [
       await stepReady(page);
       await reflow(ctx, page, findings, "device");
       for (const [path, name] of [["/docs/start/add-sign-in", "docs-add-sign-in"], ["/docs/reference/errors", "docs-errors"]] as const) {
-        await page.goto(siteAddress(env.site, path));
+        await page.goto(siteAddress(env, path));
         await page.locator("main h1").first().waitFor({ timeout: 30_000 });
         await reflow(ctx, page, findings, name);
       }

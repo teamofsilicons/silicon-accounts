@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { Ctx, Journey } from "../context";
-import { newContext, shot, sleep, tag } from "../lib";
+import { backendAddress, newContext, shot, sleep, tag } from "../lib";
 
 async function connect(ctx: Ctx, page: Page, provider: "Google" | "Apple", email: string): Promise<void> {
   await page.goto(`${ctx.env.site}/sign-in-methods`);
@@ -29,7 +29,7 @@ export const journey: Journey = {
     const page = await context.newPage();
     results.watch(page, "z");
     const t = tag();
-    const me = async () => (await (await page.request.get(`${env.site}/api/v1/me`)).json()) as Me;
+    const me = async () => (await (await page.request.get(`${backendAddress(env)}/v1/me`)).json()) as Me;
 
     const gmail = `ada.connect.${t}@gmail.test`;
     await connect(ctx, page, "Google", gmail);

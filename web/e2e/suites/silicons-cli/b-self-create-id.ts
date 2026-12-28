@@ -1,7 +1,7 @@
 import { statSync } from "node:fs";
 import { join } from "node:path";
 import type { Journey } from "../../context";
-import { forgetRateLimits, json, shot, sleep, tag } from "../../lib";
+import { backendAddress, forgetRateLimits, json, shot, sleep, tag } from "../../lib";
 import {
   accounts,
   answerOnSite,
@@ -76,7 +76,7 @@ export const journey: Journey = {
     const polled = await requestStatus(ctx, requestId, token);
     results.check("GET /v1/silicons/requests/{id} with the request token: pending", polled.status === 200 && polled.body.status === "pending" && polled.body.custodian === carbon.id && obj(polled.body.silicon).status === "pending_custodian", short(polled.body));
     const badToken = await requestStatus(ctx, requestId, "sarq_not-the-token");
-    const noToken = await json<Json>(`${env.site}/api/v1/silicons/requests/${requestId}`);
+    const noToken = await json<Json>(`${backendAddress(env)}/v1/silicons/requests/${requestId}`);
     results.check("…another token gets 404, no token 401 (nobody else can watch the request)", badToken.status === 404 && noToken.status === 401 && obj(noToken.body.error).code === "request_token_required", `${badToken.status} ${noToken.status}`);
     const early = await loginSilicon(env, freshDir(), sid, stk);
     const earlyError = obj(early.json?.error);

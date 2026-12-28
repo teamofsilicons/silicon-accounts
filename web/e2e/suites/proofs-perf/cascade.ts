@@ -5,7 +5,7 @@
  * unrefreshable, while proofs standing on other grants live on.
  */
 import type { Journey } from "../../context";
-import { api, json, newContext, shot, sleep, sql } from "../../lib";
+import { backendAddress, api, json, newContext, shot, sleep, sql } from "../../lib";
 import {
   appListing,
   appTokens,
@@ -160,8 +160,8 @@ export const journeys: Journey[] = [
       const created = await custodian.session.call<{ silicon: { uuid: string; id: string }; stk: string }>("POST", "/v1/me/silicons", { id: handle, display_name: "Proof Scout" }, { "idempotency-key": crypto.randomUUID() });
       results.check("the custodian creates a Silicon (its STK shown once)", created.status === 201 && /^stk-[0-9a-f]{12}$/.test(created.body.stk ?? ""), `${created.status} ${short(created.body)}`);
       const silicon = created.body.silicon;
-      const login = await json<{ access_token?: string }>(`${env.site}/api/v1/silicons/login`, { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": ctx.ip }, body: JSON.stringify({ id: silicon.id, stk: created.body.stk }) });
-      const slt = await json<{ slt?: string }>(`${env.site}/api/v1/me/short-lived-tokens`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${login.body.access_token ?? ""}`, "x-forwarded-for": ctx.ip }, body: JSON.stringify({ app_id: "dm" }) });
+      const login = await json<{ access_token?: string }>(`${backendAddress(env)}/v1/silicons/login`, { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": ctx.ip }, body: JSON.stringify({ id: silicon.id, stk: created.body.stk }) });
+      const slt = await json<{ slt?: string }>(`${backendAddress(env)}/v1/me/short-lived-tokens`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${login.body.access_token ?? ""}`, "x-forwarded-for": ctx.ip }, body: JSON.stringify({ app_id: "dm" }) });
       const sltLogin = await json<{ ok?: boolean; uuid?: string }>(`${env.apps}/dm/slt-login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ slt: slt.body.slt }) });
       results.check("the Silicon signs in (si:id + STK), gets a short-lived token for dm, and dm exchanges it", login.status === 200 && slt.status < 300 && sltLogin.body.ok === true && sltLogin.body.uuid === silicon.uuid, `${login.status} ${slt.status} ${short(sltLogin.body)}`);
       const save = await json<{ ok?: boolean; verification?: Verification; proof?: { proof_id: string } }>(`${env.apps}/dm/actions/save-to-briefcase`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ uuid: silicon.uuid, filename: "scout.txt" }) });

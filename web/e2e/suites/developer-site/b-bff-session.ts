@@ -7,7 +7,7 @@
  */
 import type { Page } from "@playwright/test";
 import type { Journey } from "../../context";
-import { developerApi, fakeApp, newContext, shot, signInOnDeveloper, signInWithCode, sleep, tag } from "../../lib";
+import { backendAddress, developerApi, fakeApp, newContext, shot, signInOnDeveloper, signInWithCode, sleep, tag } from "../../lib";
 import { SESSION_COOKIE, SIGNIN_COOKIE, bearer, developerSecret, errorCode, ownerSignIn, readDevSession, signOutOfDeveloper, tokenCall, unseal, writeDevSession, type DevSession } from "./_helpers";
 
 /** The sign-in card's alert (a failed sign-in) or status (signed out), as shown. */
@@ -67,7 +67,7 @@ export const journey: Journey = {
     await context.addCookies([{ name: SESSION_COOKIE, value: beforeCookie, domain: developerHost, path: "/", httpOnly: true, secure: false, sameSite: "Lax", expires: Math.floor(Date.now() / 1000) + 3600 }]);
     const replayed = await developerApi(env, page, "/me");
     results.check("…a copy of the old cookie put back is refused (401) and cleared", replayed.status === 401 && !(await readDevSession(context, env)).cookie?.value, `${replayed.status} ${errorCode(replayed.body)}`);
-    const accountSite = await page.request.get(`${env.site}/api/v1/session`);
+    const accountSite = await page.request.get(`${backendAddress(env)}/v1/session`);
     results.check("…while the browser stays signed in to the account site (GET /v1/session 200)", accountSite.status() === 200, String(accountSite.status()));
 
     // 4. The callback refuses what this browser did not start, with fixed words (never the address's own).

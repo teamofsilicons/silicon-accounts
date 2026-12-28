@@ -22,7 +22,7 @@ import { chromium, webkit, type Browser, type BrowserContext, type Cookie, type 
 export type Engine = "chromium" | "webkit";
 
 export interface Env {
-  /** The page address: the account site, which forwards /api/v1 and /.well-known to accounts-api (siteAddress). */
+  /** The page address: the account site. Its pages call accounts-api at its own address (backendAddress). */
   site: string;
   /**
    * The developer site (silicon-developers, http://localhost:<base+5>): a BFF whose Next server signs Carbons in through the
@@ -51,11 +51,11 @@ export interface Env {
 
 const trim = (value: string) => value.replace(/\/+$/, "");
 
-/** The backend address as accounts-api hands it out (discovery, photos): scripts/dev.sh names it on localhost. */
+/** The backend address as accounts-api hands it out and browsers call it: scripts/dev.sh names it on localhost, the pages' own host. */
 export const backendAddress = (env: Env): string => env.api.replace("//127.0.0.1:", "//localhost:");
 
-/** `path` on the account site: every backend path, including provider callbacks, uses the /api/v1 alias. */
-export const siteAddress = (site: string, path: string): string => `${trim(site)}${/^\/v1(?:\/|$)/.test(path) ? "/api" : ""}${path}`;
+/** Where a browser finds `path`: the API's paths (/v1/…) on the backend, everything else on the account site. */
+export const siteAddress = (env: Env, path: string): string => `${/^\/v1(?:\/|$)/.test(path) ? backendAddress(env) : trim(env.site)}${path}`;
 
 /** This directory (web/e2e). */
 export const E2E_DIR = dirname(fileURLToPath(import.meta.url));
@@ -90,6 +90,13 @@ export function envFromProcess(engineOverride?: Engine): Env {
     artifacts,
     shots,
   };
+}
+
+declare global {
+  interface Window {
+    /** The backend's address, set in every page by newContext(). */
+    e2eBackend: string;
+  }
 }
 
 /** The environment of the run in progress (run.ts sets it), so newContext() can scope its forwarded address. */
@@ -202,9 +209,8 @@ export interface ContextOptions {
   dark?: boolean;
   cookies?: Cookie[];
   /**
-   * The client address accounts-api sees for this browser's calls to the site's API (default: a new random 10.x
-   * address per context; null: none, so they count as 127.0.0.1). Next passes X-Forwarded-For through to accounts-api,
-   * which the e2e stacks trust (ACCOUNTS_TRUST_FORWARDED_FOR=true), so every context gets its own per-network limits
+   * The client address accounts-api sees for this browser's calls from the site's pages (default: a new random 10.x
+   * address per context; null: none, so they count as 127.0.0.1). It goes as X-Forwarded-For, which the e2e stacks trust (ACCOUNTS_TRUST_FORWARDED_FOR=true), so every context gets its own per-network limits
    * (30 codes per 10 minutes, ids/available, telemetry…) and journeys never use up each other's.
    */
   forwardedFor?: string | null;
@@ -219,18 +225,26 @@ export async function newContext(browser: Browser, options: ContextOptions = {})
   });
   if (options.cookies?.length) await context.addCookies(options.cookies);
   const ip = options.forwardedFor === undefined ? randomIp() : options.forwardedFor;
-  if (ip && runEnv) await forwardAs(context, runEnv.site, ip);
+  // For journeys that call the API from inside a page: fetch(`${window.e2eBackend}/v1/me`, { credentials: "include" }).
+  if (runEnv) await context.addInitScript(address => { window.e2eBackend = address; }, backendAddress(runEnv));
+  if (ip && runEnv) await forwardAs(context, runEnv, ip);
   return context;
 }
 
 /**
- * Sends `X-Forwarded-For: ip` on this context's API requests to the site only. Playwright's extraHTTPHeaders would
- * put it on every request, and Chromium then preflights cross-origin fetches (the SDK's call from an app's page) that
- * the API does not allow that header on; routing just the site's API calls leaves every other request untouched.
+ * Sends `X-Forwarded-For: ip` on this context's API requests from the site's pages, and on its visits to the provider
+ * callback. Not on an app page's own call (the SDK's): the API's public CORS does not allow that header. Playwright
+ * answers the preflights of a routed request itself, so these journeys do not prove the API's preflight answers
+ * (crates/server/tests/site_pages.rs does).
  */
-export async function forwardAs(context: BrowserContext, site: string, ip: string): Promise<void> {
-  const { origin } = new URL(site);
-  await context.route(url => url.origin === origin && /^\/(api\/)?v1\//.test(url.pathname), route => route.continue({ headers: { ...route.request().headers(), "x-forwarded-for": ip } }));
+export async function forwardAs(context: BrowserContext, env: Env, ip: string): Promise<void> {
+  const api = new URL(backendAddress(env)).origin;
+  const site = new URL(env.site).origin;
+  await context.route(url => url.origin === api && url.pathname.startsWith("/v1/"), route => {
+    const request = route.request();
+    const fromApp = !request.isNavigationRequest() && new URL(request.frame().url()).origin !== site;
+    return route.continue(fromApp ? {} : { headers: { ...request.headers(), "x-forwarded-for": ip } });
+  });
 }
 
 export async function shot(env: Env, page: Page, name: string, fullPage = false): Promise<void> {
@@ -481,7 +495,7 @@ export function api<T = unknown>(ctx: { env: Env; ip: string }, path: string, in
   const ip = forwardedFor === undefined ? ctx.ip : forwardedFor;
   if (ip) merged.set("x-forwarded-for", ip);
   if (payload !== undefined && !merged.has("content-type")) merged.set("content-type", "application/json");
-  return json<T>(direct ? `${ctx.env.api}${path}` : siteAddress(ctx.env.site, path), { ...rest, headers: merged, ...(payload !== undefined ? { body: JSON.stringify(payload) } : {}) });
+  return json<T>(direct ? `${ctx.env.api}${path}` : siteAddress(ctx.env, path), { ...rest, headers: merged, ...(payload !== undefined ? { body: JSON.stringify(payload) } : {}) });
 }
 
 /** The newest message sequence number in the mock email/SMS server (read before asking for a code). */
@@ -913,7 +927,7 @@ export async function readFlow(page: Page): Promise<FlowSeen | null> {
   const url = new URL(page.url());
   const match = /^\/authorize\/flow\/([^/?#]+)/.exec(url.pathname);
   if (!match) return null;
-  const response = await page.request.get(`${url.origin}/api/v1/flows/${match[1]}`);
+  const response = await page.request.get(`${runEnv ? backendAddress(runEnv) : url.origin}/v1/flows/${match[1]}`);
   if (!response.ok()) return null;
   return ((await response.json()) as { flow: FlowSeen }).flow;
 }

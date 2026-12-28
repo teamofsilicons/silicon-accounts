@@ -6,7 +6,8 @@
 #   → accounts-api on 127.0.0.1:8589, wired to the mocks (ACCOUNTS_DELIVERY=providers, dev outbox on, the default
 #     profile photos from mock Iris, so no page loads anything from the internet)
 #   → the account site (Next.js, web/) on http://localhost:8590: the public origin. It serves the
-#     pages and calls accounts-api for them (SILICON_ACCOUNTS_BACKEND_URL). Programs call accounts-api itself.
+#     pages, and they call accounts-api at its own address, http://localhost:8589 (SILICON_ACCOUNTS_BACKEND_URL), as in
+#     production. Open the pages on localhost, not 127.0.0.1: that is another site to the browser, so no cookie goes along.
 #   → the developer platform (Next.js, the silicon-developers repository) on http://localhost:8600, when it is checked
 #     out beside this one (../silicon-developers) or ACCOUNTS_DEVELOPER_DIR names it:
 #     its Next server signs Carbons in through the account site (first-party app `developer`) and calls
@@ -24,8 +25,8 @@
 #   scripts/dev.sh --web=MODE    what serves the public origin:
 #       auto      (default) next when web/package.json depends on "next", else none (with a warning)
 #       next      the Next.js site: `pnpm -C web dev` (or build + start with --prod)
-#       proxy     scripts/dev-proxy.mjs: passes on what the site passes on (/api/v1/*, /.well-known/*),
-#                 serves no pages (proves the API behind a proxy without building the site)
+#       proxy     scripts/dev-proxy.mjs, a stand-in without pages: redirects the provider callbacks and answers
+#                 /.well-known/* as the site does (proves the API with a separate site without building it)
 #       external  nothing; you run the site yourself:
 #                 PORT=8590 SILICON_ACCOUNTS_BACKEND_URL=http://localhost:8589 pnpm -C web dev
 #       none      API only: the public URL is accounts-api's own origin (http://localhost:8589)
@@ -243,7 +244,7 @@ API_URL="http://127.0.0.1:$API_PORT"
 # The backend's own address, as Accounts hands it out (photos, discovery, /v1/meta backend_url).
 BACKEND_URL="${SILICON_ACCOUNTS_BACKEND_URL:-http://localhost:$API_PORT}"
 BACKEND_URL="${BACKEND_URL%/}"
-# Lets the site tell accounts-api which visitor it calls for. Every local stack makes its own.
+# Lets the developer platform's server tell accounts-api which visitor it calls for. Every local stack makes its own.
 SITE_KEY="${ACCOUNTS_SITE_KEY:-local-stack-$ACCOUNTS_PORT-site-key-not-for-production}"
 FRONT_URL="http://127.0.0.1:$ACCOUNTS_PORT"
 TESTKIT_ACCOUNTS_URL="${TESTKIT_ACCOUNTS_URL:-$API_URL}"
@@ -579,7 +580,7 @@ case "$WEB_MODE" in
         || { tail -n 20 "$LOG_DIR/web-install.log" >&2; fail "pnpm install in web/ failed (log: $LOG_DIR/web-install.log)"; }
     fi
     # ACCOUNTS_IRIS_BASE_URL: the site's CSP lets pages show the mock Iris's photos (web/proxy.ts).
-    web_env=(PORT="$ACCOUNTS_PORT" SILICON_ACCOUNTS_BACKEND_URL="$BACKEND_URL" SILICON_ACCOUNTS_URL="$PUBLIC_URL" ACCOUNTS_SITE_KEY="$SITE_KEY" SILICON_DEVELOPERS_URL="$DEVELOPER_URL" ACCOUNTS_IRIS_BASE_URL="$IRIS_URL" NEXT_DIST_DIR="$DIST_DIR" NEXT_TELEMETRY_DISABLED=1)
+    web_env=(PORT="$ACCOUNTS_PORT" SILICON_ACCOUNTS_BACKEND_URL="$BACKEND_URL" SILICON_ACCOUNTS_URL="$PUBLIC_URL" SILICON_DEVELOPERS_URL="$DEVELOPER_URL" ACCOUNTS_IRIS_BASE_URL="$IRIS_URL" NEXT_DIST_DIR="$DIST_DIR" NEXT_TELEMETRY_DISABLED=1)
     printf '%s\n' "$WEB_DIR" >"$RUN_DIR/web.match"
     printf '%s\n' "$WEB_DIR/$DIST_DIR" >"$RUN_DIR/web.dist"
     if [ "$PROD" = 1 ]; then
@@ -610,22 +611,22 @@ case "$WEB_MODE" in
       fi
       FRONT_PID="$LAST_PID"
       FRONT_NAME=web
-      wait_ready web "$FRONT_URL/api/v1/meta" "$FRONT_PID" 120
+      wait_ready web "$FRONT_URL/.well-known/openid-configuration" "$FRONT_PID" 120
     else
       say "starting the site (next dev, build directory $(rel "$WEB_DIR")/$DIST_DIR) on $FRONT_URL"
       launch web env "${web_env[@]}" pnpm -C "$WEB_DIR" dev
       FRONT_PID="$LAST_PID"
       FRONT_NAME=web
-      wait_ready web "$FRONT_URL/api/v1/meta" "$FRONT_PID" 180
+      wait_ready web "$FRONT_URL/.well-known/openid-configuration" "$FRONT_PID" 180
       restore_next_env
     fi
     ;;
   proxy)
-    say "starting the site's stand-in proxy (scripts/dev-proxy.mjs) on $FRONT_URL → $API_URL"
-    launch proxy node "$ROOT/scripts/dev-proxy.mjs" --port "$ACCOUNTS_PORT" --target "$API_URL"
+    say "starting the site's stand-in (scripts/dev-proxy.mjs) on $FRONT_URL, redirecting to $BACKEND_URL"
+    launch proxy node "$ROOT/scripts/dev-proxy.mjs" --port "$ACCOUNTS_PORT" --public "$PUBLIC_URL" --backend "$BACKEND_URL"
     FRONT_PID="$LAST_PID"
     FRONT_NAME=proxy
-    wait_ready proxy "$FRONT_URL/api/v1/meta" "$FRONT_PID" 30
+    wait_ready proxy "$FRONT_URL/.well-known/openid-configuration" "$FRONT_PID" 30
     ;;
 esac
 
@@ -705,8 +706,8 @@ fi
 # Up: from here on a detached stack stays up even if printing the summary fails (closed pipe).
 started=1
 case "$WEB_MODE" in
-  next) site_line="$PUBLIC_URL   (Next.js $( [ "$PROD" = 1 ] && echo 'production build' || echo 'dev server'); calls accounts-api for its pages)" ;;
-  proxy) site_line="$PUBLIC_URL   (scripts/dev-proxy.mjs: what the site passes on, no pages)" ;;
+  next) site_line="$PUBLIC_URL   (Next.js $( [ "$PROD" = 1 ] && echo 'production build' || echo 'dev server'))" ;;
+  proxy) site_line="$PUBLIC_URL   (scripts/dev-proxy.mjs: the callbacks' redirects and /.well-known, no pages)" ;;
   external) site_line="$PUBLIC_URL   (not started: PORT=$ACCOUNTS_PORT SILICON_ACCOUNTS_BACKEND_URL=$BACKEND_URL pnpm -C $(rel "$WEB_DIR") dev)" ;;
   none) site_line="$PUBLIC_URL   (API only: no site; this is accounts-api itself)" ;;
 esac
@@ -730,7 +731,7 @@ Silicon Accounts dev stack is up
   public URL (site)    $site_line
   developer platform   $developer_line
   Silicon Apps API     $apps_line
-  accounts-api         $BACKEND_URL   (where programs call; readiness: /readyz, dev outbox: /v1/dev/outbox)
+  accounts-api         $BACKEND_URL   (where pages and programs call; readiness: /readyz, dev outbox: /v1/dev/outbox)
   fake apps            http://127.0.0.1:$FAKE_APPS_PORT/
   mock Google/Apple    http://127.0.0.1:$MOCK_OIDC_PORT   (/_requests, /_identities)
   mock email/SMS       http://127.0.0.1:$MOCK_MESSAGING_PORT/_messages

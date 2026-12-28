@@ -9,7 +9,7 @@
  */
 import type { Page } from "@playwright/test";
 import type { Journey } from "../../context";
-import { appUrl, completeDetails, hostedTitle, newContext, shot, signInWithCode, sleep, startAtApp, tag } from "../../lib";
+import { backendAddress, appUrl, completeDetails, hostedTitle, newContext, shot, signInWithCode, sleep, startAtApp, tag } from "../../lib";
 import { appCredentials, brief, call, callbackOf, errorOf, randomEmail, remember } from "./_helpers";
 
 const APP = "quill-docs";
@@ -49,8 +49,8 @@ export const journey: Journey = {
     const flowStep = { id: "hostile", fields: ["email"], title: `<marquee data-hostile onstart=${marker(6)}>t</marquee>`, subtitle: `</div><img src=x onerror=${marker(7)}>`, continue_label: "<b>go</b>", layout: null };
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" onload="window.top.__pwned=8"><script>window.top.__pwned=9</script><rect width="40" height="40" fill="#e33"/></svg>`;
     const logo = `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
-    const before = (await call<StoredConfig>(`${env.site}/api/v1/apps/${APP}`, { basic: appCredentials(APP), ip: ctx.ip })).body.signin_config ?? {};
-    const patch = (body: unknown) => call(`${env.site}/api/v1/apps/${APP}/signin-config`, { method: "PATCH", json: body, basic: appCredentials(APP), ip: ctx.ip, headers: { "idempotency-key": `sec-${tag()}${tag()}` } });
+    const before = (await call<StoredConfig>(`${backendAddress(env)}/v1/apps/${APP}`, { basic: appCredentials(APP), ip: ctx.ip })).body.signin_config ?? {};
+    const patch = (body: unknown) => call(`${backendAddress(env)}/v1/apps/${APP}/signin-config`, { method: "PATCH", json: body, basic: appCredentials(APP), ip: ctx.ip, headers: { "idempotency-key": `sec-${tag()}${tag()}` } });
     const set = await patch({ copy: hostile, flow: { steps: [flowStep], review: true }, branding: { logo_url: logo } });
     results.check("an app may store markup-looking words as its pages' copy and flow text, and an SVG logo (plain text and data:image are allowed)", set.status === 200, brief(set));
     const context = await newContext(browser);

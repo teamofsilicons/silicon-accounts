@@ -4,9 +4,9 @@
  * the dock's clearance on every account page (ux-audit-account-*), and "Powered by" on card, split and minimal layouts
  * at 390 and 1440 (ux-audit-hosted-*, ux-audit-opening). v2 adds: a 12 MB import through the developer site's BFF.
  *
- *   4  the site's rewrites (/v1, /.well-known), bodies over 10 MB through the proxy, proxyTimeout, agentRules
- *   5  /v1 and /.well-known outside the page proxy (no page CSP), Set-Cookie, absolute Location, Origin and
- *      X-Forwarded-For passing through unchanged
+ *   4  the API at its own address: what the site answers itself, redirects and refuses; big bodies; agentRules
+ *   5  /.well-known outside the page policy (no page CSP), the session cookie, the provider callback's redirects and
+ *      the Origin guard
  *   6  the default dark primary #1F5FB8 with #F7F8FA text; the server's 4.5:1 rule for button and page text
  *   7  allowed_origins, docs_url, ids/available `for=`, a custodian's Silicon photo, the sign-up photo, "Not you?"
  *      clearing the sign-up cookie, the telemetry opt-out on every request, Silicon history titles with meta.silicon
@@ -15,10 +15,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import type { Journey } from "../../context";
-import { E2E_DIR, api, json, signInOnDeveloper, sql, sleep, tag } from "../../lib";
+import { backendAddress, E2E_DIR, api, json, signInOnDeveloper, sql, sleep, tag } from "../../lib";
 import { DEVELOPER_EXPECTED, auditContext, collectConsole, freshEmail, hostedLink, ownedApp, pageFetch, sendEmailCode, signedInCarbon, stepReady } from "./_audit";
 
-/** Uploads a small PNG (drawn on a canvas) from the page itself: same origin, cookies and Origin included. */
+/** Uploads a small PNG (drawn on a canvas) from the page itself, cookies and Origin included. */
 async function uploadPng(page: Page, path: string): Promise<{ status: number; body: Record<string, unknown> | string | null }> {
   return (await page.evaluate(`(async () => {
     const canvas = document.createElement("canvas");
@@ -27,7 +27,7 @@ async function uploadPng(page: Page, path: string): Promise<{ status: number; bo
     g.fillStyle = "#1F5FB8"; g.fillRect(0, 0, 64, 64);
     g.fillStyle = "#FFFDF9"; g.beginPath(); g.arc(32, 26, 10, 0, Math.PI * 2); g.fill();
     const blob = await new Promise(done => canvas.toBlob(done, "image/png"));
-    const response = await fetch(${JSON.stringify(path)}, { method: "POST", headers: { "content-type": "image/png", "idempotency-key": crypto.randomUUID() }, body: blob, credentials: "same-origin" });
+    const response = await fetch(window.e2eBackend + ${JSON.stringify(path)}, { method: "POST", headers: { "content-type": "image/png", "idempotency-key": crypto.randomUUID() }, body: blob, credentials: "include" });
     const text = await response.text();
     let body = text; try { body = JSON.parse(text); } catch (e) { /* text */ }
     return { status: response.status, body };
@@ -37,45 +37,44 @@ async function uploadPng(page: Page, path: string): Promise<{ status: number; bo
 export const journeys: Journey[] = [
   {
     name: "ux-audit-notes-proxy",
-    title: "UX notes 4 and 5: /api/v1 and /.well-known through the site, the API's other paths 404 there (no page CSP), a 12 MB import body through the proxy, the config (52mb, 5 min, agentRules off), Set-Cookie, absolute Location, Origin and X-Forwarded-For unchanged",
+    title: "UX notes 4 and 5: the site answers the discovery document itself, the API's paths 404 there, a 12 MB import body, agentRules off, the session cookie, the provider callback's 307 and the Origin guard",
     timeoutMs: 600_000,
     async run(ctx) {
       const { env, results } = ctx;
-      const meta = await json<{ public_url?: string; docs_url?: string }>(`${env.site}/api/v1/meta`);
-      results.check("note 4: /api/v1/* is forwarded to accounts-api (GET /api/v1/meta on the site)", meta.status === 200 && meta.body.public_url === env.site, `${meta.status} ${JSON.stringify(meta.body).slice(0, 160)}`);
+      const meta = await json<{ public_url?: string; docs_url?: string }>(`${backendAddress(env)}/v1/meta`);
+      results.check("note 4: accounts-api answers at its own address", meta.status === 200 && meta.body.public_url === env.site, `${meta.status} ${JSON.stringify(meta.body).slice(0, 160)}`);
       const discovery = await json<{ issuer?: string; jwks_uri?: string }>(`${env.site}/.well-known/openid-configuration`);
-      results.check("note 4: /.well-known/* is forwarded to accounts-api (OIDC discovery through the site)", discovery.status === 200 && typeof discovery.body.issuer === "string", `${discovery.status} ${JSON.stringify(discovery.body).slice(0, 160)}`);
+      results.check("note 4: the site answers the discovery document at the issuer, naming the backend", discovery.status === 200 && discovery.body.issuer === env.site && discovery.body.jwks_uri === `${backendAddress(env)}/.well-known/jwks.json`, `${discovery.status} ${JSON.stringify(discovery.body).slice(0, 160)}`);
       const page0 = await fetch(`${env.site}/sign-in`);
       const pageCsp = page0.headers.get("content-security-policy") ?? "";
       const apiCsp = meta.headers.get("content-security-policy") ?? "";
       const wellKnownCsp = discovery.headers.get("content-security-policy") ?? "";
       results.check("note 5: pages carry the nonce CSP of proxy.ts", /'nonce-/.test(pageCsp), pageCsp.slice(0, 160));
-      results.check("note 5: /api/v1 and /.well-known answers keep the API's own CSP (no page nonce CSP on them)", !/'nonce-/.test(apiCsp) && !/'nonce-/.test(wellKnownCsp), `v1: ${apiCsp || "(none)"} | well-known: ${wellKnownCsp || "(none)"}`);
+      results.check("note 5: the API's and /.well-known answers carry no page nonce CSP", !/'nonce-/.test(apiCsp) && !/'nonce-/.test(wellKnownCsp), `v1: ${apiCsp || "(none)"} | well-known: ${wellKnownCsp || "(none)"}`);
 
       const config = readFileSync(join(E2E_DIR, "..", "next.config.ts"), "utf8");
-      results.check("note 4: next.config.ts sets proxyClientMaxBodySize '52mb' and proxyTimeout 300_000", /proxyClientMaxBodySize:\s*["']52mb["']/.test(config) && /proxyTimeout:\s*300_?000/.test(config), (config.match(/experimental:\s*\{[^}]*\}/)?.[0] ?? "no experimental block").replace(/\s+/g, " "));
       results.check("note 4: next.config.ts sets agentRules: false", /agentRules:\s*false/.test(config));
       // The rest of the API is on the backend's own address; security.txt is the site's own.
-      const statuses = await Promise.all(["/v1/meta", "/v1/me", "/openapi.json"].map(async path => (await fetch(`${env.site}${path}`)).status));
-      results.check("note 4: /v1/* and /openapi.json answer 404 on the page address", statuses.every(status => status === 404), statuses.join(", "));
+      const statuses = await Promise.all(["/api/v1/meta", "/v1/meta", "/v1/me", "/openapi.json"].map(async path => (await fetch(`${env.site}${path}`)).status));
+      results.check("note 4: /api/v1/*, /v1/* and /openapi.json answer 404 on the page address", statuses.every(status => status === 404), statuses.join(", "));
 
-      // A 12 MB import through the site's proxy (Next cuts proxied bodies at 10 MB by default: a 500 after 30 s).
+      // A 12 MB import.
       const owner = await signedInCarbon(ctx, "uxa.notes.big");
       results.watch(owner.page, "notes-proxy", DEVELOPER_EXPECTED);
-      const cookies = await owner.context.cookies(env.site);
-      results.check("note 5: Set-Cookie passes through the site (the session cookie lands on the site's origin)", cookies.some(cookie => /(^|__Host-)sa_session$/.test(cookie.name)), cookies.map(cookie => cookie.name).join(", "));
+      const cookies = await owner.context.cookies(backendAddress(env));
+      results.check("note 5: signed in: the session cookie, and beside it the hint for the site", cookies.some(cookie => /(^|__Host-)sa_session$/.test(cookie.name)) && cookies.some(cookie => cookie.name === "sa_signed_in" && cookie.value === "1"), cookies.map(cookie => cookie.name).join(", "));
       const appId = `uxa-big-${tag()}`;
       await ownedApp(ctx, owner.uuid, appId, `Big Import ${appId.slice(-6)}`);
       const rows = Array.from({ length: 90_000 }, (_, i) => ({ email: `uxa.big.${i}.${appId}@example.test`, display_name: `Imported Carbon number ${i} with a longer name`, external_id: `ext-${appId}-${i}` }));
       const body = JSON.stringify({ rows, options: { dry_run: true } });
       const started = Date.now();
-      const big = await owner.page.request.post(`${env.site}/api/v1/apps/${appId}/imports`, { headers: { "content-type": "application/json", origin: env.site, "idempotency-key": `uxa-big-${appId}` }, data: body, timeout: 120_000 }).catch(error => error as Error);
+      const big = await owner.page.request.post(`${backendAddress(env)}/v1/apps/${appId}/imports`, { headers: { "content-type": "application/json", origin: env.site, "idempotency-key": `uxa-big-${appId}` }, data: body, timeout: 120_000 }).catch(error => error as Error);
       const ms = Date.now() - started;
-      if (big instanceof Error) results.check("note 4: a 12 MB import body reaches accounts-api through the site", false, big.message.slice(0, 300));
+      if (big instanceof Error) results.check("note 4: a 12 MB import body reaches accounts-api", false, big.message.slice(0, 300));
       else {
         const text = await big.text();
-        results.check(`note 4: a ${(body.length / 1_048_576).toFixed(1)} MB import body reaches accounts-api through the site (not Next's 500)`, big.status() < 500 && /"job"|"error"/.test(text), `${big.status()} in ${ms} ms: ${text.slice(0, 220)}`);
-        results.metric("12 MB import through the proxy", ms);
+        results.check(`note 4: a ${(body.length / 1_048_576).toFixed(1)} MB import body reaches accounts-api`, big.status() < 500 && /"job"|"error"/.test(text), `${big.status()} in ${ms} ms: ${text.slice(0, 220)}`);
+        results.metric("12 MB import", ms);
       }
       // v2: imports are made on the developer site, whose BFF forwards them (/api/accounts/apps/{id}/imports).
       {
@@ -91,8 +90,8 @@ export const journeys: Journey[] = [
         }
       }
 
-      // Location, Origin and X-Forwarded-For through the site. A provider's callback lands on the site's
-      // /oauth/callback/{provider}, and accounts-api answers it with a 302 to the flow page.
+      // A provider's callback lands on the site's /oauth/callback/{provider}, which redirects it to accounts-api (307),
+      // and accounts-api answers with a 302 to the flow page.
       {
         const context = await auditContext(ctx.browser);
         const page = await context.newPage();
@@ -106,16 +105,18 @@ export const journeys: Journey[] = [
         await page.locator('#new-identity button[data-action="use-another"]').click();
         const answer = await callback.catch(() => null);
         const location = answer?.headers()["location"] ?? "";
-        results.check("note 5: the API's absolute Location passes through the site unchanged (Google's callback → 302 to the flow page)", !!answer && answer.status() >= 300 && answer.status() < 400 && location.startsWith(`${env.site}/authorize/flow/`) && answer.url().startsWith(`${env.site}/oauth/callback/google`), `${answer?.status()} ${answer?.url().slice(0, 80)} → ${location.slice(0, 120)}`);
+        results.check("note 5: the site redirects Google's callback to the backend, the query intact", !!answer && answer.status() === 307 && location === `${backendAddress(env)}/v1/oauth/callback/google${new URL(answer.url()).search}`, `${answer?.status()} ${location.slice(0, 120)}`);
+        await page.waitForURL(url => url.href.startsWith(`${env.site}/authorize/flow/`), { timeout: 30_000 });
+        results.check("note 5: …and accounts-api sends the browser to the flow page", true);
         await context.close();
       }
-      const foreign = await owner.page.request.patch(`${env.site}/api/v1/me`, { headers: { "content-type": "application/json", origin: "https://evil.example" }, data: { display_name: "Not me" } });
+      const foreign = await owner.page.request.patch(`${backendAddress(env)}/v1/me`, { headers: { "content-type": "application/json", origin: "https://evil.example" }, data: { display_name: "Not me" } });
       const foreignBody = await foreign.text();
-      results.check("note 5: Origin passes through unchanged (a cookie mutation from a foreign Origin is refused 403 origin_not_allowed)", foreign.status() === 403 && /origin_not_allowed/.test(foreignBody), `${foreign.status()} ${foreignBody.slice(0, 160)}`);
+      results.check("note 5: a cookie mutation from a foreign Origin is refused 403 origin_not_allowed", foreign.status() === 403 && /origin_not_allowed/.test(foreignBody), `${foreign.status()} ${foreignBody.slice(0, 160)}`);
       const ip = `10.250.${Math.floor(Math.random() * 250)}.${1 + Math.floor(Math.random() * 250)}`;
       await api(ctx, `/v1/ids/available?id=c:uxa-xff-${tag()}`, { forwardedFor: ip });
       const [[hits] = []] = await sql(env, `select count from rate_limits where bucket = 'ids_available:ip:${ip}'`);
-      results.check("note 5: X-Forwarded-For passes through the site to accounts-api", Number(hits) >= 1, `${hits ?? 0} hit(s) counted for ${ip}`);
+      results.check("note 5: X-Forwarded-For names the visitor to accounts-api", Number(hits) >= 1, `${hits ?? 0} hit(s) counted for ${ip}`);
       await owner.context.close();
     },
   },
@@ -154,9 +155,9 @@ export const journeys: Journey[] = [
     title: "UX note 7: allowed_origins, docs_url, ids/available for= (a custodian reclaims a Silicon's old id), a Silicon photo by its custodian, the sign-up photo, Not you? clearing the sign-up cookie, the telemetry opt-out header and cookie, Silicon history titles with meta.silicon",
     async run(ctx) {
       const { env, results, browser } = ctx;
-      const pub = await json<{ allowed_origins?: string[] }>(`${env.site}/api/v1/apps/briefcase/public`);
+      const pub = await json<{ allowed_origins?: string[] }>(`${backendAddress(env)}/v1/apps/briefcase/public`);
       results.check("note 7: an app's public config lists allowed_origins", Array.isArray(pub.body.allowed_origins) && pub.body.allowed_origins.includes(new URL(env.apps).origin), JSON.stringify(pub.body.allowed_origins));
-      const meta = await json<{ docs_url?: string }>(`${env.site}/api/v1/meta`);
+      const meta = await json<{ docs_url?: string }>(`${backendAddress(env)}/v1/meta`);
       results.check("note 7: /v1/meta has docs_url", typeof meta.body.docs_url === "string" && /^https?:\/\//.test(meta.body.docs_url), String(meta.body.docs_url));
 
       // A custodian, a Silicon whose id changes, and the reclaim check with for=.
@@ -196,7 +197,7 @@ export const journeys: Journey[] = [
       await sleep(600);
       const seen: Array<{ url: string; header: string | null }> = [];
       page.on("request", request => {
-        if (request.url().startsWith(`${env.site}/api/v1/`)) seen.push({ url: request.url(), header: request.headers()["x-accounts-telemetry"] ?? null });
+        if (request.url().startsWith(`${backendAddress(env)}/v1/`)) seen.push({ url: request.url(), header: request.headers()["x-accounts-telemetry"] ?? null });
       });
       await page.goto(`${env.site}/apps`);
       await page.locator("main").first().waitFor({ timeout: 30_000 });

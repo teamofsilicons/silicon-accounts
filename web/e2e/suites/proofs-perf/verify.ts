@@ -5,7 +5,7 @@
  * Carbon's own token, not the developer platform, which has no secret).
  */
 import type { Journey } from "../../context";
-import { json, sql } from "../../lib";
+import { backendAddress, json, sql } from "../../lib";
 import { VALID_KEYS, appTokens, asApp, errorCode, isExactlyInvalid, issueAppVerificationFor, issueUserVerification, short, signInToApp, verifyAs, type Verification } from "./_helpers";
 
 export const journey: Journey = {
@@ -75,7 +75,7 @@ export const journey: Journey = {
     results.check("an unknown app id → 401", nobody.status === 401, `${nobody.status} ${short(nobody.body)}`);
     const developer = await json<Record<string, unknown>>(`${env.api}/v1/proofs/verify`, { method: "POST", headers: { "content-type": "application/json", authorization: `Basic ${Buffer.from("developer:anything").toString("base64")}` }, body: JSON.stringify({ proof_token: user_verification.proof_token }) });
     results.check("the developer platform's app id (a public client with no secret) → 401: it can't verify proofs", developer.status === 401 && !("valid" in (developer.body as object)), `${developer.status} ${short(developer.body)}`);
-    const bearer = await json<Record<string, unknown>>(`${env.site}/api/v1/proofs/verify`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${subject}`, "x-forwarded-for": ctx.ip }, body: JSON.stringify({ proof_token: user_verification.proof_token }) });
+    const bearer = await json<Record<string, unknown>>(`${backendAddress(env)}/v1/proofs/verify`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${subject}`, "x-forwarded-for": ctx.ip }, body: JSON.stringify({ proof_token: user_verification.proof_token }) });
     results.check("the Carbon's own bearer token → 401: accounts can't verify proofs, apps do", bearer.status === 401, `${bearer.status} ${short(bearer.body)}`);
 
     // Verifying changes nothing: the same proof verifies again and again.

@@ -18,7 +18,7 @@ import { createServer, request as httpRequest, type IncomingHttpHeaders, type In
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { Ctx } from "../../context";
-import { E2E_DIR, codeFor, lastSeq, sleep, sql, tag, type Env } from "../../lib";
+import { E2E_DIR, backendAddress, codeFor, lastSeq, sleep, sql, tag, type Env } from "../../lib";
 
 /** The repository root. */
 export const ROOT = resolve(E2E_DIR, "../..");
@@ -354,8 +354,8 @@ export interface Target {
   ip: string;
 }
 
-/** The stack's site (the page address, which forwards /api/v1 to accounts-api) as the journey's own client address. */
-export const viaSite = (ctx: Pick<Ctx, "env" | "ip">): Target => ({ env: ctx.env, url: `${ctx.env.site}/api`, origin: ctx.env.site, ip: ctx.ip });
+/** The API as the site's pages call it: at the backend's address, with the site's Origin and the journey's own client address. */
+export const viaSite = (ctx: Pick<Ctx, "env" | "ip">): Target => ({ env: ctx.env, url: backendAddress(ctx.env), origin: ctx.env.site, ip: ctx.ip });
 
 export interface FlowStart {
   app_id: string;

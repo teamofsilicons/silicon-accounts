@@ -24,7 +24,7 @@ function stackLogs(env: Env): { files: string[]; text: string } {
 
 /** A call as the Carbon (session cookie) with an Idempotency-Key, as the site's own pages make them. */
 const withKey = (env: Env, carbon: Carbon, method: string, path: string, key: string, body: unknown) =>
-  json<Json>(siteAddress(env.site, path), {
+  json<Json>(siteAddress(env, path), {
     method,
     headers: { cookie: `sa_session=${carbon.session}`, origin: env.site, "content-type": "application/json", "idempotency-key": key, "x-forwarded-for": carbon.ip },
     body: JSON.stringify(body),

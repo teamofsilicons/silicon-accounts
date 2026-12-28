@@ -156,7 +156,7 @@ export const journeys: Journey[] = [
       // Every account page at rest under reduced motion: no endless animation, nothing left invisible.
       for (const path of ["/", "/sign-in-methods", "/apps", "/silicons", "/proofs", "/activity", "/privacy"]) {
         const page = signed.reduce;
-        await page.goto(siteAddress(env.site, path));
+        await page.goto(siteAddress(env, path));
         await page.locator("main").first().waitFor({ timeout: 30_000 });
         await settle(page, 600);
         const rest = await probeMotion(page, async () => undefined, 1_200);

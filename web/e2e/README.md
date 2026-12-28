@@ -96,7 +96,7 @@ data: `results.check(name, ok, detail)` never throws, so a journey keeps going a
 `lib.ts` has:
 
 - the basics: `newContext` (1440×900, Asia/Kolkata, its own forwarded address), `shot`, `tag`, `sleep`, `json`,
-  `postJson`, `api` (a call with the journey's own address, through the site or `direct` to accounts-api), `lastSeq` and
+  `postJson`, `api` (a call with the journey's own address), `lastSeq` and
   `codeFor` (codes from the mock email/SMS server), `cli` and `cliHome` (the real `silicon-accounts` CLI), `sql` and
   `forgetRateLimits` (the stack's database), `randomIp`, `forwardAs`, `withBenchSlot`, `waitForCalm` and `watchStalls`
   (benchmarks, below);
@@ -232,15 +232,15 @@ shows what was drawn and for which page.
 accounts-api limits per client address: 30 codes per 10 minutes (on top of 10 per destination), 120
 `ids/available` and 120 telemetry calls per minute, 60 Silicon logins per minute, 10 self-created Silicons and 5 bug
 reports per hour. The counters live in the stack's own database, so stacks never share them; within a stack, the e2e
-stacks trust `X-Forwarded-For` (`ACCOUNTS_TRUST_FORWARDED_FOR=true`), and the site passes the header through to
-accounts-api unchanged (Next adds none of its own).
+stacks trust `X-Forwarded-For` (`ACCOUNTS_TRUST_FORWARDED_FOR=true`).
 
-- Every browser context from `newContext` gets its own random 10.x address on its API calls to the site (a
+- Every browser context from `newContext` gets its own random 10.x address on the API calls of the site's pages (a
   `context.route` that sets the header on those requests only: Playwright's `extraHTTPHeaders` would put it on every
-  request, and Chromium then preflights cross-origin fetches such as the SDK's, which the API does not allow).
+  request, the SDK's on an app's page too, where the API does not allow it). Playwright answers the preflights of routed
+  requests itself, so the API's own preflight answers are tested in `crates/server/tests/site_pages.rs`.
   `newContext(browser, { forwardedFor: "10.1.2.3" })` picks one (contexts sharing it share its limits), `null` sends
   none (the calls count as 127.0.0.1). The harness suite checks that a context's code lands in its own bucket.
-- `api(ctx, path, init)` calls with the journey's own address (`ctx.ip`), through the site or `direct`.
+- `api(ctx, path, init)` calls with the journey's own address (`ctx.ip`), at the backend's address.
 - The CLI and Playwright's `page.request` reach the API as 127.0.0.1 (the CLI sends no forwarded address). A suite that
   makes many limited calls that way (more than 10 self-created Silicons or 5 reports an hour) calls
   `forgetRateLimits(env, "127.0.0.1")` between them, which is the window passing (see time travel).
