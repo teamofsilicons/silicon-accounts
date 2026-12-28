@@ -1276,7 +1276,19 @@ impl Settings {
 
     /// Absolute URL on this service, e.g. `settings.backend("/v1/oauth/token")`.
     pub fn backend(&self, path: &str) -> String {
-        format!("{}/{}", self.backend_url, path.trim_start_matches('/'))
+        let path = path.trim_start_matches('/');
+        // Keep callers that already name `/v1` and discovery documents unchanged while
+        // versioning the ordinary resource shorthand used by older integrations.
+        let path = if path == "v1"
+            || path.starts_with("v1/")
+            || path == ".well-known"
+            || path.starts_with(".well-known/")
+        {
+            path.to_owned()
+        } else {
+            format!("v1/{path}")
+        };
+        format!("{}/{path}", self.backend_url)
     }
 
     /// The link to show for a saved link to a file of Silicon Interfaces (a logo, a sign-in

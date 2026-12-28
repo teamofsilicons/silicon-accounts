@@ -28,12 +28,49 @@ pub fn is_api_path(path: &str) -> bool {
 
 /// The one address of a path: without repeated slashes and, in the API, without a slash at the end.
 /// `None` when it already is.
+const LEGACY_API_PREFIXES: [&str; 23] = [
+    "/meta",
+    "/reports",
+    "/dev",
+    "/capabilities",
+    "/events",
+    "/federation",
+    "/accounts",
+    "/apps",
+    "/me",
+    "/ids",
+    "/flows",
+    "/oauth",
+    "/userinfo",
+    "/session",
+    "/device",
+    "/cli",
+    "/silicons",
+    "/proofs",
+    "/interface-accounts",
+    "/interface-auth",
+    "/verified-interface-auth",
+    "/internal",
+    "/work-invitations",
+];
+
+/// The one address of a path: without repeated slashes and, in the API, without a slash at the end.
+/// Legacy unversioned API paths are redirected to their `/v1` address during the convention
+/// migration. A path is only versioned when its first segment is a known API resource, so a
+/// protocol-relative-looking path such as `//evil.example/x` remains a same-origin redirect.
 pub fn one_address(path: &str) -> Option<String> {
     let mut clean = String::with_capacity(path.len());
     for c in path.chars() {
         if c != '/' || !clean.ends_with('/') {
             clean.push(c);
         }
+    }
+    if !clean.starts_with("/v1/")
+        && LEGACY_API_PREFIXES
+            .iter()
+            .any(|prefix| clean == *prefix || clean.starts_with(&format!("{prefix}/")))
+    {
+        clean.insert_str(0, "/v1");
     }
     if clean.ends_with('/') && (clean.starts_with("/v1/") || clean.starts_with("/.well-known/")) {
         clean.pop();
