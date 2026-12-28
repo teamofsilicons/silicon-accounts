@@ -296,6 +296,12 @@ impl AccountsClient {
         let mut url = self.base.clone();
         if let Ok(mut path) = url.path_segments_mut() {
             path.pop_if_empty();
+            // API resources are versioned under `/v1`. Discovery documents remain
+            // at the backend root, so callers can use the same endpoint helper for
+            // both resource and discovery URLs.
+            if segments.first().copied() != Some(".well-known") {
+                path.push("v1");
+            }
             path.extend(segments);
         }
         url
@@ -816,17 +822,17 @@ mod tests {
         let url = client.endpoint(&["me", "emails", "a+b@x.com"]);
         assert_eq!(
             url.as_str(),
-            "https://example.com/prefix/me/emails/a+b@x.com"
+            "https://example.com/prefix/v1/me/emails/a+b@x.com"
         );
         let url = client.endpoint(&["accounts", "by-id", "c:saket"]);
         assert_eq!(
             url.as_str(),
-            "https://example.com/prefix/accounts/by-id/c:saket"
+            "https://example.com/prefix/v1/accounts/by-id/c:saket"
         );
         let url = client.endpoint(&["x", "a/b?c#d"]);
         assert_eq!(
             url.as_str(),
-            "https://example.com/prefix/x/a%2Fb%3Fc%23d"
+            "https://example.com/prefix/v1/x/a%2Fb%3Fc%23d"
         );
         let url = client.endpoint_with_query(
             &["ids", "available"],
@@ -834,7 +840,7 @@ mod tests {
         );
         assert_eq!(
             url.as_str(),
-            "https://example.com/prefix/ids/available?id=c%3Aa+b"
+            "https://example.com/prefix/v1/ids/available?id=c%3Aa+b"
         );
     }
 
