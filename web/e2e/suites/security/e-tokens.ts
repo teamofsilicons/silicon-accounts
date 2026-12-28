@@ -110,7 +110,7 @@ export const journey: Journey = {
     results.check("an app asking with scope for details it doesn't request (dob, timezone) gets none of them from a Carbon who just continues (token scope and userinfo without them); only a ticked one is shared", !wideScopes.includes("dob") && !wideScopes.includes("timezone") && wideInfo.status === 200 && wideInfo.body.birthdate === undefined && wideInfo.body.zoneinfo === undefined && ticked.tokens.scope.split(" ").includes("dob"), `continued: scope "${wide.tokens.scope}", userinfo ${Object.keys(wideInfo.body ?? {}).join(",")}; ticked dob: scope "${ticked.tokens.scope}"`);
 
     // 3. Forged JWTs.
-    const jwks = await call<{ keys: Array<{ kid: string; x: string }> }>(`${env.site}/.well-known/jwks.json`);
+    const jwks = await call<{ keys: Array<{ kid: string; x: string }> }>(`${backendAddress(env)}/.well-known/jwks.json`);
     const kid = jwks.body.keys[0]?.kid ?? "dev-1";
     const now = Math.floor(Date.now() / 1000);
     const forgedClaims = { iss: env.site, sub: carbon.uuid, aud: "silicon-accounts", exp: now + 900, iat: now, nbf: now, jti: randomUUID(), kind: "carbon", id: carbon.id, mid: `accounts:${carbon.uuid}`, fid: randomUUID(), scope: "profile" };

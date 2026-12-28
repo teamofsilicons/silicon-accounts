@@ -130,11 +130,11 @@ export const journey: Journey = {
     const pageFailures: string[] = [];
     for (const [path, status] of pages) {
       const reply = await call(siteAddress(env, path), { headers: { accept: "text/html" } });
-      const problems = pageProblems(reply, { framing: "none" });
+      const problems = pageProblems(reply, { framing: "none", connect: [backendAddress(env)] });
       if (reply.status !== status) problems.unshift(`status ${reply.status}, want ${status}`);
       if (problems.length) pageFailures.push(`${path.slice(0, 60)}: ${problems.join("; ")}`);
     }
-    results.check(`every HTML page of the account site (${pages.length}, incl. the 404, /authorize and a direct-button /authorize) has a nonce CSP with 'strict-dynamic', no unsafe-inline/eval, object-src/base-uri 'none', connect-src 'self', frame-ancestors 'none' + X-Frame-Options DENY, nosniff, the referrer policy, no X-Powered-By, no public caching, and a nonce on every <script>`, pageFailures.length === 0, pageFailures.join(" | ") || `${pages.length} pages`);
+    results.check(`every HTML page of the account site (${pages.length}, incl. the 404, /authorize and a direct-button /authorize) has a nonce CSP with 'strict-dynamic', no unsafe-inline/eval, object-src/base-uri 'none', connect-src only itself and the API's address, frame-ancestors 'none' + X-Frame-Options DENY, nosniff, the referrer policy, no X-Powered-By, no public caching, and a nonce on every <script>`, pageFailures.length === 0, pageFailures.join(" | ") || `${pages.length} pages`);
 
     const first = await call(`${env.site}/sign-in`);
     const second = await call(`${env.site}/sign-in`);
@@ -242,12 +242,12 @@ export const journey: Journey = {
 
     // 3. The embed: framing only by the app's own allowed origins.
     const embed = await call(`${env.site}/embed/v1/buttons?app_id=briefcase&redirect_uri=${encodeURIComponent(callback)}&state=e-${tag()}`);
-    const embedProblems = pageProblems(embed, { framing: [appsOrigin] });
+    const embedProblems = pageProblems(embed, { framing: [appsOrigin], connect: [backendAddress(env)] });
     results.check("the embed page of briefcase may be framed only by 'self' and briefcase's allowed origin (no X-Frame-Options), and keeps the rest of the CSP", embed.status === 200 && embedProblems.length === 0, embedProblems.join("; ") || ancestorsOf(embed));
     const embedUnknown = await call(`${env.site}/embed/v1/buttons?app_id=no-such-app-${tag()}`);
     const injected = await call(`${env.site}/embed/v1/buttons?app_id=${encodeURIComponent("briefcase' https://evil.example")}`);
     const bare = await call(`${env.site}/embed/v1/buttons`);
-    const deny = (reply: Reply) => pageProblems(reply, { framing: "none" }).filter(p => !/status/.test(p));
+    const deny = (reply: Reply) => pageProblems(reply, { framing: "none", connect: [backendAddress(env)] }).filter(p => !/status/.test(p));
     results.check("the embed of an unknown app, of no app, and of an app_id carrying CSP syntax is framed by nobody (frame-ancestors 'none' + DENY)", [embedUnknown, injected, bare].every(reply => deny(reply).length === 0), [embedUnknown, injected, bare].map(reply => deny(reply).join(",") || "ok").join(" | "));
     results.check("an app_id carrying CSP syntax never reaches the CSP header", !/evil\.example/.test(header(injected, "content-security-policy")), header(injected, "content-security-policy").match(/frame-ancestors[^;]*/)?.[0] ?? "");
 
@@ -276,8 +276,8 @@ export const journey: Journey = {
       const orbit = await embedSettles("orbit-games", "'none'");
       const briefcaseAgain = await embedOf("briefcase");
       results.metric("embed frame-ancestors followed an app's change after", Math.max(quill.ms, orbit.ms));
-      const quillProblems = pageProblems(quill.reply, { framing: quillOrigins });
-      const orbitProblems = pageProblems(orbit.reply, { framing: "none" });
+      const quillProblems = pageProblems(quill.reply, { framing: quillOrigins, connect: [backendAddress(env)] });
+      const orbitProblems = pageProblems(orbit.reply, { framing: "none", connect: [backendAddress(env)] });
       results.check("each app's embed is framed by that app's own origins: quill-docs by its two origins only (no fake-app origin), orbit-games with none by nobody (frame-ancestors 'none' + DENY), briefcase still by its own, within the site's 30 s cache", quillSet.status === 200 && orbitSet.status === 200 && quillProblems.length === 0 && orbitProblems.length === 0 && ancestorsOf(briefcaseAgain) === `'self' ${appsOrigin}` && quill.ms <= 35_000 && orbit.ms <= 35_000, `quill-docs (${quill.ms} ms): ${quillProblems.join("; ") || ancestorsOf(quill.reply)}; orbit-games (${orbit.ms} ms): ${orbitProblems.join("; ") || ancestorsOf(orbit.reply)}; briefcase: ${ancestorsOf(briefcaseAgain)}; patches ${quillSet.status}/${orbitSet.status}`);
       // CSP syntax or a wildcard that stands for every host as an allowed origin never gets stored (the site also
       // drops wildcards and plain http from what it reads): `https://*` would let any https page frame the app's embed.
@@ -357,13 +357,13 @@ export const journey: Journey = {
 
     const publicCases: Array<[string, RegExp]> = [
       ["/.well-known/openid-configuration", /^application\/json/],
-      ["/.well-known/jwks.json", /^application\/(jwk-set\+)?json/],
+      [`${backendAddress(env)}/.well-known/jwks.json`, /^application\/(jwk-set\+)?json/],
       ["/v1/apps/briefcase/public", /^application\/json/],
       ["/sdk/v1.js", /javascript/],
     ];
     const publicFailures: string[] = [];
     for (const [path, type] of publicCases) {
-      const reply = await call(siteAddress(env, path), { origin: "https://evil.example" });
+      const reply = await call(path.startsWith("/") ? siteAddress(env, path) : path, { origin: "https://evil.example" });
       const problems: string[] = [];
       if (reply.status !== 200) problems.push(`status ${reply.status}`);
       if (header(reply, "access-control-allow-origin") !== "*") problems.push(`Access-Control-Allow-Origin is ${header(reply, "access-control-allow-origin") || "missing"}`);

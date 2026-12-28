@@ -332,7 +332,7 @@ const browserWalk: Journey = {
 
     const context = await newContext(browser);
     const host = new URL(env.site).hostname;
-    await context.addCookies([{ name: "sa_session", value: account.jar.get("sa_session") ?? "", domain: host, path: "/", httpOnly: true, sameSite: "Lax", secure: false, expires: Math.floor(Date.now() / 1000) + 3600 }]);
+    await context.addCookies([{ name: "sa_session", value: account.jar.get("sa_session") ?? "", domain: host, path: "/", httpOnly: true, sameSite: "Lax", secure: false, expires: Math.floor(Date.now() / 1000) + 3600 }, { name: "sa_signed_in", value: "1", domain: host, path: "/", httpOnly: true, sameSite: "Lax", secure: false, expires: Math.floor(Date.now() / 1000) + 3600 }]);
     // The stack seeds the fake apps' owners with photos on the production Iris (scripts/dev.sh seeds without
     // ACCOUNTS_IRIS_BASE_URL): nothing a page loads may leave the machine, so those photos come from the mock Iris here.
     const productionIris: string[] = [];

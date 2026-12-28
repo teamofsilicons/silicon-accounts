@@ -29,7 +29,7 @@ export { fakeApp };
 export async function adoptSession(context: BrowserContext, site: string, b: { jar: { get(name: string): string | undefined } }): Promise<void> {
   const value = b.jar.get("sa_session");
   if (!value) throw new Error("the API browser has no sa_session cookie to hand over");
-  await context.addCookies([{ name: "sa_session", value, url: site, httpOnly: true, sameSite: "Lax" }]);
+  await context.addCookies([{ name: "sa_session", value, url: site, httpOnly: true, sameSite: "Lax" }, { name: "sa_signed_in", value: "1", url: site, httpOnly: true, sameSite: "Lax" }]);
 }
 
 /** Every address of a fake app's own pages, as a RegExp (callback, error page…). */
