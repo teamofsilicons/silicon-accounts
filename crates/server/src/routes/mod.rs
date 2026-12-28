@@ -10,6 +10,7 @@
 //! | `GET /openapi.json`, `GET /v1/openapi.json` | public | the OpenAPI 3.1 document |
 //! | `GET /.well-known/agent.json` | public | the A2A agent card |
 //! | `GET /v1/capabilities` | public | what this deployment supports; `?require=` answers 200 or 422 |
+//! | `GET /v1/internal/analytics` | app, Silicon Observatory only | counts of accounts, sign-ins, tokens, proofs and deliveries |
 //! | `GET /v1/events/stream` | app, account or request token | account events as Server-Sent Events |
 //!
 //! Plus the fallback: JSON 404 for unknown API routes, the account site for everything else.
@@ -19,6 +20,7 @@ use accounts_core::AppState;
 use axum::Router;
 use axum::routing::{get, post};
 
+pub mod analytics;
 pub mod dev;
 pub mod discovery;
 pub mod events;
@@ -39,5 +41,6 @@ pub fn router() -> Router<AppState> {
         .route("/v1/openapi.json", get(discovery::openapi))
         .route("/.well-known/agent.json", get(discovery::agent_card))
         .route("/v1/capabilities", get(discovery::capabilities))
+        .route("/v1/internal/analytics", get(analytics::read))
         .route("/v1/events/stream", get(events::stream))
 }

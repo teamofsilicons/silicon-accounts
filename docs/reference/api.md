@@ -546,6 +546,7 @@ event type. The endpoints that set a webhook and list or replay its deliveries a
 | `POST /v1/reports` | public (account optional) | yes | 201 report |
 | `GET /v1/dev/outbox` | public, development only | | 200 list |
 | `GET /v1/capabilities` | public | | 200 capabilities, 422 when a required one is missing |
+| `GET /v1/internal/analytics` | app, Silicon Observatory only | | 200 counts |
 | `GET /openapi.json`, `GET /v1/openapi.json` | public | | 200 OpenAPI 3.1 document |
 | `GET /.well-known/agent.json` | public | | 200 A2A agent card |
 | `GET /embed/v1/buttons`, `GET /sdk/v1.js` | public, served by the account site | | the embed page and the SDK |

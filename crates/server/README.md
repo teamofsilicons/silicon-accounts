@@ -148,6 +148,7 @@ once with `stream.closed` (`server_restarting`), so clients reconnect elsewhere 
 | route | |
 |---|---|
 | `GET /healthz` | `200 ok` (liveness; no dependencies checked) |
+| `GET /v1/internal/analytics` | counts for Silicon Observatory only, from the history that is kept anyway |
 | `GET /readyz` | `200 {"database":"ok"}`, or `503` with an error object |
 | `GET /v1/meta` | name, version, environment, pages address (`public_url`), API address (`backend_url`), Silicon Apps URL, docs URL (`docs_url`, ACCOUNTS_DOCS_URL, default `https://developers.teamofsilicons.com/docs/accounts`), developer platform (`developer_url`, SILICON_DEVELOPERS_URL, default `https://developers.teamofsilicons.com`, `http://localhost:8600` outside production), managed providers, delivery mode |
 | `POST /v1/reports` | bug report (optional session; 5/hour per IP; message 1..10000 chars; `pr_url` https; `Idempotency-Key`) mailed to every `ACCOUNTS_REPORT_RECIPIENTS` address → `201 {"report_id","status":"queued","recipients":3}` |

@@ -206,6 +206,31 @@ Its names are its own (`streaming`, `target:linux-x86_64`, …) and must match e
 `require` is ignored, and its 422 `capabilities_missing` lists `details.missing` as objects with a
 reason each. See [the Apps HTTP API](/docs/apps/reference/api#discovery-versions-and-limits).
 
+## `GET /v1/internal/analytics`
+
+How Silicon Accounts is doing, for Silicon Observatory only. It sends its own app credentials (`Authorization: Basic`); any other app gets 403 `observatory_required`.
+
+```sh
+curl -s -u "observatory:$OBSERVATORY_APP_SECRET" "$SILICON_ACCOUNTS_BACKEND_URL/v1/internal/analytics?hours=72"
+```
+
+`hours` is how far back it looks: 1 to 168, 72 when you leave it out. The window ends at the last full five minutes, so the newest bar is never half filled.
+
+Nothing is recorded for this. Every number is counted when Observatory asks, from the history we [keep anyway](../../learn/data-we-keep.md). The answer holds counts, app ids and interface ids, and never an account.
+
+| Part | What it says |
+|---|---|
+| `accounts` | For `carbons` and `silicons`: how many have each status, how many are `work` accounts, how many were created lately, and how many got or renewed a token in the last hour, day, 7 days and 30 days |
+| `totals` | Each series of `histogram` added up, and the number of `apps` and `interfaces` |
+| `histogram` | One list of numbers for each series, one number for each five minutes, the oldest first: `signins`, `signins_failed`, `tokens_issued`, `short_lived_tokens_issued`, `proofs_issued`, `interface_sessions`, `interface_tokens_issued`, `carbons_created`, `silicons_created`, `webhooks_created`, `webhooks_failed`, `messages_created`, `messages_failed` |
+| `signins` | Sign-ins by `method` and `outcome` |
+| `apps` | The 100 busiest apps: `users`, `signed_in_accounts` now, and what each did in the window. The app's `histogram` counts its requests for tokens, short-lived tokens and proofs |
+| `interfaces` | The 100 busiest interfaces: `live_sessions` now, new `sessions`, their own `tokens_issued`, and `app_tokens_issued`, the tokens they got for apps. An app token is also in that app's `tokens_issued` |
+| `cross_app` | Which app got proofs to call which other app. One proof works for many calls until it expires, so this counts permissions, not calls |
+| `deliveries` | For `webhooks` and `messages`: how those created in the window went, how long they took, and what is waiting now |
+
+A request that issues nothing, such as a profile read or a token check, leaves no record of which app sent it, so it isn't here. The load balancer counts those by route.
+
 ## `GET /openapi.json` and `GET /v1/openapi.json`
 
 The OpenAPI 3.1 document of every endpoint: methods, paths, authentication
