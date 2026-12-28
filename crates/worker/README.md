@@ -47,13 +47,14 @@ Read in `crates/core/src/config.rs`:
 
 ## Where data is kept
 
-In Postgres: `webhook_events`, `webhook_deliveries`, `webhook_attempts`, `outbound_messages` and `silicon_tings`. Every
-delivery, send and sweep is also logged on the host.
+In Postgres: `webhook_events`, `webhook_deliveries`, `webhook_attempts`, `outbound_messages` and `silicon_tings`. The
+host's log also has every webhook attempt and message send, failed sends to Ting, and sweeps that deleted something or
+failed.
 
 ## Things that surprise people
 
 - A webhook can arrive twice. Receivers must ignore an `event_id` they have already seen.
-- Silicons get no webhooks any more. Their events go to Ting.
+- Silicons get no webhooks. Their events go to Ting.
 - Nothing goes to Ting until its event types are registered there. If that fails, notifications wait in the table and
   the worker tries again every 30 seconds.
 - A retry uses the webhook's address and secret of that moment, not those of the first try.

@@ -147,8 +147,8 @@ notifications. Events use your immutable UUID and reach your authorized active T
 reconnects do not require rebinding account events. Use `ting inbox list --app silicon-accounts --all`
 to inspect history. Delivery is separate from reading; honor Ting silence and blocking preferences.
 
-The old own-Silicon callback and account event-stream endpoints return
-`410 silicon_notifications_moved`. App webhooks and app streams keep their existing behavior.
+The own-Silicon webhook and account event-stream endpoints return
+`410 silicon_notifications_moved`. App webhooks and app streams don't go through Ting.
 
 ## When your STK is rotated
 

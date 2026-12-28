@@ -22,6 +22,7 @@ We handle every page in between: email codes, phone codes, Google, Apple and fir
 
 ```sh
 export SILICON_ACCOUNTS_BACKEND_URL=https://backend.accounts.teamofsilicons.com   # or a local stack: http://localhost:8589
+export SILICON_ACCOUNTS_URL=https://accounts.teamofsilicons.com                   # the pages; local: http://localhost:8590
 export ACCOUNTS_APP_ID=briefcase                 # your app_id
 export ACCOUNTS_APP_SECRET=sa_app_briefcase_…    # your app secret: server side only
 

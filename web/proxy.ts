@@ -6,7 +6,7 @@
  *
  * - Content-Security-Policy with the nonce: script-src 'self' 'nonce-…' 'strict-dynamic' (Next adds the nonce to its
  *   own scripts; the root layout adds it to the theme boot script), style-src 'self' 'unsafe-inline',
- *   img-src 'self' https: data: blob: (plus a local stack's own image hosts, see localImageSources),
+ *   img-src 'self' <the backend's origin> https: data: blob: (plus a local stack's own image hosts, see localImageSources),
  *   font-src 'self' data:, connect-src 'self' <the backend's origin> (every call a page makes), frame-ancestors 'none', form-action 'self' https:, base-uri 'none'.
  *   Development adds 'unsafe-eval' (React's dev tooling needs it; production never does).
  * - X-Frame-Options DENY, nosniff, Referrer-Policy, and HSTS in production over https.
@@ -135,13 +135,14 @@ function localImageSources(): string {
 }
 
 function contentSecurityPolicy(nonce: string, frameAncestorsValue: string, orgFormOrigin = ""): string {
+  const backend = new URL(accountsBackendUrl()).origin;
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ""}`,
     "style-src 'self' 'unsafe-inline'",
-    `img-src 'self' https: data: blob:${localImageSources()}`,
+    `img-src 'self' ${backend} https: data: blob:${localImageSources()}`,
     "font-src 'self' data:",
-    `connect-src 'self' ${new URL(accountsBackendUrl()).origin}`,
+    `connect-src 'self' ${backend}`,
     "object-src 'none'",
     `frame-ancestors ${frameAncestorsValue}`,
     `form-action 'self' https:${orgFormOrigin}`,

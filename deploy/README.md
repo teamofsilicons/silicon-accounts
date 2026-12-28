@@ -16,8 +16,8 @@ to `main`.
    own folder, writes the settings, saves a copy of the database, runs the migrations, switches the `current` link and
    starts the services. It ends only when the API says it is ready.
 4. The host runs `accounts-api`, Caddy, Postgres and a small service that sends mail for Silicon Apps. It answers
-   `backend.accounts.teamofsilicons.com` and serves no pages: Caddy passes the calls on to `accounts-api`, and the sites
-   on Vercel call it from their own servers.
+   `backend.accounts.teamofsilicons.com` and serves no pages: Caddy passes the calls on to `accounts-api`. The
+   account site's pages call it from the browser, the developer site from its own server.
 
 The other files: `stack.json` (the AWS stack of the host), `browser-sessions.template.json` (the table and role for the
 developer site's sign-ins), `production.json` (the record of the live release), `*-cutover.py` (scripts of single past
@@ -74,7 +74,7 @@ section).
 | --- | --- | --- |
 | `ACCOUNTS_PUBLIC_URL` | `https://accounts.teamofsilicons.com` | the pages, and the token issuer (`iss`). It never changes: apps and clouds know Accounts by it |
 | `SILICON_ACCOUNTS_BACKEND_URL` | `https://backend.accounts.teamofsilicons.com` | this host, as handed out to programs |
-| `ACCOUNTS_SITE_KEY` | a random value of at least 32 characters, the same in both Vercel projects | lets the two sites name each visitor's address |
+| `ACCOUNTS_SITE_KEY` | a random value of at least 32 characters, the same in the developer site's Vercel project | lets the developer site name each visitor's address |
 | `SILICON_DEVELOPERS_URL` | `https://developers.teamofsilicons.com` | the developer site; its sign-in returns to exactly `/auth/callback` there |
 
 Other apps' addresses have defaults (`crates/core/src/endpoints.rs`, `.env.example`).
@@ -100,9 +100,9 @@ passes nothing on. It redirects (307) two kinds of address to this host (`web/li
 | On accounts.teamofsilicons.com | On this host | Why |
 | --- | --- | --- |
 | `/oauth/callback/google`, `/apple` | `/v1/oauth/callback/{provider}` | the public addresses registered with Google and Apple |
-| `/.well-known/*`, except the discovery document and `security.txt` | the same | old links; programs use this host |
+| `/.well-known/*`, except the two discovery documents and `security.txt` | the same | old links; programs use this host |
 
-It answers `/.well-known/openid-configuration` itself, because OpenID Connect looks for it at the issuer. Any `/v1/*`
+It answers `/.well-known/openid-configuration` and `/.well-known/oauth-authorization-server` itself, because clients look for them at the issuer. Any `/v1/*`
 there is a 404 that names this host.
 
 **Order of release.** The API first, then the site: a page can only call what the API already answers. [Caddyfile](Caddyfile) is this host's whole routing, exactly as it runs;
@@ -190,8 +190,7 @@ python3 deploy/package.py --while-dns-moves
 ```
 
 It installs [Caddyfile.move](Caddyfile.move) instead: backend.accounts as in `Caddyfile`, and accounts as before the
-move, with the pages' `/api/v1/*` calls sent straight to the API. Through Vercel those calls would arrive without the
-sign-in cookies' values, and every visitor would share this host's address.
+move, with the pages fetched from Vercel.
 
 Release the API this way first, then the site, then move the DNS record. A day after the record moved, install
 `Caddyfile` and delete `Caddyfile.move`, its tests and the option.
@@ -226,7 +225,7 @@ needs the local stack (`scripts/dev.sh`).
 
 First-party Google/Apple flows returning to an explicitly allowed `http://localhost`
 origin park their provider answer on the production API, redirect an opaque single-use
-ticket to the local callback proxy, and require the original flow cookie there before
+ticket to the local site, which redirects it to the API again, and require the original flow cookie there before
 exchanging the provider code. The registered provider callback stays on production.
 Other apps do not get this handoff. Do not add wildcard origins or disable cookie security.
 

@@ -23,7 +23,7 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 import type { Ctx } from "../../context";
-import { E2E_DIR, codeFor, lastSeq, randomIp, sleep, sql, tag, type Env, type JsonAnswer, type Results } from "../../lib";
+import { E2E_DIR, backendAddress, codeFor, lastSeq, randomIp, sleep, sql, tag, type Env, type JsonAnswer, type Results } from "../../lib";
 
 /* ------------------------------------------------------------------------------------------------------------------ */
 /* Small things                                                                                                        */
@@ -108,7 +108,7 @@ export interface CallInit {
   contentType?: string;
   headers?: Record<string, string>;
   idempotencyKey?: string;
-  /** Straight at accounts-api instead of through the site's /v1 proxy. */
+  /** At the stack's own address for accounts-api instead of the one the pages use. */
   direct?: boolean;
 }
 
@@ -142,21 +142,21 @@ async function send<T>(url: string, method: string, headers: Headers, init: Call
 export function appCall<T = Json>(env: Env, appId: string, method: string, path: string, init: CallInit & { secret?: string; ip?: string } = {}) {
   const headers = new Headers({ accept: "application/json", authorization: `Basic ${Buffer.from(`${appId}:${init.secret ?? fakeApp(appId).secret}`).toString("base64")}` });
   if (init.ip) headers.set("x-forwarded-for", init.ip);
-  return send<T>(`${init.direct ? env.api : env.site}${path}`, method, headers, init);
+  return send<T>(`${init.direct ? env.api : backendAddress(env)}${path}`, method, headers, init);
 }
 
 /** A call with a bearer token (a Silicon's or the CLI's first-party access token). */
 export function bearerCall<T = Json>(env: Env, token: string, method: string, path: string, init: CallInit & { ip?: string } = {}) {
   const headers = new Headers({ accept: "application/json", authorization: `Bearer ${token}` });
   if (init.ip) headers.set("x-forwarded-for", init.ip);
-  return send<T>(`${init.direct ? env.api : env.site}${path}`, method, headers, init);
+  return send<T>(`${init.direct ? env.api : backendAddress(env)}${path}`, method, headers, init);
 }
 
 /** An anonymous call (public endpoints), from `ip`. */
 export function publicCall<T = Json>(env: Env, method: string, path: string, init: CallInit & { ip?: string } = {}) {
   const headers = new Headers({ accept: "application/json" });
   if (init.ip) headers.set("x-forwarded-for", init.ip);
-  return send<T>(`${init.direct ? env.api : env.site}${path}`, method, headers, init);
+  return send<T>(`${init.direct ? env.api : backendAddress(env)}${path}`, method, headers, init);
 }
 
 /** A browser at the account site: its own cookies and address, the site's Origin on every call. */
@@ -171,7 +171,7 @@ export class Visitor {
     const headers = new Headers({ accept: "application/json", "x-forwarded-for": this.ip });
     if (init.origin !== null) headers.set("origin", init.origin ?? this.env.site);
     if (this.cookies.size) headers.set("cookie", [...this.cookies].map(([name, value]) => `${name}=${value}`).join("; "));
-    const answer = await send<T>(`${init.direct ? this.env.api : this.env.site}${path}`, method, headers, init);
+    const answer = await send<T>(`${init.direct ? this.env.api : backendAddress(this.env)}${path}`, method, headers, init);
     for (const line of answer.headers.getSetCookie()) {
       const [pair = ""] = line.split(";");
       const at = pair.indexOf("=");

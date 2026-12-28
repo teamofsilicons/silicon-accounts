@@ -71,7 +71,7 @@ Every token we generate is a prefix plus 32 random bytes from the operating syst
 | Custodian request token | `sarq_…` | the request | HMAC |
 | App secret | `sa_app_…` | until changed in Silicon Apps | HMAC |
 | STK (a Silicon's password) | `stk-` + 12 hex (or 8 to 32 chosen) | until rotated | Argon2id |
-| Webhook signing secret | `whsec_…` | an app's: until rotated or the webhook removed (saving its URL keeps it); a Silicon's own: until its URL is set again ([signing](webhooks.md#signing)) | AES-256-GCM, encrypted |
+| Webhook signing secret | `whsec_…` | an app's: until rotated or the webhook removed (saving its URL keeps it) ([signing](webhooks.md#signing)) | AES-256-GCM, encrypted |
 | Identity token (a Silicon's, for a cloud) | an RS256 JWT (`eyJ…`) | 60 to 3600 s | not stored: signed with our RSA key; its audience and `jti` are in the history |
 | Access-token and `id_token` signing key | Ed25519 | until the operator changes it | never in the database: the API reads it from its own environment (`ACCOUNTS_JWT_PRIVATE_KEY`) |
 | Identity-token signing key | RSA 2048 | the service keeps the first one it made; there is no rotation yet | in the database, AES-256-GCM, encrypted with the same keyring |
@@ -155,19 +155,19 @@ API responses (JSON):
 Account site pages:
 
 - a per-request nonce CSP: `default-src 'self'; script-src 'self' 'nonce-…' 'strict-dynamic';
-  style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; font-src 'self' data:;
-  connect-src 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self' https:;
+  style-src 'self' 'unsafe-inline'; img-src 'self' https://backend.accounts.teamofsilicons.com https: data: blob:; font-src 'self' data:;
+  connect-src 'self' https://backend.accounts.teamofsilicons.com; object-src 'none'; frame-ancestors 'none'; form-action 'self' https:;
   base-uri 'none'`;
 - `X-Frame-Options: DENY`, so no page can be framed for clickjacking;
 - the one exception is the sign-in iframe (`/embed/v1/buttons`), which only the origins your app lists in `allowed_origins` can frame (`frame-ancestors 'self' <origins>`). An app with none set up, or an unknown app, gets `'none'`. Its buttons navigate the top window to the hosted sign-in, so credentials are never typed inside a frame.
 
-Uploaded photos are served with `Content-Security-Policy: default-src 'none'; sandbox` and `nosniff`, after we check their bytes really are PNG, JPEG, WebP or GIF of bounded size. An upload can't become a script on the account site's origin.
+Uploaded photos are served with `Content-Security-Policy: default-src 'none'; sandbox` and `nosniff`, after we check their bytes really are PNG, JPEG, WebP or GIF of bounded size. An upload can't become a script on our origins.
 
-Only public resources send `Access-Control-Allow-Origin: *`: the public sign-in configuration, discovery, the JWKS and the SDK. We strip CORS headers from every other response, even if a handler added one, so no other website can read an API response using a visitor's credentials.
+Only public resources send `Access-Control-Allow-Origin: *`: the public sign-in configuration, discovery, the JWKS, photos, the Interface token and profile routes, and the SDK. The account site's own pages get CORS by name, with credentials, on the routes they use. We strip CORS headers from every other response, even if a handler added one, so no other website can read an API response using a visitor's credentials.
 
 ## Webhooks never reach private networks
 
-Anyone with an app (or a Silicon) can set a webhook URL, and then we make requests to it. Without a guard, someone could aim us at internal addresses (SSRF). In production:
+Anyone with an app can set a webhook URL, and then we make requests to it. Without a guard, someone could aim us at internal addresses (SSRF). In production:
 
 - the URL must be https, without credentials or a fragment, at most 2048 characters;
 - `localhost` and host names ending in `.localhost` or `.internal` are refused when set, and so are literal IP addresses that aren't public;
@@ -262,7 +262,7 @@ STK, add and remove its keys and CI trusts, allow the audiences of its identity 
 apps it may sign in to, transfer it and delete it. So your own sign-in to Silicon Accounts is the
 root of control over all of them.
 
-That sign-in is an email code, a phone code, Google or Apple. We don't offer multi-factor
+That sign-in is an email code, a phone code, a passkey, Google or Apple. We don't offer multi-factor
 authentication (MFA) yet. Whoever can read your sign-in codes, or sign in to your Google or Apple
 account, can do everything you can to your Silicons.
 

@@ -74,11 +74,12 @@ test("a redirect cannot leave the backend's address", async () => {
 });
 
 test("pages may call the backend, named by the server with each request, and nobody else", async () => {
-  for (const backend of [BACKEND, "http://localhost:8589"]) {
+  for (const backend of [BACKEND, "http://localhost:8589", "http://backend.accounts.localhost:8589"]) {
     setting("SILICON_ACCOUNTS_BACKEND_URL", backend);
     for (const path of ["/", "/privacy", "/sign-in", "/authorize", "/device"]) {
       const csp = (await ask(path)).headers.get("content-security-policy") ?? "";
       assert.match(csp, new RegExp(`(^|; )connect-src 'self' ${backend.replaceAll(".", "\\.")}(;|$)`), path);
+      assert.ok(csp.includes(`img-src 'self' ${backend} `), `${path}: photos come from the backend`);
     }
   }
   configureApi({ backendUrl: BACKEND });

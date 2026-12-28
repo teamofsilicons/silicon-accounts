@@ -146,6 +146,9 @@ export async function call<T = unknown>(url: string, options: CallOptions = {}):
     redirect: options.redirect ?? "manual",
     signal: AbortSignal.timeout(options.timeoutMs ?? 60_000),
   });
+  // The site sends a provider's answer on to the API: a 307, which a browser follows with the same method and body.
+  const onward = response.status === 307 && /^\/oauth\/callback\//.test(new URL(url).pathname) ? response.headers.get("location") : null;
+  if (onward) return call<T>(onward, options);
   const text = await response.text();
   const ms = performance.now() - started;
   const setCookies = options.jar ? options.jar.absorb(response.headers) : response.headers.getSetCookie().map(parseSetCookie);

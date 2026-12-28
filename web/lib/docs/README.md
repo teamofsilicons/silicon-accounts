@@ -76,5 +76,5 @@ The parser was checked against markdown-it on every page of the docs (identical 
 dropped comments) and the highlighter on every code block (lossless).
 
 An address under `/docs` that is no page answers `404`; the docs' "No page here" renders on the client, as every
-`notFound()` below the root layout does in this app (the developer pages avoid it in `proxy.ts`). A rewrite there
+`notFound()` below the root layout does in this app. A rewrite in `proxy.ts`
 would make it render on the server too.

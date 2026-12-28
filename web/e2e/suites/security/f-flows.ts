@@ -186,7 +186,7 @@ export const journey: Journey = {
     const aView = flowOf(await call(`${backendAddress(env)}/v1/flows/${aId}`, { jar: aJar, ip: ctx.ip }));
     results.check(
       "an Apple answer (form_post) delivered by another browser is parked (303 to a same-site ticket URL, no cookie set) and its ticket without the starting browser's binding cookie is refused (403 flow_not_bound): no session or sign-up cookie anywhere, and the real flow says provider_answer_elsewhere",
-      intercepted.leg === 200 && !!intercepted.fields.code && parked.status === 303 && ticketUrl.startsWith(`${env.site}/oauth/callback/apple?ticket=`) && parked.setCookies.length === 0 && ticketElsewhere.status === 403 && errorCode(ticketElsewhere) === "flow_not_bound" && !signsIn(ticketElsewhere) && aView?.error?.code === "provider_answer_elsewhere" && !aView.signed_in_as && !aJar.get("sa_session") && !aJar.get("sa_signup"),
+      intercepted.leg === 200 && !!intercepted.fields.code && parked.status === 303 && ticketUrl.startsWith(`${backendAddress(env)}/v1/oauth/callback/apple?ticket=`) && parked.setCookies.length === 0 && ticketElsewhere.status === 403 && errorCode(ticketElsewhere) === "flow_not_bound" && !signsIn(ticketElsewhere) && aView?.error?.code === "provider_answer_elsewhere" && !aView.signed_in_as && !aJar.get("sa_session") && !aJar.get("sa_signup"),
       `leg ${intercepted.leg}; form_post ${parked.status} → ${ticketUrl.replace(/ticket=.*/, "ticket=…")} (Set-Cookie ${parked.setCookies.length}); ticket elsewhere ${ticketElsewhere.status} ${errorCode(ticketElsewhere)}; flow ${aView?.step} ${aView?.error?.code ?? ""}`,
     );
     const ticketReplayed = await call(ticketUrl || missingTicket, { jar: aJar, ip: ctx.ip, headers: { accept: "text/html" } });

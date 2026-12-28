@@ -236,7 +236,7 @@ Two first-party clients send no secret:
   or `plain` is `invalid_grant`, and the code is burnt), `refresh_token` for its own tokens, and
   `/v1/oauth/revoke`. Other grants are `unauthorized_client`, and introspection is
   `invalid_client`. Its tokens have `aud: "developer"` and act for their Carbon only on
-  `GET /v1/me`, `GET /v1/session`, `GET /v1/me/owned-apps` and the author routes under
+  `GET /v1/me`, `GET /v1/session`, `GET /v1/me/owned-apps`, `GET /v1/me/app-verifications` and the author routes under
   `/v1/apps/{app_id}/…`. Anywhere else they get 401 `token_wrong_audience`.
 
 ### `grant_type=authorization_code`
@@ -521,6 +521,7 @@ per minute from one address, then 429 `rate_limited` with `Retry-After`.
 | `access_token` | an EdDSA (Ed25519) JWT, valid `expires_in` seconds (1800 at most) |
 | `token_type` | `Bearer` |
 | `expires_in` | 1800, or less when the sign-in ends sooner (an access token never outlives its sign-in) |
+| `access_token_expires_at` | when the access token expires |
 | `refresh_token` | `sar_…`, rotates on every refresh |
 | `refresh_token_expires_at` | when the sign-in ends at the latest (900 days after it started; sooner for a Silicon's sign-in from CI, and for an app sign-in made from a short-lived token that CI sign-in minted) |
 | `scope` | the granted scopes, space-separated |

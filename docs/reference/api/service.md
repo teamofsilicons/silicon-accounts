@@ -53,13 +53,14 @@ What this deployment is. Public.
 ```json
 {
   "name": "Silicon Accounts",
-  "version": "0.3.0",
+  "version": "0.7.0",
   "environment": "production",
   "public_url": "https://accounts.teamofsilicons.com",
   "backend_url": "https://backend.accounts.teamofsilicons.com",
   "silicon_apps_url": "https://apps.teamofsilicons.com",
   "docs_url": "https://developers.teamofsilicons.com/docs/accounts",
   "developer_url": "https://developers.teamofsilicons.com",
+  "organizations_url": "https://organizations.teamofsilicons.com",
   "providers": { "google": true, "apple": true },
   "delivery": "providers"
 }
@@ -107,8 +108,9 @@ curl -s "http://localhost:8589/v1/dev/outbox?to=ada@example.test&limit=1" | jq -
 
 Items: `id`, `channel` (`email` | `sms`), `to`, `subject`, `text_body`, `purpose`
 (`otp_signin`, `otp_cli_login`, `otp_add_email`, `otp_add_phone`, `otp_requirement`,
-`custodian_request`, `custodian_invite`, `custodian_transfer`, `report`), `status`, `attempts`,
-`last_error`, `sent_at`, `created_at`, `code` (the 6-digit code of an `otp_*` message, else
+`custodian_request`, `custodian_invite`, `custodian_transfer`, `account_archived`,
+`account_verification_request`, `interface_tier_request`, `organization_notification`, `report`),
+`status`, `attempts`, `last_error`, `sent_at`, `created_at`, `code` (the 6-digit code of an `otp_*` message, else
 null). `to` matches the exact address (case-insensitive; phones in E.164, URL-encoded as
 `%2B…`).
 
@@ -126,7 +128,7 @@ curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/capabilities?require=sse,subscriptions
 ```json
 {
   "service": "Silicon Accounts",
-  "version": "0.3.0",
+  "version": "0.7.0",
   "api_version": "2026-10-01",
   "api_versions": ["2026-10-01"],
   "version_header": "Accounts-Version",
@@ -154,10 +156,10 @@ curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/capabilities?require=sse,subscriptions
 }
 ```
 
-The 26 capabilities are `rest_json`, `openapi`, `structured_errors`, `rate_limit_headers`,
+The capabilities are `interface_account_management`, `rest_json`, `openapi`, `structured_errors`, `rate_limit_headers`,
 `idempotency_keys`, `pagination`, `version_negotiation`, `capability_negotiation`,
 `bearer_tokens`, `client_credentials`, `oauth2`, `openid_connect`, `device_flow`,
-`short_lived_tokens`, `workload_identity_federation`, `identity_tokens`, `proofs`, `webhooks`,
+`short_lived_tokens`, `workload_identity_federation`, `identity_tokens`, `proofs`, `webhooks`, `silicon_tings`,
 `webhook_signatures`, `webhook_replay`, `sse`, `stream_resume`, `subscriptions`, `imports`,
 `agent_card` and `llms_txt`. `require` takes 1 to 50 of them (each at most 64 characters),
 separated by commas. Case doesn't matter, and `-`, `.` and spaces count as `_`.
@@ -181,8 +183,8 @@ Some common names work as aliases:
 | `errors` | `structured_errors` |
 | `rate_limits` | `rate_limit_headers` |
 | `versioning` | `version_negotiation` |
-| `token_exchange`, `trusted_publishing`, `oidc_federation`, `federation` | `workload_identity_federation` |
-| `cloud_federation`, `id_tokens_for_clouds` | `identity_tokens` |
+| `token_exchange`, `trusted_publishing`, `oidc_federation`, `federation`, `identity_providers`, `agent_identity_providers` | `workload_identity_federation` |
+| `cloud_federation`, `id_tokens_for_clouds`, `identity_provider`, `spiffe`, `jwt_svid` | `identity_tokens` |
 | `a2a` | `agent_card` |
 
 Anything else is unknown. `graphql`, for example, is neither a name nor an alias. If one name is

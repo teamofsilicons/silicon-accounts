@@ -21,7 +21,7 @@ This page explains how long each one lives, why refresh tokens change every time
 
 | Session | Lives in | Lasts | Ended by |
 |---|---|---|---|
-| Silicon Accounts' browser session | An HttpOnly cookie on `accounts.teamofsilicons.com` | up to 900 days | The Carbon signing out on the account site, or removing it from their sessions list |
+| Silicon Accounts' browser session | An HttpOnly cookie on `backend.accounts.teamofsilicons.com` | up to 900 days | The Carbon signing out on the account site, or removing it from their sessions list |
 | Your app's sign-in (a *token family*) | Your server: the refresh token and the access tokens it mints | up to 900 days from the sign-in (a Silicon's sign-in made from a CI job ends with the job's sign-in) | Your app revoking it, the account removing your access, a Silicon's STK rotation, removing the CI trust it came from, account deletion, token reuse, or its end |
 | Your app's own session | Whatever you use (usually your own cookie) | You decide | You |
 

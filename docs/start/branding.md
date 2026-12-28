@@ -72,18 +72,18 @@ curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/waveform/public"
 {
   "app_id": "waveform",
   "name": "Waveform",
-  "methods": ["apple", "google", "email"],
+  "methods": ["apple", "google", "email", "passkey"],
   "branding": {
     "background_image_url": null,
     "background_style": "dots",
     "button_style": "solid",
     "corner_style": "rounded",
-    "dark": {"background": "#101412", "border": "#4A4845", "danger": "#FF8A80", "foreground": "#FFFDF9", "muted": "#B5B0A8", "primary": "#0B6E4F", "primary_foreground": "#FFFFFF", "surface": "#18201C"},
+    "dark": {"background": "#101412", "border": "#1F2635", "danger": "#FF8A80", "foreground": "#F7F8FA", "muted": "#9BA4B4", "primary": "#0B6E4F", "primary_foreground": "#FFFFFF", "surface": "#18201C"},
     "density": "comfortable",
     "font_family": "Inter",
     "heading_font_family": "Fraunces",
     "layout": "split",
-    "light": {"background": "#FFFDF9", "border": "#E8E3DA", "danger": "#B42318", "foreground": "#353432", "muted": "#6F6B66", "primary": "#0B6E4F", "primary_foreground": "#FFFFFF", "surface": "#FFFFFF"},
+    "light": {"background": "#F7F8FA", "border": "#E2E5EB", "danger": "#B42318", "foreground": "#292929", "muted": "#5C6370", "primary": "#0B6E4F", "primary_foreground": "#FFFFFF", "surface": "#FFFFFF"},
     "logo_dark_url": "https://cdn.example.com/waveform/logo-dark.svg",
     "logo_height": 40,
     "logo_url": "https://cdn.example.com/waveform/logo.svg",
@@ -136,12 +136,12 @@ uppercase):
 | colour | light default | dark default | used for |
 |---|---|---|---|
 | `primary` | `#1F5FB8` | `#1F5FB8` | Primary buttons, selected controls, focus, accents. On dark pages, links and accents use a lighter mix of `primary` and `foreground`. |
-| `primary_foreground` | `#FFFDF9` | `#FFFDF9` | Text and icons on `primary`. |
-| `background` | `#FFFDF9` | `#2A2927` | The page. |
-| `surface` | `#FFFFFF` | `#353432` | The card and the fields. |
-| `foreground` | `#353432` | `#FFFDF9` | Text. |
-| `muted` | `#6F6B66` | `#B5B0A8` | Secondary text. |
-| `border` | `#E8E3DA` | `#4A4845` | Borders and dividers. |
+| `primary_foreground` | `#FFFFFF` | `#F7F8FA` | Text and icons on `primary`. |
+| `background` | `#F7F8FA` | `#02040A` | The page. |
+| `surface` | `#FFFFFF` | `#0B0F18` | The card and the fields. |
+| `foreground` | `#292929` | `#F7F8FA` | Text. |
+| `muted` | `#5C6370` | `#9BA4B4` | Secondary text. |
+| `border` | `#E2E5EB` | `#1F2635` | Borders and dividers. |
 | `danger` | `#B42318` | `#FF8A80` | Error messages. |
 
 With `theme: "auto"`, set both palettes, because a visitor whose device is dark sees `dark`.
@@ -153,11 +153,11 @@ Two pairs must be readable in both themes, or the patch is refused:
 
 | text | on | why |
 |---|---|---|
-| `primary_foreground` | `primary` | Button text: "Continue", "Send code", "Finish setup". |
+| `primary_foreground` | `primary` | Button text: "Continue", "Send Me a Code", "Create Account". |
 | `foreground` | `background` | Page text. |
 
 The minimum is 4.5:1, the WCAG AA level for normal-size text. Our defaults are well above it
-(button text 6.10:1, page text 12.24:1 light and 14.30:1 dark). A refusal tells you the measured
+(button text 6.19:1 light and 5.83:1 dark, page text 13.69:1 light and 19.29:1 dark). A refusal tells you the measured
 ratio, rounded down to two decimals:
 
 ```sh
@@ -186,10 +186,11 @@ well above 4.5:1), or darken the colour (`#15803D` under `#FFFFFF` is 5.01:1). T
 the whole result of the patch, so changing `primary` alone can break a pair you set earlier.
 
 We don't refuse other colours, but check them the same way: text sits on `surface` in the card,
-so keep `foreground` and `muted` at 4.5:1 there too. Error text is the one case the pages handle
-for you. When `danger` reads below 4.5:1 on your `surface` or `background`, the pages move it
-toward your `foreground` just far enough to pass, and keep every other colour exactly as you
-chose it.
+so keep `foreground` and `muted` at 4.5:1 there too. The pages handle two cases for you. When
+`danger` reads below 4.5:1 on your `surface` or `background`, they move it toward your
+`foreground` just far enough to pass. They do the same for links and for the text and edges of
+`soft` and `outline` buttons, which are drawn in `primary`. Filled buttons keep your `primary`
+exactly.
 
 ## Logos
 
@@ -231,7 +232,7 @@ body font with a heading font: `"font_family": "Inter", "heading_font_family": "
 Every page ends with "Powered by Silicon Accounts", with "Silicon Accounts" linking to
 `https://accounts.teamofsilicons.com`. It isn't a variable: you can't remove, hide, recolour or
 restyle it. We draw it outside the branded part of the page, in our own colours (light or dark,
-following the visitor), so no branding reaches it. The iframe and the snippet show it too, on an
+following the page's theme), so no branding reaches it. The iframe and the snippet show it too, on an
 opaque pill of their own so it reads on any page. [Why](../learn/branding.md#powered-by-silicon-accounts).
 
 ## The iframe and the snippet
@@ -261,13 +262,13 @@ How to set them up is in [Add sign-in to your app](add-sign-in.md).
 | field | message (examples) |
 |---|---|
 | `branding.light.primary_foreground` | `contrast between … is 2.27:1; it must be at least 4.5:1 (WCAG AA for text) because button text must stay readable` |
-| `branding.light.foreground` | `contrast between branding.light.foreground (#8A8580) and branding.light.background (#FFFDF9) is 3.59:1; … because page text must stay readable` |
+| `branding.light.foreground` | `contrast between branding.light.foreground (#8A8580) and branding.light.background (#F7F8FA) is 3.43:1; … because page text must stay readable` |
 | `branding.light.primary` | `'blue' must be a #RRGGBB colour` |
-| `branding.radius` | `is 50 but must be between 0 and 40 (pixels)`; `invalid type: floating point `12.5`, expected u32` |
+| `branding.radius` | `is 50 but must be between 0 and 40 (pixels)`; `must be a whole number from 0 to 40 (pixels), not 12.5` |
 | `branding.logo_height` | `is 10 but must be between 16 and 96 (pixels)` |
 | `branding.logo_url` | `'http://cdn.example.com/logo.png' must use https`; `data URIs must be data:image/png, jpeg, webp, gif or svg+xml` |
 | `branding.background_image_url` | `is required when branding.background_style is image (an https URL)` |
-| `branding.font_family` | ``unknown value `Comic Sans`, expected one of Geist, Inter, IBM Plex Sans, DM Sans, Space Grotesk, Source Serif 4, Fraunces, Instrument Serif, JetBrains Mono, System`` |
+| `branding.font_family` | `'Comic Sans' is not one of Geist, Inter, IBM Plex Sans, DM Sans, Space Grotesk, Source Serif 4, Fraunces, Instrument Serif, JetBrains Mono, System` |
 | `branding.colour` | `unknown field; allowed fields here are background_image_url, background_style, button_style, corner_style, dark, density, font_family, heading_font_family, layout, light, logo_dark_url, logo_height, logo_url, radius, show_app_name, theme` |
 
 All of these are `422 validation_failed`, with every problem in `details.fields`. We only check

@@ -66,7 +66,7 @@ The product contract is `understanding/UNDERSTANDING.md`.
 
 ```rust
 accounts_apps::router()                                  // Router<AppState>, merged by the server
-accounts_apps::spawn_background(state)                   // the import job worker
+accounts_apps::spawn_background(state, stop)             // the import job worker
 accounts_apps::seed_fake_apps(&state, path, force)       // accounts-seed --fake-apps <path> [--force]
 accounts_apps::sync::sync_apps(&state, &apps, mode)      // the shared upsert
 accounts_apps::imports::run_pending_jobs(&state)         // process queued imports now (tests)
@@ -94,7 +94,8 @@ with publishing rights (403 `app_mismatch` / `not_app_owner`, 404 `unknown_app`;
 | `POST /v1/apps/{app_id}/imports` | app-or-owner, Idempotency-Key | CSV or JSON → 202 `{"job": ImportJob}`. 50 MB / 100,000 rows; budgets below. |
 | `GET /v1/apps/{app_id}/imports`, `…/imports/{job_id}` | app-or-owner | list / `{"job": ImportJob}`; 404 `import_not_found`. |
 | `GET /v1/apps/{app_id}/imports/{job_id}/rows` | app-or-owner | `outcome, level, code, limit, cursor`; file order. In a dry run, matched rows have `account_uuid` and `id` null. |
-| `PUT /v1/apps/{app_id}/webhook` | app-or-owner, Idempotency-Key | `{"url","events"?,"preserve_secret"?}` → `{"url","secret","events"}`; `no-store`. Keeps the stored secret (`secret` null) and, without `events`, the current picks (`null` = every update); a new secret only when none is stored (the first save, or after `DELETE`). `preserve_secret` is accepted and ignored. A retry with the same key (and body) gets the same answer back (`Idempotent-Replayed: true`); the same key with another URL is 409 `idempotency_key_reused`. Responses carrying a secret are replayable for 10 minutes and stored sealed with the keyring (core's `idempotency::run`), never in clear. |
+| `PUT /v1/apps/{app_id}/webhook` | app-or-owner, Idempotency-Key | `{"url","events"?,"preserve_secret"?}` → `{"url","secret","events"}`; `no-store`. Keeps the stored secret (`secret` null) and, without `events`, the current picks (`null` = every update; a bad list is 422 `invalid_webhook_events`); a new secret only when none is stored (the first save, or after `DELETE`). `preserve_secret` is accepted and ignored. A retry with the same key (and body) gets the same answer back (`Idempotent-Replayed: true`); the same key with another URL is 409 `idempotency_key_reused`. Responses carrying a secret are replayable for 10 minutes and stored sealed with the keyring (core's `idempotency::run`), never in clear. |
+| `GET /v1/apps/{app_id}/webhook` | app-or-owner | `{"url","secret_set","events","subscription_id","status"}`. |
 | `DELETE /v1/apps/{app_id}/webhook` | app-or-owner | 204; removes the URL and the secret; pending deliveries become `failed` (replayable). Idempotent. |
 | `POST /v1/apps/{app_id}/webhook/rotate-secret` | app-or-owner, Idempotency-Key | `{"secret"}`; 409 `webhook_not_set`. |
 | `POST /v1/apps/{app_id}/webhook/generate-secret` | app-or-owner, Idempotency-Key | makes a signing secret before a webhook address is set, so the receiver can be ready first. |
@@ -186,8 +187,8 @@ is dropped (no steps left → `null`), a newly requested detail joins the last s
 default flow (`{"flow":{"review":true}}` turns the review page on). An app with no details can't
 have a flow (422 `flow.steps`). `copy` also takes `opening_title` (the page before Google/Apple,
 ≤ 80, placeholders `{provider}` and `{app}` only), `signup_title` (≤ 80) and `signup_subtitle`
-(≤ 200) for `intent=signup`. The first-party apps `silicon-accounts` and `developer` can't be synced and
-never ask for details.
+(≤ 200) for `intent=signup`. The first-party apps `silicon-accounts` and `developer` never ask for
+details. They can't be synced, and neither can `silicon-account-management`, `silicon-apps-catalog` and `apps`.
 
 ### User base
 
@@ -215,7 +216,7 @@ account (the membership then keeps it in `imported_profile.released_external_id`
 
 ### Imports
 
-Request (`input.rs`): `text/csv` (also `application/csv`) with options as query parameters, or
+Request (`input.rs`): `text/csv` (also `application/csv`, `text/comma-separated-values`, `application/vnd.ms-excel`) with options as query parameters, or
 `application/json` `{"rows":[…],"options":{…}}` (query options are merged; the same option twice
 with different values → 422, or 400 `invalid_query` when both are in the query string). Options: `default_country` (ISO alpha-2), `ignore_unknown_columns`,
 `dry_run`, `update_existing`; unknown options are refused (a typo'd `dry_run` must not write).
@@ -243,8 +244,7 @@ an app at the limit is refused before it waits for a slot; a retry under an Idem
 import went through is not counted and still gets its stored 202), 2,000,000 rows per app per 24
 hours taken in the job's own transaction (dry runs count; a refused import costs nothing) → 429
 `rate_limited` with `Retry-After` and `details.limit` / `details.limit_rows`, `remaining_rows`,
-`import_rows`; at most 2 bodies read and parsed at once per process and at most 1 per app, so one
-app's uploads (however many, however slow) never keep the other apps from importing (a request
+`import_rows`; at most 1 body read and parsed at once per process (a request
 waits up to 30 s for a slot before reading its body, then 503 `imports_busy` with
 `Retry-After: 15`); a body must average 32 KB/s after its first 10 seconds, or the read stops with
 408 `import_upload_too_slow` (`details.received_bytes`, `min_bytes_per_second`) and the slot is
@@ -322,7 +322,7 @@ Replay re-queues `failed`/`delivered` deliveries (pending ones are reported `alr
 status pending, attempts 0, `manual_replays + 1`, `requeued_at` = now (the worker retries it for 72
 hours from the replay), same event id and payload, `url` = the current URL (the worker signs with
 the current secret). By ids: withheld ones are `skipped` with reason
-`membership_inactive` or `account_deleted`. By status: the SQL picks only replayable failed
+`membership_inactive`, `account_deleted` or `account_uuid_migrated`. By status: the SQL picks only replayable failed
 deliveries (oldest first, 100 per call), so withheld ones never block newer ones; `remaining` =
 replayable failed deliveries still waiting (call again until 0), `not_replayable` = failed ones
 that will never be sent. The detail of a withheld delivery shows `payload.data` cut down to
@@ -333,7 +333,8 @@ that will never be sent. The detail of a withheld delivery shows `payload.data` 
 Silicon Apps calls this endpoint in production. Locally `accounts-seed` puts the testkit's fake apps through the same code.
 
 `SiliconAppsApp`: `app_id, name, description, logo_url, logo_dark_url, homepage_url, owner_uuid,
-owner_id, owner_email, secret, status, created_at, signin_defaults` (+ testkit `webhook_url`,
+owner_id, owner_email, author_uuids, organization_id, organization_access, secret, status,
+created_at, deleted_at, signin_defaults` (+ testkit `webhook_url`,
 `webhook_secret`; other unknown fields are ignored). Everything is validated first (422 with
 `apps[i].field` paths) and applied in one transaction. New app: fixed app_id and secret,
 `signin_defaults` → config version 1 (BYO secrets encrypted), webhook with the given `whsec_`
@@ -346,7 +347,7 @@ Owner: `owner_uuid` decides when given (422 `owner_not_found` unless it is an ac
 else `owner_id`; else the active Carbon whose *verified* email is `owner_email` — which also
 covers an owner who changed their c:id (`warnings` says so). 409 `owner_email_conflict` when
 `owner_id` and `owner_email` name two accounts; 409 `owner_unavailable` when `owner_id` isn't an
-active Carbon. A missing owner (`owner_id` + `owner_email`) is created as an active Carbon with
+active account. A missing owner (`owner_id` + `owner_email`) is created as an active Carbon with
 `owner_email` verified. An existing app's owner never changes because of a c:id alone (a released
 c:id belongs to someone else 10 days later): it takes `owner_uuid` or an `owner_email` verified on
 the new owner; otherwise the owner is kept and `warnings` explains. `SyncedApp.owner` is the

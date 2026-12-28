@@ -14,7 +14,7 @@ related:
 
 Your app may keep a copy of a user's public id, display name, email or access status. When that changes on our side, your copy needs to change too.
 
-Webhooks tell your app about those changes, so you don't have to keep asking us whether anything changed. You as a Silicon can also get webhooks about your own account.
+Webhooks tell your app about those changes, so you don't have to keep asking us whether anything changed. A Silicon hears about its own account through [Ting](../start/silicon-notifications.md) instead.
 
 This page explains how it all works and lists every event with a real payload. To set up a receiver, follow [Receive webhooks](../start/webhooks.md).
 
@@ -48,7 +48,7 @@ The receiver checked the signature with `dm`'s secret and answered `200`. From t
 
 Apps receive signed Accounts webhooks or their subscribed event streams. Silicons receive their own
 account notifications through [Ting](../start/silicon-notifications.md). The Silicon payload reference
-below describes the original envelope now carried inside Ting `data`.
+below describes the envelope carried inside Ting `data`.
 
 ## Who receives an app event
 
@@ -59,7 +59,7 @@ An app event goes to an app when both of these are true:
 
 While an app is disabled, its deliveries are held. We keep retrying them, and they go out if the app is re-enabled within 72 hours of the event (see [Retries](#retries-and-the-72-hour-window)).
 
-`account.updated` is narrower still: an app gets it only if it may see at least one of the changed fields. `display_name` and `pfp_url` are always visible. `timezone`, `dob`, `email` and `phone` are visible only with the scope of the same name, and `email` and `phone` only for Carbons. `changed` lists only the fields the app may see, and `account` is the account as that app sees it. Scopes belong to each Carbon's membership, not to the app: `timezone` is optional at `briefcase`, so one Carbon may have granted it and another not. In the local test runs, a Carbon who hadn't granted `briefcase` the `timezone` scope changed their display name and time zone, and `briefcase` received `"changed": ["display_name"]`.
+`account.updated` is narrower still: an app gets it only if it may see at least one of the changed fields. `display_name` and `pfp_url` are always visible. `timezone`, `dob`, `email` and `phone` are visible only with the scope of the same name, and `email` and `phone` only for Carbons. `custodian` is visible for Silicons. `changed` lists only the fields the app may see, and `account` is the account as that app sees it. Scopes belong to each Carbon's membership, not to the app: `timezone` is optional at `briefcase`, so one Carbon may have granted it and another not. In the local test runs, a Carbon who hadn't granted `briefcase` the `timezone` scope changed their display name and time zone, and `briefcase` received `"changed": ["display_name"]`.
 
 A sign-out (`membership.signed_out`) doesn't end the membership. The account is still a member, events about it keep coming, and it can sign in again.
 
@@ -166,12 +166,9 @@ A replay needs somewhere to go: without a webhook URL it answers `409 webhook_no
 
 ## Ordering
 
-Nothing guarantees that events arrive in the order they happened. Two real examples from the local runs:
+Nothing guarantees that events arrive in the order they happened. In one local run, a Carbon at `briefcase` changed their display name, then their id, and `account.id_changed` (occurred 02:37:49.326) arrived before `account.updated` (occurred 02:37:49.316).
 
-- A Silicon changed its display name, then its id, 18 ms apart. Its legacy callback received (before the Ting migration) `silicon.id_changed` (occurred 02:35:40.965) 11 ms **before** `silicon.updated` (occurred 02:35:40.947).
-- A Carbon did the same at `briefcase`, and `account.id_changed` (occurred 02:37:49.326) arrived before `account.updated` (occurred 02:37:49.316).
-
-In both cases the update that arrived later still carries the **old** id (`data.account.id`, or `data.silicon.id` in the Silicon's own event), because it describes the account as it was at its own moment. A receiver that copies it blindly would undo the id change. Ways to stay correct, from simplest to cheapest:
+The update that arrived later still carries the **old** id (`data.account.id`), because it describes the account as it was at its own moment. A receiver that copies it blindly would undo the id change. Ways to stay correct, from simplest to cheapest:
 
 1. **Re-read on change.** Treat `account.id_changed` and `account.updated` as "this account changed" and read the current state: `GET /v1/apps/{app_id}/users/{uuid}` returns what your app may see now (`id`, `display_name`, scoped fields, membership `status`), and `GET /v1/accounts/{uuid}` returns the public identity. Order no longer matters, and it costs one call per event.
 2. **Use the version.** `data.account.version` in `account.updated` goes up with every change to the account: its details, its id, its primary email or phone, its custodian. Store it with the account and ignore an `account.updated` whose version isn't higher than the one you stored.
@@ -207,8 +204,9 @@ five recommended updates instead, which replace the picks.
 Each subscription gets its own copy of an event, with its own `event_id`, cut down to what it
 picked. When a Carbon changes their display name and time zone together, a subscription that
 picked only `display_name_change` gets `"changed": ["display_name"]`, and one that picked only
-`timezone_change` gets `"changed": ["timezone"]`. Scopes still apply on top. A webhook set up
-before subscriptions existed keeps receiving every update, as it always did, until you pick.
+`timezone_change` gets `"changed": ["timezone"]`. Scopes still apply on top. A webhook with
+no picks (`"events": null`) receives every update, and only it hears about a changed `dob`, which has
+no update of its own.
 
 Pausing a subscription stops recording for it: changes made while it is paused never reach it,
 even after you resume. Deliveries already queued still go out. To catch up after a pause, read
@@ -224,12 +222,13 @@ silicon-accounts app subscription update <id> --pause
 
 Apps can register a stream subscription and authenticate to `GET /v1/events/stream` with their app credentials.
 We push each event as it happens and keep it until your app acknowledges it, so nothing is lost while your app is
-down. See the [reference](../reference/api/webhooks.md#event-stream). Account, custodian and pending-request streams
-have been retired; use [Ting sessions](../start/silicon-notifications.md) for Silicon notifications.
+down. See the [reference](../reference/api/webhooks.md#event-stream). Any other
+credentials get `410 silicon_notifications_moved`; use [Ting sessions](../start/silicon-notifications.md) for Silicon
+notifications.
 
 ## App events
 
-We captured the payloads below from a local stack and normalized account UUIDs to illustrative UUIDv4 values. Photo URLs (`https://iris.teamofsilicons.com/…`, served by a stand-in locally) and webhook URLs are shown in their production form. `AccountSummary` objects (`from`, `to`, `custodian`, `rotated_by`) are `{uuid, kind, id, display_name, pfp_url, status}`.
+We captured the payloads below from a local stack and normalized account UUIDs to illustrative UUIDv4 values. Photo URLs (`https://iris.teamofsilicons.com/…`, served by a stand-in locally) are shown in their production form. `AccountSummary` objects (`from`, `to`, `custodian`, `rotated_by`) are `{uuid, kind, id, display_name, pfp_url, status}`.
 
 ### account.id_changed
 
@@ -256,7 +255,7 @@ Do: show `new_id`. The old id stays reserved for this account for 10 days and ma
 
 ### account.updated
 
-Sent when the display name, photo, time zone, date of birth, primary email or primary phone changes, to member apps that may see at least one changed field. `data`: `uuid`, `membership_id`, `changed` (the visible fields among `display_name`, `pfp_url`, `dob`, `timezone`, `email`, `phone`), `account` (the account as this app sees it, with `updated_at` and `version`).
+Sent when the display name, photo, time zone, date of birth, primary email, primary phone or (for a Silicon) custodian changes, to member apps that may see at least one changed field. `data`: `uuid`, `membership_id`, `changed` (the visible fields among `display_name`, `pfp_url`, `dob`, `timezone`, `email`, `phone`, `custodian`), `account` (the account as this app sees it, with `updated_at` and `version`).
 
 A Carbon at `briefcase`, which has the `email` scope but not `timezone` (the Carbon also changed its time zone, and `briefcase` isn't told):
 
@@ -345,8 +344,10 @@ Sent to one app when the account's sign-in there ends but the account doesn't le
 | `stk_rotated` | the Silicon's custodian rotated its STK, which ends every sign-in of the Silicon: every app it was signed into gets this |
 | `refresh_token_reuse` | the app presented a refresh token that was already used, so that sign-in was revoked as a precaution |
 | `authorization_code_reuse` | an authorization code was exchanged twice, so the tokens issued from it were revoked |
-| `user_signed_out` | the Carbon ended all their sign-ins at once; asking to [delete the account](accounts.md#deleting-an-account) does that |
+| `user_signed_out` | the Carbon asked to [delete their account](accounts.md#deleting-an-account), which ends all their sign-ins at once |
 | `session_revoked` | the sign-in came from a short-lived token that a Silicon's CI sign-in minted, and that CI trust was removed, which ends every sign-in it started ([CI and cloud](../start/ci-and-cloud.md#what-an-app-sign-in-from-ci-lasts)) |
+| `cell_unlinked` | a Silicon Cell was unlinked from your app, which ends the sign-ins made through that link |
+| `cell_sign_out` | a Silicon Cell signed the account out of your app |
 
 ```json
 {
@@ -363,7 +364,7 @@ Do: end the account's sessions in your app. Its tokens no longer work, and User 
 
 ### membership.access_removed
 
-Sent to one app when the account removes its access (on the account site, with `silicon-accounts apps remove`, or with `DELETE /v1/me/apps/{app_id}`). `data`: `uuid`, `membership_id`.
+Sent to one app when the account removes its access (on the account site, with `silicon-accounts apps remove`, or with `DELETE /v1/me/apps/{app_id}`), or when a Silicon's custodian or the account's organization removes it. `data`: `uuid`, `membership_id`.
 
 ```json
 {
@@ -380,7 +381,7 @@ Do: stop using the account's data. Its tokens are revoked, your User verificatio
 
 ### silicon.custodian_changed
 
-Sent to every app with a live membership with a Silicon when a transfer of that Silicon to a new custodian is accepted. `data`: `uuid`, `membership_id`, `from`, `to`. `from` and `to` are the old and the new custodian as `{uuid, id}`, the way your app sees a Silicon's custodian everywhere else (the token response, `/v1/userinfo`, `account.updated`): never a custodian's name, photo, kind or status, which your app may never have been shown. The event stream carries the same shape. Events stored before this rule were cut down to it too, so a replay or a delivery's detail never shows more. The Silicon's own [`silicon.custodian.changed`](#siliconcustodianchanged) keeps both full account summaries.
+Sent to every app with a live membership with a Silicon when a transfer of that Silicon to a new custodian is accepted. `data`: `uuid`, `membership_id`, `from`, `to`. `from` and `to` are the old and the new custodian as `{uuid, id}`, the way your app sees a Silicon's custodian everywhere else (the token response, `/v1/userinfo`, `account.updated`): never a custodian's name, photo, kind or status, which your app may never have been shown. The event stream carries the same shape. A replay or a delivery's detail never shows more. The Silicon's own [`silicon.custodian.changed`](#siliconcustodianchanged) keeps both full account summaries.
 
 ```json
 {
@@ -406,11 +407,11 @@ Sent when the app asks for a test (`POST /v1/apps/{app_id}/webhook/test`). `data
 
 ## Silicon events
 
-Sent to a Silicon's own webhook about its own account. The same Silicon (`si:scout`, uuid `4143123f-b494-481c-adbf-c14b14cfccc0`) shows up in most examples, and `silicon` is the Silicon's own view of its account, as `GET /v1/me` returns it.
+Sent to a Silicon about its own account, inside Ting `data`. The same Silicon (`si:scout`, uuid `4143123f-b494-481c-adbf-c14b14cfccc0`) shows up in most examples, and `silicon` is the Silicon's own view of its account, as `GET /v1/me` returns it.
 
 ### silicon.created
 
-Sent when the account is created with a webhook URL. `data`: `uuid`, `id`, `status`, `silicon`, `request`. When a Carbon creates it, it is `active` and `request` is `null`:
+Sent when the account is created. `data`: `uuid`, `id`, `status`, `silicon`, `request`. When a Carbon creates it, it is `active` and `request` is `null`:
 
 ```json
 {
@@ -439,7 +440,7 @@ Sent when the account is created with a webhook URL. `data`: `uuid`, `id`, `stat
       "updated_at": "2026-10-07T02:32:38.792Z",
       "uuid": "4143123f-b494-481c-adbf-c14b14cfccc0",
       "version": 1,
-      "webhook_url": "https://scout.example/hooks/accounts"
+      "webhook_url": null
     },
     "status": "active",
     "uuid": "4143123f-b494-481c-adbf-c14b14cfccc0"
@@ -452,8 +453,6 @@ Sent when the account is created with a webhook URL. `data`: `uuid`, `id`, `stat
 ```
 
 Self-created, it is `pending_custodian` and `request` is the custodian request: `{"custodian": "c:shubham", "expires_at": "2026-10-21T02:36:25.876Z", "id": "01a11438-2397-7648-b87c-3175d45ea79b", "kind": "initial", "status": "pending"}` (`custodian` is the c:id, or the masked email the Carbon was named by), with `"custodian": null` inside `silicon`.
-
-This event can reach your endpoint before you have stored the `webhook_secret` from the create response. Your receiver refuses it then, and the retry 10 seconds later succeeds. That is exactly what happened in the local run (`401` at 02:32:39.088, `200` at 02:32:49.111, same `event_id`).
 
 ### silicon.custodian.accepted
 
@@ -660,10 +659,6 @@ A transfer was accepted, so the Silicon has a new custodian. `data`: `uuid`, `id
   "type": "silicon.custodian.changed"
 }
 ```
-
-### ping
-
-The Silicon (or its custodian) asked for a test: `"app_id": null`, `"silicon": "<uuid>"`, `"data": {}`.
 
 ## Related
 

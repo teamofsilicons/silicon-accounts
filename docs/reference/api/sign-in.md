@@ -49,8 +49,10 @@ this:
 
 ```text
 choose_method ──email/phone code──▶ verify_code ──┐
-      │  └──Google/Apple (provider round trip)──────┼──▶ signup  (new account, or finishing an imported one)
+      │  ├──Google/Apple (provider round trip)──────┼──▶ signup  (new account, or finishing an imported one)
+      │  └──passkey ────────────────────────────────┤       │
       └──continue as the browser's account ─────────┤       │
+                                                    ├──▶ select_account  (several accounts to choose from)
                                                     ▼       ▼
                          details[0] ──▶ details[1] … ──▶ review (flow.review) ──▶ complete  (redirect_to = code)
                          (Back between pages; Cancel on any page) ─────────────▶ complete  (error=access_denied)
@@ -72,8 +74,8 @@ Rules every flow endpoint follows:
 - **Bound to the browser.** `POST /v1/flows` sets the `sa_flow` cookie, and every other flow
   endpoint needs it (403 `flow_not_bound` without). So someone who learns a flow id can't
   continue it.
-- **Same origin.** Every flow POST needs an `Origin` header equal to the pages address (403
-  `origin_not_allowed`).
+- **From the account site.** Every flow POST needs an `Origin` header equal to the account site's
+  address (403 `origin_not_allowed`).
 - **The account site's own cookies.** A verified code or provider answer for an existing account
   sets the browser session cookie `sa_session`. A new address gets a 48-hour sign-up session in
   `sa_signup`. All cookies are `HttpOnly; SameSite=Lax; Path=/` (and `__Host-` prefixed and
@@ -89,6 +91,7 @@ Every flow endpoint answers with this view of the flow. Here it is on a details 
 {
   "id": "bujeLTroDILuAzYSBod8Lg",
   "step": "details",
+  "accounts": [],
   "expires_at": "2026-10-07T03:32:36.925Z",
   "app": {
     "app_id": "briefcase",
@@ -100,7 +103,7 @@ Every flow endpoint answers with this view of the flow. Here it is on a details 
     "copy": { "title": "Sign in to Briefcase", "subtitle": "Your files, for every Carbon and Silicon.", "terms_url": "…", "privacy_url": "…", "support_email": "…" },
     "first_party": false
   },
-  "methods": ["google", "apple", "email", "phone"],
+  "methods": ["google", "apple", "email", "phone", "passkey"],
   "signed_in_as": {
     "uuid": "4143123f-b494-481c-adbf-c14b14cfccc0", "kind": "carbon", "id": "c:ada", "display_name": "Ada Lovelace",
     "pfp_url": "https://iris.teamofsilicons.com/pfp/carbon?id=4143123f-b494-481c-adbf-c14b14cfccc0", "status": "active"
@@ -117,9 +120,9 @@ Every flow endpoint answers with this view of the flow. Here it is on a details 
     "layout": null,
     "fields": [
       { "field": "email", "mode": "required", "label": "Email address", "value": "a***@example.test",
-        "missing": false, "shared": true, "previously_granted": false },
+        "missing": false, "shared": true, "previously_granted": false, "new": false },
       { "field": "timezone", "mode": "optional", "label": "Timezone", "value": "Asia/Kolkata",
-        "missing": false, "shared": false, "previously_granted": false }
+        "missing": false, "shared": false, "previously_granted": false, "new": false }
     ],
     "challenge": null,
     "review_next": false
@@ -135,13 +138,14 @@ Every flow endpoint answers with this view of the flow. Here it is on a details 
 
 | Field | |
 |---|---|
-| `step` | `choose_method`, `verify_code`, `signup`, `details`, `review`, `complete` or `failed` |
+| `step` | `choose_method`, `select_account`, `verify_code`, `signup`, `details`, `review`, `complete` or `failed` |
+| `accounts` | at `select_account`: the accounts to choose from, each an account summary with `org`, `is_main`, `allowed` and `reason`; else empty |
 | `app` | what the page needs to look like the app: name, logos, `branding`, `copy`; `first_party` is true for the account site itself |
 | `methods` | the enabled methods, in the app's order (managed Google/Apple are hidden when this deployment has no credentials for them) |
 | `signed_in_as` | the browser's signed-in Carbon (offered as "Continue as"), or null |
 | `challenge` | at `verify_code`: `{channel, destination (masked), expires_at, resend_available_at}` |
 | `signup` | at `signup`: the prefilled details `{display_name, id, timezone, dob, pfp_url, email, phone, provider, provider_pfp_url, finishing_import, imported_by, expires_at}`; `imported_by` is `{app_id, name}` of the app whose import created the account when `finishing_import` is true (it can be another app than the one being signed into), else null |
-| `details` | at `details`: the page on screen. `index` and `count` are its position among the pages this sign-in shows (not every page of the flow); `id`, `title`, `subtitle`, `continue_label` and `layout` come from the app's flow step (null keeps the page's own words, and the branding's layout). `fields[]`: `{field, mode (required\|optional), label, value (contact values masked), missing (an email or phone the account doesn't have yet), shared (the checkbox: always true for required; for optional, the Carbon's answer, else whether they shared it with this app before), previously_granted}`. `challenge` is the code sent to add a missing email or phone. `review_next` is true when continuing opens the review page |
+| `details` | at `details`: the page on screen. `index` and `count` are its position among the pages this sign-in shows (not every page of the flow); `id`, `title`, `subtitle`, `continue_label` and `layout` come from the app's flow step (null keeps the page's own words, and the branding's layout). `fields[]`: `{field, mode (required\|optional), label, value (contact values masked), missing (an email or phone the account doesn't have yet), shared (the checkbox: always true for required; for optional, the Carbon's answer in this sign-in, else false), previously_granted, new (asked for since the Carbon last answered this app's pages)}`. `challenge` is the code sent to add a missing email or phone. `review_next` is true when continuing opens the review page |
 | `review` | at `review`: `{fields: [{field, mode, label, value, shared}]}`, everything the app will see: `profile` (name, id and photo) first, then each shared detail in flow order |
 | `redirect_to` | at `complete`/`failed`: where to send the browser (your `redirect_uri` with `code` and `state`, or an error) |
 | `error` | the last failure `{code, message, hint}` (a cancelled provider, an expired sign-up…) until the next action |
@@ -149,7 +153,7 @@ Every flow endpoint answers with this view of the flow. Here it is on a details 
 
 ### `POST /v1/flows`
 
-Public, same origin. The body is the `/authorize` query as JSON (see
+Public, with the account site's `Origin`. The body is the `/authorize` query as JSON (see
 [the parameters](oauth.md#get-authorize)), plus an optional `timezone`: the browser's IANA
 timezone, which we use to prefill sign-up.
 
@@ -160,7 +164,7 @@ timezone, which we use to prefill sign-up.
   email or phone: the Carbon always types it on the hosted pages.
 
 ```sh
-curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/flows" -c jar -b jar -H "Origin: $SILICON_ACCOUNTS_BACKEND_URL" \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/flows" -c jar -b jar -H "Origin: https://accounts.teamofsilicons.com" \
   -H 'Content-Type: application/json' \
   -d '{"app_id":"briefcase","redirect_uri":"http://127.0.0.1:8593/briefcase/callback","state":"st-123","code_challenge":"'"$CHALLENGE"'","code_challenge_method":"S256","scope":"openid email timezone","nonce":"n-456","timezone":"Asia/Kolkata"}'
 ```
@@ -206,6 +210,13 @@ Continues as the browser's signed-in Carbon (`signed_in_as`). No body. Moves to 
 (`prompt=login`), 403 `carbon_only` (a Silicon's session), 403 `email_domain_not_allowed`, 409
 `invalid_step`.
 
+### `POST /v1/flows/{id}/select-account`
+
+At `select_account`, `{"account_uuid": "…"}` picks one of `accounts` and moves to `details` or
+`complete`. Errors: 401 `account_proof_required` and 401 `session_required` (sign in again), 403
+`account_not_linked` (not one of the accounts offered), 403 `account_not_active`, 409
+`invalid_step`.
+
 ### `POST /v1/flows/{id}/switch`
 
 The "Not you?" button. It forgets the chosen account and goes back to `choose_method`, and the
@@ -246,7 +257,8 @@ toward the send limits. 409 `no_code_sent` when nothing was sent yet. `resend_av
 `{"code": "594873"}`. What a right code does depends on the address:
 
 - An active account's verified address: signs the browser in (`Set-Cookie: sa_session=…`) and
-  moves on (`details` or `complete`).
+  moves on (`select_account`, `details` or `complete`). A Carbon who deleted their account less
+  than 10 days ago gets it back this way.
 - An imported account nobody finished: `signup` with `finishing_import: true`, prefilled from
   the import.
 - An unknown address: starts a sign-up (`Set-Cookie: sa_signup=sau_…; Max-Age=172800`) and goes
@@ -283,6 +295,21 @@ Errors:
 - 410 `code_expired` (after 10 minutes, or replaced by a resend); 409 `code_already_used`.
 - 409 `invalid_step`: the flow isn't at `verify_code`, so no code was sent.
 - 403 `signup_not_allowed` (the app takes no new accounts); 403 `email_domain_not_allowed`.
+- 409 `account_unavailable`: the address belongs to an account that can't sign in.
+- 409 `flow_changed`: the flow moved in another tab.
+
+Wrong codes are counted per address, across every flow, the CLI and the account site.
+
+```json
+{
+  "error": {
+    "code": "invalid_code",
+    "message": "That code is wrong; 9 more tries for a***@example.test before a 60 second cooldown.",
+    "hint": "Check the latest code you received and type it again.",
+    "details": { "remaining_attempts": 9 }
+  }
+}
+```
 
 ### `POST /v1/flows/{id}/passkey/options`
 
@@ -299,28 +326,14 @@ active account signs the browser in (`Set-Cookie: sa_session=…`) and moves on 
 (`details` or `complete`); the sign-in is recorded with `method: "passkey"`. A passkey never signs
 anyone up: a Carbon adds one on the account site (`POST /v1/me/passkeys`).
 
-Errors (each leaves the flow at `choose_method` with `error` set):
+Errors (each but the 400 leaves the flow at `choose_method` with `error` set):
 
+- 400 `passkey_invalid`: `credential` isn't a passkey answer.
 - 401 `passkey_unknown`: no account has this passkey (never added, or removed).
 - 401 `passkey_invalid`: the answer doesn't check out (made on another origin, a signature that
   doesn't verify, a signature counter that went backwards).
 - 409 `passkey_challenge_missing`: the answer isn't for this flow's current request (already used).
 - 409 `account_unavailable`; 403 `email_domain_not_allowed`.
-- 409 `account_unavailable`: the address belongs to an account that can't sign in.
-- 409 `flow_changed`: the flow moved in another tab.
-
-Wrong codes are counted per address, across every flow, the CLI and the account site.
-
-```json
-{
-  "error": {
-    "code": "invalid_code",
-    "message": "That code is wrong; 9 more tries for a***@example.test before a 60 second cooldown.",
-    "hint": "Check the latest code you received and type it again.",
-    "details": { "remaining_attempts": 9 }
-  }
-}
-```
 
 ### `POST /v1/flows/{id}/signup`
 
@@ -338,7 +351,7 @@ and a field you leave out keeps its prefill:
 Creates the Carbon (or finishes the imported one, keeping its uuid), signs the browser in
 (`Set-Cookie: sa_session=…; Max-Age=77760000`), clears `sa_signup` and moves on, usually to the
 first `details` page. Errors: 409 `id_taken` (`details.suggestions`), 409 `id_reserved`, 422
-`invalid_id`, 422 `validation_failed`, 403 `signup_not_bound`, 410 `signup_expired`, 409
+`validation_failed`, 403 `signup_not_bound`, 410 `signup_expired`, 409
 `signup_already_completed`, 403 `signup_not_allowed`.
 
 ### `POST /v1/flows/{id}/signup/photo`
@@ -352,16 +365,18 @@ the sign-up's earlier one and becomes `signup.pfp_url`.
 ### The details pages: `POST /v1/flows/{id}/details/…`
 
 Every details endpoint needs the flow cookie, the `Origin` guard and the browser signed in as the
-flow's account (403 `account_changed` when it is now someone else). Each one answers
+flow's account (401 `session_required` when signed out, 409 `account_changed` when it is now
+someone else). Each one answers
 `{"flow": FlowView}`. A page stays on screen until the Carbon continues.
 
 **`POST /v1/flows/{id}/details/add`** `{"email": "…"}` or `{"phone": "…", "country"?: "IN"}`:
 sends a 6-digit code to add an email or phone that is `missing` on the page on screen (required,
 or optional). `details.challenge` then holds the masked destination. If the account already has
 it (added in another tab), nothing is sent and the page shows it. Errors: 422
-`validation_failed` (neither or both, or an invalid value), 409 `detail_not_on_page`, 403
+`validation_failed` (neither or both), 422 `invalid_email` / `invalid_phone`, 409 `detail_not_on_page`, 403
 `email_domain_not_allowed`, 409 `email_in_use` / `phone_in_use`, 422 `email_limit_reached` /
-`phone_limit_reached`, 429 `rate_limited`.
+`phone_limit_reached`, 429 `rate_limited` (20 adds per account and 30 per IP per 10 minutes, and
+the limits on codes).
 
 **`POST /v1/flows/{id}/details/verify`** `{"code": "594873"}`: adds the address, verified, to the
 account (as its primary when it has none). The flow stays on the page, which now shows it, and an
@@ -506,6 +521,14 @@ To remove a link, use [`DELETE /v1/me/identities/{provider}/{subject}`](accounts
 401 `unauthenticated` without a cookie, and 401 `session_expired` when it was signed out, revoked
 or expired.
 
+### `GET /v1/session/accounts` and `POST /v1/session/accounts/switch`
+
+The account site's account picker. **account (cookie)**; a Bearer token gets 403
+`browser_session_required`. The GET answers `{"accounts": […]}`: the signed-in account, the
+accounts linked to it and the others signed in in this browser. The POST takes
+`{"account_uuid": "…"}` (one of those), needs the account site's `Origin`, and answers **204**
+with the cookies of the chosen account.
+
 ### `POST /v1/session/signout`
 
 Revokes the browser session. **204**, clearing `sa_session`, `sa_signed_in` and `sa_signup`
@@ -537,6 +560,8 @@ What the Carbon is about to approve:
 {
   "user_code": "MVHB-KQAW",
   "client_label": "silicon-accounts CLI on build box",
+  "device_os": "Linux",
+  "device_timezone": "Asia/Kolkata",
   "created_at": "2026-10-07T02:36:05.176Z",
   "expires_at": "2026-10-07T02:46:05.176Z",
   "status": "pending",
@@ -546,6 +571,9 @@ What the Carbon is about to approve:
   "app": null
 }
 ```
+
+`status` is `pending`, `approved`, `denied`, `consumed` or `expired`. `device_os` and
+`device_timezone` are what the tool sent, or null.
 
 For an app's tool, `first_party` is false, `scopes` is what the app will see, and `app` carries
 what the approval page shows: `app_id`, `name`, `description`, `logo_url`, `logo_dark_url`,
@@ -569,11 +597,12 @@ tokens, and you become a member of the app.
 ### `POST /v1/cli/login/start`
 
 Public. Send `{"email": "…"}` or `{"phone": "…", "country": "IN"}`, and we send a 6-digit code
-(it lives 10 minutes) to a verified address of an **existing, active** Carbon. **200**
+(it lives 10 minutes) to a verified address of an **existing, active** Carbon (or one
+who deleted their account less than 10 days ago: a right code gets it back). **200**
 `{"challenge_id", "destination" (masked), "expires_at"}`. Unknown fields are ignored.
 
 Errors: 404 `account_not_found` (no active Carbon signs in with it, so sign up on the account
-site first; the answer reveals nothing else), 400 `invalid_request` (neither email nor phone),
+site first; the answer reveals nothing else), 400 `invalid_request` (neither email nor phone, or both),
 422 `invalid_email` / `invalid_phone`, 429 `rate_limited` (60 starts per IP per 10 minutes; 10
 codes per address per 10 minutes).
 
@@ -582,7 +611,8 @@ codes per address per 10 minutes).
 `{"challenge_id", "code", "client_label"?}` → **200** [token response](oauth.md#the-token-response)
 (`aud: "silicon-accounts"`, origin `cli_code` in the sessions list, labelled with `client_label`).
 Errors: 422 `invalid_code` (`details.remaining_attempts`), 423 `verification_locked`
-(`Retry-After`), 410 `code_expired`, 409 `code_already_used`, 404 `challenge_not_found`.
+(`Retry-After`), 410 `code_expired`, 409 `code_already_used`, 404 `challenge_not_found`, 404
+`account_not_found` (the account can't sign in any more).
 
 ```json
 {

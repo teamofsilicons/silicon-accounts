@@ -54,7 +54,9 @@ sign in once per job and reuse the session, not sign in once per command.
 | Silicon self-creations (`POST /v1/silicons`) | 10 successful per hour, and 60 attempts of any outcome per hour | IP |
 | Self-created Silicons waiting for one custodian | 20 pending | c:id or email |
 | Transfer requests | 30 per hour | custodian |
-| Silicon webhook test pings | 10 per hour | Silicon |
+| Changing a waiting request's Ting session (`PUT /v1/silicons/requests/{id}/ting-session`) | 60 per hour | request |
+| Passkeys: adding one started | 30 per hour | account |
+| Interface registrations started (`POST /v1/interface-accounts/{interface_id}/registrations`) | 100 per 10 minutes | Interface |
 | Id availability checks (`GET /v1/ids/available`) | 120 per minute | IP |
 | Analytics (`GET /v1/internal/analytics`) | 30 per minute | app |
 | Account lookups (`/v1/accounts/{uuid}`, `/by-id/{id}` and `/{uuid}/silicons` together) | 600 per minute | app or account |
@@ -91,6 +93,11 @@ sign in once per job and reuse the session, not sign in once per command.
 | Proof token (`sap_…`) | 60 to 1800 seconds, default 1800 |
 | Proof (its refresh token, `sapr_…`) | 900 days; a User verification proof ends with its sign-in |
 | Idempotency results | 24 hours; 10 minutes for responses carrying a new secret; an unfinished request holds its key for at most 120 seconds |
+| Refresh and exchange results kept for a retry with the same key | 24 hours for a refresh; up to 7 days for a code or short-lived token |
+| Adding a passkey | needs a sign-in from the last 30 minutes; open for 5 minutes |
+| Interface sign-in | the flow 10 minutes, its code 2 minutes, the session 900 days |
+| Link request, work invitation | 14 days |
+| Archived account | kept 10 days, then deleted |
 | Webhook deliveries | retried for 72 hours after the event (or after a replay) |
 | Discovery document and JWKS | cacheable for 5 minutes |
 | App credentials | checked on every request; a replaced secret stops working at once |
@@ -99,10 +106,12 @@ sign in once per job and reuse the session, not sign in once per command.
 
 | What | Limit |
 |---|---|
-| Handle (after `c:` / `si:`) | 3 to 30 characters of `a-z 0-9 - _`, case-insensitive (**contract**); reserved words: `admin`, `administrator`, `root`, `system`, `support`, `help`, `security`, `silicon-accounts`, `account`, `silicon`, `silicons`, `carbon`, `carbons`, `api`, `www`, `mail`, `null`, `undefined`, `me`, `owner`, `staff` |
+| Handle (after `c:` / `si:`) | 3 to 30 characters of `a-z 0-9 - _`, case-insensitive (**contract**); reserved words: `admin`, `administrator`, `root`, `system`, `support`, `help`, `security`, `silicon-accounts`, `accounts`, `account`, `silicon`, `silicons`, `carbon`, `carbons`, `api`, `www`, `mail`, `null`, `undefined`, `me`, `owner`, `staff` |
 | uuid | Random UUIDv4: 128 bits (16 bytes), serialized as 36 lowercase hexadecimal characters with hyphens; never reused |
 | App id | 3 to 30 characters of `a-z 0-9 - _`, as Silicon Apps creates them (`my_app`, `2fa-tool`); older ids of 2 to 40 characters of `a-z 0-9 -` starting with a letter (`dm`) keep working |
 | Emails per Carbon / phones per Carbon | 10 / 10 (**contract**) |
+| Passkeys per Carbon | 20; a name has at most 64 characters |
+| Apps a custodian can allow a Silicon | 100 |
 | Display name | 1 to 100 characters, no control characters |
 | Date of birth | in the past, not before 1900-01-01; a Silicon's is its creation date |
 | STK | generated: `stk-` + 12 hex characters; chosen: `stk-` + 8 to 32 hex characters (**contract**) |
@@ -112,7 +121,7 @@ sign in once per job and reuse the session, not sign in once per command.
 | Request body | 64 KB; photos 2 MB; `PATCH …/signin-config` 512 KB; imports 50 MB; Silicon Apps sync 5 MB |
 | Time budget per request | 30 seconds; photo uploads and sync 60 seconds; imports 5 minutes (then 503 `request_timeout`) |
 | Page size | 1 to 200, default 50 |
-| `Idempotency-Key` | 1 to 200 visible ASCII characters, optional (Silicon Apps requires 8 to 200 on every change) |
+| `Idempotency-Key` | 1 to 200 visible ASCII characters; optional, except on Interface registrations and profile changes and `POST /v1/interface-auth/token` (Silicon Apps requires 8 to 200 on every change) |
 | `X-Request-Id` kept from the client | 1 to 128 characters of `A-Z a-z 0-9 - _ . :` |
 | Redirect URIs / allowed origins / allowed email domains per app | 50 / 50 / 100 |
 | Branding | `logo_height` 16 to 96 px, `radius` 0 to 40 px, inline logos 128 KB each, text contrast at least 4.5:1, `copy.title` 80 and `copy.subtitle` 200 characters |
@@ -181,7 +190,7 @@ sign in once per job and reuse the session, not sign in once per command.
 
 Every 10 minutes a sweep deletes, in batches:
 
-- sign-in flows, 1 day after they expired;
+- sign-in flows, Interface sign-in flows included, 1 day after they expired;
 - authorization codes, short-lived tokens and device codes, 7 days after they expired;
 - verification codes, 1 day after they expired;
 - expired idempotency results;
