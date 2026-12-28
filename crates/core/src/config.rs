@@ -729,7 +729,8 @@ impl Settings {
             worker_enabled: true,
             webhook_allow_private: !prod,
             federation_allow_loopback: false,
-            log_filter: "info,accounts=debug".into(),
+            // Debug lines name accounts and the apps that looked them up: never in production.
+            log_filter: if prod { "info" } else { "info,accounts=debug" }.into(),
             otp_ttl_seconds: CONTRACT_OTP_TTL_SECONDS,
             otp_lock_seconds: CONTRACT_OTP_LOCK_SECONDS,
             access_token_ttl_seconds: CONTRACT_ACCESS_TOKEN_TTL_SECONDS,
@@ -1146,7 +1147,7 @@ impl Settings {
         s.worker_enabled = r.bool("ACCOUNTS_WORKER_ENABLED", true);
         s.webhook_allow_private = r.bool("ACCOUNTS_WEBHOOK_ALLOW_PRIVATE", !prod);
         s.federation_allow_loopback = r.bool("ACCOUNTS_FEDERATION_ALLOW_LOOPBACK", false);
-        s.log_filter = r.string("ACCOUNTS_LOG_FILTER", "info,accounts=debug");
+        s.log_filter = r.string("ACCOUNTS_LOG_FILTER", &s.log_filter);
         s.otp_ttl_seconds = r.int(
             "ACCOUNTS_OTP_TTL_SECONDS",
             CONTRACT_OTP_TTL_SECONDS,
@@ -1551,6 +1552,8 @@ mod tests {
             ("ACCOUNTS_POSTMARK_SERVER_TOKEN", "pm-token"),
         ]))
         .expect("valid production settings");
+        // Debug lines name accounts and the apps that looked them up.
+        assert_eq!(s.log_filter, "info");
         assert_eq!(s.developer_url, "https://developers.teamofsilicons.com");
         assert_eq!(s.issuer(), "https://accounts.teamofsilicons.com");
         assert_eq!(
