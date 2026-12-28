@@ -200,15 +200,15 @@ export async function startStubAccounts(options: StubOptions): Promise<StubAccou
   // ----------------------------------------------------------- discovery
 
   router.get('/readyz', (ctx) => ctx.sendJson(200, { database: 'ok' }));
-  router.get('/meta', (ctx) =>
+  router.get('/v1/meta', (ctx) =>
     ctx.sendJson(200, { name: 'Silicon Accounts', version: 'stub', environment: 'test', public_url: url, silicon_apps_url: 'https://apps.teamofsilicons.com', providers: { google: !!options.oidc, apple: !!options.oidc }, delivery: 'providers' }),
   );
-  router.get('/.well-known/openid-configuration', (ctx) => ctx.sendJson(200, { issuer: url, jwks_uri: `${url}/.well-known/jwks.json`, token_endpoint: `${url}/oauth/token`, authorization_endpoint: `${url}/authorize` }));
+  router.get('/.well-known/openid-configuration', (ctx) => ctx.sendJson(200, { issuer: url, jwks_uri: `${url}/.well-known/jwks.json`, token_endpoint: `${url}/v1/oauth/token`, authorization_endpoint: `${url}/authorize` }));
   router.get('/.well-known/jwks.json', (ctx) => ctx.sendJson(200, { keys: [jwk] }));
 
   // --------------------------------------------------------------- tokens
 
-  router.post('/oauth/token', async (ctx) => {
+  router.post('/v1/oauth/token', async (ctx) => {
     const form = await ctx.form();
     const grant = form.get('grant_type') ?? '';
     tokenRequests.push({ grant_type: grant, client_id: parseBasicAuth(ctx.header('authorization'))?.user ?? form.get('client_id'), form: Object.fromEntries(form) });
@@ -247,7 +247,7 @@ export async function startStubAccounts(options: StubOptions): Promise<StubAccou
     ctx.sendJson(400, { error: 'unsupported_grant_type', error_description: `grant_type ${grant} is not supported.` });
   });
 
-  router.post('/oauth/revoke', async (ctx) => {
+  router.post('/v1/oauth/revoke', async (ctx) => {
     const form = await ctx.form();
     appAuth(ctx, form);
     const token = form.get('token') ?? '';
@@ -257,7 +257,7 @@ export async function startStubAccounts(options: StubOptions): Promise<StubAccou
     ctx.sendJson(200, {});
   });
 
-  router.get('/userinfo', async (ctx) => {
+  router.get('/v1/userinfo', async (ctx) => {
     const token = /^Bearer (.+)$/.exec(ctx.header('authorization') ?? '')?.[1] ?? '';
     const claims = await verifyAccess(token);
     const account = accounts.find((a) => a.uuid === claims?.sub);
@@ -267,7 +267,7 @@ export async function startStubAccounts(options: StubOptions): Promise<StubAccou
 
   // --------------------------------------------------------------- proofs
 
-  router.post('/proofs/user-verification', async (ctx) => {
+  router.post('/v1/proofs/user-verification', async (ctx) => {
     const app = appAuth(ctx);
     const body = await jsonObject(ctx);
     const claims = await verifyAccess(String(body.subject_token ?? ''));
@@ -293,7 +293,7 @@ export async function startStubAccounts(options: StubOptions): Promise<StubAccou
     });
   });
 
-  router.post('/proofs/app-verification', async (ctx) => {
+  router.post('/v1/proofs/app-verification', async (ctx) => {
     const app = appAuth(ctx);
     const body = await jsonObject(ctx);
     if (body.audiences !== undefined) throw apiError(422, 'app_verification_single_app', 'An app verification proof is for exactly one app; ask for one proof per app.');
@@ -306,7 +306,7 @@ export async function startStubAccounts(options: StubOptions): Promise<StubAccou
     ctx.sendJson(201, { proof_id: proofId, kind: 'app_verification', proof_token: token, expires_at: new Date(Date.now() + ttl * 1000).toISOString(), proof_refresh_token: `sapr_${random(32)}`, issuing_app: app.app_id, receiving_app: receiving, scopes: body.scopes ?? [] });
   });
 
-  router.post('/proofs/verify', async (ctx) => {
+  router.post('/v1/proofs/verify', async (ctx) => {
     const app = appAuth(ctx);
     const body = await jsonObject(ctx);
     const proof = proofs.get(String(body.proof_token ?? ''));
@@ -325,7 +325,7 @@ export async function startStubAccounts(options: StubOptions): Promise<StubAccou
     });
   });
 
-  router.put('/apps/:app/webhook', async (ctx) => {
+  router.put('/v1/apps/:app/webhook', async (ctx) => {
     const app = appAuth(ctx);
     if (app.app_id !== ctx.params.app) throw apiError(403, 'app_mismatch', 'Wrong app.');
     const body = await jsonObject(ctx);
@@ -389,7 +389,7 @@ export async function startStubAccounts(options: StubOptions): Promise<StubAccou
     flow.step = 'complete';
   }
 
-  router.post('/flows', async (ctx) => {
+  router.post('/v1/flows', async (ctx) => {
     const body = await jsonObject(ctx);
     const appId = String(body.app_id ?? '');
     const redirectUri = String(body.redirect_uri ?? '');
@@ -430,7 +430,7 @@ export async function startStubAccounts(options: StubOptions): Promise<StubAccou
     ctx.sendJson(201, view(flow));
   });
 
-  router.get('/flows/:id', (ctx) => ctx.sendJson(200, view(boundFlow(ctx))));
+  router.get('/v1/flows/:id', (ctx) => ctx.sendJson(200, view(boundFlow(ctx))));
 
   async function sendCode(flow: FlowRecord, channel: 'email' | 'phone', destination: string): Promise<void> {
     const code = String(100_000 + (randomBytes(3).readUIntBE(0, 3) % 900_000));
@@ -455,21 +455,21 @@ export async function startStubAccounts(options: StubOptions): Promise<StubAccou
     }
   }
 
-  router.post('/flows/:id/email', async (ctx) => {
+  router.post('/v1/flows/:id/email', async (ctx) => {
     const flow = boundFlow(ctx);
     const body = await jsonObject(ctx);
     await sendCode(flow, 'email', String(body.email ?? '').toLowerCase());
     ctx.sendJson(200, view(flow));
   });
 
-  router.post('/flows/:id/phone', async (ctx) => {
+  router.post('/v1/flows/:id/phone', async (ctx) => {
     const flow = boundFlow(ctx);
     const body = await jsonObject(ctx);
     await sendCode(flow, 'phone', String(body.phone ?? ''));
     ctx.sendJson(200, view(flow));
   });
 
-  router.post('/flows/:id/verify', async (ctx) => {
+  router.post('/v1/flows/:id/verify', async (ctx) => {
     const flow = boundFlow(ctx);
     const body = await jsonObject(ctx);
     if (!flow.challenge || body.code !== flow.challenge.code) throw apiError(422, 'invalid_code', 'That code is not right.', undefined, { remaining_attempts: 9 });
@@ -484,7 +484,7 @@ export async function startStubAccounts(options: StubOptions): Promise<StubAccou
     ctx.sendJson(200, view(flow));
   });
 
-  router.post('/flows/:id/signup', async (ctx) => {
+  router.post('/v1/flows/:id/signup', async (ctx) => {
     const flow = boundFlow(ctx);
     const body = await jsonObject(ctx);
     if (!flow.signup) throw apiError(409, 'no_signup', 'Nothing to sign up.');
@@ -494,14 +494,14 @@ export async function startStubAccounts(options: StubOptions): Promise<StubAccou
     ctx.sendJson(200, view(flow));
   });
 
-  router.post('/flows/:id/details/continue', (ctx) => {
+  router.post('/v1/flows/:id/details/continue', (ctx) => {
     const flow = boundFlow(ctx);
     if (flow.step !== 'details') throw apiError(409, 'invalid_step', `Flow is at ${flow.step}.`);
     complete(flow);
     ctx.sendJson(200, view(flow));
   });
 
-  router.post('/flows/:id/review', async (ctx) => {
+  router.post('/v1/flows/:id/review', async (ctx) => {
     const flow = boundFlow(ctx);
     const body = await jsonObject(ctx);
     if (body.approve === false) {
@@ -514,7 +514,7 @@ export async function startStubAccounts(options: StubOptions): Promise<StubAccou
     ctx.sendJson(200, view(flow));
   });
 
-  router.get('/me', (ctx) => {
+  router.get('/v1/me', (ctx) => {
     const sid = ctx.cookies().sa_session;
     const account = sid ? sessions.get(sid) : undefined;
     if (!account) throw apiError(401, 'unauthenticated', 'Sign in first.');
@@ -523,7 +523,7 @@ export async function startStubAccounts(options: StubOptions): Promise<StubAccou
 
   // ------------------------------------------------- Google / Apple via mock-oidc
 
-  router.post('/flows/:id/oauth/:provider', (ctx) => {
+  router.post('/v1/flows/:id/oauth/:provider', (ctx) => {
     const flow = boundFlow(ctx);
     const oidc = options.oidc;
     if (!oidc) throw apiError(503, 'provider_not_configured', 'No providers.');

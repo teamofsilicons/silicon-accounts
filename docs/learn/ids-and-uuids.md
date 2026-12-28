@@ -52,7 +52,7 @@ photo         https://iris.teamofsilicons.com/pfp/silicon?id=550e8400-e29b-41d4-
 custodian     c:shubham
 ```
 
-Over HTTP it's `GET /accounts/{uuid}` or `GET /accounts/by-id/{id}`, with an app's Basic credentials or an account's bearer token. A deleted account answers `404 account_deleted` and an unknown uuid answers `404 account_not_found`.
+Over HTTP it's `GET /v1/accounts/{uuid}` or `GET /v1/accounts/by-id/{id}`, with an app's Basic credentials or an account's bearer token. A deleted account answers `404 account_deleted` and an unknown uuid answers `404 account_not_found`.
 
 ## The c:id and si:id
 
@@ -63,7 +63,7 @@ These handles are reserved and nobody can ever take them: `admin`, `administrato
 Check an id before you take it. The check is public (120 per minute per network):
 
 ```sh
-curl -s 'https://backend.accounts.teamofsilicons.com/ids/available?id=si:scout'
+curl -s 'https://backend.accounts.teamofsilicons.com/v1/ids/available?id=si:scout'
 ```
 
 ```json
@@ -80,10 +80,10 @@ curl -s 'https://backend.accounts.teamofsilicons.com/ids/available?id=si:scout'
 
 ## Changing an id
 
-An account changes its own id (`silicon-accounts id change si:scout_v2`, or `POST /me/id`). A custodian can change their Silicon's id (`silicon-accounts silicon id si:scout si:scout_v2`, or `POST /me/silicons/{uuid}/id`). The change takes effect at once:
+An account changes its own id (`silicon-accounts id change si:scout_v2`, or `POST /v1/me/id`). A custodian can change their Silicon's id (`silicon-accounts silicon id si:scout si:scout_v2`, or `POST /v1/me/silicons/{uuid}/id`). The change takes effect at once:
 
 - the uuid stays the same;
-- the old id stops resolving (`GET /accounts/by-id/si:scout` answers `404 account_not_found`, and the hint says the id was recently someone's and to look accounts up by uuid);
+- the old id stops resolving (`GET /v1/accounts/by-id/si:scout` answers `404 account_not_found`, and the hint says the id was recently someone's and to look accounts up by uuid);
 - every app the account signed into gets `account.id_changed`:
 
 ```json
@@ -166,7 +166,7 @@ Your app can key its records on either the uuid or the membership id. The member
 - **Store** the uuid (or the membership id) as the key of every record about an account.
 - **Show** the current c:id or si:id, and the display name.
 - **Update** the id you show when `account.id_changed` arrives; never treat it as a key.
-- **Look up** by uuid when you need the current id: `GET /accounts/{uuid}` always answers with it (or `account_deleted`).
+- **Look up** by uuid when you need the current id: `GET /v1/accounts/{uuid}` always answers with it (or `account_deleted`).
 
 An app that keys on the id will one day attach one account's data to another: ids change, and an id someone gives up becomes someone else's 10 days later.
 

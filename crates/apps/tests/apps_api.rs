@@ -13,7 +13,7 @@ async fn public_config_is_cors_open_and_lists_available_methods() {
     let ctx = TestContext::new().await;
     let a = owned_app(&ctx, "pub").await;
 
-    let r = call(&ctx, Req::get(&format!("/apps/{}/public", a.app_id))).await;
+    let r = call(&ctx, Req::get(&format!("/v1/apps/{}/public", a.app_id))).await;
     assert_eq!(r.status, 200, "{}", r.json);
     assert_eq!(r.headers["access-control-allow-origin"], "*");
     assert_eq!(r.json["app_id"], a.app_id.as_str());
@@ -34,7 +34,7 @@ async fn public_config_is_cors_open_and_lists_available_methods() {
     // Managed Google without managed credentials is hidden (the button could only fail).
     let r = call(
         &ctx,
-        Req::patch(&format!("/apps/{}/signin-config", a.app_id))
+        Req::patch(&format!("/v1/apps/{}/signin-config", a.app_id))
             .basic(&a.app_id, &a.secret)
             .json(json!({"methods": {"google": true, "phone": true}, "method_order": ["phone", "google", "email"],
                          "branding": {"radius": 28}, "copy": {"title": "Sign in to Pub"},
@@ -42,7 +42,7 @@ async fn public_config_is_cors_open_and_lists_available_methods() {
     )
     .await;
     assert_eq!(r.status, 200, "{}", r.json);
-    let r = call(&ctx, Req::get(&format!("/apps/{}/public", a.app_id))).await;
+    let r = call(&ctx, Req::get(&format!("/v1/apps/{}/public", a.app_id))).await;
     assert_eq!(r.json["methods"], json!(["phone", "email", "passkey"]));
     assert_eq!(r.json["branding"]["radius"], 28);
     assert_eq!(r.json["copy"]["title"], "Sign in to Pub");
@@ -52,7 +52,7 @@ async fn public_config_is_cors_open_and_lists_available_methods() {
         json!(["https://pub.example.com", "http://localhost:3000"])
     );
 
-    let r = call(&ctx, Req::get("/apps/nope-nope/public")).await;
+    let r = call(&ctx, Req::get("/v1/apps/nope-nope/public")).await;
     assert_eq!(r.status, 404);
     assert_eq!(r.error_code(), Some("unknown_app"));
     assert_eq!(
@@ -65,7 +65,7 @@ async fn public_config_is_cors_open_and_lists_available_methods() {
         a.app_id
     ))
     .await;
-    let r = call(&ctx, Req::get(&format!("/apps/{}/public", a.app_id))).await;
+    let r = call(&ctx, Req::get(&format!("/v1/apps/{}/public", a.app_id))).await;
     assert_eq!(r.status, 403);
     assert_eq!(r.error_code(), Some("app_disabled"));
 }
@@ -105,7 +105,7 @@ async fn owned_apps_lists_the_carbons_apps_with_user_counts() {
 
     let r = call(
         &ctx,
-        Req::get("/me/owned-apps").session(&ctx.state.settings, &a.cookie),
+        Req::get("/v1/me/owned-apps").session(&ctx.state.settings, &a.cookie),
     )
     .await;
     assert_eq!(r.status, 200, "{}", r.json);
@@ -129,7 +129,7 @@ async fn owned_apps_lists_the_carbons_apps_with_user_counts() {
 
     // Bearer tokens work too, and pages follow the cursor.
     let token = ctx.first_party_tokens(&a.owner).await.access_token;
-    let r = call(&ctx, Req::get("/me/owned-apps?limit=1").bearer(&token)).await;
+    let r = call(&ctx, Req::get("/v1/me/owned-apps?limit=1").bearer(&token)).await;
     assert_eq!(r.json["items"].as_array().map(Vec::len), Some(1));
     let cursor = r.json["next_cursor"]
         .as_str()
@@ -137,7 +137,7 @@ async fn owned_apps_lists_the_carbons_apps_with_user_counts() {
         .to_string();
     let r2 = call(
         &ctx,
-        Req::get(&format!("/me/owned-apps?limit=1&cursor={cursor}")).bearer(&token),
+        Req::get(&format!("/v1/me/owned-apps?limit=1&cursor={cursor}")).bearer(&token),
     )
     .await;
     assert_eq!(r2.json["items"].as_array().map(Vec::len), Some(1));
@@ -147,14 +147,14 @@ async fn owned_apps_lists_the_carbons_apps_with_user_counts() {
     // Silicons can own apps too; an account with none sees an empty list.
     let (silicon, _) = ctx.silicon(&a.owner.uuid).await;
     let token = ctx.first_party_tokens(&silicon).await.access_token;
-    let r = call(&ctx, Req::get("/me/owned-apps").bearer(&token)).await;
+    let r = call(&ctx, Req::get("/v1/me/owned-apps").bearer(&token)).await;
     assert_eq!(r.status, 200);
     assert_eq!(r.json["items"], json!([]));
-    let r = call(&ctx, Req::get("/me/owned-apps")).await;
+    let r = call(&ctx, Req::get("/v1/me/owned-apps")).await;
     assert_eq!(r.status, 401);
     let r = call(
         &ctx,
-        Req::get("/me/owned-apps?cursor=garbage")
+        Req::get("/v1/me/owned-apps?cursor=garbage")
             .bearer(&ctx.first_party_tokens(&a.owner).await.access_token),
     )
     .await;
@@ -166,7 +166,7 @@ async fn details_require_the_app_or_its_owner_and_mask_secrets() {
     let ctx = TestContext::new().await;
     let a = owned_app(&ctx, "det").await;
     let other = owned_app(&ctx, "det-other").await;
-    let path = format!("/apps/{}", a.app_id);
+    let path = format!("/v1/apps/{}", a.app_id);
 
     let r = call(&ctx, Req::get(&path).basic(&a.app_id, &a.secret)).await;
     assert_eq!(r.status, 200, "{}", r.json);
@@ -222,7 +222,7 @@ async fn details_require_the_app_or_its_owner_and_mask_secrets() {
     assert_eq!(r.status, 401);
     let r = call(
         &ctx,
-        Req::get("/apps/missing-app").session(&ctx.state.settings, &a.cookie),
+        Req::get("/v1/apps/missing-app").session(&ctx.state.settings, &a.cookie),
     )
     .await;
     assert_eq!(r.status, 404);

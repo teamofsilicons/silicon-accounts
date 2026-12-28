@@ -1,16 +1,16 @@
 //! Uploaded profile photos (`photos`): storing uploads, which upload an account may show, and
 //! deleting the uploads nobody shows any more.
 //!
-//! A photo URL on this service is `{BACKEND_URL}/photos/{photo_id}`, written exactly as
-//! `POST /me/photo` returns it (`pfp::photo_ref`; `normalize::validate_pfp_url` refuses other
+//! A photo URL on this service is `{BACKEND_URL}/v1/photos/{photo_id}`, written exactly as
+//! `POST /v1/me/photo` returns it (`pfp::photo_ref`; `normalize::validate_pfp_url` refuses other
 //! spellings). The database keeps it with the account site's address (see `pfp`). An account may
 //! show:
 //! - a photo it uploaded itself;
 //! - for a Silicon, a photo its custodian uploaded (set through the custodian's routes), or one
-//!   the custodian uploaded for it (`POST /me/silicons/{uuid}/photo`, owned by the Silicon).
+//!   the custodian uploaded for it (`POST /v1/me/silicons/{uuid}/photo`, owned by the Silicon).
 //!
 //! **Sign-up uploads.** The sign-up page can upload the chosen photo before the account exists
-//! (`POST /flows/{id}/signup/photo`): the photo then belongs to the sign-up session
+//! (`POST /v1/flows/{id}/signup/photo`): the photo then belongs to the sign-up session
 //! (`signup_session_id`, never both owners at once). A session keeps one upload (a new one
 //! replaces it); finishing the sign-up moves it to the new account ([`attach_signup_photo`]),
 //! and the uploads of sign-ups that expired or were used are swept ([`sweep_signup_photos`]).
@@ -229,12 +229,12 @@ pub async fn check_usable(
                     return Ok(());
                 }
                 format!(
-                    "{} was just replaced or removed by its uploader; upload a photo with POST /me/photo",
+                    "{} was just replaced or removed by its uploader; upload a photo with POST /v1/me/photo",
                     url.trim()
                 )
             }
             _ => format!(
-                "{} is not a photo {who} uploaded (it doesn't exist, was replaced, or belongs to another account); upload one with POST /me/photo",
+                "{} is not a photo {who} uploaded (it doesn't exist, was replaced, or belongs to another account); upload one with POST /v1/me/photo",
                 url.trim()
             ),
         },

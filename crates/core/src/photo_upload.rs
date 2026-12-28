@@ -1,6 +1,6 @@
 //! Reading a photo upload: the raw image body every photo endpoint takes
-//! (`POST /me/photo`, a custodian's `POST /me/silicons/{uuid}/photo` and the sign-up
-//! page's `POST /flows/{id}/signup/photo`).
+//! (`POST /v1/me/photo`, a custodian's `POST /v1/me/silicons/{uuid}/photo` and the sign-up
+//! page's `POST /v1/flows/{id}/signup/photo`).
 //!
 //! The rules are the same everywhere: the body is the image's raw bytes (no form, no base64)
 //! with `Content-Type` image/png, image/jpeg, image/webp or image/gif; at most
@@ -23,7 +23,7 @@ use crate::repo::rate_limit::{self, Limit};
 /// Largest accepted photo body: 2 MB.
 pub const MAX_PHOTO_BYTES: usize = 2 * 1024 * 1024;
 
-/// Photo uploads one account may make per hour: its own (`POST /me/photo`) plus those it
+/// Photo uploads one account may make per hour: its own (`POST /v1/me/photo`) plus those it
 /// makes for its Silicons as their custodian.
 pub const UPLOADS_PER_HOUR: Limit = Limit::new(20, 3600);
 
@@ -83,7 +83,7 @@ impl UploadedPhoto {
     }
 }
 
-/// Reads and checks the upload of `route` (named in the hints, e.g. `/me/photo`).
+/// Reads and checks the upload of `route` (named in the hints, e.g. `/v1/me/photo`).
 ///
 /// Errors: 415 `unsupported_media_type`, 413 `photo_too_large`, 422 `empty_photo`,
 /// `invalid_image`, `photo_type_mismatch` or `photo_dimensions_too_large`, 400 `invalid_body`.
@@ -263,7 +263,7 @@ mod tests {
         let up = read(
             &headers("image/png"),
             Body::from(png.clone()),
-            "/me/photo",
+            "/v1/me/photo",
         )
         .await
         .expect("png");
@@ -272,28 +272,28 @@ mod tests {
         let id = Uuid::now_v7();
         assert_eq!(up.view(id)["id"], id.to_string());
 
-        let e = read(&HeaderMap::new(), Body::from(png.clone()), "/x")
+        let e = read(&HeaderMap::new(), Body::from(png.clone()), "/v1/x")
             .await
             .expect_err("no type");
         assert_eq!(e.code, "unsupported_media_type");
-        assert!(e.hint.as_deref().is_some_and(|h| h.contains("/x")));
-        let e = read(&headers("image/jpeg"), Body::from(png), "/x")
+        assert!(e.hint.as_deref().is_some_and(|h| h.contains("/v1/x")));
+        let e = read(&headers("image/jpeg"), Body::from(png), "/v1/x")
             .await
             .expect_err("mismatch");
         assert_eq!(e.code, "photo_type_mismatch");
-        let e = read(&headers("image/png"), Body::from(Vec::new()), "/x")
+        let e = read(&headers("image/png"), Body::from(Vec::new()), "/v1/x")
             .await
             .expect_err("empty");
         assert_eq!(e.code, "empty_photo");
         let e = read(
             &headers("image/png"),
             Body::from(vec![0u8; MAX_PHOTO_BYTES + 1]),
-            "/x",
+            "/v1/x",
         )
         .await
         .expect_err("too large");
         assert_eq!(e.code, "photo_too_large");
-        let e = read(&headers("image/png"), Body::from("<svg></svg>"), "/x")
+        let e = read(&headers("image/png"), Body::from("<svg></svg>"), "/v1/x")
             .await
             .expect_err("svg");
         assert!(e.message.contains("SVG"), "{}", e.message);

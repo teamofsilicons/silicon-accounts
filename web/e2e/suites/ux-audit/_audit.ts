@@ -708,7 +708,7 @@ export async function signedInCarbon(ctx: Ctx, who: string, options: ContextOpti
   await page.keyboard.type(code, { delay: 25 });
   await page.getByRole("button", { name: /^Create account$/i }).click({ timeout: 30_000 });
   await page.waitForURL(`${env.site}/`, { timeout: 30_000 });
-  const me = (await (await page.request.get(`${env.site}/api/me`)).json()) as { id?: string; uuid?: string };
+  const me = (await (await page.request.get(`${env.site}/api/v1/me`)).json()) as { id?: string; uuid?: string };
   return { context, page, email, id: me.id ?? "", uuid: me.uuid ?? "" };
 }
 

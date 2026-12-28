@@ -137,7 +137,7 @@ pub async fn insert(conn: &mut PgConnection, new: &NewRequest<'_>) -> ApiResult<
                 "custodian_request_pending",
                 "This Silicon already has a pending custodian request; a Silicon can have only one at a time.",
             )
-            .hint("Cancel the pending transfer first (DELETE /me/silicons/{uuid}/transfer), or wait until it is accepted, declined or expires.")
+            .hint("Cancel the pending transfer first (DELETE /v1/me/silicons/{uuid}/transfer), or wait until it is accepted, declined or expires.")
         } else {
             e.into()
         }

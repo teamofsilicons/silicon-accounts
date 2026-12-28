@@ -9,7 +9,7 @@
 //! let ctx = accounts_core::test_support::TestContext::new().await;   // fresh database + AppState
 //! let carbon = ctx.carbon().await;                                    // an active Carbon with an email
 //! let (app, secret) = ctx.app("briefcase").await;                     // an app with credentials
-//! let resp = ctx.call(my_router(), Req::post("/x").bearer(&token).json(json!({}))).await;
+//! let resp = ctx.call(my_router(), Req::post("/v1/x").bearer(&token).json(json!({}))).await;
 //! assert_eq!(resp.status, 200);
 //! ```
 //!

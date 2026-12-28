@@ -2,7 +2,7 @@
  * Helpers of the silicons-cli suite (Silicons, custodians and the `silicon-accounts` CLI). Kept in the suite (README: a helper
  * that lib.ts lacks lives in the suite until the harness owner moves it):
  *
- * - Carbons signed up through the account site's own API flow (`/flows`, about a second each instead of a browser
+ * - Carbons signed up through the account site's own API flow (`/v1/flows`, about a second each instead of a browser
  *   walk), with their `sa_session` cookie for API calls and for browser contexts;
  * - the real CLI with full control of its environment (`--home`, `--url`, HOME, SILICON_HOME, ACCOUNTS_HOME), a kill
  *   timer, strict JSON parsing of stdout and the JSON lines it writes on stderr in `--json` mode;
@@ -143,15 +143,15 @@ export async function signUpCarbon(env: Env, label: string, options: { email?: s
     if (answer.status >= 300) throw new Error(`signing up ${email}: ${what} answered ${answer.status} ${short(answer.body)}`);
     return answer;
   };
-  const created = await step("POST /flows", "POST", "/flows", { app_id: "silicon-accounts", redirect_uri: `${env.site}/`, state: `scli-${t}`, timezone: "Asia/Kolkata" });
+  const created = await step("POST /v1/flows", "POST", "/v1/flows", { app_id: "silicon-accounts", redirect_uri: `${env.site}/`, state: `scli-${t}`, timezone: "Asia/Kolkata" });
   const flowId = str(obj(obj(created.body).flow).id);
   const after = await lastSeq(env);
-  await step("the email step", "POST", `/flows/${flowId}/email`, { email });
+  await step("the email step", "POST", `/v1/flows/${flowId}/email`, { email });
   const code = await codeEmail(env, email, after);
-  const verified = await step("the code", "POST", `/flows/${flowId}/verify`, { code });
+  const verified = await step("the code", "POST", `/v1/flows/${flowId}/verify`, { code });
   const prefill = obj(obj(obj(verified.body).flow).signup);
   if (!prefill.id) throw new Error(`signing up ${email}: the flow did not reach the sign-up step: ${short(verified.body)}`);
-  await step("the sign-up details", "POST", `/flows/${flowId}/signup`, {
+  await step("the sign-up details", "POST", `/v1/flows/${flowId}/signup`, {
     display_name: prefill.display_name,
     id: options.handle ? `c:${options.handle}` : prefill.id,
     timezone: prefill.timezone,
@@ -159,7 +159,7 @@ export async function signUpCarbon(env: Env, label: string, options: { email?: s
   });
   const session = jar.cookies.get("sa_session");
   if (!session) throw new Error(`signing up ${email}: no sa_session cookie after the sign-up step (${[...jar.cookies.keys()].join(", ")})`);
-  const me = await step("GET /me", "GET", "/me");
+  const me = await step("GET /v1/me", "GET", "/v1/me");
   const body = obj(me.body);
   return { email, id: str(body.id), uuid: str(body.uuid), ip, session };
 }
@@ -199,7 +199,7 @@ export interface HostedSignIn {
 /**
  * Signs a Carbon into an app the way the app's hosted pages do, through their own API calls with the Carbon's
  * account-site session (no browser): the app's own sign-in link (its registered redirect URI, state and PKCE
- * challenge), POST /flows, "Continue as", every details page answered with `share` (the optional details the
+ * challenge), POST /v1/flows, "Continue as", every details page answered with `share` (the optional details the
  * Carbon ticks; the others stay unticked; required ones are always shared), the review approved; then the fake app
  * takes the code at its callback. `prompt: "consent"` shows a returning Carbon the details pages again.
  */
@@ -221,9 +221,9 @@ export async function signInToApp(env: Env, carbon: Carbon, app: string, options
     if (answer.status >= 300) throw new Error(`signing ${carbon.id} into ${app}: ${what} answered ${answer.status} ${short(answer.body)}`);
     return obj(obj(answer.body).flow);
   };
-  let flow = await step("POST /flows", "POST", "/flows", body);
+  let flow = await step("POST /v1/flows", "POST", "/v1/flows", body);
   const id = str(flow.id);
-  if (flow.step === "choose_method") flow = await step("continue as", "POST", `/flows/${id}/continue`, {});
+  if (flow.step === "choose_method") flow = await step("continue as", "POST", `/v1/flows/${id}/continue`, {});
   const pages: Json[] = [];
   let review: Json | null = null;
   for (let i = 0; i < 12 && flow.step === "details"; i++) {
@@ -231,11 +231,11 @@ export async function signInToApp(env: Env, carbon: Carbon, app: string, options
     pages.push(details);
     const fields = (Array.isArray(details.fields) ? details.fields : []) as Json[];
     const share = fields.filter(field => field.mode === "optional" && (options.share ?? []).includes(str(field.field))).map(field => str(field.field));
-    flow = await step(`details page ${i + 1}`, "POST", `/flows/${id}/details/continue`, { share });
+    flow = await step(`details page ${i + 1}`, "POST", `/v1/flows/${id}/details/continue`, { share });
   }
   if (flow.step === "review") {
     review = obj(flow.review);
-    flow = await step("the review", "POST", `/flows/${id}/review`, { approve: true });
+    flow = await step("the review", "POST", `/v1/flows/${id}/review`, { approve: true });
   }
   if (flow.step !== "complete" || !str(flow.redirect_to)) throw new Error(`signing ${carbon.id} into ${app}: the flow ended at ${str(flow.step)} (${short(flow.error ?? flow)})`);
   const redirect = str(flow.redirect_to);
@@ -457,9 +457,9 @@ export interface SelfCreated {
   webhookSecret: string;
 }
 
-/** POST /silicons (a Silicon creates its own account) from an address of its own. */
+/** POST /v1/silicons (a Silicon creates its own account) from an address of its own. */
 export async function selfCreate(ctx: Ctx, body: Json, ip: string = randomIp()): Promise<SelfCreated> {
-  const answer = await json<Json>(`${ctx.env.site}/api/silicons`, {
+  const answer = await json<Json>(`${ctx.env.site}/api/v1/silicons`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-forwarded-for": ip, "idempotency-key": `scli-${Math.random().toString(36).slice(2)}` },
     body: JSON.stringify(body),
@@ -477,14 +477,14 @@ export async function selfCreate(ctx: Ctx, body: Json, ip: string = randomIp()):
   };
 }
 
-/** GET /silicons/requests/{id} with the request token (what `--wait` polls). */
+/** GET /v1/silicons/requests/{id} with the request token (what `--wait` polls). */
 export function requestStatus(ctx: Ctx, requestId: string, token: string): Promise<JsonAnswer<Json>> {
-  return json<Json>(`${ctx.env.site}/api/silicons/requests/${requestId}`, { headers: { authorization: `Bearer ${token}`, "x-forwarded-for": ctx.ip } });
+  return json<Json>(`${ctx.env.site}/api/v1/silicons/requests/${requestId}`, { headers: { authorization: `Bearer ${token}`, "x-forwarded-for": ctx.ip } });
 }
 
-/** POST /silicons/login (si:id + STK) from an address of its own. */
+/** POST /v1/silicons/login (si:id + STK) from an address of its own. */
 export function siliconLogin(ctx: Ctx, id: string, stk: string, ip: string = randomIp()): Promise<JsonAnswer<Json>> {
-  return json<Json>(`${ctx.env.site}/api/silicons/login`, {
+  return json<Json>(`${ctx.env.site}/api/v1/silicons/login`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-forwarded-for": ip },
     body: JSON.stringify({ id, stk, client_label: "silicons-cli e2e" }),
@@ -502,7 +502,7 @@ export function withToken<T = Json>(ctx: Ctx, token: string, method: string, pat
 
 /** id availability as an anonymous caller. */
 export async function idAvailable(ctx: Ctx, id: string): Promise<Json> {
-  const answer = await json<Json>(`${ctx.env.site}/api/ids/available?id=${encodeURIComponent(id)}`, { headers: { "x-forwarded-for": ctx.ip } });
+  const answer = await json<Json>(`${ctx.env.site}/api/v1/ids/available?id=${encodeURIComponent(id)}`, { headers: { "x-forwarded-for": ctx.ip } });
   return obj(answer.body);
 }
 

@@ -23,9 +23,9 @@ use crate::{photos, profile};
 
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/interface-accounts/me", get(read).patch(update))
-        .route("/interface-accounts/me/id", post(change_id))
-        .route("/interface-accounts/me/photo", post(upload))
+        .route("/v1/interface-accounts/me", get(read).patch(update))
+        .route("/v1/interface-accounts/me/id", post(change_id))
+        .route("/v1/interface-accounts/me/photo", post(upload))
 }
 
 fn operation(grant: &Grant, name: &str) -> String {
@@ -112,7 +112,7 @@ async fn upload(
     body: Body,
 ) -> ApiResult<Response> {
     grant.require(Scope::ProfileWrite)?;
-    let upload = photo_upload::read(&headers, body, "/interface-accounts/me/photo").await?;
+    let upload = photo_upload::read(&headers, body, "/v1/interface-accounts/me/photo").await?;
     idempotency::run(
         &state,
         Some(key.as_str()),

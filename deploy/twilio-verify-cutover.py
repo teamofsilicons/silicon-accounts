@@ -82,7 +82,7 @@ def healthy(url):
     raise RuntimeError('Readiness failed: ' + url)
 
 
-HEALTH = ('http://127.0.0.1:8589/readyz', 'http://127.0.0.1:8590/meta', 'http://127.0.0.1:8600/auth/session')
+HEALTH = ('http://127.0.0.1:8589/readyz', 'http://127.0.0.1:8590/v1/meta', 'http://127.0.0.1:8600/auth/session')
 
 assert os.geteuid() == 0
 os.umask(0o077)

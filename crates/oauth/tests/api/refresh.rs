@@ -53,7 +53,7 @@ async fn reusing_a_refresh_token_revokes_the_family_and_tells_the_app() {
     let r = ctx
         .call(
             router(),
-            Req::get("/userinfo").bearer(s(&second, "access_token")),
+            Req::get("/v1/userinfo").bearer(s(&second, "access_token")),
         )
         .await;
     assert_eq!(r.error_code(), Some("token_revoked"));
@@ -335,7 +335,7 @@ async fn previous_cli_client_id_refreshes_to_the_canonical_identity() {
     let r = ctx
         .call(
             router(),
-            Req::post("/oauth/token").form(&[
+            Req::post("/v1/oauth/token").form(&[
                 ("grant_type", "refresh_token"),
                 ("client_id", "accounts"),
                 ("refresh_token", &token.refresh_token),
@@ -357,7 +357,7 @@ async fn previous_cli_client_id_refreshes_to_the_canonical_identity() {
     let revoked = ctx
         .call(
             router(),
-            Req::post("/oauth/revoke").form(&[
+            Req::post("/v1/oauth/revoke").form(&[
                 ("client_id", "accounts"),
                 ("token", s(result, "refresh_token")),
             ]),

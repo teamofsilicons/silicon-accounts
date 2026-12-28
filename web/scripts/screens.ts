@@ -208,7 +208,7 @@ async function shoot(browser: Browser, base: string, spec: ScreenSpec, theme: "l
   const problems: string[] = [];
   page.on("console", message => {
     if (message.type() !== "error") return;
-    // A signed-out browser asking GET /session gets 401 by design; Chromium logs every non-2xx fetch.
+    // A signed-out browser asking GET /v1/session gets 401 by design; Chromium logs every non-2xx fetch.
     const source = message.location().url ?? "";
     const text = message.text();
     if (text.startsWith("Failed to load resource") && text.includes("401")) return;

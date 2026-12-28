@@ -2,7 +2,7 @@
 //! and hosted pages), first-party sign-ins (`aud = silicon-accounts` token families: the CLI, the
 //! package, Silicon logins) and sign-ins to the developer platform (`aud = developer` token
 //! families: developers.teamofsilicons.com). Apps' own sign-ins are managed per app at
-//! `/me/apps`.
+//! `/v1/me/apps`.
 
 use accounts_core::http::cookies::{SESSION_COOKIE, append_cookie, clear_cookie};
 use accounts_core::http::pagination::encode_cursor;
@@ -42,7 +42,7 @@ struct Row {
 /// The first-party apps whose token families are sessions of Silicon Accounts itself.
 const SESSION_APPS: [&str; 2] = [FIRST_PARTY_APP_ID, DEVELOPER_APP_ID];
 
-/// One entry of `GET /me/sessions`.
+/// One entry of `GET /v1/me/sessions`.
 #[derive(Debug, Serialize)]
 pub(crate) struct SessionView {
     id: String,
@@ -217,7 +217,7 @@ fn family_label(kind: &str, origin: Option<&str>) -> &'static str {
     }
 }
 
-/// `GET /me/sessions?limit&cursor` → `{"items":[SessionView…],"next_cursor"}`, newest first.
+/// `GET /v1/me/sessions?limit&cursor` → `{"items":[SessionView…],"next_cursor"}`, newest first.
 pub(crate) async fn list(
     State(state): State<AppState>,
     me: AccountAuth,
@@ -311,10 +311,10 @@ fn session_not_found(id: &str) -> ApiError {
         "session_not_found",
         format!("No session '{}' belongs to your account.", clip(id, 60)),
     )
-    .hint("List your sessions with GET /me/sessions and use an id from there.")
+    .hint("List your sessions with GET /v1/me/sessions and use an id from there.")
 }
 
-/// `DELETE /me/sessions/{id}` → 204. Signs that browser, first-party or developer-platform
+/// `DELETE /v1/me/sessions/{id}` → 204. Signs that browser, first-party or developer-platform
 /// sign-in out (its cookie or refresh token stops working at once). Revoking the session making
 /// the request is allowed: that is signing out (the cookie is cleared).
 pub(crate) async fn revoke(

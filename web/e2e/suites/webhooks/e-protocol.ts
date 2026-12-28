@@ -43,15 +43,15 @@ export const journey: Journey = {
     const receiver = await Receiver.start();
     try {
       const path = `/browser-${uid()}`;
-      const set = must("point browser's webhook at the receiver", await appCall<{ url: string; secret: string | null }>(env, APP, "PUT", `/apps/${APP}/webhook`, { json: { url: receiver.url(path) } }), 200);
+      const set = must("point browser's webhook at the receiver", await appCall<{ url: string; secret: string | null }>(env, APP, "PUT", `/v1/apps/${APP}/webhook`, { json: { url: receiver.url(path) } }), 200);
       // Setting the URL keeps a stored secret (secret null); a new one only when the app had none.
-      const secret = set.body.secret ?? must("rotate browser's secret", await appCall<{ secret: string }>(env, APP, "POST", `/apps/${APP}/webhook/rotate-secret`), 200).body.secret;
+      const secret = set.body.secret ?? must("rotate browser's secret", await appCall<{ secret: string }>(env, APP, "POST", `/v1/apps/${APP}/webhook/rotate-secret`), 200).body.secret;
       results.check("setting the URL returns it (with a secret only when the app had none), not cacheable; the secret is a 32-byte whsec_", set.body.url === receiver.url(path) && /^whsec_[A-Za-z0-9_-]{43}$/.test(secret) && /no-store/.test(set.headers.get("cache-control") ?? ""), `${set.body.url} ${set.headers.get("cache-control")}`);
-      const app = must("app details", await appCall<{ webhook?: { url?: string; secret_set?: boolean } }>(env, APP, "GET", `/apps/${APP}`), 200);
+      const app = must("app details", await appCall<{ webhook?: { url?: string; secret_set?: boolean } }>(env, APP, "GET", `/v1/apps/${APP}`), 200);
       results.check("the app's details show the URL and secret_set, never the secret", sameJson(app.body.webhook, { url: receiver.url(path), secret_set: true }) && !app.text.includes("whsec_"), short(app.body.webhook));
 
       // ---- a test ping, byte for byte ---------------------------------------------------------------------------------
-      const ping = must("test ping", await appCall<{ event_id: string; delivery_id: string; type: string }>(env, APP, "POST", `/apps/${APP}/webhook/test`), 202).body;
+      const ping = must("test ping", await appCall<{ event_id: string; delivery_id: string; type: string }>(env, APP, "POST", `/v1/apps/${APP}/webhook/test`), 202).body;
       const got = await receiver.waitFor(request => request.headers["x-accounts-event-id"] === ping.event_id);
       if (!got) throw new Error(`the ping ${ping.event_id} never reached the receiver`);
       const h = got.headers;
@@ -74,7 +74,7 @@ export const journey: Journey = {
       const carbon = await newCarbon(ctx, "protocol");
       await signIntoApp(ctx, carbon, APP);
       const since = Date.now();
-      must("rename", await carbon.visitor.call("PATCH", "/me", { json: { display_name: `WH Wire ${uid()}` } }), 200);
+      must("rename", await carbon.visitor.call("PATCH", "/v1/me", { json: { display_name: `WH Wire ${uid()}` } }), 200);
       const [row] = await storedEvents(env, { account: carbon.uuid, type: "account.updated", afterMs: since - 1 });
       const update = row ? await receiver.waitFor(request => request.headers["x-accounts-event-id"] === row.event_id) : null;
       results.check("account.updated: delivered to the receiver with headers matching the stored event and a valid signature", !!update && update.headers["x-accounts-event-type"] === "account.updated" && update.headers["x-accounts-delivery-id"] === row?.delivery_id && verifySignature(secret, update.headers["x-accounts-timestamp"], update.raw, update.headers["x-accounts-signature"]) && sameJson(update.body, row?.payload), short(update?.headers));
@@ -82,7 +82,7 @@ export const journey: Journey = {
       // Non-ASCII text, quotes and a backslash: the signature covers the UTF-8 bytes exactly as sent.
       const unicode = `Zoë « 漢字 » "q" \\ 🚀 ${uid()}`;
       const since2 = Date.now();
-      must("rename with non-ASCII text", await carbon.visitor.call("PATCH", "/me", { json: { display_name: unicode } }), 200);
+      must("rename with non-ASCII text", await carbon.visitor.call("PATCH", "/v1/me", { json: { display_name: unicode } }), 200);
       const [row2] = await storedEvents(env, { account: carbon.uuid, type: "account.updated", afterMs: since2 - 1 });
       const fancy = row2 ? await receiver.waitFor(request => request.headers["x-accounts-event-id"] === row2.event_id) : null;
       const fancyName = (fancy?.body?.data as { account?: { display_name?: string } } | undefined)?.account?.display_name;
@@ -92,7 +92,7 @@ export const journey: Journey = {
       // The 10 s wait is read off the delivery and skipped by time travel (f-retries.ts checks that nothing comes early).
       const isPing = (id: string) => (request: Received) => request.headers["x-accounts-event-id"] === id;
       receiver.answer({ status: 500, body: '{"error":"try later"}' }, 1, request => request.body?.type === "ping");
-      const retried = must("test ping", await appCall<{ event_id: string; delivery_id: string }>(env, APP, "POST", `/apps/${APP}/webhook/test`), 202).body;
+      const retried = must("test ping", await appCall<{ event_id: string; delivery_id: string }>(env, APP, "POST", `/v1/apps/${APP}/webhook/test`), 202).body;
       const refusedOnce = await receiver.waitCount(isPing(retried.event_id), 1, 15_000);
       await waitAttempts(env, retried.delivery_id, 1);
       const scheduled = await getDelivery(env, APP, retried.delivery_id);
@@ -114,7 +114,7 @@ export const journey: Journey = {
 
       // ---- at least once: a 200 that comes after the 10 s limit counts as a failure ----------------------------------------
       receiver.answer({ status: 200, delayMs: 11_500 }, 1, request => request.body?.type === "ping");
-      const slow = must("test ping", await appCall<{ event_id: string; delivery_id: string }>(env, APP, "POST", `/apps/${APP}/webhook/test`), 202).body;
+      const slow = must("test ping", await appCall<{ event_id: string; delivery_id: string }>(env, APP, "POST", `/v1/apps/${APP}/webhook/test`), 202).body;
       const firstSlow = await waitAttempts(env, slow.delivery_id, 1, 25_000);
       const slowDetail = await getDelivery(env, APP, slow.delivery_id);
       const slowAttempt = slowDetail.attempts[0];
@@ -125,7 +125,7 @@ export const journey: Journey = {
       results.check("too late: the second attempt is delivered", !!(await waitDelivery(env, APP, slow.delivery_id, d => d.status === "delivered" && d.attempt_count === 2)));
 
       // ---- a replay of a delivered event repeats the same event_id --------------------------------------------------
-      const replay = must("replay the delivered ping", await appCall<{ replayed: string[] }>(env, APP, "POST", `/apps/${APP}/webhook/replay`, { json: { delivery_ids: [ping.delivery_id] }, idempotencyKey: `wh-${uid()}` }), 200).body;
+      const replay = must("replay the delivered ping", await appCall<{ replayed: string[] }>(env, APP, "POST", `/v1/apps/${APP}/webhook/replay`, { json: { delivery_ids: [ping.delivery_id] }, idempotencyKey: `wh-${uid()}` }), 200).body;
       const again = await receiver.waitCount(isPing(ping.event_id), 2, 20_000);
       results.check("replay of a delivered event: sent again with the same event_id, delivery id and body, signed anew", replay.replayed.includes(ping.delivery_id) && again.length === 2 && again[1]!.raw.equals(again[0]!.raw) && again[1]!.headers["x-accounts-delivery-id"] === ping.delivery_id && verifySignature(secret, again[1]!.headers["x-accounts-timestamp"], again[1]!.raw, again[1]!.headers["x-accounts-signature"]), `${again.length} requests`);
       const replayed = await waitDelivery(env, APP, ping.delivery_id, d => d.status === "delivered" && d.manual_replays === 1);
@@ -134,7 +134,7 @@ export const journey: Journey = {
       // ---- redirects are not followed ----------------------------------------------------------------------------------
       const elsewhere = `/elsewhere-${uid()}`;
       receiver.answer({ status: 302, headers: { location: receiver.url(elsewhere) } }, 1, request => request.body?.type === "ping");
-      const moved = must("test ping", await appCall<{ event_id: string; delivery_id: string }>(env, APP, "POST", `/apps/${APP}/webhook/test`), 202).body;
+      const moved = must("test ping", await appCall<{ event_id: string; delivery_id: string }>(env, APP, "POST", `/v1/apps/${APP}/webhook/test`), 202).body;
       await waitAttempts(env, moved.delivery_id, 1);
       const movedDetail = await getDelivery(env, APP, moved.delivery_id);
       results.check("redirect: a 302 is a failed attempt that names the Location and says redirects are not followed", movedDetail.status === "pending" && movedDetail.attempts[0]?.status_code === 302 && /redirect/i.test(movedDetail.attempts[0]?.error ?? "") && (movedDetail.attempts[0]?.error ?? "").includes(elsewhere), short(movedDetail.attempts[0]));
@@ -146,7 +146,7 @@ export const journey: Journey = {
       await receiver.close();
     }
     // The fake app server is browser's receiver again: a ping arrives there, signed with the secret it registered.
-    const back = must("test ping", await appCall<{ event_id: string }>(env, APP, "POST", `/apps/${APP}/webhook/test`), 202).body;
+    const back = must("test ping", await appCall<{ event_id: string }>(env, APP, "POST", `/v1/apps/${APP}/webhook/test`), 202).body;
     results.check("restored: browser's own webhook receives (and verifies) the next ping", !!(await waitEvent(env, APP, { type: "ping", event_id: back.event_id })));
   },
 };

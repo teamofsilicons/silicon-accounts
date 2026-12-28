@@ -1,4 +1,4 @@
-//! `GET /me/apps`, `DELETE /me/apps/{app_id}`.
+//! `GET /v1/me/apps`, `DELETE /v1/me/apps/{app_id}`.
 
 use accounts_core::events::types;
 use accounts_core::models::{MembershipSource, Scope};
@@ -97,7 +97,7 @@ async fn lists_the_apps_signed_into() {
     .await;
     let tok = token(&ctx, &carbon).await;
 
-    let r = call(&ctx, Req::get("/me/apps").bearer(&tok)).await;
+    let r = call(&ctx, Req::get("/v1/me/apps").bearer(&tok)).await;
     assert_status(&r, 200);
     let ids = app_ids(&r.json);
     assert_eq!(ids.len(), 3, "{}", r.json);
@@ -143,13 +143,13 @@ async fn lists_the_apps_signed_into() {
     assert_eq!(x["status"], "access_removed");
     assert!(x["access_removed_at"].as_str().is_some());
 
-    let r = call(&ctx, Req::get("/me/apps?status=active").bearer(&tok)).await;
+    let r = call(&ctx, Req::get("/v1/me/apps?status=active").bearer(&tok)).await;
     assert_eq!(app_ids(&r.json), vec![active.clone()]);
-    let r = call(&ctx, Req::get("/me/apps?status=gone").bearer(&tok)).await;
+    let r = call(&ctx, Req::get("/v1/me/apps?status=gone").bearer(&tok)).await;
     assert_error(&r, 400, "invalid_query");
 
     // Pages follow the cursor without repeats or gaps.
-    let r = call(&ctx, Req::get("/me/apps?limit=2").bearer(&tok)).await;
+    let r = call(&ctx, Req::get("/v1/me/apps?limit=2").bearer(&tok)).await;
     assert_eq!(app_ids(&r.json).len(), 2);
     let cursor = r.json["next_cursor"]
         .as_str()
@@ -157,7 +157,7 @@ async fn lists_the_apps_signed_into() {
         .to_string();
     let r2 = call(
         &ctx,
-        Req::get(&format!("/me/apps?limit=2&cursor={cursor}")).bearer(&tok),
+        Req::get(&format!("/v1/me/apps?limit=2&cursor={cursor}")).bearer(&tok),
     )
     .await;
     assert_status(&r2, 200);
@@ -168,7 +168,7 @@ async fn lists_the_apps_signed_into() {
     expected.sort();
     assert_eq!(all, expected);
     assert_eq!(r2.json["next_cursor"], Value::Null);
-    let r = call(&ctx, Req::get("/me/apps?cursor=bogus").bearer(&tok)).await;
+    let r = call(&ctx, Req::get("/v1/me/apps?cursor=bogus").bearer(&tok)).await;
     assert_error(&r, 400, "invalid_cursor");
 }
 
@@ -186,7 +186,7 @@ async fn removing_access_revokes_sign_ins_and_proofs() {
 
     let r = call(
         &ctx,
-        Req::delete(&format!("/me/apps/{app}")).session(&ctx.state.settings, &cookie),
+        Req::delete(&format!("/v1/me/apps/{app}")).session(&ctx.state.settings, &cookie),
     )
     .await;
     assert_status(&r, 204);
@@ -269,7 +269,7 @@ async fn removing_access_revokes_sign_ins_and_proofs() {
     // Removing again changes nothing and sends nothing.
     let r = call(
         &ctx,
-        Req::delete(&format!("/me/apps/{app}")).session(&ctx.state.settings, &cookie),
+        Req::delete(&format!("/v1/me/apps/{app}")).session(&ctx.state.settings, &cookie),
     )
     .await;
     assert_status(&r, 204);
@@ -282,7 +282,7 @@ async fn removing_access_revokes_sign_ins_and_proofs() {
     // The app no longer hears about changes to the account.
     let r = call(
         &ctx,
-        Req::patch("/me")
+        Req::patch("/v1/me")
             .session(&ctx.state.settings, &cookie)
             .json(serde_json::json!({"display_name": "After Removal"})),
     )
@@ -300,15 +300,15 @@ async fn removing_access_errors() {
     let ctx = TestContext::new().await;
     let carbon = ctx.carbon().await;
     let tok = token(&ctx, &carbon).await;
-    let r = call(&ctx, Req::delete("/me/apps/never-used").bearer(&tok)).await;
+    let r = call(&ctx, Req::delete("/v1/me/apps/never-used").bearer(&tok)).await;
     assert_error(&r, 404, "membership_not_found");
     let r = call(
         &ctx,
-        Req::delete("/me/apps/silicon-accounts").bearer(&tok),
+        Req::delete("/v1/me/apps/silicon-accounts").bearer(&tok),
     )
     .await;
     assert_error(&r, 400, "first_party_app");
-    let r = call(&ctx, Req::delete("/me/apps/never-used")).await;
+    let r = call(&ctx, Req::delete("/v1/me/apps/never-used")).await;
     assert_error(&r, 401, "unauthenticated");
 }
 
@@ -327,7 +327,7 @@ async fn removing_the_developer_platform_is_refused_like_silicon_accounts() {
 
     let r = call(
         &ctx,
-        Req::delete("/me/apps/developer").session(&ctx.state.settings, &cookie),
+        Req::delete("/v1/me/apps/developer").session(&ctx.state.settings, &cookie),
     )
     .await;
     assert_error(&r, 400, "first_party_app");
@@ -344,7 +344,7 @@ async fn removing_the_developer_platform_is_refused_like_silicon_accounts() {
     );
     assert!(
         r.json["error"]["hint"].as_str().is_some_and(
-            |h| h.contains("DELETE /me/sessions/{id}") && h.contains("GET /me/sessions")
+            |h| h.contains("DELETE /v1/me/sessions/{id}") && h.contains("GET /v1/me/sessions")
         ),
         "{}",
         r.json
@@ -353,7 +353,7 @@ async fn removing_the_developer_platform_is_refused_like_silicon_accounts() {
     // Silicon Accounts itself names itself, not the developer platform.
     let r = call(
         &ctx,
-        Req::delete("/me/apps/silicon-accounts").session(&ctx.state.settings, &cookie),
+        Req::delete("/v1/me/apps/silicon-accounts").session(&ctx.state.settings, &cookie),
     )
     .await;
     assert_error(&r, 400, "first_party_app");
@@ -377,7 +377,7 @@ async fn removing_the_developer_platform_is_refused_like_silicon_accounts() {
     assert!(live && !developer.refresh_token.is_empty());
     let sessions = call(
         &ctx,
-        Req::get("/me/sessions").session(&ctx.state.settings, &cookie),
+        Req::get("/v1/me/sessions").session(&ctx.state.settings, &cookie),
     )
     .await;
     assert!(

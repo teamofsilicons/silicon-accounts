@@ -38,7 +38,7 @@ function waysWithout(carbon: CarbonMe, passkey: PasskeyView): string[] {
 }
 
 export function PasskeyRows({ carbon, returnTo }: { carbon: CarbonMe; returnTo: string }) {
-  // An API without passkeys (one deployed before them) leaves `passkeys` out of GET /me: nothing to show or add.
+  // An API without passkeys (one deployed before them) leaves `passkeys` out of GET /v1/me: nothing to show or add.
   if (carbon.passkeys === undefined) return null;
   const passkeys = carbon.passkeys;
   return (

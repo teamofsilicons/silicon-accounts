@@ -96,12 +96,12 @@ const identities: Journey = {
 
     // 6. The API: unlinking Apple by provider and subject; an unknown provider is refused.
     const apple = me.identities.find(item => item.provider === "apple");
-    const unlinked = await call(ada.probe, `/me/identities/apple/${encodeURIComponent(apple?.subject ?? "")}`, { method: "DELETE" });
-    results.check("DELETE /me/identities/apple/{subject} unlinks Apple (204)", unlinked.status === 204 && !(await getMe(ada.probe)).identities.some(item => item.provider === "apple"), String(unlinked.status));
-    const unknown = await call(ada.probe, "/me/identities/facebook/123", { method: "DELETE" });
+    const unlinked = await call(ada.probe, `/v1/me/identities/apple/${encodeURIComponent(apple?.subject ?? "")}`, { method: "DELETE" });
+    results.check("DELETE /v1/me/identities/apple/{subject} unlinks Apple (204)", unlinked.status === 204 && !(await getMe(ada.probe)).identities.some(item => item.provider === "apple"), String(unlinked.status));
+    const unknown = await call(ada.probe, "/v1/me/identities/facebook/123", { method: "DELETE" });
     results.check("an unknown provider is refused (400 invalid_provider)", unknown.status === 400 && codeOf(unknown.body) === "invalid_provider", `${unknown.status} ${codeOf(unknown.body)}`);
 
-    const titles = (await call<{ items: Array<{ title: string }> }>(ada.probe, "/me/history?kind=security&limit=50")).body.items.map(item => item.title);
+    const titles = (await call<{ items: Array<{ title: string }> }>(ada.probe, "/v1/me/history?kind=security&limit=50")).body.items.map(item => item.title);
     results.check("history: the disconnections", titles.includes("Google account disconnected") && titles.includes("Apple account disconnected"), titles.slice(0, 6).join(" | "));
     await ada.context.close();
     await ben.context.close();

@@ -377,7 +377,7 @@ async fn exchange_public(
 ) -> accounts_core::test_support::Resp {
     ctx.call(
         router(),
-        accounts_core::test_support::Req::post("/oauth/token").form(&[
+        accounts_core::test_support::Req::post("/v1/oauth/token").form(&[
             ("grant_type", SLT_GRANT),
             ("slt", slt),
             ("client_id", client_id),
@@ -432,7 +432,7 @@ async fn an_apps_public_client_exchanges_short_lived_tokens_once_public_client_i
     let r = ctx
         .call(
             router(),
-            accounts_core::test_support::Req::post("/oauth/token").form(&[
+            accounts_core::test_support::Req::post("/v1/oauth/token").form(&[
                 ("grant_type", "refresh_token"),
                 ("refresh_token", s(&body, "refresh_token")),
                 ("client_id", app.app_id.as_str()),

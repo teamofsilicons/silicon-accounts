@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 pub(crate) fn router() -> Router<AppState> {
-    Router::new().route("/internal/apps/mail", post(send))
+    Router::new().route("/v1/internal/apps/mail", post(send))
 }
 
 #[derive(Deserialize, Serialize)]

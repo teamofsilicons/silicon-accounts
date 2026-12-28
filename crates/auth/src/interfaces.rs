@@ -26,21 +26,21 @@ use uuid::Uuid;
 
 pub(crate) fn router() -> Router<AppState> {
     Router::new()
-        .route("/interface-auth/{id}/info", get(info))
-        .route("/verified-interface-auth/start", post(verified_start))
-        .route("/verified-interface-auth/action", post(verified_action))
-        .route("/interface-auth/flows", post(start))
-        .route("/interface-auth/flows/{flow}/decision", post(decide))
-        .route("/interface-auth/token", post(token))
-        .route("/interface-auth/revoke", post(revoke))
-        .route("/interface-auth/introspect", post(introspect))
-        .route("/me/interface-sessions", get(my_sessions))
+        .route("/v1/interface-auth/{id}/info", get(info))
+        .route("/v1/verified-interface-auth/start", post(verified_start))
+        .route("/v1/verified-interface-auth/action", post(verified_action))
+        .route("/v1/interface-auth/flows", post(start))
+        .route("/v1/interface-auth/flows/{flow}/decision", post(decide))
+        .route("/v1/interface-auth/token", post(token))
+        .route("/v1/interface-auth/revoke", post(revoke))
+        .route("/v1/interface-auth/introspect", post(introspect))
+        .route("/v1/me/interface-sessions", get(my_sessions))
         .route(
-            "/me/interface-sessions/{session}",
+            "/v1/me/interface-sessions/{session}",
             axum::routing::delete(remove_my_session),
         )
         .route(
-            "/me/interfaces/{id}",
+            "/v1/me/interfaces/{id}",
             axum::routing::delete(remove_my_interface),
         )
 }
@@ -1993,11 +1993,11 @@ mod tests {
         let _busy = VERIFIED_ACTIONS.acquire_many(2).await.expect("permits");
         for (path, body) in [
             (
-                "/verified-interface-auth/start",
+                "/v1/verified-interface-auth/start",
                 json!({"interface_id":"nobody","interface_origin":"https://nobody.example","redirect_uri":"https://nobody.example/callback","state":"s","code_challenge":"c","code_challenge_method":"S256"}),
             ),
             (
-                "/verified-interface-auth/action",
+                "/v1/verified-interface-auth/action",
                 json!({"interface_id":"nobody","interface_origin":"https://nobody.example","capability":"sivf_x","action":"get","payload":{}}),
             ),
         ] {

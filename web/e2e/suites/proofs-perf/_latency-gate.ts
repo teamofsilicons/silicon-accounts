@@ -21,7 +21,7 @@
  *    much there; on a quiet machine (control p95 well under a millisecond) it adds nothing. A verify doing three more
  *    database round trips fails it at every load measured (test/latency-gate.test.ts). Straight at accounts-api the
  *    control is GET /readyz (one database round trip). Through the site (the public origin) it is a one-query request
- *    that crosses the same Next proxy (GET /photos/<unknown id>: one primary-key lookup, 404), because the site does
+ *    that crosses the same Next proxy (GET /v1/photos/<unknown id>: one primary-key lookup, 404), because the site does
  *    not proxy /readyz; /readyz is measured in those runs too, for reading the numbers.
  *
  * A run whose server times could not be read for most of its verifies (the log missing, or lines not matched) is not

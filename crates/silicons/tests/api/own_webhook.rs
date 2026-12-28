@@ -9,8 +9,8 @@ async fn own_and_custodian_callback_routes_direct_clients_to_ting() {
     let (silicon, _) = ctx.silicon(&carbon.uuid).await;
     let auth = token(&ctx, &silicon).await;
     for base in [
-        "/me/webhook".to_string(),
-        format!("/me/silicons/{}/webhook", silicon.uuid),
+        "/v1/me/webhook".to_string(),
+        format!("/v1/me/silicons/{}/webhook", silicon.uuid),
     ] {
         for request in [
             Req::put(&base).json(json!({"url":"http://127.0.0.1:9999/retired"})),
@@ -24,7 +24,7 @@ async fn own_and_custodian_callback_routes_direct_clients_to_ting() {
             assert_eq!(response.error_code(), Some("silicon_notifications_moved"));
         }
     }
-    let response = call(&ctx, Req::post("/me/webhook/test").bearer(&auth)).await;
+    let response = call(&ctx, Req::post("/v1/me/webhook/test").bearer(&auth)).await;
     assert_eq!(response.status, 410);
     let n: i64 =
         sqlx::query_scalar("select count(*) from webhook_deliveries where target_kind='silicon'")

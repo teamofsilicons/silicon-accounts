@@ -155,7 +155,7 @@ impl AppAuthError {
         }
     }
 
-    /// The RFC 6749 error for `/oauth/*`.
+    /// The RFC 6749 error for `/v1/oauth/*`.
     pub fn to_oauth(&self) -> OAuthError {
         match self {
             AppAuthError::UnknownApp(id) => {

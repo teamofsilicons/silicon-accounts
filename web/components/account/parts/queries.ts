@@ -5,16 +5,16 @@
  * (`request` / `api` from lib/api), keep TanStack Query's cache in step, and are listed as requests for the
  * foundation to adopt:
  *
- * - `useIdCheckQuery`: GET /ids/available with `for=<uuid>` (a custodian taking back a Silicon's reserved id).
- * - `useConnectProvider`: POST /me/identities/{google|apple} (connect Google or Apple to the signed-in Carbon).
- * - `useLinkFlow`: GET /flows/{id} for the reason a connection ended (`?link_error=…&flow=…`).
+ * - `useIdCheckQuery`: GET /v1/ids/available with `for=<uuid>` (a custodian taking back a Silicon's reserved id).
+ * - `useConnectProvider`: POST /v1/me/identities/{google|apple} (connect Google or Apple to the signed-in Carbon).
+ * - `useLinkFlow`: GET /v1/flows/{id} for the reason a connection ended (`?link_error=…&flow=…`).
  * - `useSetMeView`: replaces or patches the cached Me view (optimistic edits, answers that carry a new Me).
  * - `useEveryApp`, `useEveryProof`, `useEverySilicon`, `useEveryCustodianRequest`, `useEverySession`: the shared list
  *   hooks, which read whole lists now (lib/query/pages.ts); the names stay for the pages that use them.
  * - `useCreateSiliconOnce`, `useRotateStkOnce`: the shared secret actions (lib/query
  *   useSecretMutation: never cached, reset after hand-off); the names stay for the pages that use them.
  * - `useChangeOwnId`, `useChangeSiliconIdInForm`: id changes whose refusals the id form explains in place (no toast).
- * - `useAddPasskey`, `useRenamePasskey`, `useRemovePasskey`: /me/passkeys (adding runs the browser ceremony in
+ * - `useAddPasskey`, `useRenamePasskey`, `useRemovePasskey`: /v1/me/passkeys (adding runs the browser ceremony in
  *   lib/passkey.ts between the two calls).
  */
 import { useCallback } from "react";
@@ -27,11 +27,11 @@ import { createPasskey } from "@/lib/passkey";
 import { queryKeys } from "@/lib/query/keys";
 import { setMe } from "@/lib/query/session";
 
-/** `GET /ids/available?id=…[&for=…]`, cached per id and subject. Disabled while `id` is null. */
+/** `GET /v1/ids/available?id=…[&for=…]`, cached per id and subject. Disabled while `id` is null. */
 export function useIdCheckQuery(id: string | null, forUuid?: string | null) {
   return useQuery<IdAvailability, ApiError>({
     queryKey: ["ids", "available", id ?? "", forUuid ?? null],
-    queryFn: ({ signal }) => request<IdAvailability>("/ids/available", { query: { id: id ?? "", for: forUuid ?? undefined }, signal }),
+    queryFn: ({ signal }) => request<IdAvailability>("/v1/ids/available", { query: { id: id ?? "", for: forUuid ?? undefined }, signal }),
     enabled: !!id,
     staleTime: 5_000,
     retry: false,
@@ -51,7 +51,7 @@ export interface ProviderConnection {
  */
 export function useConnectProvider() {
   return useMutation<ProviderConnection, ApiError, { provider: Provider; returnTo: string }>({
-    mutationFn: ({ provider, returnTo }) => request<ProviderConnection>(`/me/identities/${provider}`, { method: "POST", body: { return_to: new URL(returnTo, window.location.origin).href } }),
+    mutationFn: ({ provider, returnTo }) => request<ProviderConnection>(`/v1/me/identities/${provider}`, { method: "POST", body: { return_to: new URL(returnTo, window.location.origin).href } }),
     meta: { errorTitle: "Could not start connecting it" },
   });
 }

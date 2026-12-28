@@ -165,7 +165,7 @@ async fn context() -> TestContext {
 async fn exchange(ctx: &TestContext, silicon: &str, token: &str) -> Resp {
     send(
         ctx,
-        Req::post("/oauth/token").form(&[
+        Req::post("/v1/oauth/token").form(&[
             ("grant_type", EXCHANGE),
             ("subject_token", token),
             ("subject_token_type", JWT_TYPE),
@@ -185,7 +185,7 @@ fn description(r: &Resp) -> String {
 async fn trust(ctx: &TestContext, token: &str, silicon: &str, body: Value) -> Resp {
     send(
         ctx,
-        Req::post(&format!("/silicons/{silicon}/federations"))
+        Req::post(&format!("/v1/silicons/{silicon}/federations"))
             .bearer(token)
             .json(body),
     )
@@ -270,14 +270,14 @@ async fn a_ci_job_signs_a_silicon_in_with_its_own_token() {
     assert!((ends - (now() + 1800)).abs() <= 5, "{}", r.json);
     assert_eq!(header(&r, "cache-control"), Some("no-store"));
     let access = r.json["access_token"].as_str().expect("token").to_string();
-    let me = send(&ctx, Req::get("/me").bearer(&access)).await;
+    let me = send(&ctx, Req::get("/v1/me").bearer(&access)).await;
     assert_eq!(me.status, 200, "{}", me.json);
     assert_eq!(me.json["uuid"], silicon.uuid.as_str());
     assert_eq!(
         signins(&ctx, &silicon.uuid).await,
         vec![("federated".to_string(), "success".to_string())]
     );
-    let sessions = send(&ctx, Req::get("/me/sessions").bearer(&access)).await;
+    let sessions = send(&ctx, Req::get("/v1/me/sessions").bearer(&access)).await;
     let current = sessions.json["items"]
         .as_array()
         .and_then(|items| items.iter().find(|s| s["current"] == true))
@@ -286,7 +286,7 @@ async fn a_ci_job_signs_a_silicon_in_with_its_own_token() {
     assert_eq!(current["origin"], "federated");
     let listed = send(
         &ctx,
-        Req::get(&format!("/silicons/{handle}/federations")).bearer(&access),
+        Req::get(&format!("/v1/silicons/{handle}/federations")).bearer(&access),
     )
     .await;
     assert!(
@@ -307,7 +307,7 @@ async fn a_ci_job_signs_a_silicon_in_with_its_own_token() {
     assert_eq!(r.error_code(), Some("federated_session"));
     let r = send(
         &ctx,
-        Req::post(&format!("/silicons/{handle}/keys"))
+        Req::post(&format!("/v1/silicons/{handle}/keys"))
             .bearer(&access)
             .json(json!({"public_key": b64(&[3u8; 32])})),
     )
@@ -318,7 +318,7 @@ async fn a_ci_job_signs_a_silicon_in_with_its_own_token() {
     let (app, _) = ctx.app("remind").await;
     let r = send(
         &ctx,
-        Req::put(&format!("/me/silicons/{}/allowed-apps", silicon.uuid))
+        Req::put(&format!("/v1/me/silicons/{}/allowed-apps", silicon.uuid))
             .bearer(&custodian_token)
             .json(json!({"allowed_apps": []})),
     )
@@ -326,7 +326,7 @@ async fn a_ci_job_signs_a_silicon_in_with_its_own_token() {
     assert_eq!(r.status, 200, "{}", r.json);
     let r = send(
         &ctx,
-        Req::post("/me/short-lived-tokens")
+        Req::post("/v1/me/short-lived-tokens")
             .bearer(&access)
             .json(json!({"app_id": app.app_id})),
     )
@@ -338,13 +338,13 @@ async fn a_ci_job_signs_a_silicon_in_with_its_own_token() {
     let r = send(
         &ctx,
         Req::delete(&format!(
-            "/silicons/{handle}/federations/{federation_id}"
+            "/v1/silicons/{handle}/federations/{federation_id}"
         ))
         .bearer(&custodian_token),
     )
     .await;
     assert_eq!(r.status, 204, "{}", r.json);
-    let me = send(&ctx, Req::get("/me").bearer(&access)).await;
+    let me = send(&ctx, Req::get("/v1/me").bearer(&access)).await;
     assert_eq!(me.status, 401, "{}", me.json);
     let r = exchange(&ctx, &handle, &issuer.token(&ec, json!({}))).await;
     assert_eq!(r.status, 400, "{}", r.json);
@@ -505,7 +505,7 @@ async fn requests_are_checked_before_any_token_is() {
     let custodian = ctx.carbon().await;
     let (silicon, _stk) = ctx.silicon(&custodian.uuid).await;
     let handle = silicon.handle.clone().expect("si:id");
-    let form = |pairs: &[(&str, &str)]| Req::post("/oauth/token").form(pairs);
+    let form = |pairs: &[(&str, &str)]| Req::post("/v1/oauth/token").form(pairs);
     let r = send(
         &ctx,
         form(&[
@@ -656,7 +656,7 @@ async fn trusts_are_validated_and_private_issuers_refused() {
     let token2 = strict.first_party_tokens(&custodian2).await.access_token;
     let r = send(
         &strict,
-        Req::post(&format!("/silicons/{}/federations", silicon2.uuid))
+        Req::post(&format!("/v1/silicons/{}/federations", silicon2.uuid))
             .bearer(&token2)
             .json(json!({"issuer": issuer.url, "conditions": {"repository": "acme/scout"}})),
     )
@@ -705,7 +705,7 @@ async fn trusts_are_validated_and_private_issuers_refused() {
     let stranger_token = ctx.first_party_tokens(&stranger).await.access_token;
     let r = send(
         &ctx,
-        Req::get(&format!("/silicons/{handle}/federations")).bearer(&stranger_token),
+        Req::get(&format!("/v1/silicons/{handle}/federations")).bearer(&stranger_token),
     )
     .await;
     assert_eq!(r.status, 404, "{}", r.json);
@@ -757,7 +757,7 @@ async fn a_sign_in_lasts_as_long_as_the_outside_token_and_refreshes_within_it() 
         .to_string();
     let refreshed = send(
         &ctx,
-        Req::post("/oauth/token").form(&[
+        Req::post("/v1/oauth/token").form(&[
             ("grant_type", "refresh_token"),
             ("refresh_token", &refresh),
             ("client_id", "silicon-accounts"),
@@ -792,7 +792,7 @@ async fn a_sign_in_lasts_as_long_as_the_outside_token_and_refreshes_within_it() 
     .execute(&ctx.state.db)
     .await
     .expect("time travel");
-    let me = send(&ctx, Req::get("/me").bearer(&access)).await;
+    let me = send(&ctx, Req::get("/v1/me").bearer(&access)).await;
     assert_eq!(me.status, 401, "{}", me.json);
 }
 
@@ -800,7 +800,7 @@ async fn a_sign_in_lasts_as_long_as_the_outside_token_and_refreshes_within_it() 
 async fn exchange_slt(ctx: &TestContext, app_id: &str, secret: &str, slt: &str) -> Resp {
     send(
         ctx,
-        Req::post("/oauth/token").basic(app_id, secret).form(&[
+        Req::post("/v1/oauth/token").basic(app_id, secret).form(&[
             ("grant_type", "urn:silicon:params:oauth:grant-type:slt"),
             ("slt", slt),
         ]),
@@ -812,7 +812,7 @@ async fn exchange_slt(ctx: &TestContext, app_id: &str, secret: &str, slt: &str) 
 async fn mint_slt(ctx: &TestContext, access: &str, app_id: &str) -> String {
     let r = send(
         ctx,
-        Req::post("/me/short-lived-tokens")
+        Req::post("/v1/me/short-lived-tokens")
             .bearer(access)
             .json(json!({"app_id": app_id})),
     )
@@ -854,7 +854,7 @@ async fn an_app_sign_in_from_a_ci_job_ends_with_the_ci_sign_in_and_its_trust() {
     // The app listens, so it hears when the sign-in ends.
     let r = send(
         &ctx,
-        Req::put(&format!("/apps/{}/webhook", app.app_id))
+        Req::put(&format!("/v1/apps/{}/webhook", app.app_id))
             .basic(&app.app_id, &secret)
             .json(json!({"url": "http://127.0.0.1:8593/remind/webhooks"})),
     )
@@ -913,7 +913,7 @@ async fn an_app_sign_in_from_a_ci_job_ends_with_the_ci_sign_in_and_its_trust() {
     // Refreshing keeps that end.
     let refreshed = send(
         &ctx,
-        Req::post("/oauth/token")
+        Req::post("/v1/oauth/token")
             .basic(&app.app_id, &secret)
             .form(&[
                 ("grant_type", "refresh_token"),
@@ -966,7 +966,7 @@ async fn an_app_sign_in_from_a_ci_job_ends_with_the_ci_sign_in_and_its_trust() {
     let r = send(
         &ctx,
         Req::delete(&format!(
-            "/silicons/{handle}/federations/{federation_id}"
+            "/v1/silicons/{handle}/federations/{federation_id}"
         ))
         .bearer(&custodian_token),
     )
@@ -974,7 +974,7 @@ async fn an_app_sign_in_from_a_ci_job_ends_with_the_ci_sign_in_and_its_trust() {
     assert_eq!(r.status, 204, "{}", r.json);
     let r = send(
         &ctx,
-        Req::post("/oauth/token")
+        Req::post("/v1/oauth/token")
             .basic(&app.app_id, &secret)
             .form(&[
                 ("grant_type", "refresh_token"),
@@ -1105,7 +1105,7 @@ async fn access_tokens_never_outlive_an_app_sign_in_from_a_ci_job() {
     .expect("time travel");
     let refreshed = send(
         &ctx,
-        Req::post("/oauth/token")
+        Req::post("/v1/oauth/token")
             .basic(&app.app_id, &secret)
             .form(&[
                 ("grant_type", "refresh_token"),
@@ -1337,7 +1337,7 @@ async fn known_identity_providers_are_listed_and_pinned_to_one_identity() {
     let token = ctx.first_party_tokens(&custodian).await.access_token;
 
     // The list is public.
-    let r = send(&ctx, Req::get("/federation/providers")).await;
+    let r = send(&ctx, Req::get("/v1/federation/providers")).await;
     assert_eq!(r.status, 200, "{}", r.json);
     let ids: Vec<&str> = r.json["items"]
         .as_array()
@@ -1489,7 +1489,7 @@ async fn known_identity_providers_are_listed_and_pinned_to_one_identity() {
     // Nothing was stored by any of these.
     let r = send(
         &ctx,
-        Req::get(&format!("/silicons/{handle}/federations")).bearer(&token),
+        Req::get(&format!("/v1/silicons/{handle}/federations")).bearer(&token),
     )
     .await;
     assert_eq!(r.status, 200, "{}", r.json);
@@ -1511,7 +1511,7 @@ async fn known_identity_providers_are_listed_and_pinned_to_one_identity() {
     .expect("insert");
     let r = send(
         &ctx,
-        Req::get(&format!("/silicons/{handle}/federations")).bearer(&token),
+        Req::get(&format!("/v1/silicons/{handle}/federations")).bearer(&token),
     )
     .await;
     assert_eq!(r.status, 200, "{}", r.json);
@@ -1608,7 +1608,7 @@ async fn live_a_real_provider_token_signs_a_silicon_in() {
     println!("sign-in: 200, expires_in {}", r.json["expires_in"]);
     let me = send(
         &ctx,
-        Req::get("/me").bearer(r.json["access_token"].as_str().expect("access token")),
+        Req::get("/v1/me").bearer(r.json["access_token"].as_str().expect("access token")),
     )
     .await;
     assert_eq!(me.status, 200, "{}", me.json);

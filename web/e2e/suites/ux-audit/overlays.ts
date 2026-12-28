@@ -37,7 +37,7 @@ export const journeys: Journey[] = [
       results.watch(page, "overlays");
       collectConsole(page);
       const silicon = `Overlay Scout ${Date.now().toString(36).slice(-4)}`;
-      const created = await pageFetch<{ silicon?: { id?: string } }>(page, "/me/silicons", { method: "POST", body: { id: `si:uxa-overlay-${Date.now().toString(36)}`, display_name: silicon } });
+      const created = await pageFetch<{ silicon?: { id?: string } }>(page, "/v1/me/silicons", { method: "POST", body: { id: `si:uxa-overlay-${Date.now().toString(36)}`, display_name: silicon } });
       results.check("overlays: a Silicon to open", created.status === 200 || created.status === 201, `${created.status} ${JSON.stringify(created.body).slice(0, 120)}`);
 
       await openAccountPage(ctx, page, "/personal", /./);

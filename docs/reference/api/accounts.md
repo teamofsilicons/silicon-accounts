@@ -14,14 +14,14 @@ related:
 
 # Account endpoints
 
-Two kinds of endpoint live here. The lookups find any account by its uuid or its public id. `/me` and the routes under it read and change your own account.
+Two kinds of endpoint live here. The lookups find any account by its uuid or its public id. `/v1/me` and the routes under it read and change your own account.
 
-The `/me` routes need **account** authentication: a first-party Bearer token with `aud = silicon-accounts`, or the account site's session cookie. A token your app got for a user doesn't work here. [Accounts](../../learn/accounts.md) and [IDs and UUIDs](../../learn/ids-and-uuids.md) explain the account model.
+The `/v1/me` routes need **account** authentication: a first-party Bearer token with `aud = silicon-accounts`, or the account site's session cookie. A token your app got for a user doesn't work here. [Accounts](../../learn/accounts.md) and [IDs and UUIDs](../../learn/ids-and-uuids.md) explain the account model.
 
 Here you read your own account:
 
 ```sh
-curl -s "$SILICON_ACCOUNTS_BACKEND_URL/me" -H "Authorization: Bearer $TOKEN"
+curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/me" -H "Authorization: Bearer $TOKEN"
 ```
 
 ```json
@@ -48,28 +48,28 @@ curl -s "$SILICON_ACCOUNTS_BACKEND_URL/me" -H "Authorization: Bearer $TOKEN"
 
 ## Shapes
 
-**Me** (`GET /me`): `uuid` (permanent), `kind` (`carbon` | `silicon`), `id` (`c:…` / `si:…`,
+**Me** (`GET /v1/me`): `uuid` (permanent), `kind` (`carbon` | `silicon`), `id` (`c:…` / `si:…`,
 null once deleted), `display_name`, `pfp_url`, `dob`, `timezone`, `status` (`active`,
 `unclaimed`, `pending_custodian`, `archived`, `deleted`), `created_at`, `updated_at` and `version` (it bumps
 on every change apps can see).
 
 - Carbons add `emails` (`email`, `is_primary`, `verified_at`, `verified_via`: `code`, `google`
   or `apple`), `phones` (`phone`, `is_primary`, `verified_at`; a phone is only ever verified by
-  code, and `GET /me/phones` also lists `verified_via` and `created_at`), `identities` (linked
+  code, and `GET /v1/me/phones` also lists `verified_via` and `created_at`), `identities` (linked
   Google/Apple accounts) and `custodian_of` (how many Silicons they are custodian of).
 - Silicons add `custodian` (an account summary or null), `webhook_url` and `stk_rotated_at`.
 
 **Account summary** (lookups, custodians, lists): `uuid`, `kind`, `id`, `display_name`,
 `pfp_url`, `status`. A looked-up Silicon adds `custodian` (an app's lookup has neither name nor photo, and its `custodian` is `{uuid, id}`).
 
-## `GET /ids/available`
+## `GET /v1/ids/available`
 
 Can this id be taken? Public, 120 requests per minute per IP. `?id=` is the full id with its
 prefix. An invalid id isn't an error: you get a normal 200 with `reason: "invalid"` and a message
 saying exactly why.
 
 ```sh
-curl -s "$SILICON_ACCOUNTS_BACKEND_URL/ids/available?id=c:saket"
+curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/ids/available?id=c:saket"
 ```
 
 ```json
@@ -100,7 +100,7 @@ was renamed from `si:scout` to `si:scout-two`, and its custodian asks whether it
 `si:scout` back:
 
 ```sh
-curl -s "$SILICON_ACCOUNTS_BACKEND_URL/ids/available?id=si:scout&for=8559a06f-4c3b-4480-ade8-fde4f7428bba" -H "Authorization: Bearer $CARBON_TOKEN"
+curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/ids/available?id=si:scout&for=8559a06f-4c3b-4480-ade8-fde4f7428bba" -H "Authorization: Bearer $CARBON_TOKEN"
 ```
 
 ```json
@@ -117,7 +117,7 @@ curl -s "$SILICON_ACCOUNTS_BACKEND_URL/ids/available?id=si:scout&for=8559a06f-4c
 Errors: 400 `invalid_query` (no `id`), 401 `unauthenticated` (`for` without a session), 404
 `silicon_not_found` (`for` names a Silicon you aren't custodian of), 429 `rate_limited`.
 
-## `GET /accounts/{uuid}` and `GET /accounts/by-id/{id}`
+## `GET /v1/accounts/{uuid}` and `GET /v1/accounts/by-id/{id}`
 
 The current public identity of an account. **app or account**. Both routes together allow 600
 lookups per minute per app or per account. New account UUIDs are canonical UUIDv4 values; the
@@ -128,7 +128,7 @@ A signed-in Carbon or Silicon gets the account summary, and for a Silicon its cu
 summary too:
 
 ```sh
-curl -s "$SILICON_ACCOUNTS_BACKEND_URL/accounts/8559a06f-4c3b-4480-ade8-fde4f7428bba" -H "Authorization: Bearer $TOKEN"
+curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/accounts/8559a06f-4c3b-4480-ade8-fde4f7428bba" -H "Authorization: Bearer $TOKEN"
 ```
 
 ```json
@@ -151,7 +151,7 @@ see a custodian everywhere. A display name and photo are details an account shar
 to your app, so read them from your [user base](apps.md#get-appsapp_idusersuuid):
 
 ```sh
-curl -s "$SILICON_ACCOUNTS_BACKEND_URL/accounts/8559a06f-4c3b-4480-ade8-fde4f7428bba" -u "$APP_ID:$APP_SECRET"
+curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/accounts/8559a06f-4c3b-4480-ade8-fde4f7428bba" -u "$APP_ID:$APP_SECRET"
 ```
 
 ```json
@@ -175,7 +175,7 @@ Errors: 400 `invalid_uuid` (an id was given; the hint points to `by-id`), 400 `i
 `account_not_found` (for `by-id`, the hint says when the id was released recently), 404
 `account_deleted` (with when), 401 `unauthenticated`, 429 `rate_limited`.
 
-## `GET /accounts/{uuid}/silicons`
+## `GET /v1/accounts/{uuid}/silicons`
 
 The Silicons one of your users is custodian of. **app**, and only an app the operator trusts as
 a directory (`ACCOUNTS_PROFILE_DIRECTORY_APP_IDS`; production enables `silicon-contacts` and
@@ -183,11 +183,11 @@ a directory (`ACCOUNTS_PROFILE_DIRECTORY_APP_IDS`; production enables `silicon-c
 answered only for an active account with an active membership at your app: it signed in to your
 app and has not removed its access.
 
-The list is the custodian's own (`GET /me/silicons`), oldest first, in pages (`limit`,
+The list is the custodian's own (`GET /v1/me/silicons`), oldest first, in pages (`limit`,
 `cursor`). Each item is what your lookup of that Silicon answers. One call counts as one lookup.
 
 ```sh
-curl -s "$SILICON_ACCOUNTS_BACKEND_URL/accounts/4143123f-b494-481c-adbf-c14b14cfccc0/silicons" -u "$APP_ID:$APP_SECRET"
+curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/accounts/4143123f-b494-481c-adbf-c14b14cfccc0/silicons" -u "$APP_ID:$APP_SECRET"
 ```
 
 ```json
@@ -207,11 +207,11 @@ Errors: 403 `directory_app_only` (your app is not a trusted directory), 404 `use
 active account with that uuid is an active user of your app), 400 `invalid_cursor`, 401
 `app_credentials_required` or `invalid_app_credentials`, 429 `rate_limited`.
 
-## `GET /me`
+## `GET /v1/me`
 
 The full account (Me, above). Works for Carbons and Silicons.
 
-## `PATCH /me`
+## `PATCH /v1/me`
 
 Change your `display_name`, `timezone`, `dob` (Carbons only) or `pfp_url`. **Idempotent.** Only
 real changes are written, and they bump `version`. Apps that can see a changed field get
@@ -222,7 +222,7 @@ real changes are written, and they bump `version`. Apps that can see a changed f
 | `display_name` | 1 to 100 characters after trimming, no control characters |
 | `timezone` | an IANA timezone (`Asia/Kolkata`); case is normalized |
 | `dob` | `YYYY-MM-DD`, in the past, not before 1900-01-01. A Silicon's dob is the day it was created: 422 `dob_immutable` (sending the current value is fine) |
-| `pfp_url` | an https URL (at most 2048 characters), your own upload written exactly as `POST /me/photo` returned it, or `null` for the default photo |
+| `pfp_url` | an https URL (at most 2048 characters), your own upload written exactly as `POST /v1/me/photo` returned it, or `null` for the default photo |
 
 **200** Me. Every bad field is reported at once, so you can fix them all in one go:
 
@@ -230,13 +230,13 @@ real changes are written, and they bump `version`. Apps that can see a changed f
 {
   "error": {
     "code": "validation_failed",
-    "message": "Invalid fields: display_name: The display name is empty; it must be 1 to 100 characters.; dob: The date of birth 1800-01-01 is before 1900-01-01.; email: emails are managed with POST /me/emails (add, then verify the code), POST /me/emails/{email}/primary and DELETE /me/emails/{email}; and 1 more.",
+    "message": "Invalid fields: display_name: The display name is empty; it must be 1 to 100 characters.; dob: The date of birth 1800-01-01 is before 1900-01-01.; email: emails are managed with POST /v1/me/emails (add, then verify the code), POST /v1/me/emails/{email}/primary and DELETE /v1/me/emails/{email}; and 1 more.",
     "hint": "Fix the fields listed in details.fields and send the request again.",
     "details": {
       "fields": {
         "display_name": "The display name is empty; it must be 1 to 100 characters.",
         "dob": "The date of birth 1800-01-01 is before 1900-01-01.",
-        "email": "emails are managed with POST /me/emails (add, then verify the code), POST /me/emails/{email}/primary and DELETE /me/emails/{email}",
+        "email": "emails are managed with POST /v1/me/emails (add, then verify the code), POST /v1/me/emails/{email}/primary and DELETE /v1/me/emails/{email}",
         "timezone": "'Mars/Base' is not an IANA timezone; use a tz identifier like Asia/Kolkata, America/New_York or UTC."
       }
     }
@@ -244,7 +244,7 @@ real changes are written, and they bump `version`. Apps that can see a changed f
 }
 ```
 
-## `POST /me/id`
+## `POST /v1/me/id`
 
 Change your own id. Send `{"id": "c:ada-king"}` (a bare handle gets your prefix).
 **Idempotent.** **200** Me.
@@ -271,7 +271,7 @@ Errors: 422 `invalid_id` (`details.reason`), 409 `id_taken` (`details.suggestion
 }
 ```
 
-## `POST /me/photo`
+## `POST /v1/me/photo`
 
 Upload a profile photo. The body is the raw image with its `Content-Type`: `image/png`,
 `image/jpeg` (also `image/jpg`), `image/webp` or `image/gif`. **Idempotent.**
@@ -281,7 +281,7 @@ Upload a profile photo. The body is the raw image with its `Content-Type`: `imag
 - 20 uploads per account per hour.
 
 ```sh
-curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/me/photo" -H "Authorization: Bearer $TOKEN" \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/me/photo" -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: image/png' --data-binary @photo.png
 ```
 
@@ -289,7 +289,7 @@ curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/me/photo" -H "Authorization: Bear
 
 ```json
 {
-  "pfp_url": "https://backend.accounts.teamofsilicons.com/photos/01a11437-b512-76e4-ae95-3378b29e547e",
+  "pfp_url": "https://backend.accounts.teamofsilicons.com/v1/photos/01a11437-b512-76e4-ae95-3378b29e547e",
   "photo": {
     "id": "01a11437-b512-76e4-ae95-3378b29e547e",
     "content_type": "image/png",
@@ -297,7 +297,7 @@ curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/me/photo" -H "Authorization: Bear
     "width": 64,
     "height": 64
   },
-  "me": { "uuid": "4143123f-b494-481c-adbf-c14b14cfccc0", "pfp_url": "https://backend.accounts.teamofsilicons.com/photos/01a11437-…", "…": "…" }
+  "me": { "uuid": "4143123f-b494-481c-adbf-c14b14cfccc0", "pfp_url": "https://backend.accounts.teamofsilicons.com/v1/photos/01a11437-…", "…": "…" }
 }
 ```
 
@@ -318,11 +318,11 @@ another account still shows one (a Silicon whose custodian gave it the photo). E
 }
 ```
 
-## `DELETE /me/photo`
+## `DELETE /v1/me/photo`
 
 Goes back to the default photo, which Iris draws from the uuid. **200** Me.
 
-## `GET /photos/{id}`
+## `GET /v1/photos/{id}`
 
 Public. The uploaded image, with `Cache-Control: public, max-age=31536000, immutable`, an `ETag`
 (304 on `If-None-Match`), `Content-Security-Policy: default-src 'none'; sandbox`,
@@ -334,7 +334,7 @@ Public. The uploaded image, with `Cache-Control: public, max-age=31536000, immut
 **account (Carbon)**. Silicons have no email or phone (403 `carbon_only`). A Carbon has at most 10
 emails and 10 phone numbers. Each account can choose one primary of each kind. An email can be primary on one account and verified as secondary on others. Email sign-in selects its verified primary account or its sole verified owner. Multiple secondary claims without a verified primary require another sign-in contact. A phone number belongs to one account.
 
-### `GET /me/emails` and `GET /me/phones`
+### `GET /v1/me/emails` and `GET /v1/me/phones`
 
 ```json
 {
@@ -348,7 +348,7 @@ emails and 10 phone numbers. Each account can choose one primary of each kind. A
 
 The primary comes first. Phones have `phone` (E.164) instead of `email`.
 
-### `POST /me/emails` and `POST /me/phones`
+### `POST /v1/me/emails` and `POST /v1/me/phones`
 
 Send `{"email": "ada.work@example.test"}` or `{"phone": "98765 43210", "country": "IN"}`, and we
 send a 6-digit code (purpose `add_email` / `add_phone`). **Idempotent.** **201**:
@@ -369,7 +369,7 @@ Errors: 409 `email_in_use` / `phone_in_use` (another account has it), 409 `email
 toward the limit (20 per account and 30 per IP per 10 minutes) before any 409 or 422, so nobody
 can use this endpoint to test which addresses have accounts.
 
-### `POST /me/emails/verify` and `POST /me/phones/verify`
+### `POST /v1/me/emails/verify` and `POST /v1/me/phones/verify`
 
 `{"challenge_id": "…", "code": "123456"}`. **Idempotent.** **200** the updated list. The first
 address of its kind becomes the primary, and a new primary bumps `version` and sends
@@ -380,19 +380,19 @@ Errors: 422 `invalid_code` (`details.remaining_attempts`), 423 `verification_loc
 `phone_in_use` (someone proved it first), 409 `account_deleted`. Wrong codes count per address,
 together with every sign-in code sent to it: 10 in a row lock the address for 60 seconds.
 
-### `POST /me/emails/{email}/primary` and `POST /me/phones/{phone}/primary`
+### `POST /v1/me/emails/{email}/primary` and `POST /v1/me/phones/{phone}/primary`
 
 Makes a verified address the primary. **200** the updated list. Errors: 404 `email_not_found` /
 `phone_not_found`, 409 `email_not_verified` / `phone_not_verified`.
 
-### `DELETE /me/emails/{email}` and `DELETE /me/phones/{phone}`
+### `DELETE /v1/me/emails/{email}` and `DELETE /v1/me/phones/{phone}`
 
 **200** the updated list. You can't remove the primary, so make another one primary first (409
 `cannot_remove_primary`). 404 `email_not_found` / `phone_not_found`.
 
 ## Linked identities
 
-### `GET /me/identities`
+### `GET /v1/me/identities`
 
 **account (Carbon).** The Google and Apple accounts linked to this account:
 
@@ -411,9 +411,9 @@ Makes a verified address the primary. **200** the updated list. Errors: 404 `ema
 }
 ```
 
-Linking happens in the browser: [`POST /me/identities/{provider}`](sign-in.md#post-meidentitiesprovider).
+Linking happens in the browser: [`POST /v1/me/identities/{provider}`](sign-in.md#post-meidentitiesprovider).
 
-### `DELETE /me/identities/{provider}/{subject}`
+### `DELETE /v1/me/identities/{provider}/{subject}`
 
 **204.** Errors: 400 `invalid_provider`, 404 `identity_not_found`, 409 `last_sign_in_method`
 (no email, phone or passkey would be left to sign in with).
@@ -421,10 +421,10 @@ Linking happens in the browser: [`POST /me/identities/{provider}`](sign-in.md#po
 ## Passkeys
 
 A Carbon adds passkeys on the account site and signs in with them on any hosted sign-in page
-(`POST /flows/{id}/passkey`). They are WebAuthn discoverable credentials for the Silicon
-Accounts site (no attestation; ES256, EdDSA or RS256). `GET /me` lists them in `passkeys`.
+(`POST /v1/flows/{id}/passkey`). They are WebAuthn discoverable credentials for the Silicon
+Accounts site (no attestation; ES256, EdDSA or RS256). `GET /v1/me` lists them in `passkeys`.
 
-### `GET /me/passkeys`
+### `GET /v1/me/passkeys`
 
 ```json
 {
@@ -436,7 +436,7 @@ Accounts site (no attestation; ES256, EdDSA or RS256). `GET /me` lists them in `
 }
 ```
 
-### `POST /me/passkeys/options`
+### `POST /v1/me/passkeys/options`
 
 Starts adding one: the `PublicKeyCredentialCreationOptionsJSON` for
 `navigator.credentials.create()`, with your passkeys already added excluded. Open for five
@@ -444,7 +444,7 @@ minutes; a newer one replaces it. The account site's session only (400
 `browser_session_required` with an access token), signed in within the last 30 minutes (403
 `reauthentication_required`: sign in again with `prompt=login`). 409 `passkey_limit` at 20.
 
-### `POST /me/passkeys`
+### `POST /v1/me/passkeys`
 
 `{"credential": PublicKeyCredential.toJSON(), "name"?}` → **201** with the passkey. `name` is up to
 64 characters (default `Passkey`). Errors: 400 `passkey_invalid` (another origin, another
@@ -452,18 +452,18 @@ challenge, a key we don't take), 409 `passkey_registration_expired` (none open, 
 registration is used once, even when refused), 409 `passkey_in_use` (on an account already), 400
 `invalid_passkey_name`.
 
-### `PATCH /me/passkeys/{id}`
+### `PATCH /v1/me/passkeys/{id}`
 
 `{"name"}` → the passkey. 404 `passkey_not_found`.
 
-### `DELETE /me/passkeys/{id}`
+### `DELETE /v1/me/passkeys/{id}`
 
 **204.** 404 `passkey_not_found`; 409 `last_sign_in_method` when it is the only way left to
 sign in. Every change is in your history (`account.passkey.added`, `.renamed`, `.removed`).
 
 ## Apps you signed into
 
-### `GET /me/apps`
+### `GET /v1/me/apps`
 
 The apps you signed into, most recently used first. Filter with
 `?status=active|access_removed|imported`; paginated. The account site itself isn't listed.
@@ -490,7 +490,7 @@ The apps you signed into, most recently used first. Filter with
 
 `source` is `signin` (the hosted pages), `slt` (a short-lived token) or `import`.
 
-### `DELETE /me/apps/{app_id}`
+### `DELETE /v1/me/apps/{app_id}`
 
 Removes an app's access. **204.** We revoke the app's tokens for you and the User verification
 proofs it issued about you, the membership becomes `access_removed`, and the app gets
@@ -500,7 +500,7 @@ can't lose access; revoke its sessions instead).
 
 ## Sessions
 
-### `GET /me/sessions`
+### `GET /v1/me/sessions`
 
 Everywhere you are signed in: browser sessions, live first-party sign-ins (CLI, Silicon login,
 device flow) and sign-ins to the developer platform (developers.teamofsilicons.com), newest
@@ -542,14 +542,14 @@ first.
 Developer (developers.teamofsilicons.com)"). `origin` for CLI sign-ins is `cli_code`, `device` or
 `silicon_login`. `current` marks the session making the request.
 
-### `DELETE /me/sessions/{id}`
+### `DELETE /v1/me/sessions/{id}`
 
 **204.** That browser, CLI or developer-platform sign-in is signed out at once: a revoked cookie
 answers 401 `session_expired`, and a revoked token 401 `token_revoked`. Revoking the session whose
 cookie made the call also clears the cookie. 404 `session_not_found` for an unknown session,
-another account's, or an app's sign-in (you remove apps with `DELETE /me/apps/{app_id}`).
+another account's, or an app's sign-in (you remove apps with `DELETE /v1/me/apps/{app_id}`).
 
-## `GET /me/history`
+## `GET /v1/me/history`
 
 Everything that happened to the account, newest first. Filter with
 `?kind=signin|id_change|custodian|proof|app_access|security`; paginated.
@@ -589,7 +589,7 @@ show `meta.ip: null`, mask email addresses and phone numbers, and add `By c:…`
 about a Silicon name it by its current si:id and carry it in `meta.silicon`. Errors: 400
 `invalid_history_kind`, 400 `invalid_cursor`.
 
-## `DELETE /me`
+## `DELETE /v1/me`
 
 Deletes your account. **account (Carbon).** Send `{"confirm": "c:ada"}` with your current id
 (case and the prefix don't matter). **204**, and a cookie session's cookie is cleared.
@@ -598,7 +598,7 @@ The account is archived first: it becomes `archived`, every session and sign-in 
 its primary email is told when it will be deleted. Its id, emails, phones, linked identities and
 memberships stay. Every app it is signed in to gets `membership.signed_out` with reason
 `user_signed_out`. Signing in again with an email or phone code
-(`POST /flows/{id}/verify`) within 10 days makes it `active` again. Otherwise, 10 days later,
+(`POST /v1/flows/{id}/verify`) within 10 days makes it `active` again. Otherwise, 10 days later,
 it is deleted in one step:
 
 - the account becomes `deleted` and releases the CarbonID held since the deletion request;
@@ -614,14 +614,14 @@ Self-created Silicons still waiting for you to accept are released and told
 Errors: 409 `custodian_of_silicons` while you are custodian of any Silicon (`details.silicons`
 lists them). Every Silicon must have a custodian, so transfer or delete each one first. Also 422
 `confirmation_required` / `confirmation_mismatch`, and 403 `custodian_required` for a Silicon
-(its custodian deletes it with `DELETE /me/silicons/{uuid}`).
+(its custodian deletes it with `DELETE /v1/me/silicons/{uuid}`).
 
 ```json
 {
   "error": {
     "code": "custodian_of_silicons",
     "message": "c:ada is the custodian of 2 Silicon(s) (si:scout, si:herald), and every Silicon must always have a custodian, so the account can't be deleted yet.",
-    "hint": "Transfer each Silicon to another Carbon (POST /me/silicons/{uuid}/transfer, accepted by them) or delete it (DELETE /me/silicons/{uuid}), then delete the account.",
+    "hint": "Transfer each Silicon to another Carbon (POST /v1/me/silicons/{uuid}/transfer, accepted by them) or delete it (DELETE /v1/me/silicons/{uuid}), then delete the account.",
     "details": {
       "silicons": [
         { "uuid": "8559a06f-4c3b-4480-ade8-fde4f7428bba", "kind": "silicon", "id": "si:scout", "display_name": "Scout the Second", "pfp_url": "https://iris.teamofsilicons.com/pfp/silicon?id=8559a06f-4c3b-4480-ade8-fde4f7428bba", "status": "active" },

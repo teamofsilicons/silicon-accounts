@@ -57,12 +57,12 @@ export const journey: Journey = {
     await signIntoApp(ctx, carbon, APP);
     const rename = async () => {
       const since = Date.now();
-      must("rename", await carbon.visitor.call("PATCH", "/me", { json: { display_name: `WH Window ${uid()}` } }), 200);
+      must("rename", await carbon.visitor.call("PATCH", "/v1/me", { json: { display_name: `WH Window ${uid()}` } }), 200);
       const [row] = await storedEvents(env, { account: carbon.uuid, type: "account.updated", target: APP, afterMs: since - 1 });
       if (!row) throw new Error(`no account.updated was stored for ${APP}`);
       return row;
     };
-    const replay = (body: unknown, key = randomUUID()) => appCall<ReplayAnswer>(env, APP, "POST", `/apps/${APP}/webhook/replay`, { json: body, idempotencyKey: key });
+    const replay = (body: unknown, key = randomUUID()) => appCall<ReplayAnswer>(env, APP, "POST", `/v1/apps/${APP}/webhook/replay`, { json: body, idempotencyKey: key });
 
     try {
       await setFaults(env, APP, 1000, 500);
@@ -87,11 +87,11 @@ export const journey: Journey = {
       await sleep(3_000);
       const still = await getDelivery(env, APP, e1.delivery_id);
       results.check("a failed delivery is left alone: no attempt in the 3 s after it failed", still.attempt_count === 2 && still.status === "failed", `${still.attempt_count} attempts`);
-      const failedList = must("list failed deliveries", await appCall<{ items: Delivery[] }>(env, APP, "GET", `/apps/${APP}/webhook/deliveries?status=failed&limit=200`), 200).body.items;
+      const failedList = must("list failed deliveries", await appCall<{ items: Delivery[] }>(env, APP, "GET", `/v1/apps/${APP}/webhook/deliveries?status=failed&limit=200`), 200).body.items;
       results.check("both appear under ?status=failed, with no next_attempt_at", [e1.delivery_id, e2.delivery_id].every(id => failedList.some(item => item.id === id && item.status === "failed" && item.next_attempt_at === null)), `${failedList.length} failed`);
 
       // ---- rotate the secret, then replay ----------------------------------------------------------------------------------
-      const rotated = must("rotate the secret", await appCall<{ secret: string }>(env, APP, "POST", `/apps/${APP}/webhook/rotate-secret`, { idempotencyKey: randomUUID() }), 200).body.secret;
+      const rotated = must("rotate the secret", await appCall<{ secret: string }>(env, APP, "POST", `/v1/apps/${APP}/webhook/rotate-secret`, { idempotencyKey: randomUUID() }), 200).body.secret;
       await setInboxSecret(env, APP, rotated, false);
       await setFaults(env, APP, 0);
       const key = randomUUID();
@@ -159,11 +159,11 @@ export const journey: Journey = {
       await setFaults(env, APP, 0);
       await retryNow(env, e4.delivery_id);
       await waitDelivery(env, APP, e4.delivery_id, d => d.status === "delivered");
-      const ping = must("briefcase pings", await appCall<{ delivery_id: string }>(env, "briefcase", "POST", "/apps/briefcase/webhook/test"), 202).body;
+      const ping = must("briefcase pings", await appCall<{ delivery_id: string }>(env, "briefcase", "POST", "/v1/apps/briefcase/webhook/test"), 202).body;
       const unknown = randomUUID();
       const foreign = must("replay unknown and foreign ids", await replay({ delivery_ids: [unknown, ping.delivery_id] }), 200).body;
       checkEq(results, "an unknown id and another app's delivery are skipped not_found (no replay across apps)", foreign.skipped.map(entry => [entry.delivery_id, entry.reason]), [[unknown, "not_found"], [ping.delivery_id, "not_found"]]);
-      const peek = await appCall(env, APP, "GET", `/apps/${APP}/webhook/deliveries/${ping.delivery_id}`);
+      const peek = await appCall(env, APP, "GET", `/v1/apps/${APP}/webhook/deliveries/${ping.delivery_id}`);
       results.check("another app's delivery can't be read either (404)", peek.status === 404, String(peek.status));
       const invalid: Array<[string, unknown]> = [
         ["no body fields", {}],

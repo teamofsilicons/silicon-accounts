@@ -213,7 +213,7 @@ async fn google_and_apple_work_against_the_testkit_mock() {
     let mut b = Browser::new(&ctx);
     let id = id_of(&new_flow(&ctx, &mut b, &app.app_id, json!({})).await);
     let r = b
-        .post(&ctx, &format!("/flows/{id}/oauth/google"), json!({}))
+        .post(&ctx, &format!("/v1/flows/{id}/oauth/google"), json!({}))
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
     let email = random_email("ada");
@@ -240,12 +240,12 @@ async fn google_and_apple_work_against_the_testkit_mock() {
     // The browser that started the sign-in follows Google's redirect (with its cookies).
     let r = b.call(&ctx, Req::get(callback)).await;
     assert_eq!(r.status, 302, "{}", String::from_utf8_lossy(&r.body));
-    let r = b.get(&ctx, &format!("/flows/{id}")).await;
+    let r = b.get(&ctx, &format!("/v1/flows/{id}")).await;
     assert_eq!(r.json["flow"]["step"], "signup", "{}", r.json);
     assert_eq!(r.json["flow"]["signup"]["display_name"], "Ada Testkit");
     assert_eq!(r.json["flow"]["signup"]["email"], email.as_str());
     let r = b
-        .post(&ctx, &format!("/flows/{id}/signup"), json!({}))
+        .post(&ctx, &format!("/v1/flows/{id}/signup"), json!({}))
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
     let google_id = kit.credentials["managed"]["google"]["client_id"]
@@ -258,7 +258,7 @@ async fn google_and_apple_work_against_the_testkit_mock() {
     let mut b = Browser::new(&ctx);
     let id = id_of(&new_flow(&ctx, &mut b, &app.app_id, json!({})).await);
     let r = b
-        .post(&ctx, &format!("/flows/{id}/oauth/apple"), json!({}))
+        .post(&ctx, &format!("/v1/flows/{id}/oauth/apple"), json!({}))
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
     let email = random_email("katherine");
@@ -300,7 +300,7 @@ async fn google_and_apple_work_against_the_testkit_mock() {
         .unwrap_or_else(|| panic!("{location} is not on {public}"));
     let r = b.call(&ctx, Req::get(next)).await;
     assert_eq!(r.status, 302, "{}", String::from_utf8_lossy(&r.body));
-    let r = b.get(&ctx, &format!("/flows/{id}")).await;
+    let r = b.get(&ctx, &format!("/v1/flows/{id}")).await;
     assert_eq!(
         r.json["flow"]["step"], "signup",
         "the mock accepted the ES256 client secret: {}",
@@ -330,7 +330,7 @@ async fn google_and_apple_work_against_the_testkit_mock() {
     let mut b = Browser::new(&ctx);
     let id = id_of(&new_flow(&ctx, &mut b, &app.app_id, json!({})).await);
     let r = b
-        .post(&ctx, &format!("/flows/{id}/oauth/google"), json!({}))
+        .post(&ctx, &format!("/v1/flows/{id}/oauth/google"), json!({}))
         .await;
     let answer = authorize(
         r.json["authorize_url"].as_str().expect("url"),
@@ -350,7 +350,7 @@ async fn google_and_apple_work_against_the_testkit_mock() {
         )
         .await;
     assert_eq!(r.status, 302);
-    let r = b.get(&ctx, &format!("/flows/{id}")).await;
+    let r = b.get(&ctx, &format!("/v1/flows/{id}")).await;
     assert_eq!(r.json["flow"]["step"], "signup", "{}", r.json);
     assert!(
         !token_requests(&kit, "google", byo_id).await.is_empty(),

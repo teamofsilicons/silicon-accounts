@@ -257,7 +257,7 @@ const MAX_PHOTO_URL = 2048;
 
 /**
  * Why `raw` cannot be a profile photo link, before sending it; null when it can. The service takes an https link, or a
- * photo it serves itself (`{backendUrl}/photos/{id}`, which is http in development).
+ * photo it serves itself (`{backendUrl}/v1/photos/{id}`, which is http in development).
  */
 export function photoUrlProblem(raw: string, backendUrl: string | null | undefined): string | null {
   const value = raw.trim();
@@ -269,7 +269,7 @@ export function photoUrlProblem(raw: string, backendUrl: string | null | undefin
   } catch {
     return `“${value}” is not a full link. Start it with https://, for example https://example.com/scout.png.`;
   }
-  const ownPhoto = !!backendUrl && url.href.startsWith(`${backendUrl}/photos/`);
+  const ownPhoto = !!backendUrl && url.href.startsWith(`${backendUrl}/v1/photos/`);
   if (url.protocol !== "https:" && !ownPhoto) return `A photo link must start with https:// (this one starts with ${url.protocol}//).`;
   if (url.username || url.password) return "Remove the name and password before the @ from the link; photo links cannot carry credentials.";
   return null;
@@ -293,7 +293,7 @@ export interface PhotoUrlFormProps {
 
 type Probe = { url: string; state: "loading" | "ok" | "failed" };
 
-/** A Silicon's photo from a link (PATCH /me/silicons/{uuid} pfp_url), with a preview that says whether it loads. */
+/** A Silicon's photo from a link (PATCH /v1/me/silicons/{uuid} pfp_url), with a preview that says whether it loads. */
 export function PhotoUrlForm({ value, name, onSave, onDone, autoFocus }: PhotoUrlFormProps) {
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState(false);

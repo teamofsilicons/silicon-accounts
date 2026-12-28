@@ -179,8 +179,8 @@ email or phone (`login_hint` is ignored by the service): they always type it on 
 developers.teamofsilicons.com signs Carbons in as the first-party public client `developer`
 (`DEVELOPER_APP_ID`): no secret, PKCE S256 required. `exchange_developer_code`,
 `refresh_public_client("developer", …)` and `revoke_public_client("developer", …)` cover it. Its
-tokens (`aud = developer`) only read the signed-in account (`GET /me`, `GET /session`) and
-the apps it manages (`GET /me/owned-apps`, `GET /me/app-verifications`, `/apps/{app_id}/…`
+tokens (`aud = developer`) only read the signed-in account (`GET /v1/me`, `GET /v1/session`) and
+the apps it manages (`GET /v1/me/owned-apps`, `GET /v1/me/app-verifications`, `/v1/apps/{app_id}/…`
 through `AccountSession::app`); everything else answers 401 `token_wrong_audience`.
 
 ### Webhooks

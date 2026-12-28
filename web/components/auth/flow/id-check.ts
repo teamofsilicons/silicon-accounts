@@ -2,7 +2,7 @@
 
 /**
  * Live availability of the c:id on the sign-up page. Format slips are caught as you type (the server's rules: 3 to
- * 30 of a-z, 0-9, - and _); a well-formed id is asked about after a short pause (GET /ids/available, rate limited
+ * 30 of a-z, 0-9, - and _); a well-formed id is asked about after a short pause (GET /v1/ids/available, rate limited
  * per network, so typing never floods it). When it is taken, a few free ids built from it are offered instead.
  */
 import { useEffect, useRef, useState } from "react";

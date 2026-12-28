@@ -57,7 +57,7 @@ export const journey: Journey = {
     const auditSql = `select count(*), coalesce(min(actor_kind::text), ''), coalesce(min(details->>'via'), ''), coalesce(min(details->>'sign_in_revoke_reason'), ''), coalesce(min(account_uuid), '') from audit_log where action = 'proof.revoked' and target_id = '${ended.proof_id}'`;
     const audit = await row(env, auditSql);
     results.check(`…with exactly one proof.revoked audit entry: by system, via sign_in_revoked, naming why the sign-in ended (${setup.bSignIn.reason || "?"}), under B's account`, audit?.[0] === "1" && audit[1] === "system" && audit[2] === "sign_in_revoked" && audit[3] === setup.bSignIn.reason && audit[4] === setup.b.uuid, short(audit));
-    const history = await setup.b.session.call<{ items?: Array<{ id: string; at: string; detail: string | null; meta?: { proof_id?: string; event?: string; reason?: string | null; revoked_by?: string | null } }> }>("GET", "/me/history?kind=proof&limit=50");
+    const history = await setup.b.session.call<{ items?: Array<{ id: string; at: string; detail: string | null; meta?: { proof_id?: string; event?: string; reason?: string | null; revoked_by?: string | null } }> }>("GET", "/v1/me/history?kind=proof&limit=50");
     const revokedEntry = (history.body.items ?? []).find(item => item.meta?.proof_id === ended.proof_id && item.meta.event === "revoked");
     results.check('B\'s history (kind=proof) now shows the proof revoked: "Ended when your sign-in at DM ended" (reason sign_in_revoked, by system)', history.status === 200 && revokedEntry?.meta?.reason === "sign_in_revoked" && revokedEntry.meta.revoked_by === "system" && revokedEntry.detail === "Ended when your sign-in at DM ended", `${history.status} ${short(revokedEntry ?? history.body.items?.map(item => item.id))}`);
     const listedEnded = await appListing(ctx, "dm", ended.proof_id);
@@ -91,9 +91,9 @@ export const journey: Journey = {
     results.check("every token of the proof dm revoked 31 days ago is deleted", longAgoLeft.access === 0 && longAgoLeft.refresh === 0, JSON.stringify(longAgoLeft));
     const listedLongAgo = await appListing(ctx, "dm", longAgo.proof_id);
     results.check("…the proof itself is kept: dm's listing still has it, revoked (revoked_by_app)", listedLongAgo?.status === "revoked" && listedLongAgo.revoke_reason === "revoked_by_app", short(listedLongAgo));
-    const mine = (await setup.a.session.call<{ items?: MyProofItem[] }>("GET", "/me/proofs?limit=200")).body.items ?? [];
+    const mine = (await setup.a.session.call<{ items?: MyProofItem[] }>("GET", "/v1/me/proofs?limit=200")).body.items ?? [];
     const mineLongAgo = mine.find(item => item.proof_id === longAgo.proof_id);
-    results.check("…and so does the Carbon's /me/proofs", mineLongAgo?.status === "revoked" && mineLongAgo.revoke_reason === "revoked_by_app", short(mineLongAgo));
+    results.check("…and so does the Carbon's /v1/me/proofs", mineLongAgo?.status === "revoked" && mineLongAgo.revoke_reason === "revoked_by_app", short(mineLongAgo));
     const [[longAgoAudit] = []] = await sql(env, `select count(*) from audit_log where target_id = '${longAgo.proof_id}' and action in ('proof.issued', 'proof.revoked')`);
     results.check("…and its audit entries (issued, revoked) are kept", longAgoAudit === "2", String(longAgoAudit));
     const longAgoRefresh = await refreshAs(ctx, "dm", longAgo.proof_refresh_token);

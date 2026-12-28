@@ -124,7 +124,7 @@ export interface DevAnswer {
   patch?: (real: unknown) => unknown;
 }
 
-const LISTS = ["/me/silicons", "/me/apps", "/me/sessions", "/me/custodian-requests"];
+const LISTS = ["/v1/me/silicons", "/v1/me/apps", "/v1/me/sessions", "/v1/me/custodian-requests"];
 
 export function devAnswer(method: string, path: string): DevAnswer | null {
   if (method !== "GET" || typeof window === "undefined") return null;
@@ -134,15 +134,15 @@ export function devAnswer(method: string, path: string): DevAnswer | null {
   if (states.network === "slow") answer.delay = 1500;
   if (states.network === "failing" && LISTS.includes(path)) return { ...answer, fail: true };
 
-  if (path === "/me" && states.account === "no-id") answer.patch = real => ({ ...(real as Me), id: null });
-  if (path === "/me/custodian-requests" && states.requests && states.requests !== "real") answer.replace = page(states.requests === "none" ? [] : requests(states.requests as "request" | "handover" | "both"));
-  if (path === "/me/sessions" && states.devices === "recent") answer.patch = real => ({ ...(real as Page<SessionInfo>), items: (real as Page<SessionInfo>).items.map(item => ({ ...item, last_seen_at: iso(-60_000) })) });
-  if (path === "/me/sessions" && states.devices === "unused") answer.patch = real => ({ ...(real as Page<SessionInfo>), items: [...(real as Page<SessionInfo>).items.map(item => ({ ...item, last_seen_at: item.current ? item.last_seen_at : iso(-60_000) })), UNUSED_DEVICE] });
-  if (path === "/me/silicons" && states.silicons && states.silicons !== "real") answer.replace = page(silicons({ none: 0, one: 1, three: 3 }[states.silicons] ?? 0));
-  if (path === "/me/apps" && states.apps && states.apps !== "real") answer.replace = page(apps({ none: 0, two: 2, six: 6 }[states.apps] ?? 0));
+  if (path === "/v1/me" && states.account === "no-id") answer.patch = real => ({ ...(real as Me), id: null });
+  if (path === "/v1/me/custodian-requests" && states.requests && states.requests !== "real") answer.replace = page(states.requests === "none" ? [] : requests(states.requests as "request" | "handover" | "both"));
+  if (path === "/v1/me/sessions" && states.devices === "recent") answer.patch = real => ({ ...(real as Page<SessionInfo>), items: (real as Page<SessionInfo>).items.map(item => ({ ...item, last_seen_at: iso(-60_000) })) });
+  if (path === "/v1/me/sessions" && states.devices === "unused") answer.patch = real => ({ ...(real as Page<SessionInfo>), items: [...(real as Page<SessionInfo>).items.map(item => ({ ...item, last_seen_at: item.current ? item.last_seen_at : iso(-60_000) })), UNUSED_DEVICE] });
+  if (path === "/v1/me/silicons" && states.silicons && states.silicons !== "real") answer.replace = page(silicons({ none: 0, one: 1, three: 3 }[states.silicons] ?? 0));
+  if (path === "/v1/me/apps" && states.apps && states.apps !== "real") answer.replace = page(apps({ none: 0, two: 2, six: 6 }[states.apps] ?? 0));
   // No apps means no permissions between apps: Connected Apps' Permissions row, and Data & Privacy's counts, go with
   // them (Anil, 2026-11-13: it showed in Just joined).
-  if (path === "/me/proofs" && states.apps === "none") answer.replace = page([]);
+  if (path === "/v1/me/proofs" && states.apps === "none") answer.replace = page([]);
   return Object.keys(answer).length ? answer : null;
 }
 

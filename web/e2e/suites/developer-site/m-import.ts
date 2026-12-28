@@ -52,7 +52,7 @@ export const journey: Journey = {
     const existingPage = await existing.newPage();
     results.watch(existingPage, "import-existing");
     await signInOnSite(env, existingPage, existingEmail);
-    const me = await siteCall<{ uuid?: string; id?: string }>(existingPage, env, "GET", "/me");
+    const me = await siteCall<{ uuid?: string; id?: string }>(existingPage, env, "GET", "/v1/me");
     const takenHandle = String(me.body.id ?? "").replace(/^c:/, "");
     await existing.close();
 

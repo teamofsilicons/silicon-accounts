@@ -38,9 +38,9 @@ export const journey: Journey = {
         leaks.push(`${method ?? "no method"}: ${brief(created)}`);
         continue;
       }
-      if (contains(created.text)) leaks.push(`${method ?? "no method"}: POST /flows echoes it`);
-      const read = await call(`${env.site}/api/flows/${flow.id}`, { jar, ip: ctx.ip });
-      if (contains(read.text)) leaks.push(`${method ?? "no method"}: GET /flows/{id} echoes it`);
+      if (contains(created.text)) leaks.push(`${method ?? "no method"}: POST /v1/flows echoes it`);
+      const read = await call(`${env.site}/api/v1/flows/${flow.id}`, { jar, ip: ctx.ip });
+      if (contains(read.text)) leaks.push(`${method ?? "no method"}: GET /v1/flows/{id} echoes it`);
       const stored = await sql(env, `select row_to_json(f)::text from signin_flows f where id = '${flow.id}'`);
       if (contains(stored.map(row => row.join("|")).join("\n"))) leaks.push(`${method ?? "no method"}: stored with the flow`);
       if (method === "google" || method === "apple") {
@@ -50,7 +50,7 @@ export const journey: Journey = {
         if (!authorizeUrl || new URL(authorizeUrl).searchParams.has("login_hint") || contains(authorizeUrl)) leaks.push(`${method}: the provider address ${authorizeUrl ? "carries it" : `missing (${brief(leg)})`}`);
       }
     }
-    results.check("an app's login_hint, email and phone parameters (with no method, and with each of the four method buttons) are not echoed by POST or GET /flows, not stored with the flow, and never put on the Google or Apple address", leaks.length === 0, leaks.join(" | ") || providers.join("; "));
+    results.check("an app's login_hint, email and phone parameters (with no method, and with each of the four method buttons) are not echoed by POST or GET /v1/flows, not stored with the flow, and never put on the Google or Apple address", leaks.length === 0, leaks.join(" | ") || providers.join("; "));
 
     // 2. In the browser: the app's own link with a login_hint, opening on the email field and on Google.
     const context = await newContext(browser);

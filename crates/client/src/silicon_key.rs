@@ -196,7 +196,7 @@ mod tests {
         assert!(!format!("{key:?}").contains("PRIVATE"));
         let jwt = key.assertion(
             "si:scout",
-            "https://a.example/oauth/token",
+            "https://a.example/v1/oauth/token",
             Some("k1"),
             120,
         );

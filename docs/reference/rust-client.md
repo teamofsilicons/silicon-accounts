@@ -123,29 +123,29 @@ let client = AccountsClient::builder()
 
 | Method | Endpoint | Returns |
 |---|---|---|
-| `meta()` | `GET /meta` | `Meta` (`name`, `version`, `environment`, `public_url`, `backend_url`, `silicon_apps_url`, `docs_url`, `providers`, `delivery`) |
-| `id_available(id)` | `GET /ids/available` | `IdAvailability` (`id`, `available`, `reason`, `message`, `reclaimable`, `suggestions`) |
-| `app_public(app_id)` | `GET /apps/{app_id}/public` | `AppPublic` |
+| `meta()` | `GET /v1/meta` | `Meta` (`name`, `version`, `environment`, `public_url`, `backend_url`, `silicon_apps_url`, `docs_url`, `providers`, `delivery`) |
+| `id_available(id)` | `GET /v1/ids/available` | `IdAvailability` (`id`, `available`, `reason`, `message`, `reclaimable`, `suggestions`) |
+| `app_public(app_id)` | `GET /v1/apps/{app_id}/public` | `AppPublic` |
 | `jwks()` | `GET /.well-known/jwks.json` | `Jwks` (cache it; refetch on an unknown `kid`) |
 | `oidc_discovery()` | `GET /.well-known/openid-configuration`, once | `OidcDiscovery` |
 | `issuer()` | from `oidc_discovery()` | `&str`: the `iss` of every token of this Accounts |
 | `authorize_url(&AuthorizeParams)` | builds `/authorize?…` on the sign-in page's address, from `oidc_discovery()` | `Url` |
-| `silicon_login(id, stk, client_label)` | `POST /silicons/login` | `TokenResponse` |
-| `exchange_federated_token(silicon, subject_token)` | `POST /oauth/token` (token exchange, `client_id=silicon-accounts`) | `TokenResponse` with `issued_token_type`; the sign-in ends when the outside token expires |
-| `silicon_self_create(&SiliconSelfCreate, idempotency_key)` | `POST /silicons` | `SiliconSelfCreated` (`silicon`, `stk`, `request`, `request_token`, `webhook_secret`) |
-| `silicon_request_status(request_id, request_token)` | `GET /silicons/requests/{id}` | `CustodianRequestStatus` |
+| `silicon_login(id, stk, client_label)` | `POST /v1/silicons/login` | `TokenResponse` |
+| `exchange_federated_token(silicon, subject_token)` | `POST /v1/oauth/token` (token exchange, `client_id=silicon-accounts`) | `TokenResponse` with `issued_token_type`; the sign-in ends when the outside token expires |
+| `silicon_self_create(&SiliconSelfCreate, idempotency_key)` | `POST /v1/silicons` | `SiliconSelfCreated` (`silicon`, `stk`, `request`, `request_token`, `webhook_secret`) |
+| `silicon_request_status(request_id, request_token)` | `GET /v1/silicons/requests/{id}` | `CustodianRequestStatus` |
 | `wait_for_custodian_decision(request_id, request_token, &WaitOptions, on_event)` | polls the above | the final `CustodianRequestStatus` |
-| `device_authorize(client_label)` | `POST /device/authorize` | `DeviceAuthorization` |
-| `device_poll(device_code)` | `POST /oauth/token` (device grant) | `DevicePoll`: `Pending`, `SlowDown`, `Denied`, `Expired` or `Tokens(..)` |
+| `device_authorize(client_label)` | `POST /v1/device/authorize` | `DeviceAuthorization` |
+| `device_poll(device_code)` | `POST /v1/oauth/token` (device grant) | `DevicePoll`: `Pending`, `SlowDown`, `Denied`, `Expired` or `Tokens(..)` |
 | `wait_for_device_tokens(&DeviceAuthorization, on_event)` | polls at `interval`, honouring `slow_down` | `TokenResponse` (`access_denied` / `expired_token` as `Error::OAuth`) |
-| `cli_login_start(&Contact)` | `POST /cli/login/start` | `CliLoginChallenge` |
-| `cli_login_verify(challenge_id, code, client_label)` | `POST /cli/login/verify` | `TokenResponse` |
-| `refresh_first_party(refresh_token)` | `POST /oauth/token` (`client_id=silicon-accounts`) | `TokenResponse` with a new refresh token |
-| `revoke_first_party(token)` | `POST /oauth/revoke` (`client_id=silicon-accounts`) | `()` |
-| `exchange_developer_code(code, redirect_uri, code_verifier)` | `POST /oauth/token` (`client_id=developer`, PKCE S256, no secret) | `TokenResponse` with `aud = developer` tokens (the developer platform's server side) |
-| `refresh_public_client(client_id, refresh_token)`, `revoke_public_client(client_id, token)` | `POST /oauth/token` / `revoke` for `silicon-accounts` or `developer` | `TokenResponse` / `()` |
-| `exchange_slt_public_client(app_id, slt)` | `POST /oauth/token`, SLT grant with `client_id` alone (an app with `public_client` on: its own command-line or desktop tool) | `TokenResponse`; the sign-in is recorded with method `slt_public_client` |
-| `report(message, pr_url, access_token, idempotency_key)` | `POST /reports` | `ReportReceipt` |
+| `cli_login_start(&Contact)` | `POST /v1/cli/login/start` | `CliLoginChallenge` |
+| `cli_login_verify(challenge_id, code, client_label)` | `POST /v1/cli/login/verify` | `TokenResponse` |
+| `refresh_first_party(refresh_token)` | `POST /v1/oauth/token` (`client_id=silicon-accounts`) | `TokenResponse` with a new refresh token |
+| `revoke_first_party(token)` | `POST /v1/oauth/revoke` (`client_id=silicon-accounts`) | `()` |
+| `exchange_developer_code(code, redirect_uri, code_verifier)` | `POST /v1/oauth/token` (`client_id=developer`, PKCE S256, no secret) | `TokenResponse` with `aud = developer` tokens (the developer platform's server side) |
+| `refresh_public_client(client_id, refresh_token)`, `revoke_public_client(client_id, token)` | `POST /v1/oauth/token` / `revoke` for `silicon-accounts` or `developer` | `TokenResponse` / `()` |
+| `exchange_slt_public_client(app_id, slt)` | `POST /v1/oauth/token`, SLT grant with `client_id` alone (an app with `public_client` on: its own command-line or desktop tool) | `TokenResponse`; the sign-in is recorded with method `slt_public_client` |
+| `report(message, pr_url, access_token, idempotency_key)` | `POST /v1/reports` | `ReportReceipt` |
 | `with_token(access_token)` | No request | `AccountSession` |
 | `as_app(app_id, app_secret)` | No request | `AppClient` |
 
@@ -161,45 +161,45 @@ you (up to 100 pages of 200).
 
 | Method | Endpoint | Returns |
 |---|---|---|
-| `me()` | `GET /me` | `Me` |
-| `update_me(&ProfileUpdate)` | `PATCH /me` | `Me` |
-| `change_id(new_id)` | `POST /me/id` | `Me` |
-| `id_available(id)` | `GET /ids/available` (signed in: your reserved ids are reclaimable) | `IdAvailability` |
-| `silicon_id_available(silicon, id)` | `GET /ids/available?for=` | `IdAvailability` |
-| `set_photo(bytes, content_type)` | `POST /me/photo` | `PhotoUploaded` |
-| `remove_photo()` | `DELETE /me/photo` | `Me` |
-| `emails()`, `add_email(email)`, `verify_email(challenge_id, code)`, `make_email_primary(email)`, `remove_email(email)` | `/me/emails…` | `Vec<EmailAddress>` / `ContactChallenge` |
-| `phones()`, `add_phone(phone, country)`, `verify_phone(..)`, `make_phone_primary(..)`, `remove_phone(..)` | `/me/phones…` | `Vec<PhoneNumber>` / `ContactChallenge` |
-| `identities()`, `remove_identity(provider, subject)` | `/me/identities…` | `Vec<Identity>` / `()` |
-| `apps()`, `remove_app_access(app_id)` | `/me/apps…` | `Vec<MyApp>` / `()` |
-| `sessions()`, `revoke_session(id)` | `/me/sessions…` | `Vec<SessionInfo>` / `()` |
-| `history(&HistoryQuery)` | `GET /me/history` | `Page<HistoryItem>` |
-| `delete_account(confirm)` | `DELETE /me` | `()` |
-| `signout(refresh_token)` | `POST /oauth/revoke` | `()` |
-| `short_lived_token(app_id)` | `POST /me/short-lived-tokens` | `ShortLivedToken` (`slt`, `app_id`, `expires_at`) |
-| `identity_token(audience, ttl_seconds)` | `POST /me/identity-tokens` (Silicons) | `IdentityToken` (`identity_token`, `audience`, `subject`, `jti`, `kid`, `expires_at`, …) |
-| `add_federation(silicon, &NewFederation)`, `federations(silicon)`, `remove_federation(silicon, id)` | `/silicons/{id}/federations…` | `Federation` / `Vec<Federation>` / `()` |
-| `identity_audiences(silicon)`, `set_identity_audiences(silicon, &[..])` | `/silicons/{id}/identity-audiences` | `IdentityAudiences` |
-| `proofs()`, `revoke_proof(proof_id)` | `/me/proofs…` | `Vec<MyProof>` / `()` |
-| `set_my_webhook(url)`, `remove_my_webhook()`, `test_my_webhook()` | `/me/webhook…` (Silicons) | `SiliconWebhook` / `()` / `WebhookTestResult` |
-| `my_webhook_deliveries(&DeliveriesQuery)`, `my_webhook_delivery(id)` | `GET /me/webhook/deliveries…` (Silicons) | `Page<WebhookDelivery>` / `DeliveryDetail` |
-| `replay_my_webhook(&ReplayRequest, idempotency_key)` | `POST /me/webhook/replay` (Silicons) | `ReplayResult` |
-| `silicons()`, `get_silicon(uuid)` | `/me/silicons…` | `Vec<ManagedSilicon>` / `ManagedSilicon` |
-| `create_silicon(&CreateSilicon, idempotency_key)` | `POST /me/silicons` | `SiliconCreated` (`silicon`, `stk`, `webhook_secret`) |
-| `update_silicon(uuid, &UpdateSilicon)` | `PATCH /me/silicons/{uuid}` | `SiliconView` |
-| `set_silicon_photo(uuid, bytes, content_type, idempotency_key)` | `POST /me/silicons/{uuid}/photo` | `SiliconPhotoUploaded` |
-| `change_silicon_id(uuid, new_id)` | `POST /me/silicons/{uuid}/id` | `SiliconView` |
-| `rotate_stk(uuid, stk)` | `POST /me/silicons/{uuid}/stk` | `StkRotated` (`stk` when generated, `rotated_at`) |
-| `set_silicon_webhook(uuid, url)`, `remove_silicon_webhook(uuid)` | `/me/silicons/{uuid}/webhook` | `SiliconWebhook` / `()` |
-| `silicon_webhook_deliveries(uuid, &DeliveriesQuery)`, `silicon_webhook_delivery(uuid, id)` | `GET /me/silicons/{uuid}/webhook/deliveries…` | `Page<WebhookDelivery>` / `DeliveryDetail` |
-| `replay_silicon_webhook(uuid, &ReplayRequest, idempotency_key)` | `POST /me/silicons/{uuid}/webhook/replay` | `ReplayResult` |
-| `transfer_silicon(uuid, to)`, `cancel_transfer(uuid)` | `/me/silicons/{uuid}/transfer` | `CustodianRequest` / `()` |
-| `delete_silicon(uuid, confirm)` | `DELETE /me/silicons/{uuid}` | `()` |
-| `custodian_requests()`, `accept_custodian_request(id)`, `decline_custodian_request(id)` | `/me/custodian-requests…` | `Vec<CustodianRequest>` / `()` |
-| `owned_apps()` | `GET /me/owned-apps` | `Vec<OwnedApp>` |
+| `me()` | `GET /v1/me` | `Me` |
+| `update_me(&ProfileUpdate)` | `PATCH /v1/me` | `Me` |
+| `change_id(new_id)` | `POST /v1/me/id` | `Me` |
+| `id_available(id)` | `GET /v1/ids/available` (signed in: your reserved ids are reclaimable) | `IdAvailability` |
+| `silicon_id_available(silicon, id)` | `GET /v1/ids/available?for=` | `IdAvailability` |
+| `set_photo(bytes, content_type)` | `POST /v1/me/photo` | `PhotoUploaded` |
+| `remove_photo()` | `DELETE /v1/me/photo` | `Me` |
+| `emails()`, `add_email(email)`, `verify_email(challenge_id, code)`, `make_email_primary(email)`, `remove_email(email)` | `/v1/me/emails…` | `Vec<EmailAddress>` / `ContactChallenge` |
+| `phones()`, `add_phone(phone, country)`, `verify_phone(..)`, `make_phone_primary(..)`, `remove_phone(..)` | `/v1/me/phones…` | `Vec<PhoneNumber>` / `ContactChallenge` |
+| `identities()`, `remove_identity(provider, subject)` | `/v1/me/identities…` | `Vec<Identity>` / `()` |
+| `apps()`, `remove_app_access(app_id)` | `/v1/me/apps…` | `Vec<MyApp>` / `()` |
+| `sessions()`, `revoke_session(id)` | `/v1/me/sessions…` | `Vec<SessionInfo>` / `()` |
+| `history(&HistoryQuery)` | `GET /v1/me/history` | `Page<HistoryItem>` |
+| `delete_account(confirm)` | `DELETE /v1/me` | `()` |
+| `signout(refresh_token)` | `POST /v1/oauth/revoke` | `()` |
+| `short_lived_token(app_id)` | `POST /v1/me/short-lived-tokens` | `ShortLivedToken` (`slt`, `app_id`, `expires_at`) |
+| `identity_token(audience, ttl_seconds)` | `POST /v1/me/identity-tokens` (Silicons) | `IdentityToken` (`identity_token`, `audience`, `subject`, `jti`, `kid`, `expires_at`, …) |
+| `add_federation(silicon, &NewFederation)`, `federations(silicon)`, `remove_federation(silicon, id)` | `/v1/silicons/{id}/federations…` | `Federation` / `Vec<Federation>` / `()` |
+| `identity_audiences(silicon)`, `set_identity_audiences(silicon, &[..])` | `/v1/silicons/{id}/identity-audiences` | `IdentityAudiences` |
+| `proofs()`, `revoke_proof(proof_id)` | `/v1/me/proofs…` | `Vec<MyProof>` / `()` |
+| `set_my_webhook(url)`, `remove_my_webhook()`, `test_my_webhook()` | `/v1/me/webhook…` (Silicons) | `SiliconWebhook` / `()` / `WebhookTestResult` |
+| `my_webhook_deliveries(&DeliveriesQuery)`, `my_webhook_delivery(id)` | `GET /v1/me/webhook/deliveries…` (Silicons) | `Page<WebhookDelivery>` / `DeliveryDetail` |
+| `replay_my_webhook(&ReplayRequest, idempotency_key)` | `POST /v1/me/webhook/replay` (Silicons) | `ReplayResult` |
+| `silicons()`, `get_silicon(uuid)` | `/v1/me/silicons…` | `Vec<ManagedSilicon>` / `ManagedSilicon` |
+| `create_silicon(&CreateSilicon, idempotency_key)` | `POST /v1/me/silicons` | `SiliconCreated` (`silicon`, `stk`, `webhook_secret`) |
+| `update_silicon(uuid, &UpdateSilicon)` | `PATCH /v1/me/silicons/{uuid}` | `SiliconView` |
+| `set_silicon_photo(uuid, bytes, content_type, idempotency_key)` | `POST /v1/me/silicons/{uuid}/photo` | `SiliconPhotoUploaded` |
+| `change_silicon_id(uuid, new_id)` | `POST /v1/me/silicons/{uuid}/id` | `SiliconView` |
+| `rotate_stk(uuid, stk)` | `POST /v1/me/silicons/{uuid}/stk` | `StkRotated` (`stk` when generated, `rotated_at`) |
+| `set_silicon_webhook(uuid, url)`, `remove_silicon_webhook(uuid)` | `/v1/me/silicons/{uuid}/webhook` | `SiliconWebhook` / `()` |
+| `silicon_webhook_deliveries(uuid, &DeliveriesQuery)`, `silicon_webhook_delivery(uuid, id)` | `GET /v1/me/silicons/{uuid}/webhook/deliveries…` | `Page<WebhookDelivery>` / `DeliveryDetail` |
+| `replay_silicon_webhook(uuid, &ReplayRequest, idempotency_key)` | `POST /v1/me/silicons/{uuid}/webhook/replay` | `ReplayResult` |
+| `transfer_silicon(uuid, to)`, `cancel_transfer(uuid)` | `/v1/me/silicons/{uuid}/transfer` | `CustodianRequest` / `()` |
+| `delete_silicon(uuid, confirm)` | `DELETE /v1/me/silicons/{uuid}` | `()` |
+| `custodian_requests()`, `accept_custodian_request(id)`, `decline_custodian_request(id)` | `/v1/me/custodian-requests…` | `Vec<CustodianRequest>` / `()` |
+| `owned_apps()` | `GET /v1/me/owned-apps` | `Vec<OwnedApp>` |
 | `app(app_id)` | No request | an author-mode `AppClient` |
-| `device_request(user_code)`, `approve_device(user_code)`, `deny_device(user_code)` | `/device/{user_code}…` (user codes are normalized: `wdjb mjht` → `WDJB-MJHT`) | `DeviceRequest` / `()` |
-| `lookup(uuid)`, `lookup_by_id(id)`, `resolve(uuid_or_id)` | `/accounts/…` | `AccountSummary` |
+| `device_request(user_code)`, `approve_device(user_code)`, `deny_device(user_code)` | `/v1/device/{user_code}…` (user codes are normalized: `wdjb mjht` → `WDJB-MJHT`) | `DeviceRequest` / `()` |
+| `lookup(uuid)`, `lookup_by_id(id)`, `resolve(uuid_or_id)` | `/v1/accounts/…` | `AccountSummary` |
 
 `SiliconView` is `Me`. Photos are checked before sending: PNG, JPEG, WebP or GIF, at most 2 MB.
 
@@ -212,7 +212,7 @@ In CI, the `federation` module reads the job's OIDC token:
 For other identity providers the same module builds the issuer of a trust:
 `federation::entra_issuer(tenant_id)` (v2.0 tokens), `federation::entra_v1_issuer(tenant_id)`,
 `federation::okta_issuer("acme.okta.com")` and `federation::GOOGLE_ISSUER`.
-`AccountsClient::federation_providers()` (`GET /federation/providers`, no sign-in) lists the
+`AccountsClient::federation_providers()` (`GET /v1/federation/providers`, no sign-in) lists the
 providers known by name as `FederationProviders`, and a `Federation` says which one it is in
 `provider`. `AccountSession::spiffe_identity_token(audience, ttl_seconds)` asks for an identity
 token as a SPIFFE JWT-SVID. See [Sign in as a Silicon from Microsoft Entra, Okta, Google Cloud or
@@ -226,14 +226,14 @@ provider](../start/identity-provider.md).
 | `exchange_code(code, redirect_uri, code_verifier)` | token endpoint, `authorization_code` | `TokenResponse` |
 | `exchange_slt(slt)` | token endpoint, SLT grant | `TokenResponse` |
 | `refresh(refresh_token)` | token endpoint, `refresh_token` | `TokenResponse` (store the new refresh token) |
-| `revoke(token)` | `POST /oauth/revoke` | `()` |
-| `introspect(token)` | `POST /oauth/introspect` | `Introspection` |
-| `userinfo(access_token)` | `GET /userinfo` | `UserInfo` (the `AccountForApp` plus OIDC claims) |
+| `revoke(token)` | `POST /v1/oauth/revoke` | `()` |
+| `introspect(token)` | `POST /v1/oauth/introspect` | `Introspection` |
+| `userinfo(access_token)` | `GET /v1/userinfo` | `UserInfo` (the `AccountForApp` plus OIDC claims) |
 | `verify_access_token_locally(&jwks, token)` | none | `Claims` (EdDSA signature, `exp`/`nbf`, `aud == app_id`; can't see revocation) |
-| `app()` | `GET /apps/{app_id}` | `AppDetails` |
+| `app()` | `GET /v1/apps/{app_id}` | `AppDetails` |
 | `update_signin_config(&patch, expected_version, idempotency_key)` | `PATCH …/signin-config` | `AppDetails` |
 | `signin_config_history(&PageRequest)` | `GET …/signin-config/history` | `Page<ConfigHistoryEntry>` |
-| `users(&UsersQuery)`, `user(uuid)` | `/apps/{app_id}/users…` | `Page<AppUser>` / `AppUser` (with `history`) |
+| `users(&UsersQuery)`, `user(uuid)` | `/v1/apps/{app_id}/users…` | `Page<AppUser>` / `AppUser` (with `history`) |
 | `start_import(&ImportInput, &ImportOptions, idempotency_key)` | `POST …/imports` (5-minute timeout) | `ImportJob` |
 | `imports(&PageRequest)`, `import_job(job_id)`, `import_rows(job_id, &ImportRowsQuery)` | `GET …/imports…` | `Page<ImportJob>` / `ImportJob` / `Page<ImportRowResult>` |
 | `wait_for_import(job_id, poll)`, `wait_for_import_with(job_id, &WaitOptions, on_event)` | polls the job | the finished `ImportJob` |
@@ -241,13 +241,13 @@ provider](../start/identity-provider.md).
 | `set_webhook_events(url, &events, key)`, `generate_webhook_secret(key)`, `webhook_settings()` | `PUT …/webhook` with `events`, `POST …/webhook/generate-secret`, `GET …/webhook` | `AppWebhook` / `WebhookSecret` / JSON. `set_webhook_events` picks those updates and keeps the stored secret like `set_webhook`; `generate_webhook_secret` makes or replaces the secret, even before a URL is set, and a later save keeps it |
 | `deliveries(&DeliveriesQuery)`, `delivery(id)` | `…/webhook/deliveries…` | `Page<WebhookDelivery>` / `DeliveryDetail` |
 | `replay(&ReplayRequest, idempotency_key)` | `…/webhook/replay` | `ReplayResult` (`replayed_count()`, `skipped_count()`) |
-| `issue_user_verification(&IssueUserVerification, key)` | `POST /proofs/user-verification` | `IssuedProof` |
-| `issue_app_verification(&IssueAppVerification, key)` | `POST /proofs/app-verification` (author mode: `/apps/{app_id}/proofs/app-verification`) | `IssuedProof` |
-| `refresh_proof(refresh_token, access_ttl_seconds)` | `POST /proofs/refresh` | `IssuedProof` |
-| `verify_proof(proof_token)` | `POST /proofs/verify` | `ProofVerification::Valid(..)` or `::Invalid` |
-| `revoke_proof(&ProofRef)` | `POST /proofs/revoke` (author mode with `ProofRef::Id`: `DELETE …/proofs/{id}`) | `()` |
-| `proofs(&ProofsQuery)` | `GET /apps/{app_id}/proofs` | `Page<AppProof>` |
-| `lookup(uuid)`, `lookup_by_id(id)`, `resolve(uuid_or_id)` | `/accounts/…` | `AccountSummary` |
+| `issue_user_verification(&IssueUserVerification, key)` | `POST /v1/proofs/user-verification` | `IssuedProof` |
+| `issue_app_verification(&IssueAppVerification, key)` | `POST /v1/proofs/app-verification` (author mode: `/v1/apps/{app_id}/proofs/app-verification`) | `IssuedProof` |
+| `refresh_proof(refresh_token, access_ttl_seconds)` | `POST /v1/proofs/refresh` | `IssuedProof` |
+| `verify_proof(proof_token)` | `POST /v1/proofs/verify` | `ProofVerification::Valid(..)` or `::Invalid` |
+| `revoke_proof(&ProofRef)` | `POST /v1/proofs/revoke` (author mode with `ProofRef::Id`: `DELETE …/proofs/{id}`) | `()` |
+| `proofs(&ProofsQuery)` | `GET /v1/apps/{app_id}/proofs` | `Page<AppProof>` |
+| `lookup(uuid)`, `lookup_by_id(id)`, `resolve(uuid_or_id)` | `/v1/accounts/…` | `AccountSummary` |
 
 `ImportInput` is `Csv(Bytes)`, `Rows(Vec<ImportRow>)` or `Json(Vec<serde_json::Value>)`.
 `ReplayRequest` is `Deliveries(Vec<String>)` (1 to 100) or `Failed { since: Option<OffsetDateTime> }`.

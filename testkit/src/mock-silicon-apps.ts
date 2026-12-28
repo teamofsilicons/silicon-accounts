@@ -2,7 +2,7 @@
 // (SILICON_APPS_BACKEND_URL). scripts/dev.sh points every stack's developer site here unless it runs the real Apps API
 // (--apps=on), so the apps workspace loads on any stack and nothing leaves the machine.
 //
-// It knows no apps: the signed-in account's list (GET /apps?mine=true) and its invitations are empty, the public
+// It knows no apps: the signed-in account's list (GET /v1/apps?mine=true) and its invitations are empty, the public
 // catalog is empty, and anything about one app is 404 not_found, the real API's words for an app it does not have.
 // Creating an app (and checking an app ID for it) is 503 dependency_unavailable: run the real Apps API for that. Every API call needs a bearer token,
 // as the real API's authoring routes do (401 authentication_required without one).
@@ -79,12 +79,12 @@ export async function start(options: MockSiliconAppsOptions = {}): Promise<MockS
     if (refusal) return error(ctx, 401, refusal.code, refusal.message, 'Sign in to Silicon Apps again.');
     if (!token) return error(ctx, 401, 'authentication_required', 'Sign in to Silicon Accounts to continue.', 'Run silicon-apps login and retry.');
     const path = ctx.path.replace(/\/+$/, '');
-    if (ctx.method === 'GET' && path === '/apps') {
+    if (ctx.method === 'GET' && path === '/v1/apps') {
       const limit = Math.min(100, Math.max(1, Number(ctx.query.get('limit') ?? 20) || 20));
       return ctx.sendJson(200, { items: [], limit, next_offset: null, offset: 0, sort: 'relevance', total: 0 }, { 'Cache-Control': 'no-store' });
     }
-    if (ctx.method === 'GET' && path === '/invites') return ctx.sendJson(200, { items: [] }, { 'Cache-Control': 'no-store' });
-    if ((ctx.method === 'POST' && path === '/apps') || (ctx.method === 'GET' && path.startsWith('/apps/availability/'))) {
+    if (ctx.method === 'GET' && path === '/v1/invites') return ctx.sendJson(200, { items: [] }, { 'Cache-Control': 'no-store' });
+    if ((ctx.method === 'POST' && path === '/v1/apps') || (ctx.method === 'GET' && path.startsWith('/v1/apps/availability/'))) {
       return error(ctx, 503, 'dependency_unavailable', "This local stack's stand-in for Silicon Apps does not create apps.", 'Start the stack with scripts/dev.sh --apps=on to create and publish apps through the real Apps API.');
     }
     return error(ctx, 404, 'not_found', 'The requested app or resource is unavailable.', 'Check its ID and sign in if it is private.');
@@ -111,9 +111,9 @@ export async function start(options: MockSiliconAppsOptions = {}): Promise<MockS
     ctx.sendJson(200, {
       service: 'mock-silicon-apps',
       endpoints: {
-        'GET /apps[?mine=true]': 'no apps (a bearer token is required)',
-        'GET /invites': 'no invitations',
-        'POST /apps, GET /apps/availability/<id>': '503: the stand-in creates nothing',
+        'GET /v1/apps[?mine=true]': 'no apps (a bearer token is required)',
+        'GET /v1/invites': 'no invitations',
+        'POST /v1/apps, GET /v1/apps/availability/<id>': '503: the stand-in creates nothing',
         '* /…': '404 not_found',
         'PUT /_refuse {code?, message?}': 'every API call answers 401 with that error',
         'DELETE /_refuse': 'answer again',

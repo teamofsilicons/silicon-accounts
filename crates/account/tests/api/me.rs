@@ -1,4 +1,4 @@
-//! `GET /me` and `PATCH /me`.
+//! `GET /v1/me` and `PATCH /v1/me`.
 
 use accounts_core::events::types;
 use accounts_core::models::Scope;
@@ -14,7 +14,7 @@ async fn me_for_a_carbon_and_a_silicon() {
     let carbon = ctx.carbon().await;
     let (silicon, _) = ctx.silicon(&carbon.uuid).await;
 
-    let r = call(&ctx, Req::get("/me").bearer(&token(&ctx, &carbon).await)).await;
+    let r = call(&ctx, Req::get("/v1/me").bearer(&token(&ctx, &carbon).await)).await;
     assert_status(&r, 200);
     assert_eq!(r.json["uuid"], carbon.uuid);
     assert_eq!(r.json["kind"], "carbon");
@@ -33,7 +33,7 @@ async fn me_for_a_carbon_and_a_silicon() {
 
     let r = call(
         &ctx,
-        Req::get("/me").bearer(&token(&ctx, &silicon).await),
+        Req::get("/v1/me").bearer(&token(&ctx, &silicon).await),
     )
     .await;
     assert_status(&r, 200);
@@ -46,7 +46,7 @@ async fn me_for_a_carbon_and_a_silicon() {
     assert!(r.json["stk_rotated_at"].as_str().is_some());
     assert!(r.json.get("emails").is_none());
 
-    let r = call(&ctx, Req::get("/me")).await;
+    let r = call(&ctx, Req::get("/v1/me")).await;
     assert_error(&r, 401, "unauthenticated");
 }
 
@@ -66,7 +66,7 @@ async fn patch_updates_and_tells_each_app_only_what_it_can_see() {
 
     let r = call(
         &ctx,
-        Req::patch("/me")
+        Req::patch("/v1/me")
             .bearer(&tok)
             .json(json!({"display_name": "  Saket Dev ", "timezone": "asia/kolkata"})),
     )
@@ -98,7 +98,7 @@ async fn patch_updates_and_tells_each_app_only_what_it_can_see() {
     // A change only some apps can see reaches only them.
     let r = call(
         &ctx,
-        Req::patch("/me")
+        Req::patch("/v1/me")
             .bearer(&tok)
             .json(json!({"timezone": "Europe/London", "dob": "1990-05-17"})),
     )
@@ -123,7 +123,7 @@ async fn patch_updates_and_tells_each_app_only_what_it_can_see() {
     let before = reload(&ctx, &carbon.uuid).await.version;
     let r = call(
         &ctx,
-        Req::patch("/me")
+        Req::patch("/v1/me")
             .bearer(&tok)
             .json(json!({"timezone": "Europe/London", "display_name": "Saket Dev"})),
     )
@@ -135,7 +135,7 @@ async fn patch_updates_and_tells_each_app_only_what_it_can_see() {
         2
     );
     // An empty patch is a no-op too.
-    let r = call(&ctx, Req::patch("/me").bearer(&tok).json(json!({}))).await;
+    let r = call(&ctx, Req::patch("/v1/me").bearer(&tok).json(json!({}))).await;
     assert_status(&r, 200);
     assert_eq!(r.json["version"], before);
 
@@ -155,7 +155,7 @@ async fn patch_reports_every_invalid_field() {
     let tok = token(&ctx, &carbon).await;
     let r = call(
         &ctx,
-        Req::patch("/me").bearer(&tok).json(json!({
+        Req::patch("/v1/me").bearer(&tok).json(json!({
             "display_name": "",
             "timezone": "Mars/Olympus",
             "dob": "3020-01-01",
@@ -182,12 +182,12 @@ async fn patch_reports_every_invalid_field() {
     assert!(
         fields["id"]
             .as_str()
-            .is_some_and(|m| m.contains("POST /me/id"))
+            .is_some_and(|m| m.contains("POST /v1/me/id"))
     );
     assert!(
         fields["email"]
             .as_str()
-            .is_some_and(|m| m.contains("/me/emails"))
+            .is_some_and(|m| m.contains("/v1/me/emails"))
     );
     assert!(
         fields["pfp_url"]
@@ -197,17 +197,17 @@ async fn patch_reports_every_invalid_field() {
 
     let r = call(
         &ctx,
-        Req::patch("/me")
+        Req::patch("/v1/me")
             .bearer(&tok)
             .json(json!({"display_name": 7})),
     )
     .await;
     assert_error(&r, 422, "validation_failed");
-    let r = call(&ctx, Req::patch("/me").bearer(&tok).json(json!("hi"))).await;
+    let r = call(&ctx, Req::patch("/v1/me").bearer(&tok).json(json!("hi"))).await;
     assert_error(&r, 422, "validation_failed");
     let r = call(
         &ctx,
-        Req::patch("/me")
+        Req::patch("/v1/me")
             .bearer(&tok)
             .header("content-type", "application/json")
             .json(json!({}))
@@ -233,7 +233,7 @@ async fn silicons_update_themselves_but_never_their_dob() {
 
     let r = call(
         &ctx,
-        Req::patch("/me")
+        Req::patch("/v1/me")
             .bearer(&tok)
             .json(json!({"display_name": "Scout", "timezone": "UTC"})),
     )
@@ -253,7 +253,7 @@ async fn silicons_update_themselves_but_never_their_dob() {
 
     let r = call(
         &ctx,
-        Req::patch("/me")
+        Req::patch("/v1/me")
             .bearer(&tok)
             .json(json!({"dob": "1999-01-01"})),
     )
@@ -262,7 +262,7 @@ async fn silicons_update_themselves_but_never_their_dob() {
     let same = accounts_core::timefmt::format_date(silicon.dob);
     let r = call(
         &ctx,
-        Req::patch("/me").bearer(&tok).json(json!({"dob": same})),
+        Req::patch("/v1/me").bearer(&tok).json(json!({"dob": same})),
     )
     .await;
     assert_status(&r, 200);
@@ -277,7 +277,7 @@ async fn patch_photo_url_rules() {
 
     let r = call(
         &ctx,
-        Req::patch("/me")
+        Req::patch("/v1/me")
             .bearer(&tok)
             .json(json!({"pfp_url": "https://cdn.example.com/me.png"})),
     )
@@ -287,7 +287,7 @@ async fn patch_photo_url_rules() {
 
     let r = call(
         &ctx,
-        Req::patch("/me")
+        Req::patch("/v1/me")
             .bearer(&tok)
             .json(json!({"pfp_url": null})),
     )
@@ -305,7 +305,7 @@ async fn patch_photo_url_rules() {
     let up = call(
         &ctx,
         raw(
-            Req::post("/me/photo").bearer(&token(&ctx, &other).await),
+            Req::post("/v1/me/photo").bearer(&token(&ctx, &other).await),
             Some("image/png"),
             images::png(8, 8),
         ),
@@ -315,7 +315,7 @@ async fn patch_photo_url_rules() {
     let theirs = up.json["pfp_url"].as_str().expect("url").to_string();
     let r = call(
         &ctx,
-        Req::patch("/me")
+        Req::patch("/v1/me")
             .bearer(&tok)
             .json(json!({"pfp_url": theirs})),
     )
@@ -337,7 +337,7 @@ async fn cookie_patches_need_the_site_origin() {
 
     let r = call(
         &ctx,
-        Req::patch("/me")
+        Req::patch("/v1/me")
             .header("cookie", &format!("sa_session={cookie}"))
             .json(body.clone()),
     )
@@ -345,7 +345,7 @@ async fn cookie_patches_need_the_site_origin() {
     assert_error(&r, 403, "origin_not_allowed");
     let r = call(
         &ctx,
-        Req::patch("/me")
+        Req::patch("/v1/me")
             .header("cookie", &format!("sa_session={cookie}"))
             .header("origin", "https://evil.example")
             .json(body.clone()),
@@ -354,7 +354,7 @@ async fn cookie_patches_need_the_site_origin() {
     assert_error(&r, 403, "origin_not_allowed");
     let r = call(
         &ctx,
-        Req::patch("/me")
+        Req::patch("/v1/me")
             .session(&ctx.state.settings, &cookie)
             .json(body),
     )
@@ -369,7 +369,7 @@ async fn patch_is_idempotent_with_a_key() {
     let carbon = ctx.carbon().await;
     let tok = token(&ctx, &carbon).await;
     let req = |name: &str| {
-        Req::patch("/me")
+        Req::patch("/v1/me")
             .bearer(&tok)
             .header("idempotency-key", "patch-1")
             .json(json!({ "display_name": name }))
@@ -394,7 +394,7 @@ async fn upload(ctx: &TestContext, tok: &str, side: u32) -> String {
     let r = call(
         ctx,
         raw(
-            Req::post("/me/photo").bearer(tok),
+            Req::post("/v1/me/photo").bearer(tok),
             Some("image/png"),
             images::png(side, side),
         ),
@@ -405,7 +405,7 @@ async fn upload(ctx: &TestContext, tok: &str, side: u32) -> String {
 }
 
 fn photo_path(url: &str) -> String {
-    url[url.find("/photos/").expect("a photo url")..].to_string()
+    url[url.find("/v1/photos/").expect("a photo url")..].to_string()
 }
 
 #[tokio::test]
@@ -424,7 +424,7 @@ async fn own_photo_urls_must_be_written_exactly() {
         .await
         .expect("silicon shows the older photo");
     let current = upload(&ctx, &tok, 9).await;
-    let i = older.find("/photos/").expect("photo url") + "/photos/".len();
+    let i = older.find("/v1/photos/").expect("photo url") + "/v1/photos/".len();
     let upper = format!("{}{}", &older[..i], older[i..].to_uppercase());
 
     for variant in [
@@ -435,7 +435,7 @@ async fn own_photo_urls_must_be_written_exactly() {
     ] {
         let r = call(
             &ctx,
-            Req::patch("/me")
+            Req::patch("/v1/me")
                 .bearer(&tok)
                 .json(json!({ "pfp_url": variant })),
         )
@@ -459,7 +459,7 @@ async fn own_photo_urls_must_be_written_exactly() {
     // The exact URL of an own upload is accepted; the upload it replaces is deleted.
     let r = call(
         &ctx,
-        Req::patch("/me")
+        Req::patch("/v1/me")
             .bearer(&tok)
             .json(json!({ "pfp_url": older })),
     )
@@ -487,10 +487,10 @@ async fn a_silicon_can_send_back_the_photo_its_custodian_gave_it() {
         .await
         .expect("the custodian set the Silicon's photo");
     let tok = token(&ctx, &silicon).await;
-    let me = call(&ctx, Req::get("/me").bearer(&tok)).await;
+    let me = call(&ctx, Req::get("/v1/me").bearer(&tok)).await;
     let r = call(
         &ctx,
-        Req::patch("/me").bearer(&tok).json(json!({
+        Req::patch("/v1/me").bearer(&tok).json(json!({
             "display_name": "Renamed",
             "timezone": me.json["timezone"].clone(),
             "pfp_url": me.json["pfp_url"].clone(),
@@ -505,7 +505,7 @@ async fn a_silicon_can_send_back_the_photo_its_custodian_gave_it() {
     let foreign = upload(&ctx, &token(&ctx, &other).await, 5).await;
     let r = call(
         &ctx,
-        Req::patch("/me")
+        Req::patch("/v1/me")
             .bearer(&tok)
             .json(json!({ "pfp_url": foreign })),
     )
@@ -539,7 +539,7 @@ async fn the_photo_check_runs_under_the_account_lock() {
         .expect("lock");
     let patch = call(
         &ctx,
-        Req::patch("/me")
+        Req::patch("/v1/me")
             .bearer(&tok)
             .json(json!({ "pfp_url": kept })),
     );
@@ -573,7 +573,7 @@ async fn a_new_personal_account_gets_the_trimmed_display_name() {
     let t = token(&ctx, &work).await;
     let r = call(
         &ctx,
-        Req::post("/me/personal-account").bearer(&t).json(json!({
+        Req::post("/v1/me/personal-account").bearer(&t).json(json!({
             "id": format!("c:home-{}", accounts_core::test_support::rand_suffix()),
             "display_name": "  Padded  ",
         })),

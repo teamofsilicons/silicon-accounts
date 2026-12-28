@@ -3,7 +3,7 @@
  * CLI": the package is the primary interface, "Everything should work through the CLI first", and the CLI "is built
  * for both Carbons and Silicons, but it'll mostly be used by Silicons"; "Docs": instructive docs written for Silicons;
  * "Webhooks": failed deliveries can be replayed, and Silicon webhooks "follow these same rules". The API has
- * GET /me/webhook/deliveries and POST /me/webhook/replay (and the custodian's /me/silicons/{uuid}/webhook/…),
+ * GET /v1/me/webhook/deliveries and POST /v1/me/webhook/replay (and the custodian's /v1/me/silicons/{uuid}/webhook/…),
  * so two journeys, one per surface:
  *
  * - webhooks-silicon-replay-cli: the CLI, signed in as the Silicon, lists its failed deliveries and replays one (the
@@ -39,7 +39,7 @@ const cliJourney: Journey = {
     // A delivery that failed for good, to list and replay.
     await setFaults(env, sink, 1000, 503);
     const since = Date.now();
-    must("the custodian renames the Silicon", await keeper.visitor.call("PATCH", `/me/silicons/${silicon.uuid}`, { json: { display_name: `WH Surfaces ${uid()}` } }), 200);
+    must("the custodian renames the Silicon", await keeper.visitor.call("PATCH", `/v1/me/silicons/${silicon.uuid}`, { json: { display_name: `WH Surfaces ${uid()}` } }), 200);
     const row = (await storedEvents(env, { target: silicon.uuid, type: "silicon.updated", afterMs: since - 1 })).at(-1);
     if (!row) throw new Error("no silicon.updated was stored");
     await waitAttempts(env, row.delivery_id, 1);
@@ -101,10 +101,10 @@ const docsJourney: Journey = {
     const pages = await Promise.all(["reference/api", "reference/api/silicons", "reference/api/webhooks"].map(async path => ({ path, ...(await page(path)) })));
     const reference = pages.map(entry => entry.text).join("\n");
     const routes: Array<[string, RegExp]> = [
-      ["GET /me/webhook/deliveries", /GET \/me\/webhook\/deliveries\b/],
-      ["POST /me/webhook/replay", /POST \/me\/webhook\/replay\b/],
-      ["GET /me/silicons/{uuid}/webhook/deliveries", /GET \/me\/silicons\/\{[^}]+\}\/webhook\/deliveries\b/],
-      ["POST /me/silicons/{uuid}/webhook/replay", /POST \/me\/silicons\/\{[^}]+\}\/webhook\/replay\b/],
+      ["GET /v1/me/webhook/deliveries", /GET \/me\/webhook\/deliveries\b/],
+      ["POST /v1/me/webhook/replay", /POST \/me\/webhook\/replay\b/],
+      ["GET /v1/me/silicons/{uuid}/webhook/deliveries", /GET \/me\/silicons\/\{[^}]+\}\/webhook\/deliveries\b/],
+      ["POST /v1/me/silicons/{uuid}/webhook/replay", /POST \/me\/silicons\/\{[^}]+\}\/webhook\/replay\b/],
     ];
     const missing = routes.filter(([, pattern]) => !pattern.test(reference)).map(([route]) => route);
     results.check("docs site, API reference (reference/api, its Silicons and webhooks pages): documents the Silicon's and the custodian's delivery and replay routes", pages.every(entry => entry.status === 200) && missing.length === 0, `${pages.map(entry => `${entry.path} ${entry.status}`).join(", ")}; missing: ${missing.join(", ") || "none"}`);

@@ -8,7 +8,7 @@
  *     title="Sign in with Silicon Accounts" style="border:0;width:100%"></iframe>
  *
  * The page reads the authorize parameters from its own query, loads the app's public sign-in config
- * (GET /apps/{app_id}/public) and renders one button per enabled method in the app's branding ("Continue with
+ * (GET /v1/apps/{app_id}/public) and renders one button per enabled method in the app's branding ("Continue with
  * Google"…, narrowed by `method=`), or with `buttons=intents` a "Sign in" and a "Sign up" button (narrowed by
  * `intent=`) that open our pages on every method. Each button is a plain link with target=_top, so it takes the whole
  * window to /authorize?…&method=<method> (or &intent=signup). `intent=signup` opens the sign-up version of our pages.
@@ -90,11 +90,11 @@ async function readConfig(url: string): Promise<ConfigRead> {
 }
 
 /**
- * GET /apps/{app_id}/public with a plain fetch, through this site like every call its pages make (the frame is this
+ * GET /v1/apps/{app_id}/public with a plain fetch, through this site like every call its pages make (the frame is this
  * site's own page); errors keep the server's own code, message and hint.
  */
 async function loadApp(id: string): Promise<AppPublic> {
-  const url = apiPath(`/apps/${encodeURIComponent(id)}/public`);
+  const url = apiPath(`/v1/apps/${encodeURIComponent(id)}/public`);
   let read = await readConfig(url);
   for (const wait of NETWORK_RETRY_MS) {
     if (!read.cut) break;

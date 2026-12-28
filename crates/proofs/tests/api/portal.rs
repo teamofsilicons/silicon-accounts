@@ -85,8 +85,8 @@ async fn managed_history_lists_all_retained_states_and_pages_without_cross_app_l
     let mut cursor = None;
     loop {
         let path = cursor.as_ref().map_or_else(
-            || "/me/app-verifications?limit=2".to_owned(),
-            |c| format!("/me/app-verifications?limit=2&cursor={c}"),
+            || "/v1/me/app-verifications?limit=2".to_owned(),
+            |c| format!("/v1/me/app-verifications?limit=2&cursor={c}"),
         );
         let r = w.call(Req::get(&path).bearer(&dev)).await;
         assert_eq!(r.status, 200, "{}", r.json);
@@ -137,7 +137,7 @@ async fn managed_history_lists_all_retained_states_and_pages_without_cross_app_l
         let r = w
             .call(
                 Req::get(&format!(
-                    "/me/app-verifications?app_id={}&status={status}",
+                    "/v1/me/app-verifications?app_id={}&status={status}",
                     w.dm.app_id
                 ))
                 .bearer(&dev),
@@ -151,7 +151,7 @@ async fn managed_history_lists_all_retained_states_and_pages_without_cross_app_l
         "app_id=unknown".into(),
     ] {
         assert_eq!(
-            w.call(Req::get(&format!("/me/app-verifications?{query}")).bearer(&dev))
+            w.call(Req::get(&format!("/v1/me/app-verifications?{query}")).bearer(&dev))
                 .await
                 .status,
             404
@@ -159,24 +159,24 @@ async fn managed_history_lists_all_retained_states_and_pages_without_cross_app_l
     }
     for query in ["status=missing", "kind=user_verification", "cursor=broken"] {
         assert_eq!(
-            w.call(Req::get(&format!("/me/app-verifications?{query}")).bearer(&dev))
+            w.call(Req::get(&format!("/v1/me/app-verifications?{query}")).bearer(&dev))
                 .await
                 .status,
             400
         );
     }
     let before = w
-        .call(Req::get("/me/app-verifications?limit=1").bearer(&dev))
+        .call(Req::get("/v1/me/app-verifications?limit=1").bearer(&dev))
         .await;
     let page_cursor = before.json["next_cursor"].as_str().expect("next page");
     w.call(
-        Req::post("/proofs/refresh")
+        Req::post("/v1/proofs/refresh")
             .basic(&w.other.app_id, &w.other_secret)
             .json(json!({"proof_refresh_token":refresh_token(&authored)})),
     )
     .await;
     let path = format!(
-        "/apps/{}/proofs/{}/history",
+        "/v1/apps/{}/proofs/{}/history",
         w.other.app_id,
         proof_id(&authored)
     );
@@ -193,7 +193,7 @@ async fn managed_history_lists_all_retained_states_and_pages_without_cross_app_l
         .await
         .expect("remove author");
     let path = format!(
-        "/apps/{}/proofs/{}/history",
+        "/v1/apps/{}/proofs/{}/history",
         w.other.app_id,
         proof_id(&authored)
     );
@@ -205,7 +205,7 @@ async fn managed_history_lists_all_retained_states_and_pages_without_cross_app_l
         404
     );
     let remaining = w
-        .call(Req::get(&format!("/me/app-verifications?cursor={page_cursor}")).bearer(&dev))
+        .call(Req::get(&format!("/v1/me/app-verifications?cursor={page_cursor}")).bearer(&dev))
         .await;
     assert!(
         !items(&remaining.json)
@@ -213,7 +213,7 @@ async fn managed_history_lists_all_retained_states_and_pages_without_cross_app_l
             .any(|r| r["proof_id"] == authored["proof_id"])
     );
     let r = w
-        .call(Req::get("/me/app-verifications").bearer(&dev))
+        .call(Req::get("/v1/me/app-verifications").bearer(&dev))
         .await;
     assert_eq!(
         items(&r.json).len(),
@@ -225,7 +225,7 @@ async fn managed_history_lists_all_retained_states_and_pages_without_cross_app_l
 #[tokio::test]
 async fn immutable_events_survive_token_sweep_and_keep_generation_expiry_honest() {
     let (w, dev) = managed().await;
-    let create_path = format!("/apps/{}/proofs/app-verification", w.dm.app_id);
+    let create_path = format!("/v1/apps/{}/proofs/app-verification", w.dm.app_id);
     let create_body = json!({"receiving_app":w.briefcase.app_id,"access_ttl_seconds":300});
     let p = w
         .call(
@@ -249,7 +249,7 @@ async fn immutable_events_survive_token_sweep_and_keep_generation_expiry_honest(
     let refreshed = w.refresh(&refresh_token(&p)).await.json;
     w.revoke_as(&w.dm, &w.dm_secret, json!({"proof_id":proof_id(&p)}))
         .await;
-    let path = format!("/apps/{}/proofs/{}/history", w.dm.app_id, proof_id(&p));
+    let path = format!("/v1/apps/{}/proofs/{}/history", w.dm.app_id, proof_id(&p));
     let mut history = Vec::new();
     let mut cursor = None;
     loop {
@@ -326,7 +326,7 @@ async fn immutable_events_survive_token_sweep_and_keep_generation_expiry_honest(
 async fn only_live_first_party_managers_can_read_portal_history() {
     let (w, dev) = managed().await;
     let p = issue(&w).await;
-    let history = format!("/apps/{}/proofs/{}/history", w.dm.app_id, proof_id(&p));
+    let history = format!("/v1/apps/{}/proofs/{}/history", w.dm.app_id, proof_id(&p));
     let stranger = w.ctx.carbon().await;
     let stranger_dev = w
         .ctx
@@ -346,7 +346,7 @@ async fn only_live_first_party_managers_can_read_portal_history() {
         .access_token;
     let cookie = w.ctx.browser_session(&w.carbon).await;
     let fp = w.ctx.first_party_tokens(&w.carbon).await.access_token;
-    for path in ["/me/app-verifications", history.as_str()] {
+    for path in ["/v1/me/app-verifications", history.as_str()] {
         for req in [
             Req::get(path),
             Req::get(path).basic(&w.dm.app_id, &w.dm_secret),
@@ -373,7 +373,7 @@ async fn only_live_first_party_managers_can_read_portal_history() {
     );
     assert!(
         items(
-            &w.call(Req::get("/me/app-verifications").bearer(&stranger_dev))
+            &w.call(Req::get("/v1/me/app-verifications").bearer(&stranger_dev))
                 .await
                 .json
         )
@@ -383,7 +383,7 @@ async fn only_live_first_party_managers_can_read_portal_history() {
     assert_eq!(
         w.call(
             Req::get(&format!(
-                "/apps/{}/proofs/{}/history",
+                "/v1/apps/{}/proofs/{}/history",
                 w.dm.app_id,
                 proof_id(&user_verification)
             ))
@@ -394,7 +394,7 @@ async fn only_live_first_party_managers_can_read_portal_history() {
         404
     );
     // Basic/app-scoped access to the original per-app proof route stays compatible.
-    let original = format!("/apps/{}/proofs", w.dm.app_id);
+    let original = format!("/v1/apps/{}/proofs", w.dm.app_id);
     assert_eq!(
         w.call(Req::get(&original).basic(&w.dm.app_id, &w.dm_secret))
             .await
@@ -412,7 +412,7 @@ async fn only_live_first_party_managers_can_read_portal_history() {
     .execute(&w.ctx.state.db)
     .await
     .expect("revoke developer session");
-    for path in ["/me/app-verifications", history.as_str()] {
+    for path in ["/v1/me/app-verifications", history.as_str()] {
         let r = w.call(Req::get(path).bearer(&dev)).await;
         assert_eq!(r.status, 401);
         assert_eq!(r.error_code(), Some("token_revoked"));

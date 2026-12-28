@@ -304,7 +304,7 @@ machine it has 2 ms. A journey that times something therefore:
 `proofs-perf-latency-verify` does all four (a run its process stood still in is measured again, up to three tries, and
 a measurement frozen every time fails as "not measured"; no request waits more than 30 s for an answer): its gate
 (`suites/proofs-perf/_latency-gate.ts`) is p95 ≤ 25 ms whenever the interleaved one-query control (GET
-`/photos/<unknown id>`, one primary-key lookup, 404) has p95 ≤ 8 ms, and otherwise verify p50 and p95 ≤ 3 × the
+`/v1/photos/<unknown id>`, one primary-key lookup, 404) has p95 ≤ 8 ms, and otherwise verify p50 and p95 ≤ 3 × the
 control's + 1 ms (room for one more query, not for several: measured at load 48 to 172, the real verify was 0.95–1.53×
 the control, a verify followed by three more queries 4.6–6.3× at p50); best of three runs, with up to
 `E2E_BENCH_CALM_WAIT_MS` (default 3 minutes) of waiting for calm after busy runs. `E2E_LATENCY_GATE=strict` keeps only

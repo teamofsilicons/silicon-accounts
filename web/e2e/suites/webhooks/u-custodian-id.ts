@@ -25,13 +25,13 @@ export const journey: Journey = {
     const token = await siliconLogin(env, silicon.id, silicon.stk);
     const session = await siliconIntoApp(env, token, APP);
     results.check(`setup: ${APP}'s view of the Silicon names its custodian by uuid and c:id`, sameJson(session.account.custodian, { uuid: keeper.uuid, id: keeper.id }), short(session.account.custodian));
-    const keeperApps = must("the custodian's apps", await keeper.visitor.call<{ items: Array<{ app: { app_id: string } }> }>("GET", "/me/apps?limit=200"), 200).body.items.map(item => item.app.app_id);
+    const keeperApps = must("the custodian's apps", await keeper.visitor.call<{ items: Array<{ app: { app_id: string } }> }>("GET", "/v1/me/apps?limit=200"), 200).body.items.map(item => item.app.app_id);
     checkEq(results, `setup: the custodian never signed in to ${APP} (so ${APP} gets no account.id_changed about the custodian)`, keeperApps, []);
 
     const since = Date.now();
     const newId = `c:wh-cidkeeper2-${uid()}`;
-    must("the custodian changes their c:id", await keeper.visitor.call("POST", "/me/id", { json: { id: newId } }), 200);
-    const lookup = must(`${APP} looks the Silicon up`, await appCall<{ custodian?: { uuid?: string; id?: string } }>(env, APP, "GET", `/accounts/${silicon.uuid}`), 200).body;
+    must("the custodian changes their c:id", await keeper.visitor.call("POST", "/v1/me/id", { json: { id: newId } }), 200);
+    const lookup = must(`${APP} looks the Silicon up`, await appCall<{ custodian?: { uuid?: string; id?: string } }>(env, APP, "GET", `/v1/accounts/${silicon.uuid}`), 200).body;
     results.check(`${APP}'s lookup of the Silicon now shows the custodian's new c:id (what it holds from before is stale)`, lookup.custodian?.uuid === keeper.uuid && lookup.custodian.id === newId, short(lookup.custodian));
     const told = (await storedEvents(env, { account: silicon.uuid, afterMs: since - 1 })).filter(row => row.target_kind === "app");
     results.check(

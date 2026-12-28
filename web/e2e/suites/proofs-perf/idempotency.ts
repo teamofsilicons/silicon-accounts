@@ -1,6 +1,6 @@
 /**
  * Idempotent issuance (UNDERSTANDING.md: "For externally initiated changes include idempotency keys, so retrying
- * something never does it twice"): an Idempotency-Key makes a retried POST /proofs/user-verification|app_verification replay the first proof
+ * something never does it twice"): an Idempotency-Key makes a retried POST /v1/proofs/user-verification|app_verification replay the first proof
  * (same id, same tokens) instead of issuing another, even when the retries race; the stored answer is sealed (no token
  * in the database); a different body is refused; failures are not stored; keys belong to one app and endpoint; the
  * replay window of an answer that carries tokens is 10 minutes.
@@ -28,7 +28,7 @@ export const journey: Journey = {
     results.check("the retry is the same proof byte for byte: same proof_id, same proof token, same refresh token, same expires_at", JSON.stringify(retry.body) === JSON.stringify(first.body), `${short(first.body.proof_id)} / ${short(retry.body.proof_id)}`);
     results.check("one proof in the database, one proof.issued in the audit log", (await families(body.scopes[0]!)) === "1" && (await row(env, `select count(*) from audit_log where action = 'proof.issued' and target_id = '${first.body.proof_id}'`))?.[0] === "1");
     results.check("the replayed proof token verifies", (await verifyAs(ctx, "briefcase", retry.body.proof_token)).body.valid === true);
-    const stored = await row(env, `select response::text, extract(epoch from (expires_at - created_at))::int from idempotency_keys where key = '${key}' and scope = 'app:dm POST /proofs/user-verification'`);
+    const stored = await row(env, `select response::text, extract(epoch from (expires_at - created_at))::int from idempotency_keys where key = '${key}' and scope = 'app:dm POST /v1/proofs/user-verification'`);
     results.check("the stored answer is sealed: no proof token or refresh token in idempotency_keys", !!stored && stored[0]!.includes("$sealed") && !stored[0]!.includes("sap_") && !stored[0]!.includes(first.body.proof_id), short(stored?.[0]?.slice(0, 80)));
     results.check("…and replayable for 10 minutes (an answer carrying tokens), not 24 hours", Number(stored?.[1]) >= 600 && Number(stored?.[1]) <= 605, `${stored?.[1]} s`);
 
@@ -71,7 +71,7 @@ export const journey: Journey = {
     const twice = await viaApp();
     results.check("dm's own retry through the fake app with one key gets the same proof", once.status === 201 && twice.status === 201 && once.body.proof_id === twice.body.proof_id && once.body.proof_token === twice.body.proof_token, `${once.status} ${twice.status}`);
 
-    // App verification too (a proof for one app: UNDERSTANDING.md allows no other kind), on POST /proofs/app-verification and the App verification page.
+    // App verification too (a proof for one app: UNDERSTANDING.md allows no other kind), on POST /v1/proofs/app-verification and the App verification page.
     const ataKey = randomUUID();
     const app_verification1 = await issueAppVerificationFor(ctx, "commit", "remind", { scopes: ["pp.app_verification-idem"] }, { key: ataKey });
     const app_verification2 = await issueAppVerificationFor(ctx, "commit", "remind", { scopes: ["pp.app_verification-idem"] }, { key: ataKey });
@@ -79,17 +79,17 @@ export const journey: Journey = {
     const ataOtherApp = await issueAppVerificationFor(ctx, "commit", "waveform", { scopes: ["pp.app_verification-idem"] }, { key: ataKey });
     results.check("App verification: the same key for another receiving app → 409 idempotency_key_reused (a second app is a second proof, with a key of its own)", ataOtherApp.status === 409 && errorCode(ataOtherApp.body) === "idempotency_key_reused", `${ataOtherApp.status} ${short(ataOtherApp.body.error)}`);
     const pageKey = randomUUID();
-    const page1 = await issueAppVerificationFor(ctx, "commit", "waveform", {}, { key: pageKey, path: "/apps/commit/proofs/app-verification" });
-    const page2 = await issueAppVerificationFor(ctx, "commit", "waveform", {}, { key: pageKey, path: "/apps/commit/proofs/app-verification" });
+    const page1 = await issueAppVerificationFor(ctx, "commit", "waveform", {}, { key: pageKey, path: "/v1/apps/commit/proofs/app-verification" });
+    const page2 = await issueAppVerificationFor(ctx, "commit", "waveform", {}, { key: pageKey, path: "/v1/apps/commit/proofs/app-verification" });
     const pageElsewhere = await issueAppVerificationFor(ctx, "commit", "waveform", {}, { key: pageKey });
     results.check(
-      "the App verification page's endpoint replays a retry too, and the same key on POST /proofs/app-verification is another endpoint's (its own new proof)",
+      "the App verification page's endpoint replays a retry too, and the same key on POST /v1/proofs/app-verification is another endpoint's (its own new proof)",
       page1.status === 201 && page2.status === 201 && page2.headers.get("idempotent-replayed") === "true" && page2.body.proof_id === page1.body.proof_id && pageElsewhere.status === 201 && pageElsewhere.headers.get("idempotent-replayed") === null && pageElsewhere.body.proof_id !== page1.body.proof_id,
       `${page1.status} ${page2.status}/${page2.headers.get("idempotent-replayed")} ${pageElsewhere.status}/${pageElsewhere.headers.get("idempotent-replayed")}`,
     );
 
     // Past the 10-minute window (time travel on the stored key) the same key issues a new proof.
-    await sql(env, `update idempotency_keys set expires_at = now() - interval '1 second' where key = '${key}' and scope = 'app:dm POST /proofs/user-verification'`);
+    await sql(env, `update idempotency_keys set expires_at = now() - interval '1 second' where key = '${key}' and scope = 'app:dm POST /v1/proofs/user-verification'`);
     const late = await issueUserVerification(ctx, "dm", subject, body, { key });
     results.check("after the 10-minute replay window the same key and body issue a new proof (201, not replayed, a new id)", late.status === 201 && late.headers.get("idempotent-replayed") === null && late.body.proof_id !== first.body.proof_id, `${late.status} ${late.body.proof_id}`);
     results.check("…while the first proof is untouched and still verifies", (await verifyAs(ctx, "briefcase", first.body.proof_token)).body.valid === true);

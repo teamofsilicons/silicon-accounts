@@ -120,7 +120,7 @@ section('campus-connect: allowed_email_domains [university.test]');
   const browser = await newBrowser();
   const s = await startAppSignIn('campus-connect', browser);
   const after = await messaging.lastSeq();
-  const res: any = await browser.http.post(`/flows/${s.flow.id}/email`, { json: { email: randomEmail('outsider') } });
+  const res: any = await browser.http.post(`/v1/flows/${s.flow.id}/email`, { json: { email: randomEmail('outsider') } });
   check(res.status === 403 && res.body?.error?.code === 'email_domain_not_allowed', 'an email outside university.test → 403 email_domain_not_allowed', res.body);
   check((await messaging.lastSeq()) === after, 'no code was sent to the outsider');
   let flow = await codeStep(browser, s.flow, { email: randomEmail('student', 'university.test') });

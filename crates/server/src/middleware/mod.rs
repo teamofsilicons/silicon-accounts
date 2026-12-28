@@ -17,14 +17,14 @@
 //!    version (an unknown one is 400 `unsupported_version`), and every API answer says which
 //!    version served it.
 //! 7. `DefaultBodyLimit::disable()` + [`limits`] — the per-route body limit (64 KB default,
-//!    2 MB `POST /me/photo`, 50 MB `POST /apps/{app_id}/imports`, 5 MB
-//!    `POST /internal/apps/sync`, 512 KB `PATCH /apps/{app_id}/signin-config`), enforced
+//!    2 MB `POST /v1/me/photo`, 50 MB `POST /v1/apps/{app_id}/imports`, 5 MB
+//!    `POST /v1/internal/apps/sync`, 512 KB `PATCH /v1/apps/{app_id}/signin-config`), enforced
 //!    on the declared `Content-Length` and on the body stream itself, and the per-route time
 //!    budget (30 s; 60 s photo and sync; 5 min imports).
 //! 8. [`panic`] — a panicking handler becomes a 500 JSON error with the request id.
 //!
-//! Errors made by these layers use the API error object, except on `/oauth/token`,
-//! `/oauth/revoke` and `/oauth/introspect`, which get RFC 6749 bodies ([`errors`]).
+//! Errors made by these layers use the API error object, except on `/v1/oauth/token`,
+//! `/v1/oauth/revoke` and `/v1/oauth/introspect`, which get RFC 6749 bodies ([`errors`]).
 //!
 //! The layers are applied with `Router::layer`, so they run after routing: [`observe`] sees
 //! the matched route template, and the fallback (404 / SPA) gets the same treatment.

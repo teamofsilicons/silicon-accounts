@@ -70,7 +70,7 @@ createServer(async (req, res) => {
     if (!started || cookieState !== state || Date.now() - started.startedAt > 60 * 60_000) {
       return text(res, 400, "This sign-in was not started in this browser (or it expired).");
     }
-    const response = await fetch(new URL("/oauth/token", ACCOUNTS_BACKEND_URL), {
+    const response = await fetch(new URL("/v1/oauth/token", ACCOUNTS_BACKEND_URL), {
       method: "POST",
       headers: {
         Authorization: `Basic ${Buffer.from(`${APP_ID}:${APP_SECRET}`).toString("base64")}`,
@@ -183,7 +183,7 @@ createServer(async (req, res) => {
     let body = "";
     for await (const chunk of req) body += chunk;
     const { code, codeVerifier } = JSON.parse(body);
-    const response = await fetch(new URL("/oauth/token", ACCOUNTS_BACKEND_URL), {
+    const response = await fetch(new URL("/v1/oauth/token", ACCOUNTS_BACKEND_URL), {
       method: "POST",
       headers: {
         Authorization: `Basic ${Buffer.from(`${APP_ID}:${APP_SECRET}`).toString("base64")}`,
@@ -273,7 +273,7 @@ correctly") and logged to the console in the same words:
 |---|---|
 | data-app-id is missing. | No `data-app-id` and no `appId` option. |
 | data-redirect-uri is missing. | No `data-redirect-uri` and no `redirectUri` option. |
-| No app with app_id 'nope' exists in Silicon Accounts. | The service's own answer for your public config (`GET /apps/{app_id}/public`). A disabled app reads "The app '…' is disabled, so nobody can sign in to it right now." |
+| No app with app_id 'nope' exists in Silicon Accounts. | The service's own answer for your public config (`GET /v1/apps/{app_id}/public`). A disabled app reads "The app '…' is disabled, so nobody can sign in to it right now." |
 | Briefcase has no sign-in methods turned on. / Briefcase does not offer sign-in with "phone". | Turn the method on in your sign-in setup, or drop `data-method`. |
 | could not reach https://accounts.teamofsilicons.com | The config fetch failed three times (it retries after 0.5 s and 1.5 s, so a page that is navigating away never reports it). Check `connect-src`. |
 

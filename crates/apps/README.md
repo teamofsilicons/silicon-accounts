@@ -11,15 +11,15 @@ sign-in. Proofs are in `crates/proofs`, tokens in `crates/oauth`.
 
 ## How it works
 
-1. A request for `/apps/{app_id}/…` first passes `AppOrOwner` in `crates/core`: it must come from the app itself or
+1. A request for `/v1/apps/{app_id}/…` first passes `AppOrOwner` in `crates/core`: it must come from the app itself or
    from somebody who manages the app.
 2. The file for that subject does the work: `src/signin_config.rs` (sign-in setup), `src/users.rs` (the app's users),
    `src/webhooks.rs` and `src/subscriptions.rs` (where updates go), `src/imports/` (imports),
    `src/account_verification.rs` (requests for a manual review). `src/apps.rs` lists an account's apps.
 3. An import is only stored during the request. A background worker (`src/imports/worker.rs`) then handles the rows in
    order, 500 at a time, and records what happened to each.
-4. Apps themselves are created in Silicon Apps, which sends them to `POST /internal/apps/sync` (`src/sync.rs`).
-   Interfaces come the same way through `/internal/interfaces/…` (`src/interfaces.rs`).
+4. Apps themselves are created in Silicon Apps, which sends them to `POST /v1/internal/apps/sync` (`src/sync.rs`).
+   Interfaces come the same way through `/v1/internal/interfaces/…` (`src/interfaces.rs`).
 
 All routes are in [crates/server/openapi.json](../server/openapi.json).
 
@@ -37,8 +37,8 @@ CARGO_TARGET_DIR=target/apps cargo test -p silicon-accounts-apps --test imports_
 
 Read in `crates/core/src/config.rs`:
 
-- `ACCOUNTS_INTERNAL_TOKEN`: the shared secret of the `/internal/apps…` calls. Without it they are off.
-- `ACCOUNTS_INTERFACES_INTERNAL_TOKEN`: the same for `/internal/interfaces/…`.
+- `ACCOUNTS_INTERNAL_TOKEN`: the shared secret of the `/v1/internal/apps…` calls. Without it they are off.
+- `ACCOUNTS_INTERFACES_INTERNAL_TOKEN`: the same for `/v1/internal/interfaces/…`.
 - `SILICON_APPS_URL`, `SILICON_DEVELOPERS_URL`, `ACCOUNTS_PUBLIC_URL`: links in answers and emails.
 - `ACCOUNTS_REPORT_RECIPIENTS`: who gets the bug reports and review requests that Silicon Apps mails through here.
 - `ACCOUNTS_IRIS_BASE_URL`: the service that draws default photos.
@@ -82,30 +82,30 @@ with publishing rights (403 `app_mismatch` / `not_app_owner`, 404 `unknown_app`;
 
 | route | auth | notes |
 |---|---|---|
-| `GET /apps/{app_id}/public` | public | `{"app_id","name","logo_url","logo_dark_url","homepage_url","methods","branding","copy","allowed_origins"}`. `Access-Control-Allow-Origin: *` (errors too), `Cache-Control: no-cache`. `methods` = enabled methods in order, managed Google/Apple hidden without managed credentials. `allowed_origins` are the origins that may frame the embed and use the SDK: the account site builds the embed page's `frame-ancestors` from them (a CSP is public anyway). |
-| `GET /me/owned-apps` | session (Carbon or Silicon) | the apps this account manages: owned, co-authored and its organization's (`organization_id`). `users` = live members (active + imported, deleted accounts excluded). Paginated. |
-| `GET /apps/{app_id}/account-verification-request` | first-party account session + current manager | own latest manual account verification request or null; see below |
-| `POST /apps/{app_id}/account-verification-request` | first-party account session + current manager, optional Idempotency-Key | `{reason}`; one pending request per account; two durable email notifications |
-| `GET /apps/{app_id}` | app-or-owner | + `updated_at`. `signin_config` has `google.client_secret_set` / `apple.private_key_set`; `webhook {url, secret_set}`; `stats {users, active_last_30d, imported_unclaimed}` (deleted accounts are never counted). |
-| `PATCH /apps/{app_id}/signin-config` | app-or-owner, Idempotency-Key | see below; returns the GET body. 512 KB body limit. |
-| `GET /apps/{app_id}/signin-config/history` | app-or-owner | `{version, actor, actor_account, changes, at}`, newest first. |
-| `GET /apps/{app_id}/users` | app-or-owner | `q, status (active, imported, access_removed, deleted), kind, source, limit, cursor`; items + `account_status`. |
-| `GET /apps/{app_id}/users/{uuid}` | app-or-owner | + `history` (last 20 sign-ins at this app: `at, method, outcome`; no IPs). 404 `user_not_found`. |
-| `POST /apps/{app_id}/imports` | app-or-owner, Idempotency-Key | CSV or JSON → 202 `{"job": ImportJob}`. 50 MB / 100,000 rows; budgets below. |
-| `GET /apps/{app_id}/imports`, `…/imports/{job_id}` | app-or-owner | list / `{"job": ImportJob}`; 404 `import_not_found`. |
-| `GET /apps/{app_id}/imports/{job_id}/rows` | app-or-owner | `outcome, level, code, limit, cursor`; file order. In a dry run, matched rows have `account_uuid` and `id` null. |
-| `PUT /apps/{app_id}/webhook` | app-or-owner, Idempotency-Key | `{"url","events"?,"preserve_secret"?}` → `{"url","secret","events"}`; `no-store`. Keeps the stored secret (`secret` null) and, without `events`, the current picks (`null` = every update); a new secret only when none is stored (the first save, or after `DELETE`). `preserve_secret` is accepted and ignored. A retry with the same key (and body) gets the same answer back (`Idempotent-Replayed: true`); the same key with another URL is 409 `idempotency_key_reused`. Responses carrying a secret are replayable for 10 minutes and stored sealed with the keyring (core's `idempotency::run`), never in clear. |
-| `DELETE /apps/{app_id}/webhook` | app-or-owner | 204; removes the URL and the secret; pending deliveries become `failed` (replayable). Idempotent. |
-| `POST /apps/{app_id}/webhook/rotate-secret` | app-or-owner, Idempotency-Key | `{"secret"}`; 409 `webhook_not_set`. |
-| `POST /apps/{app_id}/webhook/generate-secret` | app-or-owner, Idempotency-Key | makes a signing secret before a webhook address is set, so the receiver can be ready first. |
-| `GET`, `POST /apps/{app_id}/subscriptions`; `GET`, `PATCH`, `DELETE …/{subscription_id}`; `POST …/{subscription_id}/test` | app-or-owner | where the app's updates go: at most one `webhook` and one `stream` subscription, each with its own choice of updates, active or paused (`src/subscriptions.rs`). The webhook subscription and `PUT …/webhook` manage the same thing. |
-| `POST /apps/{app_id}/webhook/test` | app-or-owner, Idempotency-Key | 202 `{"event_id","delivery_id","type":"ping"}`; a retry with the same key queues no second ping. |
-| `GET /apps/{app_id}/webhook/deliveries[/{id}]` | app-or-owner | `status, limit, cursor`; detail adds `attempts` (list), `payload` and `payload_redacted` (+ `payload_redacted_reason`). |
-| `POST /apps/{app_id}/webhook/replay` | app-or-owner, Idempotency-Key | `{"delivery_ids":[…]}` or `{"status":"failed","since"?}` (max 100) → `{"replayed":[ids],"skipped":[{delivery_id,reason,message}],"remaining","not_replayable","url"}`. |
-| `POST /internal/apps/sync` | `Bearer ACCOUNTS_INTERNAL_TOKEN` | `{"apps":[…]}` or a bare array → `{"apps":[SyncedApp]}`. 5 MB body limit. 403 `internal_api_disabled` when the token isn't configured. |
-| `GET /internal/apps` | `Bearer ACCOUNTS_INTERNAL_TOKEN` | the app records kept here, for Silicon Apps to compare with its own. |
-| `POST /internal/apps/mail` | `Bearer ACCOUNTS_INTERNAL_TOKEN` | mail that Silicon Apps asks this service to send (`src/service_mail.rs`). |
-| `/internal/interfaces/…` | `Bearer ACCOUNTS_INTERFACES_INTERNAL_TOKEN` | the Interface registry: `sync`, `sync/ack`, `sync/reconcile`, `accounts/{id}`, `eligibility/{uuid}`, `{id}/requests` (`src/interfaces.rs`). |
+| `GET /v1/apps/{app_id}/public` | public | `{"app_id","name","logo_url","logo_dark_url","homepage_url","methods","branding","copy","allowed_origins"}`. `Access-Control-Allow-Origin: *` (errors too), `Cache-Control: no-cache`. `methods` = enabled methods in order, managed Google/Apple hidden without managed credentials. `allowed_origins` are the origins that may frame the embed and use the SDK: the account site builds the embed page's `frame-ancestors` from them (a CSP is public anyway). |
+| `GET /v1/me/owned-apps` | session (Carbon or Silicon) | the apps this account manages: owned, co-authored and its organization's (`organization_id`). `users` = live members (active + imported, deleted accounts excluded). Paginated. |
+| `GET /v1/apps/{app_id}/account-verification-request` | first-party account session + current manager | own latest manual account verification request or null; see below |
+| `POST /v1/apps/{app_id}/account-verification-request` | first-party account session + current manager, optional Idempotency-Key | `{reason}`; one pending request per account; two durable email notifications |
+| `GET /v1/apps/{app_id}` | app-or-owner | + `updated_at`. `signin_config` has `google.client_secret_set` / `apple.private_key_set`; `webhook {url, secret_set}`; `stats {users, active_last_30d, imported_unclaimed}` (deleted accounts are never counted). |
+| `PATCH /v1/apps/{app_id}/signin-config` | app-or-owner, Idempotency-Key | see below; returns the GET body. 512 KB body limit. |
+| `GET /v1/apps/{app_id}/signin-config/history` | app-or-owner | `{version, actor, actor_account, changes, at}`, newest first. |
+| `GET /v1/apps/{app_id}/users` | app-or-owner | `q, status (active, imported, access_removed, deleted), kind, source, limit, cursor`; items + `account_status`. |
+| `GET /v1/apps/{app_id}/users/{uuid}` | app-or-owner | + `history` (last 20 sign-ins at this app: `at, method, outcome`; no IPs). 404 `user_not_found`. |
+| `POST /v1/apps/{app_id}/imports` | app-or-owner, Idempotency-Key | CSV or JSON → 202 `{"job": ImportJob}`. 50 MB / 100,000 rows; budgets below. |
+| `GET /v1/apps/{app_id}/imports`, `…/imports/{job_id}` | app-or-owner | list / `{"job": ImportJob}`; 404 `import_not_found`. |
+| `GET /v1/apps/{app_id}/imports/{job_id}/rows` | app-or-owner | `outcome, level, code, limit, cursor`; file order. In a dry run, matched rows have `account_uuid` and `id` null. |
+| `PUT /v1/apps/{app_id}/webhook` | app-or-owner, Idempotency-Key | `{"url","events"?,"preserve_secret"?}` → `{"url","secret","events"}`; `no-store`. Keeps the stored secret (`secret` null) and, without `events`, the current picks (`null` = every update); a new secret only when none is stored (the first save, or after `DELETE`). `preserve_secret` is accepted and ignored. A retry with the same key (and body) gets the same answer back (`Idempotent-Replayed: true`); the same key with another URL is 409 `idempotency_key_reused`. Responses carrying a secret are replayable for 10 minutes and stored sealed with the keyring (core's `idempotency::run`), never in clear. |
+| `DELETE /v1/apps/{app_id}/webhook` | app-or-owner | 204; removes the URL and the secret; pending deliveries become `failed` (replayable). Idempotent. |
+| `POST /v1/apps/{app_id}/webhook/rotate-secret` | app-or-owner, Idempotency-Key | `{"secret"}`; 409 `webhook_not_set`. |
+| `POST /v1/apps/{app_id}/webhook/generate-secret` | app-or-owner, Idempotency-Key | makes a signing secret before a webhook address is set, so the receiver can be ready first. |
+| `GET`, `POST /v1/apps/{app_id}/subscriptions`; `GET`, `PATCH`, `DELETE …/{subscription_id}`; `POST …/{subscription_id}/test` | app-or-owner | where the app's updates go: at most one `webhook` and one `stream` subscription, each with its own choice of updates, active or paused (`src/subscriptions.rs`). The webhook subscription and `PUT …/webhook` manage the same thing. |
+| `POST /v1/apps/{app_id}/webhook/test` | app-or-owner, Idempotency-Key | 202 `{"event_id","delivery_id","type":"ping"}`; a retry with the same key queues no second ping. |
+| `GET /v1/apps/{app_id}/webhook/deliveries[/{id}]` | app-or-owner | `status, limit, cursor`; detail adds `attempts` (list), `payload` and `payload_redacted` (+ `payload_redacted_reason`). |
+| `POST /v1/apps/{app_id}/webhook/replay` | app-or-owner, Idempotency-Key | `{"delivery_ids":[…]}` or `{"status":"failed","since"?}` (max 100) → `{"replayed":[ids],"skipped":[{delivery_id,reason,message}],"remaining","not_replayable","url"}`. |
+| `POST /v1/internal/apps/sync` | `Bearer ACCOUNTS_INTERNAL_TOKEN` | `{"apps":[…]}` or a bare array → `{"apps":[SyncedApp]}`. 5 MB body limit. 403 `internal_api_disabled` when the token isn't configured. |
+| `GET /v1/internal/apps` | `Bearer ACCOUNTS_INTERNAL_TOKEN` | the app records kept here, for Silicon Apps to compare with its own. |
+| `POST /v1/internal/apps/mail` | `Bearer ACCOUNTS_INTERNAL_TOKEN` | mail that Silicon Apps asks this service to send (`src/service_mail.rs`). |
+| `/v1/internal/interfaces/…` | `Bearer ACCOUNTS_INTERFACES_INTERNAL_TOKEN` | the Interface registry: `sync`, `sync/ack`, `sync/reconcile`, `accounts/{id}`, `eligibility/{uuid}`, `{id}/requests` (`src/interfaces.rs`). |
 
 ### Sign-in setup (PATCH)
 
@@ -117,7 +117,7 @@ review only. It does not mark an account verified, grant domain eligibility, alt
 configuration, or provision custom-domain hosting. The response may take **up to 48 hours**;
 `response_expected_by` is a response estimate, not an automatic approval or expiry.
 
-`GET` and `POST /apps/{app_id}/account-verification-request` accept only the account-site
+`GET` and `POST /v1/apps/{app_id}/account-verification-request` accept only the account-site
 session cookie or live first-party `silicon-accounts`/`developer` tokens. The account must currently
 manage the app (see `app-or-owner` above). App Basic credentials and Apps/other-app tokens
 are rejected with 401; a non-manager gets 403 `not_app_owner`. Every read/submission checks
@@ -201,7 +201,7 @@ An account that removed the app's access stays listed as history, and the app se
 account's own data any more (the same rule as webhook deliveries: an app that lost access to an
 account no longer sees its data), whatever the account changes afterwards: `display_name: "Access
 removed"`, the default photo, no email, phone, dob or timezone. It keeps its uuid, membership id
-and current `id` (any uuid resolves to its id through `GET /accounts/{uuid}`), and the app's
+and current `id` (any uuid resolves to its id through `GET /v1/accounts/{uuid}`), and the app's
 own records (external_id, source, the scopes it had been granted, its sign-ins, dates). `q` finds it
 by uuid, id, external_id or the app's imported values, never by name. Signing in to the app again
 makes it `active` and shows everything it grants again.

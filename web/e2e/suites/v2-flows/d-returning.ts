@@ -108,8 +108,8 @@ const returning: Journey = {
     results.check("…unticking the timezone there stops sharing it", untick.account?.timezone === undefined && !(await membershipOf(env, "briefcase", uuid))?.scopes.includes("timezone"), JSON.stringify(untick.account).slice(0, 200));
 
     // Access removed on the account: the next sign-in is a first one again.
-    const removed = await page.request.delete(`${env.site}/api/me/apps/briefcase`, { headers: { origin: env.site } });
-    results.check("the Carbon removes briefcase's access (DELETE /me/apps/briefcase → 204)", removed.status() === 204, `${removed.status()} ${(await removed.text()).slice(0, 200)}`);
+    const removed = await page.request.delete(`${env.site}/api/v1/me/apps/briefcase`, { headers: { origin: env.site } });
+    results.check("the Carbon removes briefcase's access (DELETE /v1/me/apps/briefcase → 204)", removed.status() === 204, `${removed.status()} ${(await removed.text()).slice(0, 200)}`);
     const back = await continueAs(env, page, "briefcase");
     const backFlow = await waitForDetailsPage(page);
     results.check("…the next sign-in shows the page again, nothing granted any more (optional details unticked)", back.step === "details" && (backFlow.details?.fields ?? []).every(entry => !entry.previously_granted) && (await detailRows(page)).find(row => row.field === "timezone")?.ticked === false, `${back.step} ${JSON.stringify(backFlow.details?.fields).slice(0, 300)}`);

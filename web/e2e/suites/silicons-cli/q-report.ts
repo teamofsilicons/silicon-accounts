@@ -58,7 +58,7 @@ export const journey: Journey = {
     // 2. Signed in (a Silicon), text mode, no PR: the account is named, and the PR suggestion is printed.
     const carbon = await signUpCarbon(env, "reporter");
     const stk = `stk-5e9047${"0".repeat(6)}`;
-    const made = await asCarbon<Json>(env, carbon, "POST", "/me/silicons", { id: `si:reporter-${t}`, display_name: "Reporter", stk });
+    const made = await asCarbon<Json>(env, carbon, "POST", "/v1/me/silicons", { id: `si:reporter-${t}`, display_name: "Reporter", stk });
     const uuid = str(obj(obj(made.body).silicon).uuid);
     const home = freshDir();
     await loginSilicon(env, home, `si:reporter-${t}`, stk);
@@ -106,7 +106,7 @@ export const journey: Journey = {
     after = await lastSeq(env);
     const http = await accounts(env, ["report", `scli-invalid-${t}`, "--pr", "http://github.com/teamofsilicons/silicon-accounts/pull/1", "--json"], { home: freshDir() });
     results.check("a PR link that isn't https: exit 2, said precisely (the CLI checks it before sending)", http.code === 2 && /is not an https URL/.test(str(cliError(http).message)), said(http));
-    const httpApi = await json<Json>(`${env.site}/api/reports`, { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": ctx.ip }, body: JSON.stringify({ message: `scli-invalid-${t} api`, pr_url: "http://github.com/x/y/pull/1" }) });
+    const httpApi = await json<Json>(`${env.site}/api/v1/reports`, { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": ctx.ip }, body: JSON.stringify({ message: `scli-invalid-${t} api`, pr_url: "http://github.com/x/y/pull/1" }) });
     results.check("…and the API refuses it too: 422 validation_failed on pr_url (must use https)", httpApi.status === 422 && str(obj(obj(httpApi.body).error).code) === "validation_failed" && /https/.test(str(obj(obj(obj(obj(httpApi.body).error).details).fields).pr_url)), `${httpApi.status} ${short(httpApi.body)}`);
     const empty = await accounts(env, ["report", "   ", "--json"], { home: freshDir() });
     results.check("an empty message: exit 2, says what to write", empty.code === 2 && /empty/.test(str(cliError(empty).message)), said(empty));

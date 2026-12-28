@@ -77,7 +77,7 @@ const nextConfig: NextConfig = {
   // that would fetch them server side.
   images: { unoptimized: true },
   experimental: {
-    // For calls forwarded to the API (/api): it takes bodies of up to 50 MB plus a small envelope (user imports), and
+    // For calls forwarded to the API (/api/v1): it takes bodies of up to 50 MB plus a small envelope (user imports), and
     // Next cuts proxied bodies at 10 MB by default (the request then fails with a 500 after 30 s). A big one can take
     // minutes.
     proxyClientMaxBodySize: "52mb",

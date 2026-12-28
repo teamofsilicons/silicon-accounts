@@ -133,7 +133,7 @@ export const journey: Journey = {
 
     // 4. Signed in as a Silicon: its commands, and Carbon-only ones refused in JSON.
     const stk = `stk-15${"0".repeat(10)}`;
-    await asCarbon<Json>(env, carbon, "POST", "/me/silicons", { id: SI, display_name: "Json", stk });
+    await asCarbon<Json>(env, carbon, "POST", "/v1/me/silicons", { id: SI, display_name: "Json", stk });
     const homeS = freshDir();
     await loginSilicon(env, homeS, SI, stk);
     const siliconCommands = [["whoami"], ["profile", "show"], ["apps", "list"], ["sessions", "list"], ["history"], ["login", "status"], ["webhook", "test"], ["silicon", "list"], ["custodian", "requests"], ["device", "show", "ABCD-EFGH"]];

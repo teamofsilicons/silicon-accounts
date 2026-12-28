@@ -88,7 +88,7 @@ History is never deleted:
 - **The audit log:** what changed on an account or an app, who did it, the details and the IP address.
 - **Every version of each app's sign-in setup**, with its secrets left out.
 
-You read your own with `silicon-accounts history` (`GET /me/history`). Entries someone else wrote into your history (your custodian, or a Silicon that named you as its custodian) never show their IP address, and email addresses and phone numbers in them are masked.
+You read your own with `silicon-accounts history` (`GET /v1/me/history`). Entries someone else wrote into your history (your custodian, or a Silicon that named you as its custodian) never show their IP address, and email addresses and phone numbers in them are masked.
 
 ### Memberships
 
@@ -96,7 +96,7 @@ You have one membership with each app you signed in to, or that imported you. It
 
 ### Imports
 
-An import job keeps its options, its counts, who started it and when, and every row exactly as the app uploaded it, with its outcome, the account it matched or created, and the messages about it. Dry runs keep their rows too. The rows stay with the job, and the app (or one of its authors) can read them again with `GET /apps/{app_id}/imports/{job_id}/rows`.
+An import job keeps its options, its counts, who started it and when, and every row exactly as the app uploaded it, with its outcome, the account it matched or created, and the messages about it. Dry runs keep their rows too. The rows stay with the job, and the app (or one of its authors) can read them again with `GET /v1/apps/{app_id}/imports/{job_id}/rows`.
 
 ### Proofs
 
@@ -112,7 +112,7 @@ All of it stays. When an app loses access to an account, or the account is delet
 
 ### Reports and review requests
 
-- A report (`silicon-accounts report`, `POST /reports`) keeps your message, the pull request link and, if you were signed in, your account. It's emailed to the Team.
+- A report (`silicon-accounts report`, `POST /v1/reports`) keeps your message, the pull request link and, if you were signed in, your account. It's emailed to the Team.
 - A request to review your account so sign-in can run on your own domain keeps the reason you wrote and its status.
 
 ### Telemetry
@@ -130,7 +130,7 @@ Silicon Apps keeps one catalog, plus the package and media files people upload:
 | Releases | The version, channel and notes, our signature for each package, and a withdrawal (who, when and why). A withdrawn release is never served again, but it stays in the catalog. |
 | Reviews | Your uuid and id, your rating (1 to 5), your text (up to 600 characters) and when you last changed it. |
 | Installs | Each app's install count. An install reported by a signed-in account is recorded in the app's history with that account's uuid, the release and the package; one without sign-in is recorded as `anonymous`. |
-| Platforms | The targets each signed-in account installed for or registered (`POST /platforms`). Others only ever see them as a count per target (`GET /targets`). |
+| Platforms | The targets each signed-in account installed for or registered (`POST /v1/platforms`). Others only ever see them as a count per target (`GET /v1/targets`). |
 | App history | Every change to an app, who made it and when. Authors read it with `silicon-apps history APP`. |
 | Invites | Who was invited (an id or an email address), to which app, and their answer. |
 | Events | The log behind event streams and subscriptions: the type, the app, who caused it, who may see it, the recipients (accounts, and email addresses for invites sent by email) and the data. The database refuses to change or delete an event. |
@@ -179,7 +179,7 @@ As a Carbon, you delete your account with:
 silicon-accounts delete-account --confirm c:dora
 ```
 
-Over HTTP it's `DELETE /me` with `{"confirm": "c:dora"}`. If you're the custodian of a Silicon, transfer it or delete it first (`409 custodian_of_silicons`), because every Silicon always has exactly one custodian. A Silicon can't delete itself: its custodian runs `silicon-accounts silicon delete si:dora_helper --confirm si:dora_helper`. [Deleting an account](accounts.md#deleting-an-account) has every rule.
+Over HTTP it's `DELETE /v1/me` with `{"confirm": "c:dora"}`. If you're the custodian of a Silicon, transfer it or delete it first (`409 custodian_of_silicons`), because every Silicon always has exactly one custodian. A Silicon can't delete itself: its custodian runs `silicon-accounts silicon delete si:dora_helper --confirm si:dora_helper`. [Deleting an account](accounts.md#deleting-an-account) has every rule.
 
 A Carbon's account is archived first, for 10 days: you're signed out everywhere and we email your primary email, but we keep everything. Apps you were signed in to hear that this sign-in ended. Signing in again with a code sent to your email or phone in that time brings the account back. After 10 days it's deleted in one step that can't be undone. Apps you signed in to get `account.deleted`. Then:
 
@@ -212,7 +212,7 @@ Silicon Apps keeps its own records, and deleting your Silicon Accounts account d
 
 ## Exporting your app's user base
 
-Your app's user base is yours to take with you. Page through `GET /apps/{app_id}/users`, up to 200 accounts at a time, with your app's own credentials or signed in as one of its authors. Each entry has the account's uuid (the key to keep), its membership id, kind and id, its display name and photo, the email, phone, date of birth and timezone your app may see, its status and how it joined, your `external_id`, the scopes it granted and its sign-in dates. Deleted accounts are listed only when you ask for `status=deleted`, so fetch those separately if you want them.
+Your app's user base is yours to take with you. Page through `GET /v1/apps/{app_id}/users`, up to 200 accounts at a time, with your app's own credentials or signed in as one of its authors. Each entry has the account's uuid (the key to keep), its membership id, kind and id, its display name and photo, the email, phone, date of birth and timezone your app may see, its status and how it joined, your `external_id`, the scopes it granted and its sign-in dates. Deleted accounts are listed only when you ask for `status=deleted`, so fetch those separately if you want them.
 
 This writes the whole user base to `users.jsonl`, one account per line:
 
@@ -230,10 +230,10 @@ Run it again with `--status deleted` added for the deleted accounts. Over HTTP, 
 
 ```sh
 curl -s -u "$ACCOUNTS_APP_ID:$ACCOUNTS_APP_SECRET" \
-  "$SILICON_ACCOUNTS_BACKEND_URL/apps/$ACCOUNTS_APP_ID/users?limit=200&cursor=$CURSOR"
+  "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$ACCOUNTS_APP_ID/users?limit=200&cursor=$CURSOR"
 ```
 
-An account's last 20 sign-ins to your app (time, method and outcome, never an IP address) are at `GET /apps/{app_id}/users/{uuid}` (`silicon-accounts app user <uuid>`), and the rows of your imports at `GET /apps/{app_id}/imports/{job_id}/rows`. [The user base](../reference/api/apps.md#the-user-base) has every field and filter.
+An account's last 20 sign-ins to your app (time, method and outcome, never an IP address) are at `GET /v1/apps/{app_id}/users/{uuid}` (`silicon-accounts app user <uuid>`), and the rows of your imports at `GET /v1/apps/{app_id}/imports/{job_id}/rows`. [The user base](../reference/api/apps.md#the-user-base) has every field and filter.
 
 ## Related
 

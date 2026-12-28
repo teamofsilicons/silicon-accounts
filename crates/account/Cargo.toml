@@ -1,6 +1,6 @@
 [package]
 name = "silicon-accounts-account"
-description = "Silicon Accounts service: account management for Carbons and Silicons (/me, ids, contacts, photos, apps, sessions, history, deletion, lookups)"
+description = "Silicon Accounts service: account management for Carbons and Silicons (/v1/me, ids, contacts, photos, apps, sessions, history, deletion, lookups)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

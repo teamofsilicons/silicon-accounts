@@ -16,7 +16,7 @@ describe('AccountsClient headers', () => {
     server = createServer((req, res) => {
       seen.push(req.headers);
       res.setHeader('Content-Type', 'application/json');
-      if (req.url === '/meta') {
+      if (req.url === '/v1/meta') {
         res.end(JSON.stringify({ name: 'Silicon Accounts', version: '0', environment: 'test', public_url: url, silicon_apps_url: url, providers: { google: false, apple: false }, delivery: 'local' }));
       } else {
         res.end('{}');
@@ -46,9 +46,9 @@ describe('AccountsClient headers', () => {
     const client = new AccountsClient(url, { forwardedFor: 'random', headers: { 'X-Test': 'yes' } });
     await client.meta();
     const browser = await client.browser();
-    await browser.request('POST', '/flows', { json: {} });
-    await client.withToken('t').request('GET', '/me');
-    await client.app('briefcase').request('GET', '/apps/briefcase');
+    await browser.request('POST', '/v1/flows', { json: {} });
+    await client.withToken('t').request('GET', '/v1/me');
+    await client.app('briefcase').request('GET', '/v1/apps/briefcase');
     const forwarded = seen.map((h) => h['x-forwarded-for']);
     assert.equal(forwarded.length, 4);
     assert.match(String(forwarded[0]), /^10\.\d+\.\d+\.\d+$/);

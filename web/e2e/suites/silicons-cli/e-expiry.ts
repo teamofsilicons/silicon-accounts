@@ -75,7 +75,7 @@ export const journey: Journey = {
     await setSinkSecret(env, keyE, e.webhookSecret);
     const stkD = `stk-${hex12(t, "d0d0")}`;
     const d = await selfCreate(ctx, { id: `si:exp-d-${t}`, display_name: `Expiring D ${t}`, custodian: carbon.id, stk: stkD });
-    const waitingBefore = await asCarbon<Json>(env, carbon, "GET", "/me/custodian-requests");
+    const waitingBefore = await asCarbon<Json>(env, carbon, "GET", "/v1/me/custodian-requests");
     results.check("the requests wait for the Carbon", ((obj(waitingBefore.body).items ?? []) as Json[]).filter(item => [a.requestId, requestB, c.requestId, d.requestId, e.requestId].includes(str(item.id))).length === 5, short(waitingBefore.body, 200));
 
     // Fourteen days pass for A, B and C.
@@ -83,7 +83,7 @@ export const journey: Journey = {
     await overdue(env, a.requestId);
     await overdue(env, requestB);
     await overdue(env, c.requestId);
-    const waitingAfter = await asCarbon<Json>(env, carbon, "GET", "/me/custodian-requests");
+    const waitingAfter = await asCarbon<Json>(env, carbon, "GET", "/v1/me/custodian-requests");
     results.check("past their 14 days, they are not offered to the Carbon any more", !((obj(waitingAfter.body).items ?? []) as Json[]).some(item => [a.requestId, requestB, c.requestId].includes(str(item.id))), short(waitingAfter.body, 200));
 
     // B: the --wait poll finds it expired.
@@ -114,7 +114,7 @@ export const journey: Journey = {
     results.check("A's si:id is free again", (await idAvailable(ctx, `si:exp-a-${t}`)).available === true);
     const loginA = await loginSilicon(env, freshDir(), `si:exp-a-${t}`, a.stk);
     results.check("A's STK: exit 3, custodian_expired", loginA.code === 3 && cliError(loginA).code === "custodian_expired", said(loginA));
-    const late = await asCarbon<Json>(env, carbon, "POST", `/me/custodian-requests/${a.requestId}/accept`, {});
+    const late = await asCarbon<Json>(env, carbon, "POST", `/v1/me/custodian-requests/${a.requestId}/accept`, {});
     results.check("accepting an expired request: 410 custodian_request_expired", late.status === 410 && str(obj(obj(late.body).error).code) === "custodian_request_expired", `${late.status} ${short(late.body)}`);
     const sweptBy = await sql(env, `select count(*) from audit_log where action = 'silicon.custodian.expired' and actor_kind = 'system' and target_id = '${a.uuid}'`);
     results.check("the expiry is recorded as the system's doing", Number(sweptBy[0]?.[0]) >= 1, short(sweptBy));
@@ -150,7 +150,7 @@ export const journey: Journey = {
     const againD = await siliconLogin(ctx, `si:exp-d-${t}`, stkD);
     results.check("…the same as the STK hears afterwards, once the id is gone", againD.status === 403 && str(obj(againD.body.error).code) === "custodian_expired", `${againD.status} ${short(againD.body)}`);
 
-    const history = await asCarbon<Json>(env, carbon, "GET", "/me/history?kind=custodian");
+    const history = await asCarbon<Json>(env, carbon, "GET", "/v1/me/history?kind=custodian");
     const expired = ((obj(history.body).items ?? []) as Json[]).filter(item => /^Custodian request of si:exp-[abcde]-/.test(str(item.title)) && str(item.title).endsWith("expired"));
     results.check("the Carbon's history lists the five expired requests", expired.length === 5 && expired.every(item => item.detail === "Nobody accepted it within 14 days"), short(expired.map(item => item.title)));
   },

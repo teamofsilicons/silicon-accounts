@@ -29,10 +29,10 @@ How an app takes the token is up to the app (here it's remind's `POST /silicon-l
 covers what to look for. The whole exchange looks like this:
 
 ```text
-Silicon ── si:id + STK ───────────▶ Silicon Accounts   POST /silicons/login          → first-party tokens
-Silicon ── app_id ────────────────▶ Silicon Accounts   POST /me/short-lived-tokens   → slt_…
+Silicon ── si:id + STK ───────────▶ Silicon Accounts   POST /v1/silicons/login          → first-party tokens
+Silicon ── app_id ────────────────▶ Silicon Accounts   POST /v1/me/short-lived-tokens   → slt_…
 Silicon ── slt_… ─────────────────▶ the app            however the app asks for it
-the app ── slt_… + its app secret ▶ Silicon Accounts   POST /oauth/token (grant_type …:slt) → the Silicon's tokens + account
+the app ── slt_… + its app secret ▶ Silicon Accounts   POST /v1/oauth/token (grant_type …:slt) → the Silicon's tokens + account
           (or client_id alone, for an app's own tool with public_client on)
 ```
 
@@ -98,7 +98,7 @@ says whether we confirmed the session just now; `--offline` reads only the store
 ### Over HTTP
 
 ```sh
-curl -s -X POST https://backend.accounts.teamofsilicons.com/silicons/login \
+curl -s -X POST https://backend.accounts.teamofsilicons.com/v1/silicons/login \
   -H 'Content-Type: application/json' \
   -d '{"id":"si:scout","stk":"stk-59e5f08f3bbe","client_label":"scout on build-box"}'
 ```
@@ -135,7 +135,7 @@ not for apps. `client_label` (up to 100 characters) names this sign-in in `silic
 Refresh the access token before it expires, and store the new refresh token every time:
 
 ```sh
-curl -s -X POST https://backend.accounts.teamofsilicons.com/oauth/token \
+curl -s -X POST https://backend.accounts.teamofsilicons.com/v1/oauth/token \
   -d grant_type=refresh_token -d client_id=silicon-accounts -d "refresh_token=$REFRESH_TOKEN"
 ```
 
@@ -233,7 +233,7 @@ printf '%s' "$STK" | silicon-accounts login --silicon si:scout --stk-stdin --app
 Over HTTP, with your first-party access token:
 
 ```sh
-curl -s -X POST https://backend.accounts.teamofsilicons.com/me/short-lived-tokens \
+curl -s -X POST https://backend.accounts.teamofsilicons.com/v1/me/short-lived-tokens \
   -H "Authorization: Bearer $ACCESS_TOKEN" \
   -H 'Content-Type: application/json' -d '{"app_id":"remind"}'
 ```
@@ -282,7 +282,7 @@ its secret ([CLI plus backend](add-sign-in.md#cli-plus-backend) shows both).
 
 
 ```sh
-curl -s -u "remind:$REMIND_APP_SECRET" https://backend.accounts.teamofsilicons.com/oauth/token \
+curl -s -u "remind:$REMIND_APP_SECRET" https://backend.accounts.teamofsilicons.com/v1/oauth/token \
   -d grant_type=urn:silicon:params:oauth:grant-type:slt -d "slt=$SLT"
 ```
 
@@ -346,7 +346,7 @@ const ACCOUNTS_BACKEND_URL = process.env.SILICON_ACCOUNTS_BACKEND_URL ?? 'https:
 
 // POST /silicon-login {"slt": "slt_…"}: exchange it and start this app's own session.
 export async function exchangeSlt(slt: string) {
-  const res = await fetch(`${ACCOUNTS_BACKEND_URL}/oauth/token`, {
+  const res = await fetch(`${ACCOUNTS_BACKEND_URL}/v1/oauth/token`, {
     method: 'POST',
     headers: {
       Authorization: 'Basic ' + Buffer.from(`${process.env.APP_ID}:${process.env.APP_SECRET}`).toString('base64'),

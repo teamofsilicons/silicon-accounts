@@ -62,7 +62,7 @@ def healthy(url):
     raise RuntimeError('Readiness failed: ' + url)
 
 
-HEALTH = ('http://127.0.0.1:8589/readyz', 'http://127.0.0.1:8590/meta', 'http://127.0.0.1:8590/',
+HEALTH = ('http://127.0.0.1:8589/readyz', 'http://127.0.0.1:8590/v1/meta', 'http://127.0.0.1:8590/',
           'http://127.0.0.1:8600/auth/session')
 PREFLIGHT_PORT = 18590
 
@@ -110,7 +110,7 @@ run('systemd-run', '--unit', unit, '--collect', '--quiet', '--property=User=acco
     '/usr/bin/env', 'PORT=' + str(PREFLIGHT_PORT), 'HOSTNAME=127.0.0.1',
     str(release / 'node/bin/node'), str(release / 'web/server.js'))
 try:
-    for path in ('/meta', '/'):
+    for path in ('/v1/meta', '/'):
         healthy('http://127.0.0.1:%d%s' % (PREFLIGHT_PORT, path))
 finally:
     subprocess.run(['systemctl', 'stop', unit], check=False)

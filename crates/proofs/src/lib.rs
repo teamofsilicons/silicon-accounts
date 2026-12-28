@@ -18,16 +18,16 @@
 //!
 //! | route | auth | |
 //! |---|---|---|
-//! | `POST /proofs/user-verification` | app | issue a user verification proof (IDEMPOTENT) |
-//! | `POST /proofs/app-verification` | app | issue an app verification proof (IDEMPOTENT) |
-//! | `POST /proofs/refresh` | issuing app | rotate (optional `Idempotency-Key`) |
-//! | `POST /proofs/verify` | receiving app | `{"valid":true,…}` or exactly `{"valid":false,"expires_at":null}` |
-//! | `POST /proofs/revoke` | issuing app | by `proof_id`, `proof_token` or `proof_refresh_token` |
-//! | `GET /apps/{app_id}/proofs` | app or owner | proofs the app issued |
-//! | `POST /apps/{app_id}/proofs/app-verification` | app or owner | the app's App verification page on developers.teamofsilicons.com (IDEMPOTENT) |
-//! | `DELETE /apps/{app_id}/proofs/{proof_id}` | app or owner | revoke |
-//! | `GET /me/proofs` | session | User verification proofs issued on my behalf |
-//! | `DELETE /me/proofs/{proof_id}` | session | revoke one |
+//! | `POST /v1/proofs/user-verification` | app | issue a user verification proof (IDEMPOTENT) |
+//! | `POST /v1/proofs/app-verification` | app | issue an app verification proof (IDEMPOTENT) |
+//! | `POST /v1/proofs/refresh` | issuing app | rotate (optional `Idempotency-Key`) |
+//! | `POST /v1/proofs/verify` | receiving app | `{"valid":true,…}` or exactly `{"valid":false,"expires_at":null}` |
+//! | `POST /v1/proofs/revoke` | issuing app | by `proof_id`, `proof_token` or `proof_refresh_token` |
+//! | `GET /v1/apps/{app_id}/proofs` | app or owner | proofs the app issued |
+//! | `POST /v1/apps/{app_id}/proofs/app-verification` | app or owner | the app's App verification page on developers.teamofsilicons.com (IDEMPOTENT) |
+//! | `DELETE /v1/apps/{app_id}/proofs/{proof_id}` | app or owner | revoke |
+//! | `GET /v1/me/proofs` | session | User verification proofs issued on my behalf |
+//! | `DELETE /v1/me/proofs/{proof_id}` | session | revoke one |
 //!
 //! Verification is one indexed query (token → family → issuing app, plus the User verification grant rows by
 //! primary key) after one read of the verifying app by primary key.
@@ -54,33 +54,33 @@ use tokio::task::JoinHandle;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route(
-            "/proofs/user-verification",
+            "/v1/proofs/user-verification",
             post(handlers::issue_user_verification),
         )
         .route(
-            "/proofs/app-verification",
+            "/v1/proofs/app-verification",
             post(handlers::issue_app_verification),
         )
-        .route("/proofs/refresh", post(handlers::refresh))
-        .route("/proofs/verify", post(handlers::verify))
-        .route("/proofs/revoke", post(handlers::revoke))
-        .route("/apps/{app_id}/proofs", get(handlers::list_app_proofs))
+        .route("/v1/proofs/refresh", post(handlers::refresh))
+        .route("/v1/proofs/verify", post(handlers::verify))
+        .route("/v1/proofs/revoke", post(handlers::revoke))
+        .route("/v1/apps/{app_id}/proofs", get(handlers::list_app_proofs))
         .route(
-            "/apps/{app_id}/proofs/app-verification",
+            "/v1/apps/{app_id}/proofs/app-verification",
             post(handlers::issue_app_verification_for_app),
         )
         .route(
-            "/apps/{app_id}/proofs/{proof_id}",
+            "/v1/apps/{app_id}/proofs/{proof_id}",
             delete(handlers::revoke_app_proof),
         )
-        .route("/me/proofs", get(handlers::list_my_proofs))
-        .route("/me/app-verifications", get(portal::list))
+        .route("/v1/me/proofs", get(handlers::list_my_proofs))
+        .route("/v1/me/app-verifications", get(portal::list))
         .route(
-            "/apps/{app_id}/proofs/{proof_id}/history",
+            "/v1/apps/{app_id}/proofs/{proof_id}/history",
             get(portal::history),
         )
         .route(
-            "/me/proofs/{proof_id}",
+            "/v1/me/proofs/{proof_id}",
             delete(handlers::revoke_my_proof),
         )
 }

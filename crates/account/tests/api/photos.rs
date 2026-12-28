@@ -1,4 +1,4 @@
-//! `POST /me/photo`, `DELETE /me/photo`, `GET /photos/{id}`.
+//! `POST /v1/me/photo`, `DELETE /v1/me/photo`, `GET /v1/photos/{id}`.
 
 use accounts_core::events::types;
 use accounts_core::models::Scope;
@@ -8,7 +8,7 @@ use serde_json::json;
 use crate::common::*;
 
 fn photo_path(pfp_url: &str) -> String {
-    let i = pfp_url.find("/photos/").expect("a photo url");
+    let i = pfp_url.find("/v1/photos/").expect("a photo url");
     pfp_url[i..].to_string()
 }
 
@@ -23,7 +23,7 @@ async fn upload_serve_replace_and_remove() {
     let r = call(
         &ctx,
         raw(
-            Req::post("/me/photo").bearer(&tok),
+            Req::post("/v1/me/photo").bearer(&tok),
             Some("image/png"),
             png.clone(),
         ),
@@ -32,7 +32,7 @@ async fn upload_serve_replace_and_remove() {
     assert_status(&r, 201);
     let url = r.json["pfp_url"].as_str().expect("pfp_url").to_string();
     assert!(
-        url.starts_with(&format!("{}/photos/", ctx.state.settings.backend_url)),
+        url.starts_with(&format!("{}/v1/photos/", ctx.state.settings.backend_url)),
         "{url}"
     );
     assert_eq!(r.json["me"]["pfp_url"], url);
@@ -72,7 +72,7 @@ async fn upload_serve_replace_and_remove() {
     let r = call(
         &ctx,
         raw(
-            Req::post("/me/photo").bearer(&tok),
+            Req::post("/v1/me/photo").bearer(&tok),
             Some("image/jpeg"),
             jpeg.clone(),
         ),
@@ -91,7 +91,7 @@ async fn upload_serve_replace_and_remove() {
     );
 
     // Removing goes back to the default Iris photo and deletes the upload.
-    let r = call(&ctx, Req::delete("/me/photo").bearer(&tok)).await;
+    let r = call(&ctx, Req::delete("/v1/me/photo").bearer(&tok)).await;
     assert_status(&r, 200);
     assert_eq!(
         r.json["pfp_url"],
@@ -112,11 +112,11 @@ async fn upload_serve_replace_and_remove() {
     assert_eq!(stored, 0);
     assert_eq!(events(&ctx, &app, types::ACCOUNT_UPDATED).await.len(), 3);
     // Removing again is a no-op.
-    let r = call(&ctx, Req::delete("/me/photo").bearer(&tok)).await;
+    let r = call(&ctx, Req::delete("/v1/me/photo").bearer(&tok)).await;
     assert_status(&r, 200);
     assert_eq!(events(&ctx, &app, types::ACCOUNT_UPDATED).await.len(), 3);
 
-    let r = call(&ctx, Req::get("/photos/not-a-photo")).await;
+    let r = call(&ctx, Req::get("/v1/photos/not-a-photo")).await;
     assert_error(&r, 404, "photo_not_found");
 }
 
@@ -134,7 +134,7 @@ async fn every_accepted_format_uploads() {
     ] {
         let r = call(
             &ctx,
-            raw(Req::post("/me/photo").bearer(&tok), Some(ct), bytes),
+            raw(Req::post("/v1/me/photo").bearer(&tok), Some(ct), bytes),
         )
         .await;
         assert_status(&r, 201);
@@ -149,7 +149,7 @@ async fn uploads_are_checked_byte_by_byte() {
     let carbon = ctx.carbon().await;
     let tok = token(&ctx, &carbon).await;
     let post =
-        |ct: Option<&str>, body: Vec<u8>| raw(Req::post("/me/photo").bearer(&tok), ct, body);
+        |ct: Option<&str>, body: Vec<u8>| raw(Req::post("/v1/me/photo").bearer(&tok), ct, body);
 
     let r = call(&ctx, post(None, images::png(1, 1))).await;
     assert_error(&r, 415, "unsupported_media_type");
@@ -219,7 +219,7 @@ async fn uploads_are_checked_byte_by_byte() {
     let r = call(
         &ctx,
         raw(
-            Req::post("/me/photo"),
+            Req::post("/v1/me/photo"),
             Some("image/png"),
             images::png(1, 1),
         ),
@@ -242,7 +242,7 @@ async fn uploads_are_idempotent_and_rate_limited() {
     let tok = token(&ctx, &carbon).await;
     let req = || {
         raw(
-            Req::post("/me/photo")
+            Req::post("/v1/me/photo")
                 .bearer(&tok)
                 .header("idempotency-key", "photo-1"),
             Some("image/gif"),
@@ -277,7 +277,7 @@ async fn uploads_are_idempotent_and_rate_limited() {
     let r = call(
         &ctx,
         raw(
-            Req::post("/me/photo").bearer(&tok),
+            Req::post("/v1/me/photo").bearer(&tok),
             Some("image/gif"),
             images::gif(5, 5),
         ),
@@ -295,7 +295,7 @@ async fn a_photo_a_custodied_silicon_still_shows_is_kept() {
     let first = call(
         &ctx,
         raw(
-            Req::post("/me/photo").bearer(&tok),
+            Req::post("/v1/me/photo").bearer(&tok),
             Some("image/png"),
             images::png(2, 2),
         ),
@@ -311,7 +311,7 @@ async fn a_photo_a_custodied_silicon_still_shows_is_kept() {
     let second = call(
         &ctx,
         raw(
-            Req::post("/me/photo").bearer(&tok),
+            Req::post("/v1/me/photo").bearer(&tok),
             Some("image/png"),
             images::png(3, 3),
         ),
@@ -338,7 +338,7 @@ async fn a_server_body_limit_reads_as_photo_too_large() {
         .call(
             limited,
             raw(
-                Req::post("/me/photo").bearer(&tok),
+                Req::post("/v1/me/photo").bearer(&tok),
                 Some("image/png"),
                 big,
             ),
@@ -357,7 +357,7 @@ async fn a_photo_a_transferred_silicon_shows_is_kept() {
     let r = call(
         &ctx,
         raw(
-            Req::post("/me/photo").bearer(&tok),
+            Req::post("/v1/me/photo").bearer(&tok),
             Some("image/png"),
             images::png(4, 4),
         ),
@@ -377,7 +377,7 @@ async fn a_photo_a_transferred_silicon_shows_is_kept() {
         .execute(&ctx.state.db)
         .await
         .expect("transfer");
-    let r = call(&ctx, Req::delete("/me/photo").bearer(&tok)).await;
+    let r = call(&ctx, Req::delete("/v1/me/photo").bearer(&tok)).await;
     assert_status(&r, 200);
     let r = call(&ctx, Req::get(&photo_path(&given))).await;
     assert_status(&r, 200);
@@ -392,7 +392,7 @@ async fn a_photo_a_transferred_silicon_shows_is_kept() {
     let r = call(
         &ctx,
         raw(
-            Req::post("/me/photo").bearer(&tok),
+            Req::post("/v1/me/photo").bearer(&tok),
             Some("image/png"),
             images::png(5, 5),
         ),
@@ -412,7 +412,7 @@ async fn a_photo_a_transferred_silicon_shows_is_kept() {
     .execute(&ctx.state.db)
     .await
     .expect("a deleted Silicon that showed it");
-    let r = call(&ctx, Req::delete("/me/photo").bearer(&tok)).await;
+    let r = call(&ctx, Req::delete("/v1/me/photo").bearer(&tok)).await;
     assert_status(&r, 200);
     let r = call(&ctx, Req::get(&photo_path(&current))).await;
     assert_error(&r, 404, "photo_not_found");
@@ -430,7 +430,7 @@ async fn revalidation_answers_without_the_bytes() {
     let r = call(
         &ctx,
         raw(
-            Req::post("/me/photo").bearer(&tok),
+            Req::post("/v1/me/photo").bearer(&tok),
             Some("image/png"),
             images::png(7, 7),
         ),
@@ -458,7 +458,7 @@ async fn revalidation_answers_without_the_bytes() {
     assert_eq!(r.body, images::png(7, 7));
     // A removed photo is gone even for a client that still has it cached.
     assert_status(
-        &call(&ctx, Req::delete("/me/photo").bearer(&tok)).await,
+        &call(&ctx, Req::delete("/v1/me/photo").bearer(&tok)).await,
         200,
     );
     let r = call(&ctx, Req::get(&path).header("if-none-match", &etag)).await;
@@ -479,7 +479,7 @@ async fn saved_links_stay_and_no_photo_is_lost() {
         call(
             &ctx,
             raw(
-                Req::post("/me/photo").bearer(&tok),
+                Req::post("/v1/me/photo").bearer(&tok),
                 Some("image/png"),
                 images::png(256, 256),
             ),
@@ -507,7 +507,7 @@ async fn saved_links_stay_and_no_photo_is_lost() {
                select 1 from accounts a where a.pfp_url = $2 || p.id::text and a.status <> 'deleted')",
         )
         .bind(&carbon.uuid)
-        .bind(format!("{}/photos/", settings.public_url))
+        .bind(format!("{}/v1/photos/", settings.public_url))
         .execute(&mut *ctx.conn().await)
         .await
         .expect("old prune")
@@ -522,7 +522,7 @@ async fn saved_links_stay_and_no_photo_is_lost() {
     let r = upload().await;
     assert_status(&r, 201);
     let url = r.json["pfp_url"].as_str().expect("pfp_url").to_string();
-    assert!(url.starts_with(&format!("{}/photos/", settings.backend_url)));
+    assert!(url.starts_with(&format!("{}/v1/photos/", settings.backend_url)));
     let site_url = url.replace(&settings.backend_url, &settings.public_url);
     assert_ne!(site_url, url);
     assert_eq!(
@@ -544,13 +544,13 @@ async fn saved_links_stay_and_no_photo_is_lost() {
     for link in [&site_url, &url] {
         save(link).await;
         assert_eq!(prunes().await, 0, "{link}");
-        let me = call(&ctx, Req::get("/me").bearer(&tok)).await;
+        let me = call(&ctx, Req::get("/v1/me").bearer(&tok)).await;
         assert_eq!(me.json["pfp_url"], url.as_str(), "{link}");
         // Sending either address back changes nothing.
         for sent in [&site_url, &url] {
             let r = call(
                 &ctx,
-                Req::patch("/me")
+                Req::patch("/v1/me")
                     .bearer(&tok)
                     .json(json!({"pfp_url": sent})),
             )

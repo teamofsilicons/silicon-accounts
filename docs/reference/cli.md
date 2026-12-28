@@ -255,7 +255,7 @@ and prints `Telemetry was removed from Silicon Accounts; there is nothing to tur
 
 ## Bug reports
 
-`silicon-accounts report "<message>" [--pr <https link>]` sends `POST /reports`, and every
+`silicon-accounts report "<message>" [--pr <https link>]` sends `POST /v1/reports`, and every
 report is emailed to the Silicon Accounts maintainers (3 recipients). The message is 1 to 10,000
 characters (`-` reads it from stdin). A signed-in report names your account; a signed-out one is
 anonymous. The CLI version, operating system and architecture are added unless you pass
@@ -668,7 +668,7 @@ silicon-accounts logout --json
 
 Show the signed-in account (uuid, id, kind, custodian…).
 
-Calls GET /me with the stored session. Use `silicon-accounts login status` for a quick check that also works offline.
+Calls GET /v1/me with the stored session. Use `silicon-accounts login status` for a quick check that also works offline.
 
 ```text
 silicon-accounts whoami [OPTIONS]
@@ -1715,7 +1715,7 @@ Microsoft Entra (entra)
 ```
 
 It prints one such block for each provider, and `--json` gives the same as
-`GET /federation/providers`.
+`GET /v1/federation/providers`.
 
 ##### `silicon-accounts silicon trust remove`
 
@@ -2621,7 +2621,7 @@ silicon-accounts app proof user-verification --subject-token "$ACCESS_TOKEN" --t
 
 ##### `silicon-accounts app proof app-verification`
 
-Issue an app verification proof: a token that proves to exactly one other app that a request really comes from this app. The receiving app checks it with `silicon-accounts app proof verify` (or POST /proofs/verify). An app verification proof is always for one app: to talk to several apps, issue one proof per app, and each app verifies its own. Managers can also make, see and revoke these proofs in the developer portal. The central history at developers.teamofsilicons.com/app-verification retains records and token events for apps you manage; raw token values are shown only when generated.
+Issue an app verification proof: a token that proves to exactly one other app that a request really comes from this app. The receiving app checks it with `silicon-accounts app proof verify` (or POST /v1/proofs/verify). An app verification proof is always for one app: to talk to several apps, issue one proof per app, and each app verifies its own. Managers can also make, see and revoke these proofs in the developer portal. The central history at developers.teamofsilicons.com/app-verification retains records and token events for apps you manage; raw token values are shown only when generated.
 
 ```text
 silicon-accounts app proof app-verification [OPTIONS] --to <APP_ID>
@@ -2858,7 +2858,7 @@ silicon-accounts app webhook replay --failed --since 2026-10-01T00:00:00Z
 
 Event subscriptions: where the app's updates go (its webhook or the event stream), which updates it wants, and whether each is active or paused. `subscriptions` works too.
 
-An app has at most one webhook subscription (it is the app's webhook) and one stream subscription (read it at GET /events/stream with the app's credentials). The updates are id_change, display_name_change, pfp_change, timezone_change, email_change, phone_change, custodian_change, access_removed and account_deleted; a new subscription gets id_change, display_name_change, pfp_change, access_removed and account_deleted unless you pick others.
+An app has at most one webhook subscription (it is the app's webhook) and one stream subscription (read it at GET /v1/events/stream with the app's credentials). The updates are id_change, display_name_change, pfp_change, timezone_change, email_change, phone_change, custodian_change, access_removed and account_deleted; a new subscription gets id_change, display_name_change, pfp_change, access_removed and account_deleted unless you pick others.
 
 ```text
 silicon-accounts app subscription [OPTIONS] <COMMAND>
@@ -2919,7 +2919,7 @@ silicon-accounts app subscription create [OPTIONS] <DELIVERY> [URL]
 
 | argument or option | meaning |
 |---|---|
-| `<DELIVERY>` | webhook (signed POSTs to a webhook URL) or stream (the event stream, GET /events/stream) |
+| `<DELIVERY>` | webhook (signed POSTs to a webhook URL) or stream (the event stream, GET /v1/events/stream) |
 | `[URL]` | The webhook URL (webhook only) |
 | `--update <UPDATE>` | An update to receive (repeat it); the defaults when none is given |
 | `--all-updates` | Receive every update, including ones added later |

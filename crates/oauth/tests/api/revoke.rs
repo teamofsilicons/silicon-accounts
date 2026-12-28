@@ -1,4 +1,4 @@
-//! POST /oauth/revoke (RFC 7009).
+//! POST /v1/oauth/revoke (RFC 7009).
 
 use accounts_core::jwt::AccessTokenInput;
 use accounts_core::models::{AccountKind, Scope};
@@ -11,7 +11,7 @@ use crate::common::*;
 async fn revoke(ctx: &TestContext, app_id: &str, secret: &str, token: &str) -> Resp {
     ctx.call(
         router(),
-        Req::post("/oauth/revoke")
+        Req::post("/v1/oauth/revoke")
             .basic(app_id, secret)
             .form(&[("token", token)]),
     )
@@ -21,7 +21,7 @@ async fn revoke(ctx: &TestContext, app_id: &str, secret: &str, token: &str) -> R
 async fn revoke_public(ctx: &TestContext, token: &str, hint: &str) -> Resp {
     ctx.call(
         router(),
-        Req::post("/oauth/revoke").form(&[
+        Req::post("/v1/oauth/revoke").form(&[
             ("token", token),
             ("token_type_hint", hint),
             ("client_id", "silicon-accounts"),
@@ -60,7 +60,7 @@ async fn revoking_a_refresh_token_ends_the_sign_in_and_tells_the_app() {
     let r = ctx
         .call(
             router(),
-            Req::get("/userinfo").bearer(s(&tokens, "access_token")),
+            Req::get("/v1/userinfo").bearer(s(&tokens, "access_token")),
         )
         .await;
     assert_eq!(r.error_code(), Some("token_revoked"));
@@ -240,7 +240,7 @@ async fn a_misleading_token_type_hint_is_ignored() {
     let r = ctx
         .call(
             router(),
-            Req::get("/userinfo").bearer(&first_party.access_token),
+            Req::get("/v1/userinfo").bearer(&first_party.access_token),
         )
         .await;
     assert_eq!(r.error_code(), Some("token_revoked"));
@@ -253,14 +253,14 @@ async fn revocation_needs_client_authentication_and_a_token() {
     let r = ctx
         .call(
             router(),
-            Req::post("/oauth/revoke").form(&[("token", "sar_x")]),
+            Req::post("/v1/oauth/revoke").form(&[("token", "sar_x")]),
         )
         .await;
     assert_oauth_error(&r, 401, "invalid_client", "not authenticated");
     let r = ctx
         .call(
             router(),
-            Req::post("/oauth/revoke")
+            Req::post("/v1/oauth/revoke")
                 .basic(&app.app_id, "sa_app_wrong")
                 .form(&[("token", "sar_x")]),
         )
@@ -269,7 +269,7 @@ async fn revocation_needs_client_authentication_and_a_token() {
     let r = ctx
         .call(
             router(),
-            Req::post("/oauth/revoke")
+            Req::post("/v1/oauth/revoke")
                 .basic(&app.app_id, &secret)
                 .form(&[("token_type_hint", "refresh_token")]),
         )
@@ -279,7 +279,7 @@ async fn revocation_needs_client_authentication_and_a_token() {
     let r = ctx
         .call(
             router(),
-            Req::post("/oauth/revoke")
+            Req::post("/v1/oauth/revoke")
                 .basic(&app.app_id, &secret)
                 .json(json!({"token": "sar_unknown"})),
         )
@@ -292,18 +292,18 @@ async fn proofs_and_other_secrets_answer_200_with_where_to_end_them() {
     let ctx = TestContext::new().await;
     let (app, secret) = ctx.app("briefcase").await;
     for (token, what, mentions) in [
-        ("sap_a-proof-token", "a proof token", "/proofs/revoke"),
+        ("sap_a-proof-token", "a proof token", "/v1/proofs/revoke"),
         (
             "sapr_a-proof-refresh-token",
             "a proof refresh token",
-            "/proofs/revoke",
+            "/v1/proofs/revoke",
         ),
-        ("stk-0123456789ab", "an STK", "/me/silicons/{uuid}/stk"),
+        ("stk-0123456789ab", "an STK", "/v1/me/silicons/{uuid}/stk"),
         ("sa_app_some-secret", "an app secret", "Silicon Apps"),
         (
             "sas_a-browser-session",
             "browser session",
-            "/session/signout",
+            "/v1/session/signout",
         ),
         ("slt_a-short-lived-token", "short-lived token", "single-use"),
     ] {

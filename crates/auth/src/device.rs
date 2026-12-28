@@ -1,6 +1,6 @@
 //! The browser half of the device flow: a signed-in Carbon looks at a pending device sign-in
 //! (the silicon-accounts CLI's, or an app's own command-line tool's) and approves or denies it.
-//! (`POST /device/authorize` and the polling token grant live in the oauth crate; both share
+//! (`POST /v1/device/authorize` and the polling token grant live in the oauth crate; both share
 //! `device_authorizations`.)
 //!
 //! For an app's tool the answer says which app is asking (`app`: its name, logos and branding,
@@ -79,7 +79,7 @@ async fn count_lookup(state: &AppState, me: &CarbonAuth) -> ApiResult<()> {
     .await
 }
 
-/// `GET /device/{user_code}` (session, Carbon). 404 `device_code_not_found`.
+/// `GET /v1/device/{user_code}` (session, Carbon). 404 `device_code_not_found`.
 pub async fn show(
     State(state): State<AppState>,
     me: CarbonAuth,
@@ -93,7 +93,7 @@ pub async fn show(
     Ok(response)
 }
 
-/// `POST /device/{user_code}/approve` (session, Carbon): the tool's next poll receives
+/// `POST /v1/device/{user_code}/approve` (session, Carbon): the tool's next poll receives
 /// tokens for this Carbon (first-party tokens for the silicon-accounts CLI; tokens for the app
 /// for an app's tool). 204. Errors: 404 `device_code_not_found`, 410 `device_code_expired`, 409
 /// `device_code_used`, and for an app: 403 `app_disabled`, 403 `device_flow_off`, 403
@@ -107,7 +107,7 @@ pub async fn approve(
     decide(&state, &meta, &me, &user_code, true).await
 }
 
-/// `POST /device/{user_code}/deny` (session, Carbon): the tool's next poll gets
+/// `POST /v1/device/{user_code}/deny` (session, Carbon): the tool's next poll gets
 /// `access_denied`. 204.
 pub async fn deny(
     State(state): State<AppState>,

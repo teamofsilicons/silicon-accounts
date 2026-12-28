@@ -29,11 +29,11 @@ use uuid::Uuid;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route(
-            "/interface-accounts/{interface_id}/registrations",
+            "/v1/interface-accounts/{interface_id}/registrations",
             post(start),
         )
         .route(
-            "/interface-accounts/{interface_id}/registrations/{id}/complete",
+            "/v1/interface-accounts/{interface_id}/registrations/{id}/complete",
             post(complete),
         )
 }

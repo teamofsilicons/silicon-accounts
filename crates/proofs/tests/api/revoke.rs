@@ -1,5 +1,5 @@
-//! Revocation: `POST /proofs/revoke`, `DELETE /apps/{app_id}/proofs/{id}`,
-//! `DELETE /me/proofs/{id}`.
+//! Revocation: `POST /v1/proofs/revoke`, `DELETE /v1/apps/{app_id}/proofs/{id}`,
+//! `DELETE /v1/me/proofs/{id}`.
 
 use accounts_core::test_support::Req;
 use serde_json::json;
@@ -153,7 +153,7 @@ async fn revoke_refusals_are_precise() {
     let r = w
         .call(
             Req::delete(&format!(
-                "/apps/{}/proofs/Bearer%20{}",
+                "/v1/apps/{}/proofs/Bearer%20{}",
                 w.dm.app_id,
                 token(&p)
             ))
@@ -165,7 +165,7 @@ async fn revoke_refusals_are_precise() {
     assert!(!r.json.to_string().contains(&secret_part), "{}", r.json);
     let fp = w.ctx.first_party_tokens(&w.carbon).await;
     let r = w
-        .call(Req::delete(&format!("/me/proofs/Proof%20{}", token(&p))).bearer(&fp.access_token))
+        .call(Req::delete(&format!("/v1/me/proofs/Proof%20{}", token(&p))).bearer(&fp.access_token))
         .await;
     assert_eq!(r.status, 400);
     assert!(!r.json.to_string().contains(&secret_part), "{}", r.json);
@@ -221,7 +221,7 @@ async fn the_app_page_revokes_for_the_app_or_its_owner() {
     let r = w
         .call(
             Req::delete(&format!(
-                "/apps/{}/proofs/{}",
+                "/v1/apps/{}/proofs/{}",
                 w.dm.app_id,
                 proof_id(&p1)
             ))
@@ -242,7 +242,7 @@ async fn the_app_page_revokes_for_the_app_or_its_owner() {
     let r = w
         .call(
             Req::delete(&format!(
-                "/apps/{}/proofs/{}",
+                "/v1/apps/{}/proofs/{}",
                 w.dm.app_id,
                 proof_id(&p2)
             ))
@@ -263,7 +263,7 @@ async fn the_app_page_revokes_for_the_app_or_its_owner() {
     let r = w
         .call(
             Req::delete(&format!(
-                "/apps/{}/proofs/{}",
+                "/v1/apps/{}/proofs/{}",
                 w.dm.app_id,
                 proof_id(&a.json)
             ))
@@ -274,7 +274,7 @@ async fn the_app_page_revokes_for_the_app_or_its_owner() {
     let r = w
         .call(
             Req::delete(&format!(
-                "/apps/{}/proofs/{}",
+                "/v1/apps/{}/proofs/{}",
                 w.dm.app_id,
                 proof_id(&p2)
             ))
@@ -285,7 +285,7 @@ async fn the_app_page_revokes_for_the_app_or_its_owner() {
     assert_eq!(r.error_code(), Some("app_mismatch"));
     let r = w
         .call(
-            Req::delete(&format!("/apps/{}/proofs/not-a-uuid", w.dm.app_id))
+            Req::delete(&format!("/v1/apps/{}/proofs/not-a-uuid", w.dm.app_id))
                 .basic(&w.dm.app_id, &w.dm_secret),
         )
         .await;
@@ -303,7 +303,7 @@ async fn an_account_revokes_proofs_issued_on_its_behalf() {
     let stranger = w.ctx.carbon().await;
     let fp = w.ctx.first_party_tokens(&stranger).await;
     let r = w
-        .call(Req::delete(&format!("/me/proofs/{}", proof_id(&p))).bearer(&fp.access_token))
+        .call(Req::delete(&format!("/v1/me/proofs/{}", proof_id(&p))).bearer(&fp.access_token))
         .await;
     assert_eq!(r.status, 404);
     assert_eq!(r.error_code(), Some("proof_not_found"));
@@ -318,7 +318,7 @@ async fn an_account_revokes_proofs_issued_on_its_behalf() {
     let r = w
         .call(
             Req::delete(&format!(
-                "/me/proofs/{}",
+                "/v1/me/proofs/{}",
                 proof_id(&app_verification.json)
             ))
             .session(&w.ctx.state.settings, &cookie),
@@ -335,7 +335,7 @@ async fn an_account_revokes_proofs_issued_on_its_behalf() {
     // Cookie without the site's Origin → CSRF guard.
     let r = w
         .call(
-            Req::delete(&format!("/me/proofs/{}", proof_id(&p)))
+            Req::delete(&format!("/v1/me/proofs/{}", proof_id(&p)))
                 .header("cookie", &format!("sa_session={cookie}")),
         )
         .await;
@@ -344,7 +344,7 @@ async fn an_account_revokes_proofs_issued_on_its_behalf() {
 
     let r = w
         .call(
-            Req::delete(&format!("/me/proofs/{}", proof_id(&p)))
+            Req::delete(&format!("/v1/me/proofs/{}", proof_id(&p)))
                 .session(&w.ctx.state.settings, &cookie),
         )
         .await;
@@ -368,13 +368,13 @@ async fn an_account_revokes_proofs_issued_on_its_behalf() {
     // Idempotent; bearer (CLI) works too.
     let mine = w.ctx.first_party_tokens(&w.carbon).await;
     let r = w
-        .call(Req::delete(&format!("/me/proofs/{}", proof_id(&p))).bearer(&mine.access_token))
+        .call(Req::delete(&format!("/v1/me/proofs/{}", proof_id(&p))).bearer(&mine.access_token))
         .await;
     assert_eq!(r.status, 204);
 
     // Unauthenticated.
     let r = w
-        .call(Req::delete(&format!("/me/proofs/{}", proof_id(&p))))
+        .call(Req::delete(&format!("/v1/me/proofs/{}", proof_id(&p))))
         .await;
     assert_eq!(r.status, 401);
 }

@@ -21,7 +21,7 @@ What a proof's scopes mean, and which actions they allow, is up to the apps. For
 Here the receiving app verifies a proof token:
 
 ```sh
-curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/proofs/verify" -u "briefcase:$BRIEFCASE_SECRET" \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/proofs/verify" -u "briefcase:$BRIEFCASE_SECRET" \
   -H 'Content-Type: application/json' -d '{"proof_token":"'"$PROOF_TOKEN"'"}'
 ```
 
@@ -52,7 +52,7 @@ Request bodies refuse unknown fields, and proof responses are `Cache-Control: no
 
 ## The issued proof
 
-`POST /proofs/user-verification`, `/app-verification`, `/refresh` and `POST /apps/{app_id}/proofs/app-verification` all answer with:
+`POST /v1/proofs/user-verification`, `/app-verification`, `/refresh` and `POST /v1/apps/{app_id}/proofs/app-verification` all answer with:
 
 ```json
 {
@@ -74,7 +74,7 @@ An App verification proof has `"kind": "app_verification"`, its one `receiving_a
 yourself. Lifetimes are absolute timestamps (there's no `expires_in`), so a replayed idempotent
 response still tells the truth about how much time is left.
 
-## `POST /proofs/user-verification`
+## `POST /v1/proofs/user-verification`
 
 **Idempotent** (10 minutes). Body:
 
@@ -86,7 +86,7 @@ response still tells the truth about how much time is left.
 | `access_ttl_seconds` | optional, 60 to 1800 |
 
 ```sh
-curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/proofs/user-verification" -u "dm:$DM_SECRET" \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/proofs/user-verification" -u "dm:$DM_SECRET" \
   -H 'Content-Type: application/json' -H 'Idempotency-Key: user_verification-briefcase-8HV-1' \
   -d '{"subject_token":"'"$ACCOUNT_ACCESS_TOKEN"'","receiving_app":"briefcase","scopes":["files.write"],"access_ttl_seconds":600}'
 ```
@@ -116,7 +116,7 @@ because we don't show a consent screen for proofs.
 }
 ```
 
-## `POST /proofs/app-verification`
+## `POST /v1/proofs/app-verification`
 
 **Idempotent** (10 minutes). Send `{"receiving_app": "remind", "scopes"?, "access_ttl_seconds"?}`
 and get **201** with the issued App verification proof. An App verification proof is always for
@@ -132,14 +132,14 @@ Errors:
 - 403 `receiving_app_disabled`;
 - 422 `validation_failed`: `receiving_app`, `scopes[i]`, `access_ttl_seconds`.
 
-## `POST /apps/{app_id}/proofs/app-verification`
+## `POST /v1/apps/{app_id}/proofs/app-verification`
 
 The same, for **app or author**: an app's authors can issue App verification proofs from the
 app's App verification page on developers.teamofsilicons.com without the app secret. The body
 and response are the same (including the 422 `app_verification_single_app` for `audiences`), and
 a disabled app gets 403 `app_disabled`.
 
-## `POST /proofs/refresh`
+## `POST /v1/proofs/refresh`
 
 Only the issuing app can refresh. Send `{"proof_refresh_token": "sapr_…", "access_ttl_seconds"?}`
 and get **200** with the issued proof: the same `proof_id`, a new `proof_token` and a **rotated**
@@ -153,7 +153,7 @@ If a refresh token that was already used is presented again, we revoke the whole
   "error": {
     "code": "proof_revoked",
     "message": "Proof 01a11438-f6ef-75f2-86a0-091d4d1b9b37 was revoked at 2026-10-07T02:37:31.704Z because one of its proof refresh tokens was presented again after it had been used (refresh_token_reuse), so it can't be refreshed.",
-    "hint": "Issue a new proof with POST /proofs/user-verification (the account must still be signed into your app).",
+    "hint": "Issue a new proof with POST /v1/proofs/user-verification (the account must still be signed into your app).",
     "details": { "proof_id": "01a11438-f6ef-75f2-86a0-091d4d1b9b37", "reason": "refresh_token_reuse", "revoked_at": "2026-10-07T02:37:31.704Z" }
   }
 }
@@ -163,7 +163,7 @@ Other errors: 400 `invalid_proof_refresh_token` (not a `sapr_` token, or unknown
 `not_issuing_app`, 410 `proof_expired`, and 410 `proof_revoked` (revoked, or a User verification
 proof whose sign-in ended).
 
-## `POST /proofs/verify`
+## `POST /v1/proofs/verify`
 
 The app that received the token sends `{"proof_token": "sap_…"}`. The answer is always **200**:
 valid (the example at the top) or exactly:
@@ -194,14 +194,14 @@ stands on), and `user.id` is the account's current id. Verifying is one indexed 
 a millisecond of database time), and the app's credentials are one more read by primary key,
 so verify on every call that needs the proof.
 
-## `POST /proofs/revoke`
+## `POST /v1/proofs/revoke`
 
 Only the issuing app can revoke. Send one of `{"proof_id"}`, `{"proof_token"}` or
 `{"proof_refresh_token"}` and get **204**. Revoking a revoked proof does nothing. Errors: 404
 `proof_not_found` (not one of your proofs; another app's proof id looks unknown to you), 400
 `invalid_proof_id`, 403 `not_issuing_app`.
 
-## `GET /apps/{app_id}/proofs`
+## `GET /v1/apps/{app_id}/proofs`
 
 **app or author**: the proofs your app issued, newest first. Filter with `kind`
 (`user_verification`, `app_verification`), `status` (`active`, `revoked`, `expired`), `limit` and
@@ -236,22 +236,22 @@ User verification, `status` is live: a proof whose sign-in was revoked shows `re
 `revoked_by_account`, `refresh_token_reuse`, `sign_in_revoked`, `access_removed`,
 `account_deleted`, `membership_inactive` and `account_inactive`.
 
-## `DELETE /apps/{app_id}/proofs/{proof_id}`
+## `DELETE /v1/apps/{app_id}/proofs/{proof_id}`
 
 **app or author**: revokes one of your app's proofs. **204.** Errors: 404 `proof_not_found`, 400
 `invalid_proof_id`.
 
-## `GET /me/app-verifications`
+## `GET /v1/me/app-verifications`
 
 **signed-in manager**: the App verification records we keep for every app you currently manage, whether they were made in the portal, the CLI or the API. This is the central history the developer portal shows. Filter with `app_id` or `status=active|revoked|expired`, and page with `limit` and the `next_cursor` we return. Results are newest first. Being the receiving app of a proof doesn't give you access to another app's records.
 
-## `GET /apps/{app_id}/proofs/{proof_id}/history`
+## `GET /v1/apps/{app_id}/proofs/{proof_id}/history`
 
 **signed-in manager**: the kept history of one App verification record, meaning when it was issued, refreshed and revoked. We check that you currently manage the issuing app. Historical expiry values show whether they were recorded at the time or derived for older (legacy) records, and missing values stay missing rather than being filled in as facts. No raw proof or refresh token values are returned.
 
 Records and their history stay after the credentials expire or are removed. See [central history](../../start/app-verification.md#central-history-for-apps-you-manage) for the portal flow. In JSON the kinds are `app_verification` and `user_verification`, and the issuing routes are `/app-verification` and `/user-verification`.
 
-## `GET /me/proofs`
+## `GET /v1/me/proofs`
 
 **account**: the User verification proofs apps issued about you, newest first. Filter with
 `?status=active|revoked|expired`, `limit` and `cursor`; unknown query parameters are refused.
@@ -259,7 +259,7 @@ Each item has `proof_id`, `issuing_app` and `receiving_app` (app summaries), `sc
 `created_at`, `expires_at`, `token_expires_at`, `last_refreshed_at`, `revoked_at` and
 `revoke_reason`.
 
-## `DELETE /me/proofs/{proof_id}`
+## `DELETE /v1/me/proofs/{proof_id}`
 
 **account**: revokes a proof about you, and the receiving app's next verification answers
 `valid: false`. **204.** Errors: 404 `proof_not_found`, 400 `invalid_proof_id`.

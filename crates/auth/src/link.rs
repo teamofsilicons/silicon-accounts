@@ -1,12 +1,12 @@
 //! Connecting Google or Apple to a signed-in Carbon (the account site's "Connect Google"):
-//! `POST /me/identities/{provider}` → `201 {"authorize_url","flow_id","provider","expires_at"}`.
+//! `POST /v1/me/identities/{provider}` → `201 {"authorize_url","flow_id","provider","expires_at"}`.
 //!
 //! The browser navigates to `authorize_url`. The provider sends it back to the usual callback
 //! (`/oauth/callback/{provider}`), which, for this flow, doesn't sign anyone in: it connects
 //! the provider account to the Carbon that asked and adds the provider's verified email to it
 //! without a code (UNDERSTANDING.md: an email added via Google or Apple needs no extra
 //! verification), then redirects to `return_to` with `?linked={provider}&email_added=true|false`,
-//! or `?link_error={code}&provider={provider}&flow={flow_id}` (the flow, `GET /flows/{id}`,
+//! or `?link_error={code}&provider={provider}&flow={flow_id}` (the flow, `GET /v1/flows/{id}`,
 //! carries the precise message and hint).
 //!
 //! Browser only: the request authenticates with the session cookie (and the CSRF Origin guard),
@@ -42,7 +42,7 @@ pub const LINKS_PER_ACCOUNT: Limit = Limit::new(30, 3600);
 /// Where the browser returns when the request names no `return_to`.
 pub const DEFAULT_RETURN_PATH: &str = "/sign-in-methods";
 
-/// `POST /me/identities/{provider}` body (optional).
+/// `POST /v1/me/identities/{provider}` body (optional).
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct LinkBody {
@@ -96,7 +96,7 @@ fn return_url(settings: &Settings, raw: Option<&str>) -> ApiResult<String> {
     Err(ApiError::validation(f))
 }
 
-/// `POST /me/identities/{provider}` (Carbon, browser session): starts connecting Google or
+/// `POST /v1/me/identities/{provider}` (Carbon, browser session): starts connecting Google or
 /// Apple to the signed-in Carbon. Sets the `sa_flow` binding cookie (the answer is only
 /// accepted in this browser) and returns the provider's authorize URL to navigate to.
 pub async fn start_link(

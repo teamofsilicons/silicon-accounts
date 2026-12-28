@@ -1,5 +1,5 @@
 //! `grant_type=urn:silicon:params:oauth:grant-type:slt` (alias `slt`): an app exchanges a
-//! short-lived token a Silicon (or a Carbon's CLI) got for it with `POST /me/short-lived-tokens`.
+//! short-lived token a Silicon (or a Carbon's CLI) got for it with `POST /v1/me/short-lived-tokens`.
 //!
 //! Single use, 120 s, bound to one app (core's `repo::tokens::consume_slt`). A successful
 //! exchange is a sign-in: the membership becomes active (source `slt` when new, scopes added to

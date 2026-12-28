@@ -32,7 +32,7 @@ import type {
 /** accounts-api in a local stack (scripts/dev.sh); the public site on :8590 proxies to it too. */
 export const DEFAULT_ACCOUNTS_URL = 'http://127.0.0.1:8589';
 
-/** An RFC 6749 error from /oauth/token (or revoke/introspect). */
+/** An RFC 6749 error from /v1/oauth/token (or revoke/introspect). */
 export class OAuthError extends Error {
   readonly status: number;
   readonly error: string;
@@ -66,7 +66,7 @@ export interface AccountsClientOptions {
   forwardedFor?: string | null;
   /**
    * Where the account site answers, when a stack has one in front (default $ACCOUNTS_SITE_URL). The
-   * browser stand-in then calls the API the way pages do, through `{siteUrl}/api/*`. Without it,
+   * browser stand-in then calls the API the way pages do, through `{siteUrl}/api/v1/*`. Without it,
    * every call goes straight to the backend.
    */
   siteUrl?: string | null;
@@ -118,11 +118,11 @@ export class AccountsClient {
 
   async meta(refresh = false): Promise<Meta> {
     if (!refresh && this.metaCache) return this.metaCache;
-    this.metaCache = expectStatus(await this.http.get<Meta>('/meta'), 200).body;
+    this.metaCache = expectStatus(await this.http.get<Meta>('/v1/meta'), 200).body;
     return this.metaCache;
   }
 
-  /** Browser-facing origin (ACCOUNTS_PUBLIC_URL) as reported by /meta. */
+  /** Browser-facing origin (ACCOUNTS_PUBLIC_URL) as reported by /v1/meta. */
   async publicUrl(): Promise<string> {
     return (await this.meta()).public_url.replace(/\/+$/, '');
   }
@@ -148,7 +148,7 @@ export class AccountsClient {
   }
 
   async idAvailable(id: string): Promise<{ id: string; available: boolean; reason: string | null; message: string; reclaimable: boolean }> {
-    return expectStatus(await this.http.get<{ id: string; available: boolean; reason: string | null; message: string; reclaimable: boolean }>('/ids/available', { query: { id } }), 200).body;
+    return expectStatus(await this.http.get<{ id: string; available: boolean; reason: string | null; message: string; reclaimable: boolean }>('/v1/ids/available', { query: { id } }), 200).body;
   }
 
   /** Calls as an app (HTTP Basic app_id:secret). The secret defaults to the fake app's fixed one. */
@@ -167,26 +167,26 @@ export class AccountsClient {
   }
 
   async siliconLogin(id: string, stk: string, clientLabel?: string): Promise<TokenResponse> {
-    const res = await this.http.post('/silicons/login', { json: { id, stk, ...(clientLabel ? { client_label: clientLabel } : {}) } });
+    const res = await this.http.post('/v1/silicons/login', { json: { id, stk, ...(clientLabel ? { client_label: clientLabel } : {}) } });
     if (res.status !== 200) throw new HttpExpectationError(res, '200');
     return res.body as TokenResponse;
   }
 
-  /** POST /silicons — a Silicon creates its own account naming a custodian. */
+  /** POST /v1/silicons — a Silicon creates its own account naming a custodian. */
   async siliconSelfCreate(body: Record<string, unknown>, idempotencyKey: string = randomUUID()): Promise<HttpResponse<Record<string, unknown>>> {
-    return this.http.post<Record<string, unknown>>('/silicons', { json: body, idempotencyKey });
+    return this.http.post<Record<string, unknown>>('/v1/silicons', { json: body, idempotencyKey });
   }
 
   async siliconRequestStatus(requestId: string, requestToken: string): Promise<HttpResponse<Record<string, unknown>>> {
-    return this.http.get<Record<string, unknown>>(`/silicons/requests/${encodeURIComponent(requestId)}`, { bearer: requestToken });
+    return this.http.get<Record<string, unknown>>(`/v1/silicons/requests/${encodeURIComponent(requestId)}`, { bearer: requestToken });
   }
 
   async cliLoginStart(contact: { email: string } | { phone: string; country?: string }): Promise<{ challenge_id: string; destination: string; expires_at: string }> {
-    return expectStatus(await this.http.post<{ challenge_id: string; destination: string; expires_at: string }>('/cli/login/start', { json: contact }), [200, 201]).body;
+    return expectStatus(await this.http.post<{ challenge_id: string; destination: string; expires_at: string }>('/v1/cli/login/start', { json: contact }), [200, 201]).body;
   }
 
   async cliLoginVerify(challengeId: string, code: string, clientLabel = 'testkit'): Promise<TokenResponse> {
-    return tokenOrThrow(await this.http.post('/cli/login/verify', { json: { challenge_id: challengeId, code, client_label: clientLabel } }));
+    return tokenOrThrow(await this.http.post('/v1/cli/login/verify', { json: { challenge_id: challengeId, code, client_label: clientLabel } }));
   }
 
   /** Signs an existing Carbon in headlessly (code login) and returns a first-party session. */
@@ -200,7 +200,7 @@ export class AccountsClient {
 
   /** The dev outbox (only when ACCOUNTS_EXPOSE_DEV_OUTBOX=true). */
   async devOutbox(query: { to?: string; purpose?: string; limit?: number } = {}): Promise<Array<Record<string, unknown>>> {
-    return expectStatus(await this.http.get<{ items: Array<Record<string, unknown>> }>('/dev/outbox', { query }), 200).body.items;
+    return expectStatus(await this.http.get<{ items: Array<Record<string, unknown>> }>('/v1/dev/outbox', { query }), 200).body.items;
   }
 }
 
@@ -222,13 +222,13 @@ export class AppApi {
   }
 
   private path(suffix = ''): string {
-    return `/apps/${encodeURIComponent(this.appId)}${suffix}`;
+    return `/v1/apps/${encodeURIComponent(this.appId)}${suffix}`;
   }
 
   // -- tokens
 
   tokenRaw(form: Record<string, string>): Promise<HttpResponse<TokenResponse | OAuthErrorBody>> {
-    return this.request<TokenResponse | OAuthErrorBody>('POST', '/oauth/token', { form });
+    return this.request<TokenResponse | OAuthErrorBody>('POST', '/v1/oauth/token', { form });
   }
 
   async exchangeCode(code: string, redirectUri: string, codeVerifier?: string | null): Promise<TokenResponse> {
@@ -244,38 +244,38 @@ export class AppApi {
   }
 
   revoke(token: string): Promise<HttpResponse> {
-    return this.request('POST', '/oauth/revoke', { form: { token } });
+    return this.request('POST', '/v1/oauth/revoke', { form: { token } });
   }
 
   async introspect(token: string): Promise<Record<string, unknown>> {
-    return expectStatus(await this.request<Record<string, unknown>>('POST', '/oauth/introspect', { form: { token } }), 200).body;
+    return expectStatus(await this.request<Record<string, unknown>>('POST', '/v1/oauth/introspect', { form: { token } }), 200).body;
   }
 
   userinfo(accessToken: string): Promise<HttpResponse<Record<string, unknown>>> {
-    return this.accounts.http.get<Record<string, unknown>>('/userinfo', { bearer: accessToken });
+    return this.accounts.http.get<Record<string, unknown>>('/v1/userinfo', { bearer: accessToken });
   }
 
   // -- proofs
 
   issueUserVerification(body: { subject_token: string; receiving_app: string; scopes?: string[]; access_ttl_seconds?: number }, idempotencyKey: string = randomUUID()): Promise<HttpResponse<ProofIssued>> {
-    return this.request<ProofIssued>('POST', '/proofs/user-verification', { json: body, idempotencyKey });
+    return this.request<ProofIssued>('POST', '/v1/proofs/user-verification', { json: body, idempotencyKey });
   }
 
   /** An app verification proof is for exactly one app: make one proof per receiving app. */
   issueAppVerification(body: { receiving_app: string; scopes?: string[]; access_ttl_seconds?: number }, idempotencyKey: string = randomUUID()): Promise<HttpResponse<ProofIssued>> {
-    return this.request<ProofIssued>('POST', '/proofs/app-verification', { json: body, idempotencyKey });
+    return this.request<ProofIssued>('POST', '/v1/proofs/app-verification', { json: body, idempotencyKey });
   }
 
   refreshProof(proofRefreshToken: string, accessTtlSeconds?: number): Promise<HttpResponse<ProofIssued>> {
-    return this.request<ProofIssued>('POST', '/proofs/refresh', { json: { proof_refresh_token: proofRefreshToken, ...(accessTtlSeconds ? { access_ttl_seconds: accessTtlSeconds } : {}) } });
+    return this.request<ProofIssued>('POST', '/v1/proofs/refresh', { json: { proof_refresh_token: proofRefreshToken, ...(accessTtlSeconds ? { access_ttl_seconds: accessTtlSeconds } : {}) } });
   }
 
   async verifyProof(proofToken: string): Promise<ProofVerification> {
-    return expectStatus(await this.request<ProofVerification>('POST', '/proofs/verify', { json: { proof_token: proofToken } }), 200).body;
+    return expectStatus(await this.request<ProofVerification>('POST', '/v1/proofs/verify', { json: { proof_token: proofToken } }), 200).body;
   }
 
   revokeProof(body: { proof_id: string } | { proof_token: string } | { proof_refresh_token: string }): Promise<HttpResponse> {
-    return this.request('POST', '/proofs/revoke', { json: body });
+    return this.request('POST', '/v1/proofs/revoke', { json: body });
   }
 
   async proofs(query: { kind?: 'user_verification' | 'app_verification'; status?: 'active' | 'revoked'; limit?: number; cursor?: string } = {}): Promise<Page<Record<string, unknown>>> {
@@ -383,15 +383,15 @@ export class AppApi {
   // -- lookup
 
   async lookup(uuid: string): Promise<AccountSummary> {
-    return expectStatus(await this.request<AccountSummary>('GET', `/accounts/${encodeURIComponent(uuid)}`), 200).body;
+    return expectStatus(await this.request<AccountSummary>('GET', `/v1/accounts/${encodeURIComponent(uuid)}`), 200).body;
   }
 
   async lookupById(id: string): Promise<AccountSummary> {
-    return expectStatus(await this.request<AccountSummary>('GET', `/accounts/by-id/${encodeURIComponent(id)}`), 200).body;
+    return expectStatus(await this.request<AccountSummary>('GET', `/v1/accounts/by-id/${encodeURIComponent(id)}`), 200).body;
   }
 }
 
-/** Account-site calls (GET/PATCH /me …) with either a bearer token or a browser cookie session. */
+/** Account-site calls (GET/PATCH /v1/me …) with either a bearer token or a browser cookie session. */
 export class AccountSession {
   readonly http: HttpClient;
 
@@ -408,91 +408,91 @@ export class AccountSession {
   }
 
   me(): Promise<Record<string, unknown> & { uuid: string; id: string; kind: string }> {
-    return this.ok(200, 'GET', '/me');
+    return this.ok(200, 'GET', '/v1/me');
   }
 
   updateMe(patch: { display_name?: string; timezone?: string; dob?: string; pfp_url?: string | null }): Promise<Record<string, unknown>> {
-    return this.ok(200, 'PATCH', '/me', { json: patch });
+    return this.ok(200, 'PATCH', '/v1/me', { json: patch });
   }
 
   changeId(id: string): Promise<Record<string, unknown>> {
-    return this.ok(200, 'POST', '/me/id', { json: { id } });
+    return this.ok(200, 'POST', '/v1/me/id', { json: { id } });
   }
 
   addEmail(email: string): Promise<{ challenge_id: string; expires_at: string }> {
-    return this.ok([200, 201], 'POST', '/me/emails', { json: { email } });
+    return this.ok([200, 201], 'POST', '/v1/me/emails', { json: { email } });
   }
 
   verifyEmail(challengeId: string, code: string): Promise<unknown> {
-    return this.ok(200, 'POST', '/me/emails/verify', { json: { challenge_id: challengeId, code } });
+    return this.ok(200, 'POST', '/v1/me/emails/verify', { json: { challenge_id: challengeId, code } });
   }
 
   addPhone(phone: string, country?: string): Promise<{ challenge_id: string; expires_at: string }> {
-    return this.ok([200, 201], 'POST', '/me/phones', { json: { phone, ...(country ? { country } : {}) } });
+    return this.ok([200, 201], 'POST', '/v1/me/phones', { json: { phone, ...(country ? { country } : {}) } });
   }
 
   verifyPhone(challengeId: string, code: string): Promise<unknown> {
-    return this.ok(200, 'POST', '/me/phones/verify', { json: { challenge_id: challengeId, code } });
+    return this.ok(200, 'POST', '/v1/me/phones/verify', { json: { challenge_id: challengeId, code } });
   }
 
   apps(): Promise<Page<Record<string, unknown>>> {
-    return this.ok(200, 'GET', '/me/apps');
+    return this.ok(200, 'GET', '/v1/me/apps');
   }
 
   removeApp(appId: string): Promise<unknown> {
-    return this.ok([200, 204], 'DELETE', `/me/apps/${encodeURIComponent(appId)}`);
+    return this.ok([200, 204], 'DELETE', `/v1/me/apps/${encodeURIComponent(appId)}`);
   }
 
   shortLivedToken(appId: string): Promise<{ slt: string; app_id: string; expires_at: string }> {
-    return this.ok([200, 201], 'POST', '/me/short-lived-tokens', { json: { app_id: appId } });
+    return this.ok([200, 201], 'POST', '/v1/me/short-lived-tokens', { json: { app_id: appId } });
   }
 
   proofs(): Promise<Page<Record<string, unknown>>> {
-    return this.ok(200, 'GET', '/me/proofs');
+    return this.ok(200, 'GET', '/v1/me/proofs');
   }
 
   revokeProof(proofId: string): Promise<unknown> {
-    return this.ok([200, 204], 'DELETE', `/me/proofs/${encodeURIComponent(proofId)}`);
+    return this.ok([200, 204], 'DELETE', `/v1/me/proofs/${encodeURIComponent(proofId)}`);
   }
 
   silicons(): Promise<Page<Record<string, unknown>>> {
-    return this.ok(200, 'GET', '/me/silicons');
+    return this.ok(200, 'GET', '/v1/me/silicons');
   }
 
   createSilicon(body: { id: string; display_name: string; timezone?: string; pfp_url?: string; stk?: string; webhook_url?: string }, idempotencyKey: string = randomUUID()): Promise<{ silicon: Record<string, unknown> & { uuid: string; id: string }; stk: string | null; webhook_secret: string | null }> {
-    return this.ok(201, 'POST', '/me/silicons', { json: body, idempotencyKey });
+    return this.ok(201, 'POST', '/v1/me/silicons', { json: body, idempotencyKey });
   }
 
   rotateStk(siliconUuid: string, stk?: string): Promise<{ stk: string | null; rotated_at: string }> {
-    return this.ok(200, 'POST', `/me/silicons/${encodeURIComponent(siliconUuid)}/stk`, { json: stk ? { stk } : {} });
+    return this.ok(200, 'POST', `/v1/me/silicons/${encodeURIComponent(siliconUuid)}/stk`, { json: stk ? { stk } : {} });
   }
 
   transferSilicon(siliconUuid: string, to: string): Promise<Record<string, unknown>> {
-    return this.ok([200, 201], 'POST', `/me/silicons/${encodeURIComponent(siliconUuid)}/transfer`, { json: { to } });
+    return this.ok([200, 201], 'POST', `/v1/me/silicons/${encodeURIComponent(siliconUuid)}/transfer`, { json: { to } });
   }
 
   custodianRequests(): Promise<Page<Record<string, unknown>>> {
-    return this.ok(200, 'GET', '/me/custodian-requests');
+    return this.ok(200, 'GET', '/v1/me/custodian-requests');
   }
 
   acceptCustodianRequest(requestId: string): Promise<unknown> {
-    return this.ok([200, 204], 'POST', `/me/custodian-requests/${encodeURIComponent(requestId)}/accept`);
+    return this.ok([200, 204], 'POST', `/v1/me/custodian-requests/${encodeURIComponent(requestId)}/accept`);
   }
 
   declineCustodianRequest(requestId: string): Promise<unknown> {
-    return this.ok([200, 204], 'POST', `/me/custodian-requests/${encodeURIComponent(requestId)}/decline`);
+    return this.ok([200, 204], 'POST', `/v1/me/custodian-requests/${encodeURIComponent(requestId)}/decline`);
   }
 
   history(kind?: string): Promise<Page<Record<string, unknown>>> {
-    return this.ok(200, 'GET', '/me/history', { query: { kind } });
+    return this.ok(200, 'GET', '/v1/me/history', { query: { kind } });
   }
 
   ownedApps(): Promise<Page<Record<string, unknown>>> {
-    return this.ok(200, 'GET', '/me/owned-apps');
+    return this.ok(200, 'GET', '/v1/me/owned-apps');
   }
 
   deleteAccount(confirm: string): Promise<unknown> {
-    return this.ok([200, 204], 'DELETE', '/me', { json: { confirm } });
+    return this.ok([200, 204], 'DELETE', '/v1/me', { json: { confirm } });
   }
 }
 
@@ -539,7 +539,7 @@ export class BrowserSession {
   }
 
   createFlowRaw(params: CreateFlowParams): Promise<HttpResponse<{ flow: FlowView }>> {
-    return this.http.post<{ flow: FlowView }>('/flows', { json: params });
+    return this.http.post<{ flow: FlowView }>('/v1/flows', { json: params });
   }
 
   async createFlow(params: CreateFlowParams): Promise<FlowView> {
@@ -552,92 +552,92 @@ export class BrowserSession {
   }
 
   async flow(id: string): Promise<FlowView> {
-    return expectStatus(await this.http.get<{ flow: FlowView }>(`/flows/${encodeURIComponent(id)}`), 200).body.flow;
+    return expectStatus(await this.http.get<{ flow: FlowView }>(`/v1/flows/${encodeURIComponent(id)}`), 200).body.flow;
   }
 
   email(id: string, email: string): Promise<FlowView> {
-    return this.step(`/flows/${encodeURIComponent(id)}/email`, { email });
+    return this.step(`/v1/flows/${encodeURIComponent(id)}/email`, { email });
   }
 
   phone(id: string, phone: string, country?: string): Promise<FlowView> {
-    return this.step(`/flows/${encodeURIComponent(id)}/phone`, { phone, ...(country ? { country } : {}) });
+    return this.step(`/v1/flows/${encodeURIComponent(id)}/phone`, { phone, ...(country ? { country } : {}) });
   }
 
   resend(id: string): Promise<FlowView> {
-    return this.step(`/flows/${encodeURIComponent(id)}/resend`);
+    return this.step(`/v1/flows/${encodeURIComponent(id)}/resend`);
   }
 
   verifyRaw(id: string, code: string): Promise<HttpResponse<{ flow: FlowView }>> {
-    return this.http.post<{ flow: FlowView }>(`/flows/${encodeURIComponent(id)}/verify`, { json: { code } });
+    return this.http.post<{ flow: FlowView }>(`/v1/flows/${encodeURIComponent(id)}/verify`, { json: { code } });
   }
 
   verify(id: string, code: string): Promise<FlowView> {
-    return this.step(`/flows/${encodeURIComponent(id)}/verify`, { code });
+    return this.step(`/v1/flows/${encodeURIComponent(id)}/verify`, { code });
   }
 
   signup(id: string, fields: { display_name: string; id: string; timezone: string; dob: string; pfp_url?: string | null }): Promise<FlowView> {
-    return this.step(`/flows/${encodeURIComponent(id)}/signup`, fields);
+    return this.step(`/v1/flows/${encodeURIComponent(id)}/signup`, fields);
   }
 
-  /** POST /flows/{id}/signup/photo — the sign-up page uploads the chosen photo (raw image) before the account exists. */
+  /** POST /v1/flows/{id}/signup/photo — the sign-up page uploads the chosen photo (raw image) before the account exists. */
   async signupPhotoRaw(id: string, bytes: Uint8Array, contentType = 'image/png'): Promise<HttpResponse<{ pfp_url: string; photo: { id: string; content_type: string; bytes: number; width: number; height: number } }>> {
-    return this.http.post(`/flows/${encodeURIComponent(id)}/signup/photo`, { body: bytes, contentType });
+    return this.http.post(`/v1/flows/${encodeURIComponent(id)}/signup/photo`, { body: bytes, contentType });
   }
 
   async signupPhoto(id: string, bytes: Uint8Array, contentType = 'image/png'): Promise<{ pfp_url: string; photo: { id: string; content_type: string; bytes: number; width: number; height: number } }> {
     return expectStatus(await this.signupPhotoRaw(id, bytes, contentType), 201).body;
   }
 
-  /** POST /flows/{id}/details/add — sends a code to add a missing email or phone of the page on screen. */
+  /** POST /v1/flows/{id}/details/add — sends a code to add a missing email or phone of the page on screen. */
   detailsAdd(id: string, kind: 'email' | 'phone', value: string, country?: string): Promise<FlowView> {
-    return this.step(`/flows/${encodeURIComponent(id)}/details/add`, { [kind]: value, ...(country ? { country } : {}) });
+    return this.step(`/v1/flows/${encodeURIComponent(id)}/details/add`, { [kind]: value, ...(country ? { country } : {}) });
   }
 
-  /** POST /flows/{id}/details/verify — the code from detailsAdd; the page then shows the detail. */
+  /** POST /v1/flows/{id}/details/verify — the code from detailsAdd; the page then shows the detail. */
   detailsVerify(id: string, code: string): Promise<FlowView> {
-    return this.step(`/flows/${encodeURIComponent(id)}/details/verify`, { code });
+    return this.step(`/v1/flows/${encodeURIComponent(id)}/details/verify`, { code });
   }
 
-  /** POST /flows/{id}/details/continue — `share` = the optional details of this page the Carbon ticked. */
+  /** POST /v1/flows/{id}/details/continue — `share` = the optional details of this page the Carbon ticked. */
   detailsContinueRaw(id: string, share: string[] = []): Promise<HttpResponse<{ flow: FlowView }>> {
-    return this.http.post<{ flow: FlowView }>(`/flows/${encodeURIComponent(id)}/details/continue`, { json: { share } });
+    return this.http.post<{ flow: FlowView }>(`/v1/flows/${encodeURIComponent(id)}/details/continue`, { json: { share } });
   }
 
   detailsContinue(id: string, share: string[] = []): Promise<FlowView> {
-    return this.step(`/flows/${encodeURIComponent(id)}/details/continue`, { share });
+    return this.step(`/v1/flows/${encodeURIComponent(id)}/details/continue`, { share });
   }
 
-  /** POST /flows/{id}/details/back — the previous page (answers kept). */
+  /** POST /v1/flows/{id}/details/back — the previous page (answers kept). */
   detailsBack(id: string): Promise<FlowView> {
-    return this.step(`/flows/${encodeURIComponent(id)}/details/back`);
+    return this.step(`/v1/flows/${encodeURIComponent(id)}/details/back`);
   }
 
-  /** POST /flows/{id}/review — approve (review page) or cancel (any details page or the review page). */
+  /** POST /v1/flows/{id}/review — approve (review page) or cancel (any details page or the review page). */
   review(id: string, approve = true): Promise<FlowView> {
-    return this.step(`/flows/${encodeURIComponent(id)}/review`, { approve });
+    return this.step(`/v1/flows/${encodeURIComponent(id)}/review`, { approve });
   }
 
   continueAs(id: string): Promise<FlowView> {
-    return this.step(`/flows/${encodeURIComponent(id)}/continue`);
+    return this.step(`/v1/flows/${encodeURIComponent(id)}/continue`);
   }
 
   switchAccount(id: string): Promise<FlowView> {
-    return this.step(`/flows/${encodeURIComponent(id)}/switch`);
+    return this.step(`/v1/flows/${encodeURIComponent(id)}/switch`);
   }
 
   async oauthStart(id: string, provider: Provider): Promise<string> {
-    const res = expectStatus(await this.http.post<{ authorize_url: string }>(`/flows/${encodeURIComponent(id)}/oauth/${provider}`, {}), 200);
+    const res = expectStatus(await this.http.post<{ authorize_url: string }>(`/v1/flows/${encodeURIComponent(id)}/oauth/${provider}`, {}), 200);
     return res.body.authorize_url;
   }
 
   /**
-   * The account site's "Connect Google/Apple": POST /me/identities/{provider}, the provider (mock-oidc) picks
+   * The account site's "Connect Google/Apple": POST /v1/me/identities/{provider}, the provider (mock-oidc) picks
    * `identityEmail`, and its answer goes to the callback in this browser. Returns where the callback sent the browser
    * (`return_to?linked=…&email_added=…` or `?link_error=…&provider=…&flow=…`).
    */
   async connectProvider(provider: Provider, oidc: MockOidcClient, identityEmail: string, returnTo?: string): Promise<{ flow_id: string; location: string }> {
     const started = expectStatus(
-      await this.http.post<{ authorize_url: string; flow_id: string }>(`/me/identities/${provider}`, { json: returnTo ? { return_to: returnTo } : {} }),
+      await this.http.post<{ authorize_url: string; flow_id: string }>(`/v1/me/identities/${provider}`, { json: returnTo ? { return_to: returnTo } : {} }),
       201,
     ).body;
     const outcome = await oidc.authorize(started.authorize_url, { email: identityEmail });
@@ -669,13 +669,13 @@ export class BrowserSession {
   }
 
   async session(): Promise<{ account: AccountSummary; session: Record<string, unknown> } | null> {
-    const res = await this.http.get<{ account: AccountSummary; session: Record<string, unknown> }>('/session');
+    const res = await this.http.get<{ account: AccountSummary; session: Record<string, unknown> }>('/v1/session');
     if (res.status === 401) return null;
     return expectStatus(res, 200).body;
   }
 
   async signout(): Promise<void> {
-    expectStatus(await this.http.post('/session/signout'), [200, 204]);
+    expectStatus(await this.http.post('/v1/session/signout'), [200, 204]);
   }
 }
 

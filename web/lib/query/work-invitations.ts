@@ -15,13 +15,13 @@ export const useWorkInvitation = (ticket: string) =>
   useQuery({
     queryKey: ["work-invitation", ticket],
     queryFn: () =>
-      request<WorkInvitation>(`/work-invitations/${seg(ticket)}`),
+      request<WorkInvitation>(`/v1/work-invitations/${seg(ticket)}`),
     retry: false,
   });
 export function useWorkInvitationAction<T, V>(ticket: string, action: string) {
   return useIdempotentMutation(
     (body: V, idempotencyKey) =>
-      request<T>(`/work-invitations/${seg(ticket)}/${action}`, {
+      request<T>(`/v1/work-invitations/${seg(ticket)}/${action}`, {
         method: "POST",
         body,
         idempotencyKey,

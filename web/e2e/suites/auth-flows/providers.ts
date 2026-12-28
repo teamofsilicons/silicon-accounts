@@ -46,7 +46,7 @@ async function signupPrefill(page: Page): Promise<{ name: string; text: string }
 
 /** Starts the provider leg of a flow at the API and plays the browser at the mock provider and back. */
 async function providerLeg(b: Browserish, flowId: string, provider: "google" | "apple", select: { email?: string; name?: string; error?: string }) {
-  const go = await b.post<{ authorize_url?: string }>(`/flows/${flowId}/oauth/${provider}`);
+  const go = await b.post<{ authorize_url?: string }>(`/v1/flows/${flowId}/oauth/${provider}`);
   const authorizeUrl = go.body?.authorize_url ?? "";
   const outcome = authorizeUrl ? await providerAuthorize(authorizeUrl, select) : null;
   const delivered = outcome && outcome.kind !== "chooser" && outcome.kind !== "error" ? await deliverAnswer(b, outcome) : null;
@@ -163,12 +163,12 @@ const googleByo: Journey = {
     // At the API: the authorize URL itself.
     const b = new Browserish(env, ctx.ip);
     const s = await startSignIn(b, "acme-notes");
-    const go = await b.post<{ authorize_url?: string }>(`/flows/${s.flow.id}/oauth/google`);
+    const go = await b.post<{ authorize_url?: string }>(`/v1/flows/${s.flow.id}/oauth/google`);
     const url = new URL(go.body?.authorize_url ?? "http://invalid.invalid/");
     results.check("acme's authorize URL: its client id, S256, nonce, state bound to the flow", url.searchParams.get("client_id") === CLIENT_IDS.acmeGoogle && url.searchParams.get("code_challenge_method") === "S256" && !!url.searchParams.get("nonce") && (url.searchParams.get("state") ?? "").startsWith(`${s.flow.id}.`), url.toString().slice(0, 200));
-    const apple = await b.post(`/flows/${s.flow.id}/oauth/apple`);
+    const apple = await b.post(`/v1/flows/${s.flow.id}/oauth/apple`);
     results.check("Apple on acme-notes (not enabled) → 403 method_not_enabled", apple.status === 403 && errorCode(apple) === "method_not_enabled", brief(apple));
-    const bogus = await b.post(`/flows/${s.flow.id}/oauth/facebook`);
+    const bogus = await b.post(`/v1/flows/${s.flow.id}/oauth/facebook`);
     results.check("an unknown provider → 404 unknown_provider", bogus.status === 404 && errorCode(bogus) === "unknown_provider", brief(bogus));
   },
 };
@@ -231,7 +231,7 @@ const googleApi: Journey = {
     // The answer delivered by another browser (a forwarded Google link) is discarded and the flow says why.
     const victim = new Browserish(env, ctx.ip);
     const vs = await startSignIn(victim, "briefcase");
-    const go = await victim.post<{ authorize_url?: string }>(`/flows/${vs.flow.id}/oauth/google`);
+    const go = await victim.post<{ authorize_url?: string }>(`/v1/flows/${vs.flow.id}/oauth/google`);
     const outcome = await providerAuthorize(go.body?.authorize_url ?? "", { email: `elsewhere.${t}@gmail.test` });
     const attacker = new Browserish(env, ctx.ip);
     const elsewhere = outcome.kind === "redirect" ? await attacker.call("GET", outcome.location, { headers: { accept: "text/html" } }) : null;
@@ -278,7 +278,7 @@ const apple: Journey = {
     const b = new Browserish(env, ctx.ip);
     const s = await startSignIn(b, "waveform");
     await registerIdentity(env, { provider: "apple", email: `ada.apple.${t}@icloud.test`, given_name: "Ada", family_name: `Byron ${t}` });
-    const go = await b.post<{ authorize_url?: string }>(`/flows/${s.flow.id}/oauth/apple`);
+    const go = await b.post<{ authorize_url?: string }>(`/v1/flows/${s.flow.id}/oauth/apple`);
     const first = await providerAuthorize(go.body?.authorize_url ?? "", { email: `ada.apple.${t}@icloud.test` });
     results.check("Apple answers with a form_post carrying code, state and the first-time user JSON", first.kind === "form_post" && !!first.fields.code && !!first.fields.state && /"firstName":"Ada"/.test(first.fields.user ?? ""), first.kind === "form_post" ? Object.keys(first.fields).join(",") : first.kind);
     if (first.kind === "form_post") {

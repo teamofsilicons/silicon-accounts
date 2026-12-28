@@ -11,7 +11,7 @@ export interface InterfaceFlow {
   consent_required: boolean;
 }
 export function useInterfaceAuth() {
-  const start = useMutation({ mutationFn: (body: Record<string, string>) => request<InterfaceFlow>("/interface-auth/flows", { body, quiet401: true }), meta: { toast: false } });
-  const decide = useMutation({ mutationFn: ({ id, approve, approved_app_ids, optional_scopes }: { id: string; approve: boolean; approved_app_ids?: string[]; optional_scopes: Record<string, string[]> }) => request<{ redirect_to: string }>(`/interface-auth/flows/${encodeURIComponent(id)}/decision`, { body: { approve, approved_app_ids, optional_scopes }, quiet401: true }), meta: { toast: false } });
+  const start = useMutation({ mutationFn: (body: Record<string, string>) => request<InterfaceFlow>("/v1/interface-auth/flows", { body, quiet401: true }), meta: { toast: false } });
+  const decide = useMutation({ mutationFn: ({ id, approve, approved_app_ids, optional_scopes }: { id: string; approve: boolean; approved_app_ids?: string[]; optional_scopes: Record<string, string[]> }) => request<{ redirect_to: string }>(`/v1/interface-auth/flows/${encodeURIComponent(id)}/decision`, { body: { approve, approved_app_ids, optional_scopes }, quiet401: true }), meta: { toast: false } });
   return { start, decide };
 }

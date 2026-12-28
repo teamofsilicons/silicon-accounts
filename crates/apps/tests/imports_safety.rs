@@ -11,7 +11,7 @@ use common::{all_rows, call, codes, owned_app, raw, run_jobs};
 use serde_json::{Value, json};
 
 fn import_json(app_id: &str, secret: &str, body: Value) -> Req {
-    Req::post(&format!("/apps/{app_id}/imports"))
+    Req::post(&format!("/v1/apps/{app_id}/imports"))
         .basic(app_id, secret)
         .json(body)
 }
@@ -23,7 +23,7 @@ async fn run(ctx: &TestContext, app_id: &str, secret: &str, req: Req) -> (Value,
     run_jobs(ctx).await;
     let job = call(
         ctx,
-        Req::get(&format!("/apps/{app_id}/imports/{id}")).basic(app_id, secret),
+        Req::get(&format!("/v1/apps/{app_id}/imports/{id}")).basic(app_id, secret),
     )
     .await
     .json["job"]
@@ -356,7 +356,7 @@ async fn a_deleted_accounts_external_id_is_free_again() {
     // The user base: the deleted membership is history and still shows its external_id; search
     // by it finds both rows.
     let get = |uuid: &str| {
-        Req::get(&format!("/apps/{}/users/{uuid}", a.app_id)).basic(&a.app_id, &a.secret)
+        Req::get(&format!("/v1/apps/{}/users/{uuid}", a.app_id)).basic(&a.app_id, &a.secret)
     };
     let history = call(&ctx, get(&carbon.uuid)).await;
     assert_eq!(history.status, 200, "{}", history.json);
@@ -367,7 +367,7 @@ async fn a_deleted_accounts_external_id_is_free_again() {
     assert_eq!(new.json["external_id"], "crm-9", "{}", new.json);
     let found = call(
         &ctx,
-        Req::get(&format!("/apps/{}/users?q=crm-9", a.app_id)).basic(&a.app_id, &a.secret),
+        Req::get(&format!("/v1/apps/{}/users?q=crm-9", a.app_id)).basic(&a.app_id, &a.secret),
     )
     .await;
     let mut statuses: Vec<String> = found.json["items"]
@@ -459,7 +459,7 @@ async fn ignored_values_are_never_stored_and_nul_is_safe() {
         &a.secret,
         raw(
             Req::post(&format!(
-                "/apps/{}/imports?ignore_unknown_columns=true",
+                "/v1/apps/{}/imports?ignore_unknown_columns=true",
                 a.app_id
             ))
             .basic(&a.app_id, &a.secret),
@@ -506,7 +506,7 @@ async fn submissions_per_app_are_limited() {
     .await;
     let req = |app: &common::OwnedApp| {
         raw(
-            Req::post(&format!("/apps/{}/imports", app.app_id)).basic(&app.app_id, &app.secret),
+            Req::post(&format!("/v1/apps/{}/imports", app.app_id)).basic(&app.app_id, &app.secret),
             "text/csv",
             b"email\nsubs@subs.test\n".to_vec(),
         )
@@ -621,7 +621,7 @@ async fn bodies_over_fifty_megabytes_are_refused() {
         let r = call(
             &ctx,
             raw(
-                Req::post(&format!("/apps/{}/imports", a.app_id)).basic(&a.app_id, &a.secret),
+                Req::post(&format!("/v1/apps/{}/imports", a.app_id)).basic(&a.app_id, &a.secret),
                 "text/csv",
                 body,
             ),
@@ -657,7 +657,7 @@ async fn oversized_rows_are_refused_with_their_position() {
         &ctx,
         raw(
             Req::post(&format!(
-                "/apps/{}/imports?ignore_unknown_columns=true",
+                "/v1/apps/{}/imports?ignore_unknown_columns=true",
                 a.app_id
             ))
             .basic(&a.app_id, &a.secret),

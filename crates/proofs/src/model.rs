@@ -92,7 +92,7 @@ impl ProofStatus {
 
 /// `proof_families.revoke_reason` values (and the derived reasons listings report).
 pub mod revoke_reason {
-    /// The issuing app revoked it (`POST /proofs/revoke`, `DELETE /apps/{app_id}/proofs/{id}`).
+    /// The issuing app revoked it (`POST /v1/proofs/revoke`, `DELETE /v1/apps/{app_id}/proofs/{id}`).
     pub const REVOKED_BY_APP: &str = "revoked_by_app";
     /// The app's owner revoked it on the app's proofs page.
     pub const REVOKED_BY_OWNER: &str = "revoked_by_owner";

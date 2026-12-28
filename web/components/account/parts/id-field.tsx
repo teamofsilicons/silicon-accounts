@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Choosing a c:id or si:id: the field checks the handle as it is typed (the rules first, then GET /ids/available
+ * Choosing a c:id or si:id: the field checks the handle as it is typed (the rules first, then GET /v1/ids/available
  * once typing pauses), says exactly why an id is not free, offers the free ids the server suggests, and recognises an
  * id that is still reserved for this account (it can be taken back within 10 days of a change). A custodian checking
  * one of its Silicons' ids passes the Silicon's uuid (`for`), so the Silicon's own reservation counts as its own.

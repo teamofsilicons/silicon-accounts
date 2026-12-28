@@ -4,7 +4,7 @@
  *
  * - a Visitor is a browser at the account site (its own cookie jar, its own X-Forwarded-For address, the site's Origin
  *   on every call, as the CSRF guard wants): it signs a new Carbon up, signs it into fake apps through the hosted flow
- *   and manages the account (/me…);
+ *   and manages the account (/v1/me…);
  * - an app calls with HTTP Basic (its fixed secret from testkit/fake-apps.json): code exchange, refresh, revoke,
  *   webhook settings, deliveries and replays;
  * - a Silicon signs in with its si:id and STK and gets a short-lived token per app;
@@ -234,29 +234,29 @@ export async function newCarbon(ctx: Ctx, label: string, options: { email?: stri
   const visitor = options.visitor ?? new Visitor(ctx.env);
   const t = uid();
   const email = options.email ?? `wh.${label}+${t}@example.test`;
-  const created = must("create the account site's flow", await visitor.call<{ flow: FlowView }>("POST", "/flows", { json: { app_id: "silicon-accounts", redirect_uri: `${ctx.env.site}/`, state: b64url(randomBytes(12)), timezone: "Asia/Kolkata" } }));
+  const created = must("create the account site's flow", await visitor.call<{ flow: FlowView }>("POST", "/v1/flows", { json: { app_id: "silicon-accounts", redirect_uri: `${ctx.env.site}/`, state: b64url(randomBytes(12)), timezone: "Asia/Kolkata" } }));
   const flowId = created.body.flow.id;
   const after = await lastSeq(ctx.env);
-  await flowStep(visitor, "send the sign-up code", `/flows/${flowId}/email`, { email });
+  await flowStep(visitor, "send the sign-up code", `/v1/flows/${flowId}/email`, { email });
   const code = await codeFor(ctx.env, email, after);
-  const verified = await flowStep(visitor, "verify the sign-up code", `/flows/${flowId}/verify`, { code });
+  const verified = await flowStep(visitor, "verify the sign-up code", `/v1/flows/${flowId}/verify`, { code });
   if (verified.step !== "signup" || !verified.signup) throw new Error(`a new address should reach the sign-up step, got ${verified.step}`);
   const displayName = `WH ${label} ${t}`;
   const handle = `c:wh-${label.replace(/[^a-z0-9]/g, "").slice(0, 10)}-${t}`;
-  const done = await flowStep(visitor, "finish the sign-up", `/flows/${flowId}/signup`, { display_name: displayName, id: handle, timezone: verified.signup.timezone, dob: verified.signup.dob });
+  const done = await flowStep(visitor, "finish the sign-up", `/v1/flows/${flowId}/signup`, { display_name: displayName, id: handle, timezone: verified.signup.timezone, dob: verified.signup.dob });
   if (done.step !== "complete") throw new Error(`sign-up should complete the account site's flow, got ${done.step} ${short(done.error)}`);
-  const me = must("GET /me", await visitor.call<{ uuid: string; id: string }>("GET", "/me")).body;
+  const me = must("GET /v1/me", await visitor.call<{ uuid: string; id: string }>("GET", "/v1/me")).body;
   return { visitor, email, uuid: me.uuid, id: me.id, displayName };
 }
 
 /** An existing Carbon signs in on the account site with an email code (e.g. a fake app's seeded owner). */
 export async function signInCarbon(ctx: Ctx, email: string): Promise<Visitor> {
   const visitor = new Visitor(ctx.env);
-  const created = must("create the account site's flow", await visitor.call<{ flow: FlowView }>("POST", "/flows", { json: { app_id: "silicon-accounts", redirect_uri: `${ctx.env.site}/`, state: b64url(randomBytes(12)), timezone: "Asia/Kolkata" } }));
+  const created = must("create the account site's flow", await visitor.call<{ flow: FlowView }>("POST", "/v1/flows", { json: { app_id: "silicon-accounts", redirect_uri: `${ctx.env.site}/`, state: b64url(randomBytes(12)), timezone: "Asia/Kolkata" } }));
   const after = await lastSeq(ctx.env);
-  await flowStep(visitor, "send the sign-in code", `/flows/${created.body.flow.id}/email`, { email });
+  await flowStep(visitor, "send the sign-in code", `/v1/flows/${created.body.flow.id}/email`, { email });
   const code = await codeFor(ctx.env, email, after);
-  const done = await flowStep(visitor, "verify the sign-in code", `/flows/${created.body.flow.id}/verify`, { code });
+  const done = await flowStep(visitor, "verify the sign-in code", `/v1/flows/${created.body.flow.id}/verify`, { code });
   if (done.step !== "complete") throw new Error(`an existing account should be signed in, got ${done.step}`);
   return visitor;
 }
@@ -330,12 +330,12 @@ export async function walkFlow(ctx: Ctx, carbon: Carbon, appId: string, options:
   const codeVerifier = b64url(randomBytes(32));
   const state = b64url(randomBytes(12));
   const request = { app_id: appId, redirect_uri: redirectUri, state, code_challenge: b64url(sha256(codeVerifier)), code_challenge_method: "S256", timezone: "Asia/Kolkata", ...(options.prompt ? { prompt: options.prompt } : {}), ...(options.scope ? { scope: options.scope } : {}) };
-  let flow = must(`create ${appId}'s flow`, await visitor.call<{ flow: FlowView }>("POST", "/flows", { json: request })).body.flow;
+  let flow = must(`create ${appId}'s flow`, await visitor.call<{ flow: FlowView }>("POST", "/v1/flows", { json: request })).body.flow;
   const pages: DetailsPage[] = [];
   let review: string[] | null = null;
   for (let guard = 0; guard < 16 && flow.step !== "complete"; guard++) {
     if (flow.step === "choose_method") {
-      const continued = await visitor.call<{ flow: FlowView; error?: { code?: string } }>("POST", `/flows/${flow.id}/continue`, {});
+      const continued = await visitor.call<{ flow: FlowView; error?: { code?: string } }>("POST", `/v1/flows/${flow.id}/continue`, {});
       if (continued.status === 200 || continued.status === 201) {
         flow = continued.body.flow;
         continue;
@@ -343,8 +343,8 @@ export async function walkFlow(ctx: Ctx, carbon: Carbon, appId: string, options:
       // An app without remember_browser asks every Carbon to sign in again: the email code it is.
       if (continued.status !== 403) must("continue as the signed-in Carbon", continued);
       const after = await lastSeq(ctx.env);
-      await flowStep(visitor, "send the sign-in code", `/flows/${flow.id}/email`, { email: carbon.email });
-      flow = await flowStep(visitor, "verify the sign-in code", `/flows/${flow.id}/verify`, { code: await codeFor(ctx.env, carbon.email, after) });
+      await flowStep(visitor, "send the sign-in code", `/v1/flows/${flow.id}/email`, { email: carbon.email });
+      flow = await flowStep(visitor, "verify the sign-in code", `/v1/flows/${flow.id}/verify`, { code: await codeFor(ctx.env, carbon.email, after) });
     } else if (flow.step === "details" && flow.details) {
       const details = flow.details;
       const page: DetailsPage = {
@@ -359,7 +359,7 @@ export async function walkFlow(ctx: Ctx, carbon: Carbon, appId: string, options:
       pages.push(page);
       // Cancel the page as it is shown (nothing added on it).
       if (options.cancelAt === details.index) {
-        flow = await flowStep(visitor, `cancel on ${appId}'s page ${details.id}`, `/flows/${flow.id}/review`, { approve: false });
+        flow = await flowStep(visitor, `cancel on ${appId}'s page ${details.id}`, `/v1/flows/${flow.id}/review`, { approve: false });
         break;
       }
       for (const field of details.fields) {
@@ -367,16 +367,16 @@ export async function walkFlow(ctx: Ctx, carbon: Carbon, appId: string, options:
         if (field.mode === "optional" && !wanted.has(field.field)) continue;
         const value = field.field === "phone" ? (options.phone ?? randomPhone()) : (options.email ?? `wh.add+${uid()}@example.test`);
         const after = await lastSeq(ctx.env);
-        await flowStep(visitor, `add the ${field.mode} ${field.field} on ${appId}'s page ${details.id}`, `/flows/${flow.id}/details/add`, { [field.field]: value });
-        flow = await flowStep(visitor, `verify the ${field.field} added on ${appId}'s page`, `/flows/${flow.id}/details/verify`, { code: await codeFor(ctx.env, field.field === "email" ? value.toLowerCase() : value, after) });
+        await flowStep(visitor, `add the ${field.mode} ${field.field} on ${appId}'s page ${details.id}`, `/v1/flows/${flow.id}/details/add`, { [field.field]: value });
+        flow = await flowStep(visitor, `verify the ${field.field} added on ${appId}'s page`, `/v1/flows/${flow.id}/details/verify`, { code: await codeFor(ctx.env, field.field === "email" ? value.toLowerCase() : value, after) });
         page.added.push(field.field);
       }
       const shown = flow.details?.fields ?? details.fields;
       page.ticked = shown.filter(f => f.mode === "optional" && !f.missing && wanted.has(f.field)).map(f => f.field);
-      flow = await flowStep(visitor, `continue on ${appId}'s page ${details.id}`, `/flows/${flow.id}/details/continue`, { share: page.ticked });
+      flow = await flowStep(visitor, `continue on ${appId}'s page ${details.id}`, `/v1/flows/${flow.id}/details/continue`, { share: page.ticked });
     } else if (flow.step === "review" && flow.review) {
       review = flow.review.fields.map(f => f.field);
-      flow = await flowStep(visitor, `${options.cancelAt === "review" ? "cancel" : "approve"} on ${appId}'s review page`, `/flows/${flow.id}/review`, { approve: options.cancelAt !== "review" });
+      flow = await flowStep(visitor, `${options.cancelAt === "review" ? "cancel" : "approve"} on ${appId}'s review page`, `/v1/flows/${flow.id}/review`, { approve: options.cancelAt !== "review" });
     } else throw new Error(`${appId}'s flow stopped at ${flow.step} ${short(flow.error)}`);
   }
   if (flow.step !== "complete" || !flow.redirect_to) throw new Error(`${appId}'s flow did not complete (${flow.step}) ${short(flow.error)}`);
@@ -394,7 +394,7 @@ export async function signIntoApp(ctx: Ctx, carbon: Carbon, appId: string, optio
   if (!code) throw new Error(`${appId}'s flow ended without a code: ${walk.redirect.href}`);
   const tokens = must(
     `${appId} exchanges the code`,
-    await appCall<{ access_token: string; refresh_token: string; membership_id: string; scope: string; account: Json }>(ctx.env, appId, "POST", "/oauth/token", { form: { grant_type: "authorization_code", code, redirect_uri: walk.redirectUri, code_verifier: walk.codeVerifier } }),
+    await appCall<{ access_token: string; refresh_token: string; membership_id: string; scope: string; account: Json }>(ctx.env, appId, "POST", "/v1/oauth/token", { form: { grant_type: "authorization_code", code, redirect_uri: walk.redirectUri, code_verifier: walk.codeVerifier } }),
     200,
   ).body;
   return { appId, accessToken: tokens.access_token, refreshToken: tokens.refresh_token, membershipId: tokens.membership_id, scope: tokens.scope, account: tokens.account, code, redirectUri: walk.redirectUri, codeVerifier: walk.codeVerifier, pages: walk.pages, review: walk.review };
@@ -408,14 +408,14 @@ export async function signIntoApp(ctx: Ctx, carbon: Carbon, appId: string, optio
 export async function developerToken(ctx: Ctx, visitor: Visitor): Promise<{ accessToken: string; refreshToken: string; scope: string }> {
   const redirectUri = `${ctx.env.developer}/auth/callback`;
   const codeVerifier = b64url(randomBytes(32));
-  let flow = must("create the developer platform's flow", await visitor.call<{ flow: FlowView }>("POST", "/flows", { json: { app_id: "developer", redirect_uri: redirectUri, state: b64url(randomBytes(12)), code_challenge: b64url(sha256(codeVerifier)), code_challenge_method: "S256" } })).body.flow;
-  if (flow.step === "choose_method") flow = await flowStep(visitor, "continue as the signed-in Carbon (developer)", `/flows/${flow.id}/continue`, {});
+  let flow = must("create the developer platform's flow", await visitor.call<{ flow: FlowView }>("POST", "/v1/flows", { json: { app_id: "developer", redirect_uri: redirectUri, state: b64url(randomBytes(12)), code_challenge: b64url(sha256(codeVerifier)), code_challenge_method: "S256" } })).body.flow;
+  if (flow.step === "choose_method") flow = await flowStep(visitor, "continue as the signed-in Carbon (developer)", `/v1/flows/${flow.id}/continue`, {});
   if (flow.step !== "complete" || !flow.redirect_to) throw new Error(`the developer platform's flow did not complete (${flow.step}) ${short(flow.error)}`);
   const code = new URL(flow.redirect_to).searchParams.get("code");
   if (!code) throw new Error(`the developer platform's flow ended without a code: ${flow.redirect_to}`);
   const tokens = must(
     "the developer platform exchanges its code (public client, PKCE)",
-    await publicCall<{ access_token: string; refresh_token: string; scope: string }>(ctx.env, "POST", "/oauth/token", { form: { grant_type: "authorization_code", client_id: "developer", code, redirect_uri: redirectUri, code_verifier: codeVerifier } }),
+    await publicCall<{ access_token: string; refresh_token: string; scope: string }>(ctx.env, "POST", "/v1/oauth/token", { form: { grant_type: "authorization_code", client_id: "developer", code, redirect_uri: redirectUri, code_verifier: codeVerifier } }),
     200,
   ).body;
   return { accessToken: tokens.access_token, refreshToken: tokens.refresh_token, scope: tokens.scope };
@@ -440,7 +440,7 @@ export async function createSilicon(custodian: Carbon, label: string, options: {
   const id = `si:wh-${label.replace(/[^a-z0-9]/g, "").slice(0, 10)}-${uid()}`;
   const created = must(
     "create a Silicon",
-    await custodian.visitor.call<{ silicon: { uuid: string; id: string }; stk: string; webhook_secret: string | null }>("POST", "/me/silicons", {
+    await custodian.visitor.call<{ silicon: { uuid: string; id: string }; stk: string; webhook_secret: string | null }>("POST", "/v1/me/silicons", {
       json: { id, display_name: `WH ${label}`, timezone: "Asia/Kolkata", ...(options.webhookUrl ? { webhook_url: options.webhookUrl } : {}) },
       idempotencyKey: randomUUID(),
     }),
@@ -451,13 +451,13 @@ export async function createSilicon(custodian: Carbon, label: string, options: {
 
 /** A Silicon signs in with its si:id and STK: a first-party access token (aud=silicon-accounts). */
 export async function siliconLogin(env: Env, id: string, stk: string): Promise<string> {
-  return must(`${id} signs in`, await publicCall<{ access_token: string }>(env, "POST", "/silicons/login", { json: { id, stk, client_label: "webhooks suite" }, ip: randomIp() }), 200).body.access_token;
+  return must(`${id} signs in`, await publicCall<{ access_token: string }>(env, "POST", "/v1/silicons/login", { json: { id, stk, client_label: "webhooks suite" }, ip: randomIp() }), 200).body.access_token;
 }
 
 /** A signed-in Silicon gets a short-lived token for an app, which the app exchanges (the Silicon's way into apps). */
 export async function siliconIntoApp(env: Env, siliconToken: string, appId: string): Promise<{ accessToken: string; refreshToken: string; membershipId: string; account: Json; scope: string }> {
-  const slt = must(`SLT for ${appId}`, await bearerCall<{ slt: string }>(env, siliconToken, "POST", "/me/short-lived-tokens", { json: { app_id: appId } }), [200, 201]).body.slt;
-  const tokens = must(`${appId} exchanges the SLT`, await appCall<{ access_token: string; refresh_token: string; membership_id: string; account: Json; scope: string }>(env, appId, "POST", "/oauth/token", { form: { grant_type: "urn:silicon:params:oauth:grant-type:slt", slt } }), 200).body;
+  const slt = must(`SLT for ${appId}`, await bearerCall<{ slt: string }>(env, siliconToken, "POST", "/v1/me/short-lived-tokens", { json: { app_id: appId } }), [200, 201]).body.slt;
+  const tokens = must(`${appId} exchanges the SLT`, await appCall<{ access_token: string; refresh_token: string; membership_id: string; account: Json; scope: string }>(env, appId, "POST", "/v1/oauth/token", { form: { grant_type: "urn:silicon:params:oauth:grant-type:slt", slt } }), 200).body;
   return { accessToken: tokens.access_token, refreshToken: tokens.refresh_token, membershipId: tokens.membership_id, account: tokens.account, scope: tokens.scope };
 }
 
@@ -560,7 +560,7 @@ export async function setInboxSecret(env: Env, inbox: string, secret: string | n
   return must(`secret of ${inbox}`, await inboxCall<{ recovered: number }>(env, inbox, "POST", "/_webhook-secret", { secret, keep_previous: keepPrevious }), 200).body;
 }
 
-/** The fake app registers its own webhook URL again (PUT /apps/{app}/webhook) and keeps a fresh secret (rotated when the URL kept a stored one). */
+/** The fake app registers its own webhook URL again (PUT /v1/apps/{app}/webhook) and keeps a fresh secret (rotated when the URL kept a stored one). */
 export async function reconnectAppWebhook(env: Env, appId: string): Promise<void> {
   must(`${appId} reconnects its webhook`, await inboxCall(env, appId, "POST", "/_connect-webhook", {}), 200);
 }
@@ -595,7 +595,7 @@ export interface DeliveryDetail extends Omit<Delivery, "attempts"> {
 }
 
 export async function getDelivery(env: Env, appId: string, deliveryId: string): Promise<DeliveryDetail> {
-  return must(`delivery ${deliveryId} of ${appId}`, await appCall<DeliveryDetail>(env, appId, "GET", `/apps/${appId}/webhook/deliveries/${deliveryId}`), 200).body;
+  return must(`delivery ${deliveryId} of ${appId}`, await appCall<DeliveryDetail>(env, appId, "GET", `/v1/apps/${appId}/webhook/deliveries/${deliveryId}`), 200).body;
 }
 
 /** Polls a delivery until `done` holds (null when it never did). */

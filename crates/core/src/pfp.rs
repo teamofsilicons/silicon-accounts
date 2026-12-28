@@ -1,5 +1,5 @@
 //! Profile photos: the default ones from Iris, and the photos this service serves
-//! (`{BACKEND_URL}/photos/{photo_id}`, uploaded with `POST /me/photo`).
+//! (`{BACKEND_URL}/v1/photos/{photo_id}`, uploaded with `POST /v1/me/photo`).
 //!
 //! Which uploaded photo an account may show, and deleting uploads nobody shows any more, are in
 //! `repo::photos`.
@@ -8,7 +8,7 @@
 //! `{PUBLIC_URL}/v1/photos/{photo_id}`, the address photos had before this service got its own.
 //! Those links are never rewritten. They are translated when an account is read ([`SavedPhotoUrl`])
 //! and turned back when one is written ([`saved_url`]), so everything outside the repositories sees
-//! only `{BACKEND_URL}/photos/{photo_id}`. An older version of this service, which runs beside a
+//! only `{BACKEND_URL}/v1/photos/{photo_id}`. An older version of this service, which runs beside a
 //! new one during an update or after going back, knows only the saved form: if it met another one,
 //! its photo clean-up would delete a photo somebody shows.
 
@@ -44,9 +44,9 @@ pub fn is_default_pfp(iris_base_url: &str, url: &str) -> bool {
         || url.starts_with(&format!("{base}/pfp/silicon?id="))
 }
 
-/// The URL prefix of photos served by this service: `{BACKEND_URL}/photos/`.
+/// The URL prefix of photos served by this service: `{BACKEND_URL}/v1/photos/`.
 pub fn photo_url_prefix(settings: &Settings) -> String {
-    settings.backend("/photos/")
+    settings.backend("/v1/photos/")
 }
 
 /// The prefix photo URLs have in the database: the account site's address, which the API shared
@@ -108,7 +108,7 @@ impl From<SavedPhotoUrl> for String {
     }
 }
 
-/// The URL of an uploaded photo, exactly as `POST /me/photo` returns it.
+/// The URL of an uploaded photo, exactly as `POST /v1/me/photo` returns it.
 pub fn photo_url(settings: &Settings, photo_id: Uuid) -> String {
     format!("{}{}", photo_url_prefix(settings), photo_id.hyphenated())
 }
@@ -116,10 +116,10 @@ pub fn photo_url(settings: &Settings, photo_id: Uuid) -> String {
 /// What a `pfp_url` says about this service's own photos.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PhotoRef {
-    /// Not a URL under `{BACKEND_URL}/photos/`.
+    /// Not a URL under `{BACKEND_URL}/v1/photos/`.
     External,
-    /// Exactly `{BACKEND_URL}/photos/{id}` with the id lowercase and hyphenated: the form
-    /// `POST /me/photo` returns. The same photo at its old address, `{PUBLIC_URL}/v1/photos/{id}`,
+    /// Exactly `{BACKEND_URL}/v1/photos/{id}` with the id lowercase and hyphenated: the form
+    /// `POST /v1/me/photo` returns. The same photo at its old address, `{PUBLIC_URL}/v1/photos/{id}`,
     /// counts too: somebody may send back a link they were given before the address changed.
     Exact(Uuid),
     /// Under the photos prefix but not in that exact form; the message says why and names the
@@ -155,7 +155,7 @@ pub fn photo_ref(settings: &Settings, url: &str) -> PhotoRef {
             }
         }
         Err(_) => PhotoRef::Inexact(format!(
-            "{} doesn't name a photo: photo URLs are {prefix}{{photo_id}}, exactly as POST /me/photo returns them",
+            "{} doesn't name a photo: photo URLs are {prefix}{{photo_id}}, exactly as POST /v1/me/photo returns them",
             clip(url, 160)
         )),
     }

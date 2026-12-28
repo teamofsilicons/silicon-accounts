@@ -12,9 +12,9 @@ import { addTag, appDetail, errorCode, ownerSignIn, patchConfig, restoreConfig, 
 
 const APP = "campus-connect";
 
-/** POST /flows as a browser on the account site would (its Origin): does the app accept this redirect URI? */
+/** POST /v1/flows as a browser on the account site would (its Origin): does the app accept this redirect URI? */
 async function startFlow(ctx: Ctx, redirectUri: string): Promise<{ status: number; code: string | undefined }> {
-  const answer = await api(ctx, "/flows", { method: "POST", headers: { origin: ctx.env.site }, json: { app_id: APP, redirect_uri: redirectUri, state: `s-${tag()}` } });
+  const answer = await api(ctx, "/v1/flows", { method: "POST", headers: { origin: ctx.env.site }, json: { app_id: APP, redirect_uri: redirectUri, state: `s-${tag()}` } });
   return { status: answer.status, code: errorCode(answer.body) };
 }
 

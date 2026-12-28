@@ -1,5 +1,5 @@
 /**
- * What the server side of the site needs from the API's GET /meta: where the developer site is (`developer_url`),
+ * What the server side of the site needs from the API's GET /v1/meta: where the developer site is (`developer_url`),
  * and the Organizations origin a local invitation may post to (`organizations_url`).
  * Shared by proxy.ts (the /developer and /docs redirects, the invitation pages' CSP) and the server-rendered public
  * pages, each cached for a minute (a fallback only for five seconds, so the real answer is picked up soon).
@@ -11,17 +11,17 @@ const FALLBACK_TTL_MS = 5_000;
 let developerCache: { url: string; until: number } | null = null;
 let organizationsCache: { origin: string; until: number } | null = null;
 
-/** GET /meta, or null when the API cannot say. */
+/** GET /v1/meta, or null when the API cannot say. */
 async function readMeta(): Promise<{ developer_url?: unknown; organizations_url?: unknown } | null> {
   try {
-    const response = await fetch(`${accountsBackendUrl()}/meta`, { headers: { Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(2500) });
+    const response = await fetch(`${accountsBackendUrl()}/v1/meta`, { headers: { Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(2500) });
     return response.ok ? ((await response.json()) as { developer_url?: unknown; organizations_url?: unknown }) : null;
   } catch {
     return null;
   }
 }
 
-/** The developer site: GET /meta `developer_url`, else SILICON_DEVELOPERS_URL, else production. */
+/** The developer site: GET /v1/meta `developer_url`, else SILICON_DEVELOPERS_URL, else production. */
 export async function developerUrl(): Promise<string> {
   if (developerCache && developerCache.until > Date.now()) return developerCache.url;
   const url = cleanUrl((await readMeta())?.developer_url);

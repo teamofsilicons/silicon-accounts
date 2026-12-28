@@ -134,7 +134,7 @@ pub struct ProofApp {
     pub name: String,
 }
 
-/// The result of `POST /proofs/verify`.
+/// The result of `POST /v1/proofs/verify`.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum ProofVerification {
@@ -230,7 +230,7 @@ impl ProofRef {
     }
 }
 
-/// A proof issued by an app (`GET /apps/{app_id}/proofs`).
+/// A proof issued by an app (`GET /v1/apps/{app_id}/proofs`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct AppProof {
@@ -299,7 +299,7 @@ pub struct AppProof {
     pub access_ttl_seconds: Option<u64>,
 }
 
-/// A user verification proof issued about the signed-in account (`GET /me/proofs`).
+/// A user verification proof issued about the signed-in account (`GET /v1/me/proofs`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct MyProof {
@@ -373,7 +373,7 @@ pub struct ProofsQuery {
     pub cursor: Option<String>,
 }
 
-/// `POST /proofs/user-verification`.
+/// `POST /v1/proofs/user-verification`.
 #[derive(Clone, Default, PartialEq, Eq, Serialize)]
 pub struct IssueUserVerification {
     /// The account's access token issued to the calling app (after the account consented
@@ -400,7 +400,7 @@ impl fmt::Debug for IssueUserVerification {
     }
 }
 
-/// `POST /proofs/app-verification` (or the app's App verification page, `POST /apps/{app_id}/proofs/app-verification`). An
+/// `POST /v1/proofs/app-verification` (or the app's App verification page, `POST /v1/apps/{app_id}/proofs/app-verification`). An
 /// App verification proof is for exactly one app: to talk to several apps, issue one proof per app.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct IssueAppVerification {

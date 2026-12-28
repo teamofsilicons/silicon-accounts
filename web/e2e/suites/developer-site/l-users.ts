@@ -106,7 +106,7 @@ export const journey: Journey = {
       const importedName = `Imported Ivy ${t}`;
       const job = await importAsApp(ctx, APP, [{ email: importedEmail, display_name: importedName, external_id: `crm-${t}` }]);
       results.check("Browser's server imports one user (created, waiting for their first sign-in)", job.status === "completed" && job.counts.created === 1, JSON.stringify(job.counts));
-      const removed = await siteCall(bo.page, env, "DELETE", `/me/apps/${APP}`);
+      const removed = await siteCall(bo.page, env, "DELETE", `/v1/me/apps/${APP}`);
       results.check("Bo removes Browser's access on the account site", removed.status === 204 || removed.status === 200, `${removed.status} ${JSON.stringify(removed.body).slice(0, 120)}`);
 
       // What the API (through the developer site) lists: each member with only what they share.

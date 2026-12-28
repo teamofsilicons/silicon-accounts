@@ -134,15 +134,15 @@ export const journey: Journey = {
 
     // Reading a 100k job back, and the user base it grew.
     let before = Date.now();
-    const errors = await appCall<{ items: RowResult[]; next_cursor: string | null }>(ctx, crm, `/apps/legacy-crm/imports/${job.id}/rows?outcome=error`);
+    const errors = await appCall<{ items: RowResult[]; next_cursor: string | null }>(ctx, crm, `/v1/apps/legacy-crm/imports/${job.id}/rows?outcome=error`);
     results.metric("rows?outcome=error on the 100k job", Date.now() - before, "ms");
     results.check("rows?outcome=error on a 100k job: none", errors.status === 200 && errors.body.items.length === 0 && errors.body.next_cursor === null, `${errors.status} ${errors.body.items?.length}`);
     before = Date.now();
-    const last = await appCall<{ items: RowResult[] }>(ctx, crm, `/apps/legacy-crm/imports/${job.id}/rows?limit=200&cursor=${Buffer.from(JSON.stringify(ROWS - 3)).toString("base64url")}`);
+    const last = await appCall<{ items: RowResult[] }>(ctx, crm, `/v1/apps/legacy-crm/imports/${job.id}/rows?limit=200&cursor=${Buffer.from(JSON.stringify(ROWS - 3)).toString("base64url")}`);
     results.metric("rows page near the end of the 100k job", Date.now() - before, "ms");
     results.check("a page near the end has the last rows with their ids", last.status === 200 && last.body.items.map(row => row.row_number).join(",") === "99998,99999,100000" && last.body.items[2]?.id === `c:${t}-100000`, `${last.status} ${last.body.items?.map(row => `${row.row_number}:${row.id}`).join(",")}`);
     before = Date.now();
-    const search = await appCall<{ items: Array<{ id: string; status: string }> }>(ctx, crm, `/apps/legacy-crm/users?q=${encodeURIComponent(`${t}-099999`)}`);
+    const search = await appCall<{ items: Array<{ id: string; status: string }> }>(ctx, crm, `/v1/apps/legacy-crm/users?q=${encodeURIComponent(`${t}-099999`)}`);
     results.metric("user base search (q) over legacy-crm after the 100k import", Date.now() - before, "ms");
     results.check("the user base finds one of the 100,000 by its external id", search.status === 200 && search.body.items.length === 1 && search.body.items[0]?.id === `c:${t}-099999` && search.body.items[0].status === "imported", `${search.status} ${JSON.stringify(search.body.items?.slice(0, 2))}`);
     const sent = await messagesAfter(env, seq);

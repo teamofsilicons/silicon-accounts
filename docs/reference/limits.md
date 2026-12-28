@@ -17,7 +17,7 @@ These are the limits we enforce. Values marked **contract** are part of the prod
 Too many requests get `429 rate_limited`. Too many wrong codes or STKs get `423`. Both come with `Retry-After` and `details.retry_after_seconds`, in seconds: wait that long, then try again.
 
 ```sh
-curl -s "$SILICON_ACCOUNTS_BACKEND_URL/ids/available?id=c:probe"   # the 121st check in one minute from one IP:
+curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/ids/available?id=c:probe"   # the 121st check in one minute from one IP:
 ```
 
 ```json
@@ -42,25 +42,25 @@ sign in once per job and reuse the session, not sign in once per command.
 |---|---|---|
 | Verification codes sent to one email or phone (sign-in, CLI, adding an address, requirements) | 10 per 10 minutes (**contract**) | address |
 | Verification codes sent from one network | 30 per 10 minutes | IP |
-| Adding an email or phone (`POST /me/emails`, `/phones`), counted before any refusal | 20 per 10 minutes; 30 per 10 minutes | account; IP |
-| Hosted sign-in flows started (`POST /flows`) | 300 per minute | IP |
-| CLI code sign-ins started (`POST /cli/login/start`) | 60 per 10 minutes | IP |
-| Device sign-ins started (`POST /device/authorize`) | 60 per 10 minutes; 600 per 10 minutes for one app's tools | IP; app |
-| Device codes looked up, approved or denied (`/device/{user_code}…`) | 60 per 10 minutes | Carbon |
-| Connecting Google or Apple (`POST /me/identities/{provider}`) | 30 per hour | account |
-| Silicon sign-in attempts (`POST /silicons/login`, and `grant_type=…:jwt-bearer` at `POST /oauth/token`, counted together) | 60 per minute | IP |
+| Adding an email or phone (`POST /v1/me/emails`, `/phones`), counted before any refusal | 20 per 10 minutes; 30 per 10 minutes | account; IP |
+| Hosted sign-in flows started (`POST /v1/flows`) | 300 per minute | IP |
+| CLI code sign-ins started (`POST /v1/cli/login/start`) | 60 per 10 minutes | IP |
+| Device sign-ins started (`POST /v1/device/authorize`) | 60 per 10 minutes; 600 per 10 minutes for one app's tools | IP; app |
+| Device codes looked up, approved or denied (`/v1/device/{user_code}…`) | 60 per 10 minutes | Carbon |
+| Connecting Google or Apple (`POST /v1/me/identities/{provider}`) | 30 per hour | account |
+| Silicon sign-in attempts (`POST /v1/silicons/login`, and `grant_type=…:jwt-bearer` at `POST /v1/oauth/token`, counted together) | 60 per minute | IP |
 | Token exchanges with an outside OIDC token (`grant_type=…:token-exchange`) | 60 per minute | IP |
-| Identity tokens (`POST /me/identity-tokens`) | 60 per minute | Silicon |
-| Silicon self-creations (`POST /silicons`) | 10 successful per hour, and 60 attempts of any outcome per hour | IP |
+| Identity tokens (`POST /v1/me/identity-tokens`) | 60 per minute | Silicon |
+| Silicon self-creations (`POST /v1/silicons`) | 10 successful per hour, and 60 attempts of any outcome per hour | IP |
 | Self-created Silicons waiting for one custodian | 20 pending | c:id or email |
 | Transfer requests | 30 per hour | custodian |
 | Silicon webhook test pings | 10 per hour | Silicon |
-| Id availability checks (`GET /ids/available`) | 120 per minute | IP |
-| Account lookups (`/accounts/{uuid}`, `/by-id/{id}` and `/{uuid}/silicons` together) | 600 per minute | app or account |
+| Id availability checks (`GET /v1/ids/available`) | 120 per minute | IP |
+| Account lookups (`/v1/accounts/{uuid}`, `/by-id/{id}` and `/{uuid}/silicons` together) | 600 per minute | app or account |
 | Id changes (own, or a custodian's for its Silicon; reclaims included) | 5 per rolling 24 hours | account |
 | Photo uploads | 20 per hour; 20 per hour | account; sign-up |
 | Imports | 60 requests per hour (dry runs and refused files count); 2,000,000 rows per 24 hours | app |
-| Bug reports (`POST /reports`) | 5 per hour | IP |
+| Bug reports (`POST /v1/reports`) | 5 per hour | IP |
 
 ## Lockouts
 
@@ -162,7 +162,7 @@ sign in once per job and reuse the session, not sign in once per command.
 
 | What | Value |
 |---|---|
-| Open streams (`GET /events/stream`) | 5 per app or account on each API server (counted in that server's memory); 500 per server (429 `too_many_streams` / 503 `stream_capacity_reached`, with `Retry-After`). Silicon Apps' streams differ: 10 per token or session, 30 minutes each |
+| Open streams (`GET /v1/events/stream`) | 5 per app or account on each API server (counted in that server's memory); 500 per server (429 `too_many_streams` / 503 `stream_capacity_reached`, with `Retry-After`). Silicon Apps' streams differ: 10 per token or session, 30 minutes each |
 | How often a stream looks for new events | every second, at most 100 events per read |
 | Heartbeat (`: heartbeat`) | after 15 seconds without events |
 | Reconnect delay told to clients (`retry:`) | 5 seconds |

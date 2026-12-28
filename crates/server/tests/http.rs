@@ -26,9 +26,9 @@ async fn send(ctx: &TestContext, req: Req) -> Resp {
 async fn too_many_slashes_are_redirected() {
     let ctx = TestContext::new().await;
     for (asked, location) in [
-        ("/me/", "/me"),
-        ("//me?x=1&y=%2F", "/me?x=1&y=%2F"),
-        ("//apps//notes/public//", "/apps/notes/public"),
+        ("/v1/me/", "/v1/me"),
+        ("/v1//me?x=1&y=%2F", "/v1/me?x=1&y=%2F"),
+        ("//apps//notes/public//", "/v1/apps/notes/public"),
         (
             "/.well-known/openid-configuration/",
             "/.well-known/openid-configuration",
@@ -56,7 +56,7 @@ async fn a_limit_never_hits_the_load_balancer() {
         let socket = std::net::SocketAddr::from((socket, 4000));
         let router = accounts_server::build_router(ctx.state.clone())
             .layer(axum::Extension(axum::extract::ConnectInfo(socket)));
-        let mut req = Req::get("/ids/available?id=c%3Asomeone");
+        let mut req = Req::get("/v1/ids/available?id=c%3Asomeone");
         if let Some(line) = forwarded {
             req = req.header("x-forwarded-for", line);
         }
@@ -108,7 +108,7 @@ async fn health_ready_and_meta() {
 
     let r = send(
         &ctx,
-        Req::get("/meta").header("x-request-id", "req-meta-1"),
+        Req::get("/v1/meta").header("x-request-id", "req-meta-1"),
     )
     .await;
     assert_eq!(r.status, 200);
@@ -155,7 +155,7 @@ async fn readiness_fails_without_a_database() {
 #[tokio::test]
 async fn security_headers_on_api_responses() {
     let ctx = TestContext::new().await;
-    let r = send(&ctx, Req::get("/meta")).await;
+    let r = send(&ctx, Req::get("/v1/meta")).await;
     assert_eq!(header(&r, "x-content-type-options"), Some("nosniff"));
     assert_eq!(
         header(&r, "referrer-policy"),
@@ -175,7 +175,7 @@ async fn security_headers_on_api_responses() {
     let mut secure = Settings::for_tests();
     secure.cookie_secure = true;
     let ctx = TestContext::with_settings(secure).await;
-    let r = send(&ctx, Req::get("/meta")).await;
+    let r = send(&ctx, Req::get("/v1/meta")).await;
     assert_eq!(
         header(&r, "strict-transport-security"),
         Some("max-age=63072000; includeSubDomains")
@@ -189,7 +189,7 @@ async fn cors_only_for_public_resources() {
 
     let r = send(
         &ctx,
-        Req::get(&format!("/apps/{}/public", app.app_id))
+        Req::get(&format!("/v1/apps/{}/public", app.app_id))
             .header("origin", "https://app.example.com"),
     )
     .await;
@@ -200,7 +200,7 @@ async fn cors_only_for_public_resources() {
         &ctx,
         Req::new(
             axum::http::Method::OPTIONS,
-            &format!("/apps/{}/public", app.app_id),
+            &format!("/v1/apps/{}/public", app.app_id),
         )
         .header("origin", "https://app.example.com")
         .header("access-control-request-method", "GET")
@@ -231,13 +231,13 @@ async fn cors_only_for_public_resources() {
     // Everything else: no CORS headers at all, preflights included.
     let r = send(
         &ctx,
-        Req::get("/meta").header("origin", "https://evil.example"),
+        Req::get("/v1/meta").header("origin", "https://evil.example"),
     )
     .await;
     assert!(header(&r, "access-control-allow-origin").is_none());
     let r = send(
         &ctx,
-        Req::new(axum::http::Method::OPTIONS, "/me")
+        Req::new(axum::http::Method::OPTIONS, "/v1/me")
             .header("origin", "https://evil.example")
             .header("access-control-request-method", "DELETE"),
     )
@@ -258,12 +258,12 @@ async fn every_feature_router_is_mounted() {
     let checks = [
         Req::get("/.well-known/openid-configuration"),
         Req::get("/.well-known/jwks.json"),
-        Req::get("/ids/available?id=c:someone-new"),
-        Req::get(&format!("/apps/{}/public", app.app_id)),
-        Req::get("/me"),
-        Req::post("/proofs/verify").json(json!({"proof_token": "sap_x"})),
-        Req::post("/silicons/login").json(json!({"id": "si:nobody", "stk": "stk-000000000000"})),
-        Req::post("/flows")
+        Req::get("/v1/ids/available?id=c:someone-new"),
+        Req::get(&format!("/v1/apps/{}/public", app.app_id)),
+        Req::get("/v1/me"),
+        Req::post("/v1/proofs/verify").json(json!({"proof_token": "sap_x"})),
+        Req::post("/v1/silicons/login").json(json!({"id": "si:nobody", "stk": "stk-000000000000"})),
+        Req::post("/v1/flows")
             .json(json!({"app_id": "no-such-app", "redirect_uri": "https://x.example/cb"})),
     ];
     for req in checks {
@@ -281,13 +281,13 @@ async fn every_feature_router_is_mounted() {
 #[tokio::test]
 async fn unknown_api_routes_are_json_404s() {
     let ctx = TestContext::new().await;
-    let r = send(&ctx, Req::get("/does-not-exist")).await;
+    let r = send(&ctx, Req::get("/v1/does-not-exist")).await;
     assert_eq!(r.status, 404);
     assert_eq!(r.error_code(), Some("route_not_found"));
     assert!(
         r.json["error"]["message"]
             .as_str()
-            .is_some_and(|m| m.contains("GET /does-not-exist"))
+            .is_some_and(|m| m.contains("GET /v1/does-not-exist"))
     );
     assert!(r.json["error"]["hint"].is_string());
     assert!(header(&r, "x-request-id").is_some());
@@ -302,12 +302,12 @@ async fn unknown_api_routes_are_json_404s() {
 #[tokio::test]
 async fn method_not_allowed_is_json() {
     let ctx = TestContext::new().await;
-    let r = send(&ctx, Req::delete("/meta")).await;
+    let r = send(&ctx, Req::delete("/v1/meta")).await;
     assert_eq!(r.status, 405);
     assert_eq!(r.error_code(), Some("method_not_allowed"));
     assert!(header(&r, "allow").is_some_and(|a| a.contains("GET")));
     assert!(r.json["error"]["message"].as_str().is_some_and(|m| {
-        m.contains("DELETE is not allowed on /meta") && m.contains("Allow header")
+        m.contains("DELETE is not allowed on /v1/meta") && m.contains("Allow header")
     }));
     assert!(r.json["error"]["hint"].is_string());
 }
@@ -361,7 +361,7 @@ async fn reports_mail_every_recipient() {
     let pr = "https://github.com/teamofsilicons/silicon-accounts/pull/7";
     let r = send(
         &ctx,
-        Req::post("/reports").json(
+        Req::post("/v1/reports").json(
             json!({"message": "  The device code page loops forever.\nSteps: …  ", "pr_url": pr}),
         ),
     )
@@ -407,7 +407,7 @@ async fn reports_validate_input_and_rate_limit() {
     let ctx = TestContext::new().await;
     let r = send(
         &ctx,
-        Req::post("/reports")
+        Req::post("/v1/reports")
             .json(json!({"message": "x", "pr_url": "http://github.com/a/b/pull/1"})),
     )
     .await;
@@ -421,7 +421,7 @@ async fn reports_validate_input_and_rate_limit() {
 
     let r = send(
         &ctx,
-        Req::post("/reports").json(json!({"message": "   "})),
+        Req::post("/v1/reports").json(json!({"message": "   "})),
     )
     .await;
     assert_eq!(r.status, 422);
@@ -429,14 +429,14 @@ async fn reports_validate_input_and_rate_limit() {
 
     let r = send(
         &ctx,
-        Req::post("/reports").json(json!({"message": "x".repeat(10_001)})),
+        Req::post("/v1/reports").json(json!({"message": "x".repeat(10_001)})),
     )
     .await;
     assert_eq!(r.status, 422);
 
     let r = send(
         &ctx,
-        Req::post("/reports").json(json!({"message": "hi", "pr": "https://x"})),
+        Req::post("/v1/reports").json(json!({"message": "hi", "pr": "https://x"})),
     )
     .await;
     assert_eq!(r.status, 422, "unknown fields are named: {:?}", r.json);
@@ -444,14 +444,14 @@ async fn reports_validate_input_and_rate_limit() {
     for i in 0..5 {
         let r = send(
             &ctx,
-            Req::post("/reports").json(json!({"message": format!("report {i}")})),
+            Req::post("/v1/reports").json(json!({"message": format!("report {i}")})),
         )
         .await;
         assert_eq!(r.status, 201, "report {i}");
     }
     let r = send(
         &ctx,
-        Req::post("/reports").json(json!({"message": "one too many"})),
+        Req::post("/v1/reports").json(json!({"message": "one too many"})),
     )
     .await;
     assert_eq!(r.status, 429);
@@ -472,7 +472,7 @@ async fn signed_in_reports_are_idempotent_and_audited() {
     let body = json!({"message": "Rotating an STK twice in a row fails."});
     let first = send(
         &ctx,
-        Req::post("/reports")
+        Req::post("/v1/reports")
             .bearer(&token)
             .header("idempotency-key", "report-key-1")
             .json(body.clone()),
@@ -481,7 +481,7 @@ async fn signed_in_reports_are_idempotent_and_audited() {
     assert_eq!(first.status, 201);
     let replay = send(
         &ctx,
-        Req::post("/reports")
+        Req::post("/v1/reports")
             .bearer(&token)
             .header("idempotency-key", "report-key-1")
             .json(body),
@@ -499,7 +499,7 @@ async fn signed_in_reports_are_idempotent_and_audited() {
 
     let reused = send(
         &ctx,
-        Req::post("/reports")
+        Req::post("/v1/reports")
             .bearer(&token)
             .header("idempotency-key", "report-key-1")
             .json(json!({"message": "a different report"})),
@@ -525,7 +525,7 @@ async fn signed_in_reports_are_idempotent_and_audited() {
 async fn telemetry_is_gone_and_its_opt_out_is_ignored() {
     let ctx = TestContext::new().await;
     let batch = json!({"events": [{"source": "cli", "step": "login.done", "name": "cli.step"}]});
-    let r = send(&ctx, Req::post("/telemetry/events").json(batch)).await;
+    let r = send(&ctx, Req::post("/v1/telemetry/events").json(batch)).await;
     assert_eq!(r.status, 404, "{}", r.json);
 
     let carbon = ctx.carbon().await;
@@ -538,14 +538,14 @@ async fn telemetry_is_gone_and_its_opt_out_is_ignored() {
     ] {
         let r = send(
             &ctx,
-            Req::patch("/me")
+            Req::patch("/v1/me")
                 .bearer(&token)
                 .header(header, value)
                 .json(json!({"display_name": "Quiet"})),
         )
         .await;
         assert_eq!(r.status, 200, "{header}: {value}: {}", r.json);
-        let r = send(&ctx, Req::get("/meta").header(header, value)).await;
+        let r = send(&ctx, Req::get("/v1/meta").header(header, value)).await;
         assert_eq!(r.status, 200, "{header}: {value}: {}", r.json);
     }
 }
@@ -588,7 +588,7 @@ async fn dev_outbox_lists_messages_with_codes_when_enabled() {
     .await;
     enqueue(&ctx, "other@example.test", "otp_add_email", "Code 777777").await;
 
-    let r = send(&ctx, Req::get("/dev/outbox?to=carbon%40example.test")).await;
+    let r = send(&ctx, Req::get("/v1/dev/outbox?to=carbon%40example.test")).await;
     assert_eq!(r.status, 200, "{:?}", r.json);
     let items = r.json["items"].as_array().expect("items");
     assert_eq!(items.len(), 2, "filtered by address, case-insensitively");
@@ -609,12 +609,12 @@ async fn dev_outbox_lists_messages_with_codes_when_enabled() {
     );
     assert_eq!(r.json["next_cursor"], Value::Null);
 
-    let r = send(&ctx, Req::get("/dev/outbox?purpose=otp_add_email")).await;
+    let r = send(&ctx, Req::get("/v1/dev/outbox?purpose=otp_add_email")).await;
     assert_eq!(r.json["items"].as_array().map(Vec::len), Some(1));
     assert_eq!(r.json["items"][0]["code"], "777777");
-    let r = send(&ctx, Req::get("/dev/outbox?limit=1")).await;
+    let r = send(&ctx, Req::get("/v1/dev/outbox?limit=1")).await;
     assert_eq!(r.json["items"].as_array().map(Vec::len), Some(1));
-    let r = send(&ctx, Req::get("/dev/outbox?limit=lots")).await;
+    let r = send(&ctx, Req::get("/v1/dev/outbox?limit=lots")).await;
     assert_eq!(
         (r.status.as_u16(), r.error_code()),
         (400, Some("invalid_query"))
@@ -626,7 +626,7 @@ async fn dev_outbox_is_gated() {
     let mut off = Settings::for_tests();
     off.expose_dev_outbox = false;
     let ctx = TestContext::with_settings(off).await;
-    let r = send(&ctx, Req::get("/dev/outbox")).await;
+    let r = send(&ctx, Req::get("/v1/dev/outbox")).await;
     assert_eq!(
         (r.status.as_u16(), r.error_code()),
         (404, Some("dev_outbox_disabled"))
@@ -641,7 +641,7 @@ async fn dev_outbox_is_gated() {
     prod.environment = Environment::Production;
     prod.expose_dev_outbox = true;
     let ctx = TestContext::with_settings(prod).await;
-    let r = send(&ctx, Req::get("/dev/outbox")).await;
+    let r = send(&ctx, Req::get("/v1/dev/outbox")).await;
     assert_eq!(
         (r.status.as_u16(), r.error_code()),
         (404, Some("route_not_found")),
@@ -655,7 +655,7 @@ async fn body_limits_per_route() {
     let big = json!({"message": "x".repeat(70 * 1024)}).to_string();
 
     // Declared Content-Length over the limit: refused before the handler runs.
-    let mut req = Req::post("/reports").header("content-type", "application/json");
+    let mut req = Req::post("/v1/reports").header("content-type", "application/json");
     req.body = big.clone().into_bytes();
     let req = req.header("content-length", &big.len().to_string());
     let r = send(&ctx, req).await;
@@ -664,25 +664,25 @@ async fn body_limits_per_route() {
     assert!(
         r.json["error"]["message"]
             .as_str()
-            .is_some_and(|m| m.contains("POST /reports accepts at most 64 KB"))
+            .is_some_and(|m| m.contains("POST /v1/reports accepts at most 64 KB"))
     );
     assert_eq!(r.json["error"]["details"]["limit_bytes"], 65_536);
 
     // No Content-Length (streamed): the body stream itself is capped.
-    let mut req = Req::post("/reports").header("content-type", "application/json");
+    let mut req = Req::post("/v1/reports").header("content-type", "application/json");
     req.body = big.into_bytes();
     let r = send(&ctx, req).await;
     assert_eq!(r.status, 413);
     assert_eq!(r.error_code(), Some("payload_too_large"));
 
     // The photo route takes 2 MB: 1 MB passes the limit (and then needs a session)...
-    let mut req = Req::post("/me/photo").header("content-type", "image/png");
+    let mut req = Req::post("/v1/me/photo").header("content-type", "image/png");
     req.body = vec![0u8; 1024 * 1024];
     let req = req.header("content-length", &(1024 * 1024).to_string());
     let r = send(&ctx, req).await;
     assert_ne!(r.status, 413);
     // ...3 MB does not.
-    let mut req = Req::post("/me/photo").header("content-type", "image/png");
+    let mut req = Req::post("/v1/me/photo").header("content-type", "image/png");
     req.body = vec![0u8; 3 * 1024 * 1024];
     let req = req.header("content-length", &(3 * 1024 * 1024).to_string());
     let r = send(&ctx, req).await;
@@ -716,7 +716,7 @@ async fn silicon_photos_and_their_history_through_the_whole_service() {
     let id = format!("si:shot-{}", accounts_core::test_support::rand_suffix());
     let r = send(
         &ctx,
-        Req::post("/me/silicons")
+        Req::post("/v1/me/silicons")
             .bearer(&token)
             .json(json!({"id": id, "display_name": "Shot"})),
     )
@@ -727,15 +727,15 @@ async fn silicon_photos_and_their_history_through_the_whole_service() {
         .expect("uuid")
         .to_string();
 
-    // A 100 KB photo: the custodian's photo route takes 2 MB like POST /me/photo.
-    let mut req = Req::post(&format!("/me/silicons/{uuid}/photo"))
+    // A 100 KB photo: the custodian's photo route takes 2 MB like POST /v1/me/photo.
+    let mut req = Req::post(&format!("/v1/me/silicons/{uuid}/photo"))
         .bearer(&token)
         .header("content-type", "image/png");
     req.body = big_png();
     let r = send(&ctx, req).await;
     assert_eq!(r.status, 201, "{}", r.json);
     let pfp_url = r.json["pfp_url"].as_str().expect("pfp_url").to_string();
-    let path = &pfp_url[pfp_url.find("/photos/").expect("photo path")..];
+    let path = &pfp_url[pfp_url.find("/v1/photos/").expect("photo path")..];
     let r = send(&ctx, Req::get(path)).await;
     assert_eq!(r.status, 200);
     assert_eq!(r.body.len(), 100 * 1024);
@@ -743,7 +743,7 @@ async fn silicon_photos_and_their_history_through_the_whole_service() {
     // The sign-up page's photo route takes 2 MB too (this flow doesn't exist, so the answer is
     // the flow's error, not the body limit).
     let mut req =
-        Req::post("/flows/no-such-flow/signup/photo").header("content-type", "image/png");
+        Req::post("/v1/flows/no-such-flow/signup/photo").header("content-type", "image/png");
     req.body = big_png();
     let r = send(&ctx, req).await;
     assert_ne!(r.status, 413, "{}", r.json);
@@ -751,7 +751,7 @@ async fn silicon_photos_and_their_history_through_the_whole_service() {
     // Everything the custodian did to the Silicon names it in the custodian's history.
     let r = send(
         &ctx,
-        Req::post(&format!("/me/silicons/{uuid}/stk"))
+        Req::post(&format!("/v1/me/silicons/{uuid}/stk"))
             .bearer(&token)
             .json(json!({})),
     )
@@ -759,7 +759,7 @@ async fn silicon_photos_and_their_history_through_the_whole_service() {
     assert_eq!(r.status, 200, "{}", r.json);
     let r = send(
         &ctx,
-        Req::get("/me/history?kind=security").bearer(&token),
+        Req::get("/v1/me/history?kind=security").bearer(&token),
     )
     .await;
     assert_eq!(r.status, 200, "{}", r.json);
@@ -809,12 +809,12 @@ async fn plain_text_error() -> axum::response::Response {
 async fn plain_text_errors_are_rewritten_as_json_keeping_headers() {
     let ctx = TestContext::new().await;
     let router: Router = middleware::apply(
-        Router::new().route("/test/plain", get(plain_text_error)),
+        Router::new().route("/v1/test/plain", get(plain_text_error)),
         &ctx.state,
         Policy::default(),
     )
     .with_state(ctx.state.clone());
-    let r = call(router, Req::get("/test/plain")).await;
+    let r = call(router, Req::get("/v1/test/plain")).await;
     assert_eq!(r.status, 400);
     assert_eq!(r.error_code(), Some("invalid_request"));
     assert_eq!(
@@ -846,10 +846,10 @@ async fn panics_and_timeouts_become_json_errors() {
     };
     let router: Router = middleware::apply(
         Router::new()
-            .route("/test/panic/{secret}", get(panics))
-            .route("/test/slow/{secret}", get(sleeps))
+            .route("/v1/test/panic/{secret}", get(panics))
+            .route("/v1/test/slow/{secret}", get(sleeps))
             .route(
-                "/test/fail/{secret}",
+                "/v1/test/fail/{secret}",
                 get(|| async { (axum::http::StatusCode::BAD_GATEWAY, "upstream failed") }),
             ),
         &ctx.state,
@@ -866,12 +866,12 @@ async fn panics_and_timeouts_become_json_errors() {
             .finish(),
     );
 
-    let r = call(router.clone(), Req::get(&format!("/test/fail/{SECRET}"))).await;
+    let r = call(router.clone(), Req::get(&format!("/v1/test/fail/{SECRET}"))).await;
     assert_eq!(r.status, 502);
 
     let r = call(
         router.clone(),
-        Req::get(&format!("/test/panic/{SECRET}")),
+        Req::get(&format!("/v1/test/panic/{SECRET}")),
     )
     .await;
     assert_eq!(r.status, 500);
@@ -884,7 +884,7 @@ async fn panics_and_timeouts_become_json_errors() {
     );
     assert_eq!(header(&r, "x-content-type-options"), Some("nosniff"));
 
-    let r = call(router, Req::get(&format!("/test/slow/{SECRET}"))).await;
+    let r = call(router, Req::get(&format!("/v1/test/slow/{SECRET}"))).await;
     assert_eq!(r.status, 503);
     assert_eq!(r.error_code(), Some("request_timeout"));
     assert_eq!(r.json["error"]["details"]["timeout_seconds"], 0);
@@ -942,27 +942,27 @@ async fn oauth_endpoints_answer_middleware_errors_in_rfc6749_form() {
 
     // Declared Content-Length over 64 KB: refused by the limit layer, in RFC 6749 form.
     let mut req =
-        Req::post("/oauth/token").header("content-type", "application/x-www-form-urlencoded");
+        Req::post("/v1/oauth/token").header("content-type", "application/x-www-form-urlencoded");
     req.body = big_form.clone().into_bytes();
     let req = req.header("content-length", &big_form.len().to_string());
     let r = send(&ctx, req).await;
     let description = assert_rfc6749(&r, 413, "invalid_request");
     assert!(
-        description.contains("POST /oauth/token accepts at most 64 KB"),
+        description.contains("POST /v1/oauth/token accepts at most 64 KB"),
         "{description}"
     );
 
     // Streamed (no Content-Length): the token handler meets the capped stream; same shape.
     let mut req =
-        Req::post("/oauth/token").header("content-type", "application/x-www-form-urlencoded");
+        Req::post("/v1/oauth/token").header("content-type", "application/x-www-form-urlencoded");
     req.body = big_form.into_bytes();
     assert_rfc6749(&send(&ctx, req).await, 413, "invalid_request");
 
     // Wrong method on each RFC 6749 endpoint.
     for path in [
-        "/oauth/token",
-        "/oauth/revoke",
-        "/oauth/introspect",
+        "/v1/oauth/token",
+        "/v1/oauth/revoke",
+        "/v1/oauth/introspect",
     ] {
         let r = send(&ctx, Req::get(path)).await;
         let description = assert_rfc6749(&r, 405, "invalid_request");
@@ -977,13 +977,13 @@ async fn oauth_endpoints_answer_middleware_errors_in_rfc6749_form() {
     }
 
     // Other OAuth-family endpoints keep the API error object.
-    let r = send(&ctx, Req::delete("/userinfo")).await;
+    let r = send(&ctx, Req::delete("/v1/userinfo")).await;
     assert_eq!(r.status, 405);
     assert_eq!(r.json["error"]["code"], "method_not_allowed");
     // A slash too many leads to the one address of the endpoint, with the same method.
-    let r = send(&ctx, Req::get("/oauth/token/")).await;
+    let r = send(&ctx, Req::get("/v1/oauth/token/")).await;
     assert_eq!(r.status, 308);
-    assert_eq!(header(&r, "location"), Some("/oauth/token"));
+    assert_eq!(header(&r, "location"), Some("/v1/oauth/token"));
 }
 
 async fn post_plain_text_error() -> axum::response::Response {
@@ -1002,10 +1002,10 @@ async fn oauth_endpoints_get_rfc6749_panics_timeouts_and_rewrites() {
     };
     let router: Router = middleware::apply(
         Router::new()
-            .route("/oauth/token", axum::routing::post(panics))
-            .route("/oauth/introspect", axum::routing::post(sleeps))
+            .route("/v1/oauth/token", axum::routing::post(panics))
+            .route("/v1/oauth/introspect", axum::routing::post(sleeps))
             .route(
-                "/oauth/revoke",
+                "/v1/oauth/revoke",
                 axum::routing::post(post_plain_text_error),
             ),
         &ctx.state,
@@ -1013,7 +1013,7 @@ async fn oauth_endpoints_get_rfc6749_panics_timeouts_and_rewrites() {
     )
     .with_state(ctx.state.clone());
 
-    let r = call(router.clone(), Req::post("/oauth/token")).await;
+    let r = call(router.clone(), Req::post("/v1/oauth/token")).await;
     let description = assert_rfc6749(&r, 500, "server_error");
     let id = header(&r, "x-request-id").expect("request id");
     assert!(
@@ -1025,14 +1025,14 @@ async fn oauth_endpoints_get_rfc6749_panics_timeouts_and_rewrites() {
         "the panic message is never sent"
     );
 
-    let r = call(router.clone(), Req::post("/oauth/introspect")).await;
+    let r = call(router.clone(), Req::post("/v1/oauth/introspect")).await;
     let description = assert_rfc6749(&r, 503, "temporarily_unavailable");
     assert!(
-        description.contains("did not finish POST /oauth/introspect"),
+        description.contains("did not finish POST /v1/oauth/introspect"),
         "{description}"
     );
 
-    let r = call(router, Req::post("/oauth/revoke")).await;
+    let r = call(router, Req::post("/v1/oauth/revoke")).await;
     let description = assert_rfc6749(&r, 400, "invalid_request");
     assert!(
         description.starts_with(
@@ -1072,8 +1072,8 @@ async fn body_limit_classes_hold_through_the_full_router() {
     ));
     let ctx = TestContext::with_settings(settings).await;
     let (app, secret) = ctx.app("limits").await;
-    let config_path = format!("/apps/{}/signin-config", app.app_id);
-    let imports_path = format!("/apps/{}/imports", app.app_id);
+    let config_path = format!("/v1/apps/{}/signin-config", app.app_id);
+    let imports_path = format!("/v1/apps/{}/imports", app.app_id);
     let invalid_patch = json!({"branding": {"light": {"primary": "not-a-colour"}}, "copy": {}});
 
     // Sign-in config: 512 KB. 300 KB (two inline logos' worth) reaches the handler, declared
@@ -1117,7 +1117,7 @@ async fn body_limit_classes_hold_through_the_full_router() {
     // Internal sync: 5 MB. 6 MB declared is refused naming 5 MB; 3 MB streamed is read.
     let r = send(
         &ctx,
-        Req::post("/internal/apps/sync")
+        Req::post("/v1/internal/apps/sync")
             .bearer("internal-token-for-the-body-limit-test")
             .header("content-type", "application/json")
             .header("content-length", &(6 * 1024 * 1024).to_string()),
@@ -1131,7 +1131,7 @@ async fn body_limit_classes_hold_through_the_full_router() {
         "{:?}",
         r.json
     );
-    let mut req = Req::post("/internal/apps/sync")
+    let mut req = Req::post("/v1/internal/apps/sync")
         .bearer("internal-token-for-the-body-limit-test")
         .header("content-type", "application/json");
     req.body = padded_json(json!({"apps": []}), "padding", 3 * 1024 * 1024);
@@ -1201,14 +1201,14 @@ async fn time_budgets_follow_the_route_class() {
     };
     let router: Router = middleware::apply(
         Router::new()
-            .route("/test/default", get(sleep_for))
-            .route("/me/photo", axum::routing::post(sleep_for))
-            .route("/internal/apps/sync", axum::routing::post(sleep_for))
+            .route("/v1/test/default", get(sleep_for))
+            .route("/v1/me/photo", axum::routing::post(sleep_for))
+            .route("/v1/internal/apps/sync", axum::routing::post(sleep_for))
             .route(
-                "/apps/{app_id}/signin-config",
+                "/v1/apps/{app_id}/signin-config",
                 axum::routing::patch(sleep_for),
             )
-            .route("/apps/{app_id}/imports", axum::routing::post(sleep_for)),
+            .route("/v1/apps/{app_id}/imports", axum::routing::post(sleep_for)),
         &ctx.state,
         policy,
     )
@@ -1218,12 +1218,12 @@ async fn time_budgets_follow_the_route_class() {
         async move { call(router, req).await.status.as_u16() }
     };
     let (default, config, photo_ok, photo_late, sync_ok, import_ok) = tokio::join!(
-        status(Req::get("/test/default?ms=500")),
-        status(Req::patch("/apps/x/signin-config?ms=500")),
-        status(Req::post("/me/photo?ms=500")),
-        status(Req::post("/me/photo?ms=2200")),
-        status(Req::post("/internal/apps/sync?ms=500")),
-        status(Req::post("/apps/x/imports?ms=2200")),
+        status(Req::get("/v1/test/default?ms=500")),
+        status(Req::patch("/v1/apps/x/signin-config?ms=500")),
+        status(Req::post("/v1/me/photo?ms=500")),
+        status(Req::post("/v1/me/photo?ms=2200")),
+        status(Req::post("/v1/internal/apps/sync?ms=500")),
+        status(Req::post("/v1/apps/x/imports?ms=2200")),
     );
     assert_eq!(default, 503, "default budget");
     assert_eq!(config, 503, "sign-in config uses the default budget");
@@ -1287,7 +1287,7 @@ async fn dev_outbox_shows_sealed_codes_after_sending() {
             .expect("row");
     assert!(!text.contains(&code) && !subject.unwrap_or_default().contains(&code));
 
-    let r = send(&ctx, Req::get("/dev/outbox?to=sealed%40example.test")).await;
+    let r = send(&ctx, Req::get("/v1/dev/outbox?to=sealed%40example.test")).await;
     assert_eq!(r.status, 200, "{:?}", r.json);
     let item = &r.json["items"][0];
     assert_eq!(item["status"], "sent");
@@ -1310,14 +1310,14 @@ async fn interface_profile_preflight_accepts_bearers_and_keeps_registration_serv
     assert_eq!(
         accounts_server::paths::RouteClass::of(
             &axum::http::Method::POST,
-            "/interface-accounts/me/photo"
+            "/v1/interface-accounts/me/photo"
         ),
         accounts_server::paths::RouteClass::PhotoUpload
     );
     for (url, method, allowed) in [
-        ("/interface-accounts/me", "PATCH", true),
-        ("/interface-accounts/me/photo", "POST", true),
-        ("/interface-accounts/potato/registrations", "POST", false),
+        ("/v1/interface-accounts/me", "PATCH", true),
+        ("/v1/interface-accounts/me/photo", "POST", true),
+        ("/v1/interface-accounts/potato/registrations", "POST", false),
     ] {
         let r = accounts_core::test_support::call(
             accounts_server::build_router(ctx.state.clone()),

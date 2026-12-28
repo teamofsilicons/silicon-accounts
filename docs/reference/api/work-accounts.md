@@ -20,18 +20,18 @@ Cookie mutations retain the normal Origin/CSRF checks.
 
 | Method and route | Body / result |
 | --- | --- |
-| `GET /me/linked-accounts` | `{main_uuid,accounts}`; each account includes `org`, `is_main`, `allowed`, `reason` |
-| `POST /me/linked-accounts/link` | `{target_access_token}`; independently verifies the other account's first-party token |
-| `POST /me/linked-accounts/link/start` | Returns `{link_id,authorize_url}` for an independent hosted login |
-| `POST /me/linked-accounts/link/complete` | `{link_id}`; requires the original source identity and a still-live initiating browser session |
-| `POST /me/linked-accounts/switch` | `{account_uuid}`; switches browser cookie or returns `{account,tokens}` to a bearer client |
-| `POST /me/personal-account` | `{id,display_name?}` plus `Idempotency-Key`; creates a linked personal Carbon and returns `{uuid}` |
-| `GET /me/linked-accounts/requests` | Pending organization Silicon links the caller may decide |
-| `POST /me/linked-accounts/requests/{id}/accept` | Personal Silicon or its current Carbon custodian approves |
-| `POST /me/linked-accounts/requests/{id}/decline` | The same recipient authority refuses |
-| `POST /me/short-lived-tokens` | `{app_id,account_uuid?}`; optional target must be a controlled linked account |
+| `GET /v1/me/linked-accounts` | `{main_uuid,accounts}`; each account includes `org`, `is_main`, `allowed`, `reason` |
+| `POST /v1/me/linked-accounts/link` | `{target_access_token}`; independently verifies the other account's first-party token |
+| `POST /v1/me/linked-accounts/link/start` | Returns `{link_id,authorize_url}` for an independent hosted login |
+| `POST /v1/me/linked-accounts/link/complete` | `{link_id}`; requires the original source identity and a still-live initiating browser session |
+| `POST /v1/me/linked-accounts/switch` | `{account_uuid}`; switches browser cookie or returns `{account,tokens}` to a bearer client |
+| `POST /v1/me/personal-account` | `{id,display_name?}` plus `Idempotency-Key`; creates a linked personal Carbon and returns `{uuid}` |
+| `GET /v1/me/linked-accounts/requests` | Pending organization Silicon links the caller may decide |
+| `POST /v1/me/linked-accounts/requests/{id}/accept` | Personal Silicon or its current Carbon custodian approves |
+| `POST /v1/me/linked-accounts/requests/{id}/decline` | The same recipient authority refuses |
+| `POST /v1/me/short-lived-tokens` | `{app_id,account_uuid?}`; optional target must be a controlled linked account |
 
-`GET /me` includes `org` for work accounts and `org_custodian` for org-owned
+`GET /v1/me` includes `org` for work accounts and `org_custodian` for org-owned
 Silicons. Personal custodian UUIDs never stand in for organization custody.
 Work handles and closure are managed through Organizations, so direct own-account
 handle-change and delete endpoints reject those operations.
@@ -40,7 +40,7 @@ handle-change and delete endpoints reject those operations.
 
 After proving identity, a flow with several linked accounts enters
 `select_account`. Its `accounts` array includes every linked identity with its
-organization and app eligibility. `POST /flows/{id}/select-account` accepts
+organization and app eligibility. `POST /v1/flows/{id}/select-account` accepts
 `{account_uuid}` under the existing bound-flow and browser-session rules. It checks
 link control, active account and current org policy on the server. Only then do
 sharing/required-detail pages run for the selected identity. A single identity
@@ -50,7 +50,7 @@ initiator's browser cookie. Completion requires that original session to remain 
 
 ## Verified invitations
 
-The public endpoints are `GET /work-invitations/{ticket}`,
+The public endpoints are `GET /v1/work-invitations/{ticket}`,
 `POST .../email-code`, and `POST .../verify`. The code always goes to the invite's
 fixed email. Verification accepts `{challenge_id,code,display_name,dob,timezone}`
 and returns a short-lived invitation proof. It creates no account yet. Existing
@@ -78,7 +78,7 @@ Accounts and return delivery counts rather than personal contact or linked UUIDs
 Removal snapshots persist until successful delivery/enqueue. Failed Ting delivery
 returns a retryable failure; Organizations durably retries with a stable event key.
 
-`GET /internal/organizations/events?after=N&limit=200` returns
+`GET /v1/internal/organizations/events?after=N&limit=200` returns
 `{items,next_cursor}`. Items have `cursor,event_id,org_id,account_uuid,actor_id,
 app_id,kind,details,occurred_at`. Only work activity appears. Actors from personal
 or other-org accounts are replaced with the affected work account. Consumers

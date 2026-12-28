@@ -1,4 +1,4 @@
-//! `GET /me/custodian-requests` and accepting / declining a self-created Silicon's request.
+//! `GET /v1/me/custodian-requests` and accepting / declining a self-created Silicon's request.
 
 use accounts_core::models::AccountStatus;
 use accounts_core::test_support::{CarbonSpec, Req, TestContext};
@@ -37,7 +37,7 @@ async fn requests_are_listed_by_id_and_by_verified_email_only() {
     let other = ctx.carbon().await;
     self_created(&ctx, other.handle.as_deref().expect("id"), json!({})).await;
 
-    let r = call(&ctx, Req::get("/me/custodian-requests").bearer(&t)).await;
+    let r = call(&ctx, Req::get("/v1/me/custodian-requests").bearer(&t)).await;
     assert_eq!(r.status, 200, "{}", r.json);
     let items = r.json["items"].as_array().expect("items");
     let ids: Vec<&Value> = items.iter().map(|i| &i["id"]).collect();
@@ -58,7 +58,7 @@ async fn requests_are_listed_by_id_and_by_verified_email_only() {
     // Pagination.
     let p1 = call(
         &ctx,
-        Req::get("/me/custodian-requests?limit=1").bearer(&t),
+        Req::get("/v1/me/custodian-requests?limit=1").bearer(&t),
     )
     .await;
     assert_eq!(p1.json["items"].as_array().map(Vec::len), Some(1));
@@ -66,7 +66,7 @@ async fn requests_are_listed_by_id_and_by_verified_email_only() {
     let p2 = call(
         &ctx,
         Req::get(&format!(
-            "/me/custodian-requests?limit=1&cursor={cursor}"
+            "/v1/me/custodian-requests?limit=1&cursor={cursor}"
         ))
         .bearer(&t),
     )
@@ -79,19 +79,19 @@ async fn requests_are_listed_by_id_and_by_verified_email_only() {
         "update account_emails set verified_at = now(), verified_via = 'code' where email = '{unverified}'"
     ))
     .await;
-    let r = call(&ctx, Req::get("/me/custodian-requests").bearer(&t)).await;
+    let r = call(&ctx, Req::get("/v1/me/custodian-requests").bearer(&t)).await;
     assert_eq!(r.json["items"][0]["id"], hidden["request"]["id"]);
 
     // Overdue requests are not offered.
     make_overdue(&ctx, by_id["request"]["id"].as_str().expect("id")).await;
-    let r = call(&ctx, Req::get("/me/custodian-requests").bearer(&t)).await;
+    let r = call(&ctx, Req::get("/v1/me/custodian-requests").bearer(&t)).await;
     assert_eq!(r.json["items"].as_array().map(Vec::len), Some(2));
 
     // Silicons have no custodian requests.
     let (silicon, _) = ctx.silicon(&me.uuid).await;
     let r = call(
         &ctx,
-        Req::get("/me/custodian-requests").bearer(&token(&ctx, &silicon).await),
+        Req::get("/v1/me/custodian-requests").bearer(&token(&ctx, &silicon).await),
     )
     .await;
     assert_eq!(r.status, 403);
@@ -133,7 +133,7 @@ async fn accepting_activates_the_silicon_with_me_as_custodian() {
     assert_eq!(p["data"]["custodian"]["uuid"], me.uuid);
     assert_eq!(p["data"]["silicon"]["status"], "active");
     // It is now in my list and signs in.
-    let list = call(&ctx, Req::get("/me/silicons").bearer(&t)).await;
+    let list = call(&ctx, Req::get("/v1/me/silicons").bearer(&t)).await;
     assert_eq!(list.json["items"][0]["uuid"], uuid);
     let ok = login(
         &ctx,
@@ -191,7 +191,7 @@ async fn declining_releases_the_silicon_and_queues_a_minimal_ting_hint() {
     let other = ctx.carbon().await;
     let r = call(
         &ctx,
-        Req::post("/me/silicons")
+        Req::post("/v1/me/silicons")
             .bearer(&token(&ctx, &other).await)
             .json(json!({"id": sid, "display_name": "Taken over"})),
     )
@@ -226,7 +226,7 @@ async fn only_the_addressed_carbon_decides_and_overdue_requests_expire() {
     assert_eq!(r.status, 404);
     let r = call(
         &ctx,
-        Req::post(&format!("/me/custodian-requests/{id}/accept")),
+        Req::post(&format!("/v1/me/custodian-requests/{id}/accept")),
     )
     .await;
     assert_eq!(r.status, 401);
@@ -253,7 +253,7 @@ async fn cookie_sessions_need_the_site_origin() {
     let id = created["request"]["id"].as_str().expect("id");
     let r = call(
         &ctx,
-        Req::post(&format!("/me/custodian-requests/{id}/accept"))
+        Req::post(&format!("/v1/me/custodian-requests/{id}/accept"))
             .session(&ctx.state.settings, &cookie)
             .header("origin", "https://evil.example"),
     )
@@ -262,7 +262,7 @@ async fn cookie_sessions_need_the_site_origin() {
     assert_eq!(r.error_code(), Some("origin_not_allowed"));
     let r = call(
         &ctx,
-        Req::post(&format!("/me/custodian-requests/{id}/accept"))
+        Req::post(&format!("/v1/me/custodian-requests/{id}/accept"))
             .session(&ctx.state.settings, &cookie),
     )
     .await;

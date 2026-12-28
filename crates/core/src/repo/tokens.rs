@@ -697,7 +697,7 @@ pub async fn verify_access_token(
             "invalid_token",
             format!("The bearer token must be an access token (a JWT starting with eyJ), but this is {what}."),
         )
-        .hint("Exchange it at POST /oauth/token for an access token, or sign in again."));
+        .hint("Exchange it at POST /v1/oauth/token for an access token, or sign in again."));
     }
     if crate::identity_tokens::is_identity_token(token) {
         return Err(crate::identity_tokens::not_an_access_token());
@@ -717,7 +717,7 @@ pub async fn verify_access_token(
             "invalid_token",
             "The access token expired (access tokens last 30 minutes).",
         )
-        .hint("Refresh it with POST /oauth/token grant_type=refresh_token; the silicon-accounts CLI does this automatically."),
+        .hint("Refresh it with POST /v1/oauth/token grant_type=refresh_token; the silicon-accounts CLI does this automatically."),
         other => ApiError::unauthenticated("invalid_token", format!("The access token is not valid: {other}."))
             .hint("Sign in again to get a fresh token."),
     })?;

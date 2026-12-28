@@ -143,7 +143,7 @@ export interface FlowView {
   review: FlowReview | null;
   redirect_to: string | null;
   error: { code: string; message: string; hint?: string } | null;
-  /** What the app asked for at POST /flows. */
+  /** What the app asked for at POST /v1/flows. */
   prompt?: string | null;
   /** The sign-in or the sign-up version of the pages. */
   intent: 'signin' | 'signup';

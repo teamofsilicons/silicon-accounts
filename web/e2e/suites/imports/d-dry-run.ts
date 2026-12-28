@@ -66,7 +66,7 @@ export const journey: Journey = {
     const traces = await psql(env, `select (select count(*) from account_emails where email like '%@${t}.legacy-crm.test') + (select count(*) from memberships where app_id = 'legacy-crm' and external_id like '%-${t}') + (select count(*) from accounts where handle like '%\\_${t}')`);
     results.check("no address, membership or id of this file exists", traces === "0", `${traces} traces`);
     const wanted = dryRows.find(row => row.row_number === 1)?.id ?? `c:ada_byron_${t}`;
-    const available = await api<{ available?: boolean }>(ctx, `/ids/available?id=${encodeURIComponent(wanted)}`);
+    const available = await api<{ available?: boolean }>(ctx, `/v1/ids/available?id=${encodeURIComponent(wanted)}`);
     results.check("the ids a dry run announces stay available", available.body.available === true, `${wanted}: ${JSON.stringify(available.body)}`);
     const sent = await messagesAfter(env, seq);
     results.check("the dry run sent no email or SMS", sent.length === 0, sent.map(item => `${item.channel} to ${item.to}`).join(", ") || "nothing captured");

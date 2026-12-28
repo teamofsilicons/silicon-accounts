@@ -1,6 +1,6 @@
 //! Google and Apple sign-in.
 //!
-//! - [`start`]: `POST /flows/{id}/oauth/{provider}` builds the provider's authorize URL
+//! - [`start`]: `POST /v1/flows/{id}/oauth/{provider}` builds the provider's authorize URL
 //!   (state bound to the flow, nonce, PKCE S256 for Google, `response_mode=form_post` for
 //!   Apple) with the app's own client (`mode: byo`) or ours (`mode: managed`).
 //! - [`callback`]: `GET|POST /oauth/callback/{provider}` accepts an answer only from the

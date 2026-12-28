@@ -64,7 +64,7 @@ export const journey: Journey = {
     results.check("to an unknown c:id: exit 4, custodian_not_found", unknown.code === 4 && cliError(unknown).code === "custodian_not_found", said(unknown));
     const notMine = await accounts(env, ["silicon", "transfer", sid, "--to", from.id, "--json"], { home: homeTo });
     results.check("by a Carbon who isn't its custodian: exit 4, not one of your Silicons", notMine.code === 4, said(notMine));
-    const notMineApi = await asCarbon<Json>(env, to, "POST", `/me/silicons/${uuid}/transfer`, { to: to.id });
+    const notMineApi = await asCarbon<Json>(env, to, "POST", `/v1/me/silicons/${uuid}/transfer`, { to: to.id });
     results.check("…and the API answers 404 silicon_not_found (another Carbon's Silicon is not revealed)", notMineApi.status === 404 && str(obj(obj(notMineApi.body).error).code) === "silicon_not_found", `${notMineApi.status}`);
 
     // 1. Transfer, then cancel.
@@ -117,7 +117,7 @@ export const journey: Journey = {
     const nowTo = await accounts(env, ["whoami", "--json"], { home: homeS });
     results.check("the Silicon's custodian is now the receiving Carbon", obj(nowTo.json?.custodian).id === to.id && obj(nowTo.json?.custodian).uuid === to.uuid, said(nowTo));
     const fromLost = await accounts(env, ["silicon", "show", sid, "--json"], { home: homeFrom });
-    const fromLostApi = await asCarbon<Json>(env, from, "GET", `/me/silicons/${uuid}`);
+    const fromLostApi = await asCarbon<Json>(env, from, "GET", `/v1/me/silicons/${uuid}`);
     results.check("the former custodian can't manage it any more (CLI exit 4, API 404)", fromLost.code === 4 && fromLostApi.status === 404, `${said(fromLost)} | ${fromLostApi.status}`);
     const toList = await accounts(env, ["silicon", "list", "--json"], { home: homeTo });
     const listed = ((toList.json?.items ?? []) as Json[]).find(item => item.id === sid);
@@ -170,7 +170,7 @@ export const journey: Journey = {
     // A custodian can't delete their account while a Silicon is in their care (a transfer pending changes nothing).
     const deletion = await accounts(env, ["delete-account", "--confirm", to.id, "--json"], { home: homeTo });
     results.check("the custodian can't delete their account while custodian (exit 5, custodian_of_silicons)", deletion.code === 5 && cliError(deletion).code === "custodian_of_silicons", said(deletion));
-    const alive = await asCarbon<Json>(env, to, "GET", "/me");
+    const alive = await asCarbon<Json>(env, to, "GET", "/v1/me");
     results.check("…the account is still there", alive.status === 200 && obj(alive.body).status === "active");
 
     // 5. This time the receiving Carbon accepts with the CLI (`silicon-accounts custodian accept`): custody moves back.

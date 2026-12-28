@@ -1,4 +1,4 @@
-//! `GET /me/sessions`, `DELETE /me/sessions/{id}`.
+//! `GET /v1/me/sessions`, `DELETE /v1/me/sessions/{id}`.
 
 use accounts_core::models::Scope;
 use accounts_core::test_support::{Req, TestContext};
@@ -23,7 +23,7 @@ async fn lists_browser_and_cli_sessions_and_marks_the_current_one() {
 
     let r = call(
         &ctx,
-        Req::get("/me/sessions").session(&ctx.state.settings, &cookie),
+        Req::get("/v1/me/sessions").session(&ctx.state.settings, &cookie),
     )
     .await;
     assert_status(&r, 200);
@@ -41,7 +41,7 @@ async fn lists_browser_and_cli_sessions_and_marks_the_current_one() {
     assert_eq!(cli["origin"], "cli_code");
     assert!(cli["expires_at"].as_str().is_some());
 
-    let r = call(&ctx, Req::get("/me/sessions").bearer(&tok)).await;
+    let r = call(&ctx, Req::get("/v1/me/sessions").bearer(&tok)).await;
     let items = sessions_of(&r.json);
     assert_eq!(
         items.iter().find(|s| s["kind"] == "cli").expect("cli")["current"],
@@ -64,8 +64,8 @@ async fn lists_browser_and_cli_sessions_and_marks_the_current_one() {
     let mut cursor: Option<String> = None;
     for _ in 0..10 {
         let path = match &cursor {
-            Some(c) => format!("/me/sessions?limit=3&cursor={c}"),
-            None => "/me/sessions?limit=3".to_string(),
+            Some(c) => format!("/v1/me/sessions?limit=3&cursor={c}"),
+            None => "/v1/me/sessions?limit=3".to_string(),
         };
         let r = call(&ctx, Req::get(&path).bearer(&tok)).await;
         assert_status(&r, 200);
@@ -89,7 +89,7 @@ async fn revoking_sessions_signs_them_out() {
     let carbon = ctx.carbon().await;
     let cookie = ctx.browser_session(&carbon).await;
     let tok = token(&ctx, &carbon).await;
-    let listed = call(&ctx, Req::get("/me/sessions").bearer(&tok)).await;
+    let listed = call(&ctx, Req::get("/v1/me/sessions").bearer(&tok)).await;
     let id_of = |kind: &str| {
         sessions_of(&listed.json)
             .into_iter()
@@ -103,7 +103,7 @@ async fn revoking_sessions_signs_them_out() {
     // The CLI revokes the browser session: the cookie stops working.
     let r = call(
         &ctx,
-        Req::delete(&format!("/me/sessions/{browser_id}")).bearer(&tok),
+        Req::delete(&format!("/v1/me/sessions/{browser_id}")).bearer(&tok),
     )
     .await;
     assert_status(&r, 204);
@@ -113,7 +113,7 @@ async fn revoking_sessions_signs_them_out() {
     );
     let r = call(
         &ctx,
-        Req::get("/me").session(&ctx.state.settings, &cookie),
+        Req::get("/v1/me").session(&ctx.state.settings, &cookie),
     )
     .await;
     assert_error(&r, 401, "session_expired");
@@ -122,17 +122,17 @@ async fn revoking_sessions_signs_them_out() {
     let cookie2 = ctx.browser_session(&carbon).await;
     let r = call(
         &ctx,
-        Req::delete(&format!("/me/sessions/{cli_id}")).session(&ctx.state.settings, &cookie2),
+        Req::delete(&format!("/v1/me/sessions/{cli_id}")).session(&ctx.state.settings, &cookie2),
     )
     .await;
     assert_status(&r, 204);
-    let r = call(&ctx, Req::get("/me").bearer(&tok)).await;
+    let r = call(&ctx, Req::get("/v1/me").bearer(&tok)).await;
     assert_error(&r, 401, "token_revoked");
 
     // Revoking the session making the request signs it out and clears the cookie.
     let own = call(
         &ctx,
-        Req::get("/me/sessions").session(&ctx.state.settings, &cookie2),
+        Req::get("/v1/me/sessions").session(&ctx.state.settings, &cookie2),
     )
     .await;
     let own_id = sessions_of(&own.json)
@@ -142,7 +142,7 @@ async fn revoking_sessions_signs_them_out() {
         .expect("current session");
     let r = call(
         &ctx,
-        Req::delete(&format!("/me/sessions/{own_id}")).session(&ctx.state.settings, &cookie2),
+        Req::delete(&format!("/v1/me/sessions/{own_id}")).session(&ctx.state.settings, &cookie2),
     )
     .await;
     assert_status(&r, 204);
@@ -161,18 +161,18 @@ async fn only_your_own_first_party_sessions_can_be_revoked() {
     let other = ctx.carbon().await;
     let tok = token(&ctx, &carbon).await;
     let other_tok = token(&ctx, &other).await;
-    let other_sessions = call(&ctx, Req::get("/me/sessions").bearer(&other_tok)).await;
+    let other_sessions = call(&ctx, Req::get("/v1/me/sessions").bearer(&other_tok)).await;
     let other_id = sessions_of(&other_sessions.json)[0]["id"]
         .as_str()
         .expect("id")
         .to_string();
     let r = call(
         &ctx,
-        Req::delete(&format!("/me/sessions/{other_id}")).bearer(&tok),
+        Req::delete(&format!("/v1/me/sessions/{other_id}")).bearer(&tok),
     )
     .await;
     assert_error(&r, 404, "session_not_found");
-    let r = call(&ctx, Req::get("/me").bearer(&other_tok)).await;
+    let r = call(&ctx, Req::get("/v1/me").bearer(&other_tok)).await;
     assert_status(&r, 200);
 
     let (app, _) = ctx.app("elsewhere").await;
@@ -186,11 +186,11 @@ async fn only_your_own_first_party_sessions_can_be_revoked() {
             .expect("family");
     let r = call(
         &ctx,
-        Req::delete(&format!("/me/sessions/{app_family}")).bearer(&tok),
+        Req::delete(&format!("/v1/me/sessions/{app_family}")).bearer(&tok),
     )
     .await;
     assert_error(&r, 404, "session_not_found");
-    let r = call(&ctx, Req::delete("/me/sessions/not-a-uuid").bearer(&tok)).await;
+    let r = call(&ctx, Req::delete("/v1/me/sessions/not-a-uuid").bearer(&tok)).await;
     assert_error(&r, 404, "session_not_found");
 }
 
@@ -207,7 +207,7 @@ async fn developer_platform_sign_ins_are_listed_and_can_be_signed_out() {
 
     let r = call(
         &ctx,
-        Req::get("/me/sessions").session(&ctx.state.settings, &cookie),
+        Req::get("/v1/me/sessions").session(&ctx.state.settings, &cookie),
     )
     .await;
     assert_status(&r, 200);
@@ -226,7 +226,7 @@ async fn developer_platform_sign_ins_are_listed_and_can_be_signed_out() {
 
     let r = call(
         &ctx,
-        Req::delete(&format!("/me/sessions/{dev_id}")).session(&ctx.state.settings, &cookie),
+        Req::delete(&format!("/v1/me/sessions/{dev_id}")).session(&ctx.state.settings, &cookie),
     )
     .await;
     assert_status(&r, 204);
@@ -244,7 +244,7 @@ async fn developer_platform_sign_ins_are_listed_and_can_be_signed_out() {
 
     let r = call(
         &ctx,
-        Req::get("/me/sessions").session(&ctx.state.settings, &cookie),
+        Req::get("/v1/me/sessions").session(&ctx.state.settings, &cookie),
     )
     .await;
     assert!(

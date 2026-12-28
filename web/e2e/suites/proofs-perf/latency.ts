@@ -1,12 +1,12 @@
 /**
- * Latency. POST /proofs/verify over HTTP: 1000 sequential verifies and 1000 more from 50 concurrent callers,
+ * Latency. POST /v1/proofs/verify over HTTP: 1000 sequential verifies and 1000 more from 50 concurrent callers,
  * straight at accounts-api (how the fake apps, and app servers, call it) and through the site (the public origin, via
  * the Next proxy), with p50/p95/p99, on keep-alive connections (node:http; fetch's own overhead inflates the numbers
  * on a loaded machine).
  *
  * Every run interleaves the verifies with GET /readyz (one database round trip) on the same callers, so each run says
  * what the machine was doing while it measured; through the site, whose proxy /readyz does not cross, a one-query
- * request through the same proxy (GET /photos/<unknown id>: one primary-key lookup, 404) is interleaved as well.
+ * request through the same proxy (GET /v1/photos/<unknown id>: one primary-key lookup, 404) is interleaved as well.
  * Every request carries its own X-Request-Id, so accounts-api's own time for it is read from the stack's log.
  *
  * The gate (_latency-gate.ts) never judges a raw client-side number: accounts-api's own time for a verify (p95 ≤ 15 ms,
@@ -237,7 +237,7 @@ export const journeys: Journey[] = [
       const verifySend =
         (base: string, app: string | null, token: string): Send =>
         (connection, id) =>
-          connection.send(`${base}/proofs/verify`, "POST", { "content-type": "application/json", accept: "application/json", "x-request-id": id, ...(app ? { authorization: basicAuth(app) } : {}) }, JSON.stringify({ proof_token: token }));
+          connection.send(`${base}/v1/proofs/verify`, "POST", { "content-type": "application/json", accept: "application/json", "x-request-id": id, ...(app ? { authorization: basicAuth(app) } : {}) }, JSON.stringify({ proof_token: token }));
       const valid = (answer: Answer) => answer.status === 200 && (answer.body as { valid?: boolean } | null)?.valid === true;
       const invalid = (answer: Answer) => answer.status === 200 && isExactlyInvalid(answer.body);
       const status = (code: number) => (answer: Answer) => answer.status === code;
@@ -250,7 +250,7 @@ export const journeys: Journey[] = [
         const photo = randomUUID();
         return {
           name: "one-query",
-          send: (connection, id) => connection.send(`${base}/photos/${photo}`, "GET", { accept: "application/json", "if-none-match": `"${photo}"`, "x-request-id": id }),
+          send: (connection, id) => connection.send(`${base}/v1/photos/${photo}`, "GET", { accept: "application/json", "if-none-match": `"${photo}"`, "x-request-id": id }),
           ok: answer => answer.status === 404 && (answer.body as { error?: { code?: string } } | null)?.error?.code === "photo_not_found",
         };
       };

@@ -151,13 +151,13 @@ const accountsApi: Journey = {
     try {
       const readyMs = await waitReady(`http://127.0.0.1:${port}/readyz`, server, 60_000);
       results.metric("production accounts-api ready after", readyMs);
-      const meta = await call<{ environment?: string; public_url?: string; developer_url?: string }>(`http://127.0.0.1:${port}/meta`);
-      const developerFlow = await call(`http://127.0.0.1:${port}/flows`, { json: { app_id: "developer", redirect_uri: "https://developers.teamofsilicons.com/auth/callback", state: "s", code_challenge: "x".repeat(43), code_challenge_method: "S256" }, jar: new Jar(), origin: publicUrl });
-      const developerHttp = await call(`http://127.0.0.1:${port}/flows`, { json: { app_id: "developer", redirect_uri: "http://developers.teamofsilicons.com/auth/callback", state: "s", code_challenge: "x".repeat(43), code_challenge_method: "S256" }, jar: new Jar(), origin: publicUrl });
+      const meta = await call<{ environment?: string; public_url?: string; developer_url?: string }>(`http://127.0.0.1:${port}/v1/meta`);
+      const developerFlow = await call(`http://127.0.0.1:${port}/v1/flows`, { json: { app_id: "developer", redirect_uri: "https://developers.teamofsilicons.com/auth/callback", state: "s", code_challenge: "x".repeat(43), code_challenge_method: "S256" }, jar: new Jar(), origin: publicUrl });
+      const developerHttp = await call(`http://127.0.0.1:${port}/v1/flows`, { json: { app_id: "developer", redirect_uri: "http://developers.teamofsilicons.com/auth/callback", state: "s", code_challenge: "x".repeat(43), code_challenge_method: "S256" }, jar: new Jar(), origin: publicUrl });
       results.check("in production the developer platform defaults to https://developers.teamofsilicons.com: its sign-ins return only to https://developers.teamofsilicons.com/auth/callback (the http one is refused)", meta.body.developer_url === "https://developers.teamofsilicons.com" && developerFlow.status === 201 && developerHttp.status === 400, `developer_url ${meta.body.developer_url}; https callback ${brief(developerFlow)}; http callback ${brief(developerHttp)}`);
-      const outbox = await call(`http://127.0.0.1:${port}/dev/outbox`);
+      const outbox = await call(`http://127.0.0.1:${port}/v1/dev/outbox`);
       const flowJar = new Jar();
-      const flow = await call(`http://127.0.0.1:${port}/flows`, { json: { app_id: "briefcase", redirect_uri: `${env.apps}/briefcase/callback`, state: "s" }, jar: flowJar, origin: publicUrl });
+      const flow = await call(`http://127.0.0.1:${port}/v1/flows`, { json: { app_id: "briefcase", redirect_uri: `${env.apps}/briefcase/callback`, state: "s" }, jar: flowJar, origin: publicUrl });
       const cookie = flowJar.last("__Host-sa_flow");
       results.check("with real secrets and safe settings production starts and reports environment production", meta.body.environment === "production" && meta.body.public_url === publicUrl, JSON.stringify(meta.body).slice(0, 160));
       results.check("…a stray .env next to it (dev outbox, private webhooks, insecure cookies, the dev pepper, development) changes nothing: no dev outbox (404), __Host- Secure cookies, HSTS", outbox.status === 404 && flow.status === 201 && !!cookie?.attributes.has("secure") && /max-age=/.test(meta.headers.get("strict-transport-security") ?? ""), `outbox ${brief(outbox)}; flow ${flow.status} cookie ${cookie?.line.replace(/=[^;]{12}[^;]*/, "=…") ?? "none"}; HSTS ${meta.headers.get("strict-transport-security") ?? "none"}`);

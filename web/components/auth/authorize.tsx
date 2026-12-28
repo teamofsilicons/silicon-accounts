@@ -2,7 +2,7 @@
 
 /**
  * /authorize: where apps send browsers to sign in (`/authorize?app_id=…&redirect_uri=…&state=…`, optionally
- * `intent=signin|signup` and `method=google|apple|email|phone`). It creates the flow from the query (POST /flows,
+ * `intent=signin|signup` and `method=google|apple|email|phone`). It creates the flow from the query (POST /v1/flows,
  * with the browser's time zone for the sign-up suggestion) and continues at /authorize/flow/[id] without asking for
  * the flow again (the query cache hands it over).
  *

@@ -3,8 +3,8 @@
  * app; a proof can't be made for several apps at once. If App A wants to talk to App B and App C, it makes one proof
  * for App B and another one for App C, and each of them verifies its own proof with us"; build spec 06-v2.md §7).
  *
- * commit (App verification issuer) talks to remind and waveform: one proof each, through POST /proofs/app-verification and the owner route
- * POST /apps/commit/proofs/app-verification (with commit's own credentials, and as commit's owner through the developer site's
+ * commit (App verification issuer) talks to remind and waveform: one proof each, through POST /v1/proofs/app-verification and the owner route
+ * POST /v1/apps/commit/proofs/app-verification (with commit's own credentials, and as commit's owner through the developer site's
  * BFF), the CLI's `silicon-accounts app proof app-verification --to <one app>`. Every way of asking for several apps at once is refused with
  * 422 `app_verification_single_app` (or the CLI's own refusal), each proof verifies only for its own app, listings and refreshes keep
  * the one app, and the store keeps `audiences` = [that app].
@@ -29,7 +29,7 @@ export const journey: Journey = {
     issuing.push(forRemind.ms, forWaveform.ms);
     const shapeOk = (proof: IssuedProof, receiver: string) =>
       proof.kind === "app_verification" && proof.receiving_app === receiver && proof.issuing_app === "commit" && (proof as { user?: unknown }).user === null && /^sap_/.test(proof.proof_token) && /^sapr_/.test(String(proof.proof_refresh_token ?? "")) && typeof proof.expires_at === "string";
-    results.check("POST /proofs/app-verification {receiving_app: remind}: 201, one proof whose receiving_app is the string \"remind\" (no user, a proof token and a refresh token)", forRemind.status === 201 && shapeOk(forRemind.body, "remind"), `${forRemind.status} ${JSON.stringify({ ...forRemind.body, proof_token: "…", proof_refresh_token: "…" }).slice(0, 300)}`);
+    results.check("POST /v1/proofs/app-verification {receiving_app: remind}: 201, one proof whose receiving_app is the string \"remind\" (no user, a proof token and a refresh token)", forRemind.status === 201 && shapeOk(forRemind.body, "remind"), `${forRemind.status} ${JSON.stringify({ ...forRemind.body, proof_token: "…", proof_refresh_token: "…" }).slice(0, 300)}`);
     results.check("…and a second call {receiving_app: waveform} is another proof, for waveform alone", forWaveform.status === 201 && shapeOk(forWaveform.body, "waveform") && forWaveform.body.proof_id !== forRemind.body.proof_id, `${forWaveform.status} ${forWaveform.body.proof_id} vs ${forRemind.body.proof_id}`);
     const stored = await sql(env, `select id, array_to_string(audiences, ',') from proof_families where id in ('${forRemind.body.proof_id}', '${forWaveform.body.proof_id}') order by id`);
     const audiences = Object.fromEntries(stored.map(row => [row[0], row[1]]));
@@ -56,42 +56,42 @@ export const journey: Journey = {
       { name: "receiving_app remind plus audiences [waveform]", body: { receiving_app: "remind", audiences: ["waveform"] } },
     ];
     for (const { name, body } of cases) {
-      const answer = await app_verification("/proofs/app-verification", body);
+      const answer = await app_verification("/v1/proofs/app-verification", body);
       const error = answer.body.error;
       results.check(
-        `POST /proofs/app-verification with ${name} → 422 app_verification_single_app, "${ATA_MESSAGE}", the hint naming {"receiving_app": …} on POST /proofs/app-verification`,
+        `POST /v1/proofs/app-verification with ${name} → 422 app_verification_single_app, "${ATA_MESSAGE}", the hint naming {"receiving_app": …} on POST /v1/proofs/app-verification`,
         answer.status === 422 && error?.code === "app_verification_single_app" && error.message === ATA_MESSAGE && /"receiving_app"/.test(error.hint ?? "") && /POST \/proofs\/app-verification/.test(error.hint ?? ""),
         `${answer.status} ${JSON.stringify(answer.body).slice(0, 400)}`,
       );
     }
-    const both = await app_verification("/proofs/app-verification", { audiences: ["remind", "waveform"] });
+    const both = await app_verification("/v1/proofs/app-verification", { audiences: ["remind", "waveform"] });
     results.check("…and the refusal names both apps (details.apps)", JSON.stringify(both.body.error?.details?.apps) === JSON.stringify(["remind", "waveform"]), JSON.stringify(both.body.error?.details));
-    const none = await app_verification("/proofs/app-verification", {});
+    const none = await app_verification("/v1/proofs/app-verification", {});
     results.check("no receiving_app at all → 422 validation_failed on receiving_app", none.status === 422 && none.body.error?.code === "validation_failed" && typeof none.body.error.details?.fields?.receiving_app === "string", `${none.status} ${JSON.stringify(none.body).slice(0, 300)}`);
-    const listed = await app_verification("/proofs/app-verification", { receiving_app: ["remind", "waveform"] });
+    const listed = await app_verification("/v1/proofs/app-verification", { receiving_app: ["remind", "waveform"] });
     results.check("receiving_app as a list → 422 (a single app id is expected), no proof", listed.status === 422 && !listed.body.proof_id, `${listed.status} ${JSON.stringify(listed.body).slice(0, 300)}`);
-    const itself = await app_verification("/proofs/app-verification", { receiving_app: "commit" });
+    const itself = await app_verification("/v1/proofs/app-verification", { receiving_app: "commit" });
     results.check("a proof for the issuing app itself → 400 invalid_receiving_app", itself.status === 400 && itself.body.error?.code === "invalid_receiving_app", `${itself.status} ${JSON.stringify(itself.body).slice(0, 200)}`);
-    const firstParty = await app_verification("/proofs/app-verification", { receiving_app: "developer" });
+    const firstParty = await app_verification("/v1/proofs/app-verification", { receiving_app: "developer" });
     results.check("a proof for Silicon Accounts' own developer app → 400 invalid_receiving_app", firstParty.status === 400 && firstParty.body.error?.code === "invalid_receiving_app", `${firstParty.status} ${JSON.stringify(firstParty.body).slice(0, 200)}`);
-    const unknown = await app_verification("/proofs/app-verification", { receiving_app: `nope-${tag()}` });
+    const unknown = await app_verification("/v1/proofs/app-verification", { receiving_app: `nope-${tag()}` });
     results.check("an app that does not exist → 400 unknown_receiving_app", unknown.status === 400 && unknown.body.error?.code === "unknown_receiving_app", `${unknown.status} ${JSON.stringify(unknown.body).slice(0, 200)}`);
 
     // 3. The owner route (the developer site's App verification page uses it) follows the same rule, and its hint names it.
-    const ownerRoute = "/apps/commit/proofs/app-verification";
+    const ownerRoute = "/v1/apps/commit/proofs/app-verification";
     const viaOwnerRoute = await app_verification(ownerRoute, { receiving_app: "remind" });
-    results.check("POST /apps/commit/proofs/app-verification {receiving_app: remind} (commit's credentials) → 201, receiving_app \"remind\"", viaOwnerRoute.status === 201 && viaOwnerRoute.body.receiving_app === "remind", `${viaOwnerRoute.status} ${JSON.stringify({ ...viaOwnerRoute.body, proof_token: "…", proof_refresh_token: "…" }).slice(0, 240)}`);
+    results.check("POST /v1/apps/commit/proofs/app-verification {receiving_app: remind} (commit's credentials) → 201, receiving_app \"remind\"", viaOwnerRoute.status === 201 && viaOwnerRoute.body.receiving_app === "remind", `${viaOwnerRoute.status} ${JSON.stringify({ ...viaOwnerRoute.body, proof_token: "…", proof_refresh_token: "…" }).slice(0, 240)}`);
     const ownerSeveral = await app_verification(ownerRoute, { audiences: ["remind", "waveform"] });
-    results.check("…with audiences → 422 app_verification_single_app whose hint names POST /apps/commit/proofs/app-verification", ownerSeveral.status === 422 && ownerSeveral.body.error?.code === "app_verification_single_app" && ownerSeveral.body.error.hint?.includes(`POST ${ownerRoute}`) === true, `${ownerSeveral.status} ${JSON.stringify(ownerSeveral.body).slice(0, 400)}`);
+    results.check("…with audiences → 422 app_verification_single_app whose hint names POST /v1/apps/commit/proofs/app-verification", ownerSeveral.status === 422 && ownerSeveral.body.error?.code === "app_verification_single_app" && ownerSeveral.body.error.hint?.includes(`POST ${ownerRoute}`) === true, `${ownerSeveral.status} ${JSON.stringify(ownerSeveral.body).slice(0, 400)}`);
 
     // 4. Listings and refreshes keep the one app.
-    const list = await api<{ items?: Array<{ proof_id: string; kind: string; receiving_app: unknown }> }>(ctx, "/apps/commit/proofs?kind=app_verification&limit=50", { headers: { authorization: basicAuth("commit") } });
+    const list = await api<{ items?: Array<{ proof_id: string; kind: string; receiving_app: unknown }> }>(ctx, "/v1/apps/commit/proofs?kind=app_verification&limit=50", { headers: { authorization: basicAuth("commit") } });
     const items = list.body.items ?? [];
     const listedRemind = items.find(item => item.proof_id === forRemind.body.proof_id);
     const listedWaveform = items.find(item => item.proof_id === forWaveform.body.proof_id);
-    results.check("GET /apps/commit/proofs?kind=app_verification lists each proof with its one receiving_app as a string", list.status === 200 && listedRemind?.receiving_app === "remind" && listedWaveform?.receiving_app === "waveform" && items.every(item => typeof item.receiving_app === "string"), `${list.status} ${JSON.stringify(items.slice(0, 3)).slice(0, 300)}`);
-    const refreshed = await api<IssuedProof & { error?: ApiErrorBody }>(ctx, "/proofs/refresh", { method: "POST", headers: { authorization: basicAuth("commit") }, json: { proof_refresh_token: forRemind.body.proof_refresh_token } });
-    results.check("POST /proofs/refresh gives commit a new proof token for remind (still one app)", refreshed.status === 200 && refreshed.body.receiving_app === "remind" && /^sap_/.test(refreshed.body.proof_token ?? "") && refreshed.body.proof_token !== forRemind.body.proof_token, `${refreshed.status} ${JSON.stringify({ ...refreshed.body, proof_token: "…", proof_refresh_token: "…" }).slice(0, 240)}`);
+    results.check("GET /v1/apps/commit/proofs?kind=app_verification lists each proof with its one receiving_app as a string", list.status === 200 && listedRemind?.receiving_app === "remind" && listedWaveform?.receiving_app === "waveform" && items.every(item => typeof item.receiving_app === "string"), `${list.status} ${JSON.stringify(items.slice(0, 3)).slice(0, 300)}`);
+    const refreshed = await api<IssuedProof & { error?: ApiErrorBody }>(ctx, "/v1/proofs/refresh", { method: "POST", headers: { authorization: basicAuth("commit") }, json: { proof_refresh_token: forRemind.body.proof_refresh_token } });
+    results.check("POST /v1/proofs/refresh gives commit a new proof token for remind (still one app)", refreshed.status === 200 && refreshed.body.receiving_app === "remind" && /^sap_/.test(refreshed.body.proof_token ?? "") && refreshed.body.proof_token !== forRemind.body.proof_token, `${refreshed.status} ${JSON.stringify({ ...refreshed.body, proof_token: "…", proof_refresh_token: "…" }).slice(0, 240)}`);
     const refreshedByRemind = await verifyProof(ctx, "remind", refreshed.body.proof_token ?? "");
     const refreshedByWaveform = await verifyProof(ctx, "waveform", refreshed.body.proof_token ?? "");
     results.check("…remind verifies the refreshed token, waveform still cannot", refreshedByRemind.body.valid === true && exactlyInvalid(refreshedByWaveform.body), `${JSON.stringify(refreshedByRemind.body).slice(0, 160)} | ${JSON.stringify(refreshedByWaveform.body)}`);

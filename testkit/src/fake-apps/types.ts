@@ -94,7 +94,7 @@ export interface Flow {
 /**
  * Partial SigninConfig as Silicon Apps delivers it. The google/apple blocks may carry the
  * bring-your-own secrets (`client_secret`, `private_key`) exactly like
- * PATCH /apps/{app_id}/signin-config accepts them.
+ * PATCH /v1/apps/{app_id}/signin-config accepts them.
  */
 export interface SigninDefaults {
   methods?: Partial<Record<SigninMethod, boolean>>;

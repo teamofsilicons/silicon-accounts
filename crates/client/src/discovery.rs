@@ -110,7 +110,7 @@ mod tests {
         json!({
             "issuer": "https://accounts.company.example",
             "authorization_endpoint": "https://accounts.company.example/authorize",
-            "token_endpoint": "https://backend.accounts.company.example/oauth/token",
+            "token_endpoint": "https://backend.accounts.company.example/v1/oauth/token",
             "jwks_uri": "https://backend.accounts.company.example/.well-known/jwks.json"
         })
     }

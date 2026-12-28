@@ -22,8 +22,8 @@ interface Words {
 }
 
 const WORDS: Record<Channel, Words> = {
-  email: { region: "Emails", list: "Your emails", add: "Add an email", noun: "email", plural: "emails", route: "/me/emails", field: "email", app: "briefcase" },
-  phone: { region: "Phone numbers", list: "Your phone numbers", add: "Add a phone number", noun: "phone number", plural: "phone numbers", route: "/me/phones", field: "phone", app: "dm" },
+  email: { region: "Emails", list: "Your emails", add: "Add an email", noun: "email", plural: "emails", route: "/v1/me/emails", field: "email", app: "briefcase" },
+  phone: { region: "Phone numbers", list: "Your phone numbers", add: "Add a phone number", noun: "phone number", plural: "phone numbers", route: "/v1/me/phones", field: "phone", app: "dm" },
 };
 
 const sectionOf = (page: Page, channel: Channel): Locator => page.getByRole("region", { name: WORDS[channel].region, exact: true });
@@ -113,12 +113,12 @@ async function startAdd(env: Env, probe: Page, channel: Channel, value: string, 
 /** A headless code sign-in (the silicon-accounts CLI's): start + verify. Returns the start status and, when signed in, the account's uuid. */
 async function codeSignIn(ctx: Ctx, channel: Channel, value: string): Promise<{ start: number; uuid: string | null; code: string }> {
   const after = await lastSeq(ctx.env);
-  const start = await api<{ challenge_id?: string; error?: { code?: string } }>(ctx, "/cli/login/start", { method: "POST", json: channel === "email" ? { email: value } : { phone: value } });
+  const start = await api<{ challenge_id?: string; error?: { code?: string } }>(ctx, "/v1/cli/login/start", { method: "POST", json: channel === "email" ? { email: value } : { phone: value } });
   if (start.status !== 200 || !start.body.challenge_id) return { start: start.status, uuid: null, code: start.body.error?.code ?? "" };
   const code = await codeFor(ctx.env, value, after);
-  const verify = await api<{ access_token?: string }>(ctx, "/cli/login/verify", { method: "POST", json: { challenge_id: start.body.challenge_id, code, client_label: "account-site e2e" } });
+  const verify = await api<{ access_token?: string }>(ctx, "/v1/cli/login/verify", { method: "POST", json: { challenge_id: start.body.challenge_id, code, client_label: "account-site e2e" } });
   if (!verify.body.access_token) return { start: start.status, uuid: null, code: "" };
-  const me = await api<{ uuid?: string }>(ctx, "/me", { headers: { authorization: `Bearer ${verify.body.access_token}` } });
+  const me = await api<{ uuid?: string }>(ctx, "/v1/me", { headers: { authorization: `Bearer ${verify.body.access_token}` } });
   return { start: start.status, uuid: me.body.uuid ?? null, code: "" };
 }
 
@@ -363,7 +363,7 @@ function contactJourney(channel: Channel): Journey {
       results.check(`the removed ${w.noun} signs nobody in (404 account_not_found)`, gone.start === 404 && gone.code === "account_not_found", JSON.stringify(gone));
 
       // The history has every step.
-      const titles = (await call<{ items: Array<{ title: string }> }>(probe, "/me/history?kind=security&limit=100")).body.items.map(item => item.title);
+      const titles = (await call<{ items: Array<{ title: string }> }>(probe, "/v1/me/history?kind=security&limit=100")).body.items.map(item => item.title);
       const word = isEmail ? "Email" : "Phone number";
       const addedTitles = titles.filter(title => title.startsWith(`${word} `) && title.endsWith(" added"));
       results.check(`history: every ${w.noun} added`, addedTitles.length === (isEmail ? 9 : 10), `${addedTitles.length}: ${addedTitles.slice(0, 3).join(" | ")}`);

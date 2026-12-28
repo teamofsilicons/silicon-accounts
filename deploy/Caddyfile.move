@@ -21,13 +21,13 @@ backend.accounts.teamofsilicons.com {
 		}
 	}
 	# Apps mail bridge 82c621d.
-	handle /internal/apps/mail {
+	handle /v1/internal/apps/mail {
 		reverse_proxy 127.0.0.1:18598 {
 			header_up X-Forwarded-For {remote_host}
 		}
 	}
 	# The event stream is flushed as it is written: Server-Sent Events must not wait in a buffer.
-	handle /events/stream {
+	handle /v1/events/stream {
 		reverse_proxy 127.0.0.1:8589 {
 			header_up X-Forwarded-For {remote_host}
 			flush_interval -1
@@ -63,7 +63,7 @@ accounts.teamofsilicons.com {
 		}
 	}
 	# Apps mail bridge 82c621d, keep other requests on hosted sign-in.
-	handle /internal/apps/mail {
+	handle /v1/internal/apps/mail {
 		reverse_proxy 127.0.0.1:18598 {
 			header_up X-Forwarded-For {remote_host}
 		}
@@ -74,7 +74,7 @@ accounts.teamofsilicons.com {
 	}
 	# The event stream goes straight to the API and is flushed as it is written (Server-Sent
 	# Events must not wait in a buffer); the OpenAPI document lives on the API too.
-	@api_direct path /events/stream /openapi.json
+	@api_direct path /v1/events/stream /openapi.json
 	handle @api_direct {
 		reverse_proxy 127.0.0.1:8589 {
 			header_up X-Forwarded-For {remote_host}

@@ -212,7 +212,7 @@ export const journeys: Journey[] = [
           (select status from memberships where app_id = 'pixel-studio' and account_uuid = a.uuid) as pixel, a.status,
           (select verified_at is not null from account_emails where account_uuid = a.uuid and email = ${lit(email)}) as email_verified from accounts a where a.uuid = ${lit(uuid)}`);
       results.check("pixel-studio receives that account (same uuid); it is active with the email verified; pixel-studio's membership is active, legacy-crm's still imported", atPixel?.uuid === uuid && finished?.status === "active" && finished.email_verified === true && finished.pixel === "active" && finished.crm === "imported", `${JSON.stringify(atPixel).slice(0, 160)} ${JSON.stringify(finished)}`);
-      const crmView = await appCall<{ status?: string; email?: string | null; external_id?: string }>(ctx, crm, `/apps/legacy-crm/users/${uuid}`);
+      const crmView = await appCall<{ status?: string; email?: string | null; external_id?: string }>(ctx, crm, `/v1/apps/legacy-crm/users/${uuid}`);
       results.check("legacy-crm's user base still shows them as imported, with the email it supplied", crmView.body.status === "imported" && crmView.body.email === email && crmView.body.external_id === `xena-${t}`, JSON.stringify(crmView.body).slice(0, 300));
       await context.close();
     },

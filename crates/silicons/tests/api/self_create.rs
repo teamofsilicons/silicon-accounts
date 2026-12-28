@@ -1,4 +1,4 @@
-//! `POST /silicons`: a Silicon creates its own account and names its custodian.
+//! `POST /v1/silicons`: a Silicon creates its own account and names its custodian.
 
 use accounts_core::models::AccountStatus;
 use accounts_core::test_support::{CarbonSpec, Req, Resp, TestContext, test_settings};
@@ -211,7 +211,7 @@ async fn custodian_by_email_without_an_account_gets_an_invitation_and_finds_it_a
         })
         .await;
     let t = token(&ctx, &later).await;
-    let list = call(&ctx, Req::get("/me/custodian-requests").bearer(&t)).await;
+    let list = call(&ctx, Req::get("/v1/me/custodian-requests").bearer(&t)).await;
     assert_eq!(list.status, 200, "{}", list.json);
     assert_eq!(list.json["items"][0]["id"], request_id);
     assert_eq!(list.json["items"][0]["to"]["email"], email);
@@ -253,7 +253,7 @@ async fn custodian_by_the_email_of_an_existing_carbon_gets_a_request_email() {
     let mail = ctx.outbox(&email).await;
     assert_eq!(mail[0].0, "custodian_request");
     let t = token(&ctx, &carbon).await;
-    let list = call(&ctx, Req::get("/me/custodian-requests").bearer(&t)).await;
+    let list = call(&ctx, Req::get("/v1/me/custodian-requests").bearer(&t)).await;
     assert_eq!(list.json["items"].as_array().map(Vec::len), Some(1));
 }
 
@@ -404,7 +404,7 @@ async fn taken_and_reserved_ids_are_refused_before_any_work() {
     let old = silicon.handle.clone().expect("id");
     let renamed = call(
         &ctx,
-        Req::post(&format!("/me/silicons/{}/id", silicon.uuid))
+        Req::post(&format!("/v1/me/silicons/{}/id", silicon.uuid))
             .bearer(&t)
             .json(json!({"id": silicon_id("renamed")})),
     )
@@ -427,7 +427,7 @@ async fn self_create_is_idempotent_and_never_stores_the_chosen_stk_in_clear() {
     let body = json!({"id": silicon_id("idem"), "display_name": "Idem", "custodian": saket.handle,
                       "stk": "stk-00112233aabb"});
     let req = || {
-        Req::post("/silicons")
+        Req::post("/v1/silicons")
             .header("idempotency-key", "self-create-1")
             .json(body.clone())
     };
@@ -464,7 +464,7 @@ async fn self_create_is_idempotent_and_never_stores_the_chosen_stk_in_clear() {
     // Same key, different body.
     let other = call(
         &ctx,
-        Req::post("/silicons")
+        Req::post("/v1/silicons")
             .header("idempotency-key", "self-create-1")
             .json(json!({"id": silicon_id("idem2"), "display_name": "Idem", "custodian": saket.handle})),
     )
@@ -480,7 +480,7 @@ async fn generated_secrets_are_replayed_but_never_stored_in_clear() {
     let body =
         json!({"id": silicon_id("sealed"), "display_name": "Sealed", "custodian": saket.handle});
     let req = || {
-        Req::post("/silicons")
+        Req::post("/v1/silicons")
             .header("idempotency-key", "self-create-sealed")
             .json(body.clone())
     };
@@ -544,7 +544,7 @@ async fn timezone_defaults_to_the_network_then_utc() {
     let saket = ctx.carbon().await;
     let r = call(
         &ctx,
-        Req::post("/silicons")
+        Req::post("/v1/silicons")
             .header("cloudfront-viewer-time-zone", "Europe/Berlin")
             .json(json!({"id": silicon_id("tz"), "display_name": "Tz", "custodian": saket.handle})),
     )
@@ -566,7 +566,7 @@ async fn ten_self_creations_per_hour_per_ip_and_failures_do_not_count() {
     let ctx = TestContext::with_settings(settings).await;
     let saket = ctx.carbon().await;
     let from = |ip: &str, body: serde_json::Value| {
-        Req::post("/silicons")
+        Req::post("/v1/silicons")
             .header("x-forwarded-for", ip)
             .json(body)
     };
@@ -626,7 +626,7 @@ async fn ten_self_creations_per_hour_per_ip_and_failures_do_not_count() {
 async fn self_create_from(ctx: &TestContext, ip: &str, custodian: &str) -> Resp {
     call(
         ctx,
-        Req::post("/silicons")
+        Req::post("/v1/silicons")
             .header("x-forwarded-for", ip)
             .json(json!({"id": silicon_id("q"), "display_name": "Q", "custodian": custodian})),
     )
@@ -716,7 +716,7 @@ async fn failed_self_creation_attempts_are_limited_per_network() {
     let ctx = TestContext::with_settings(settings).await;
     let saket = ctx.carbon().await;
     let from = |ip: &str, body: serde_json::Value| {
-        Req::post("/silicons")
+        Req::post("/v1/silicons")
             .header("x-forwarded-for", ip)
             .json(body)
     };

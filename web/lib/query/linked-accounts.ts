@@ -8,14 +8,14 @@ import { useIdempotentMutation } from "./idempotency";
 export function useLinkedAccounts() {
   return useQuery({
     queryKey: ["me", "linked-accounts"],
-    queryFn: () => request<LinkedAccounts>("/me/linked-accounts"),
+    queryFn: () => request<LinkedAccounts>("/v1/me/linked-accounts"),
   });
 }
 
 export function useLinkedAccountAction<T, V>(action: string) {
   return useIdempotentMutation(
     (body: V, idempotencyKey) =>
-      request<T>(`/me/${action}`, { method: "POST", body, idempotencyKey }),
+      request<T>(`/v1/me/${action}`, { method: "POST", body, idempotencyKey }),
     { meta: { toast: false } },
   );
 }
@@ -23,7 +23,7 @@ export function useLinkedAccountAction<T, V>(action: string) {
 export function useBrowserAccounts(enabled = true) {
   return useQuery({
     queryKey: ["session", "accounts"],
-    queryFn: () => request<Pick<LinkedAccounts, "accounts">>("/session/accounts"),
+    queryFn: () => request<Pick<LinkedAccounts, "accounts">>("/v1/session/accounts"),
     enabled,
   });
 }
@@ -32,7 +32,7 @@ export const browserProfileChanged = "accounts.active-profile";
 
 export function useSwitchBrowserAccount() {
   return useIdempotentMutation(async (body: { account_uuid: string }) => {
-    await request<void>("/session/accounts/switch", { method: "POST", body });
+    await request<void>("/v1/session/accounts/switch", { method: "POST", body });
     try { localStorage.setItem(browserProfileChanged, body.account_uuid); } catch { /* Storage can be disabled. */ }
   }, { meta: { toast: false } });
 }
@@ -53,7 +53,7 @@ export function useAccountLinkRequests() {
     queryKey: ["me", "linked-account-requests"],
     queryFn: () =>
       request<{ items: AccountLinkRequest[] }>(
-        "/me/linked-accounts/requests",
+        "/v1/me/linked-accounts/requests",
       ),
     retry: false,
   });

@@ -2,7 +2,7 @@
  * How this site reaches the API (accountsBackendUrl in lib/endpoints.ts). The browser only ever calls this site, so its
  * cookies stay on this host and the API's Origin check sees this site's own address. proxy.ts asks `forward` first:
  *
- *   /api/*                                     → {backend}/*          every call a page makes (lib/api/http.ts)
+ *   /api/v1/*                                     → {backend}/*          every call a page makes (lib/api/v1/http.ts)
  *   /oauth/callback/google, …/apple            → {backend}, same path    Google and Apple send people back here
  *   /.well-known/* (but security.txt, our own)    → {backend}, same path    where discovery looks for it
  *   any other legacy /*, /openapi.json                → 404, naming the backend's address
@@ -45,7 +45,7 @@ export function nameVisitor(headers: Headers, visitor: Headers): Headers {
 /** Where an address of this site goes on the API: a path there, null for a 404, undefined when it is not the API's. */
 export function backendPath(pathname: string): string | null | undefined {
   if (pathname === "/api") return null;
-  if (pathname.startsWith("/api/")) return pathname.slice("/api".length);
+  if (pathname.startsWith("/api/v1/")) return pathname.slice("/api".length);
   if (CALLBACKS.has(pathname)) return pathname;
   if (pathname === "/oauth" || pathname.startsWith("/oauth/")) return null;
   if (pathname.startsWith("/.well-known/") && pathname !== "/.well-known/security.txt") return pathname;

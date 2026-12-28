@@ -1,12 +1,12 @@
 //! The app's sign-in setup:
 //!
-//! - `PATCH /apps/{app_id}/signin-config` (app or owner, Idempotency-Key): deep-merges a
+//! - `PATCH /v1/apps/{app_id}/signin-config` (app or owner, Idempotency-Key): deep-merges a
 //!   partial SigninConfig (objects merge, arrays and scalars replace, `null` resets a field),
 //!   validates the whole result with field paths (`details.fields`), stores Bring-your-own
 //!   provider secrets encrypted outside the document, bumps the version and records a history
 //!   entry whose diff never contains a secret. `expected_version` guards against lost updates
-//!   (409 `config_version_conflict`). Returns the `GET /apps/{app_id}` body.
-//! - `GET /apps/{app_id}/signin-config/history` (app or owner): the changes, newest first.
+//!   (409 `config_version_conflict`). Returns the `GET /v1/apps/{app_id}` body.
+//! - `GET /v1/apps/{app_id}/signin-config/history` (app or owner): the changes, newest first.
 
 use accounts_core::error::FieldErrors;
 use accounts_core::http::pagination::paginate;
@@ -32,11 +32,11 @@ pub const SIGNIN_CONFIG_BODY_LIMIT: usize = 512 * 1024;
 pub(crate) fn router() -> Router<AppState> {
     Router::new()
         .route(
-            "/apps/{app_id}/signin-config",
+            "/v1/apps/{app_id}/signin-config",
             // Branding may carry two inline data:image logos of up to 128 KB each.
             patch(patch_signin_config).layer(DefaultBodyLimit::max(SIGNIN_CONFIG_BODY_LIMIT)),
         )
-        .route("/apps/{app_id}/signin-config/history", get(history))
+        .route("/v1/apps/{app_id}/signin-config/history", get(history))
 }
 
 /// What a PATCH does to one Bring-your-own secret.
@@ -84,7 +84,7 @@ pub(crate) fn split_patch(
             Some(_) => {
                 errors.add(
                     "expected_version",
-                    "must be a non-negative integer: the config_version from GET /apps/{app_id}",
+                    "must be a non-negative integer: the config_version from GET /v1/apps/{app_id}",
                 );
                 None
             }
@@ -296,7 +296,7 @@ async fn patch_signin_config(
     let scope = idempotency::scope(
         &caller_scope(&auth),
         "PATCH",
-        &format!("/apps/{app_id}/signin-config"),
+        &format!("/v1/apps/{app_id}/signin-config"),
     );
     idempotency::run(&state, key.as_deref(), &scope, &body, false, || async {
         let parts = split_patch(&body, true).map_err(ApiError::validation)?;
@@ -329,7 +329,7 @@ async fn apply(
                 row.version
             ),
         )
-        .hint(format!("GET /apps/{app_id} for the current config and config_version, re-apply your change, and send it again."))
+        .hint(format!("GET /v1/apps/{app_id} for the current config and config_version, re-apply your change, and send it again."))
         .detail("expected_version", expected)
         .detail("current_version", row.version));
     }

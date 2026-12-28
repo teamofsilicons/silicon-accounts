@@ -108,7 +108,7 @@ describe('lib: sign-in helpers against mocks + stub Accounts', () => {
     assert.equal(tokenCall?.client_secret_jwt?.kid, kit.credentials.managed.apple.key_id);
   });
 
-  test('signUpCarbon signs a Carbon in to the account site; the session reads /me', async () => {
+  test('signUpCarbon signs a Carbon in to the account site; the session reads /v1/me', async () => {
     const { me, email, browser } = await signUpCarbon({ accounts, messaging });
     assert.equal(me.email, email);
     assert.ok(browser.jar.get(stub.url, 'sa_session'));

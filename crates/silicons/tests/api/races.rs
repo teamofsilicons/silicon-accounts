@@ -4,7 +4,7 @@
 //! up with a deleted custodian, no request stays addressed to a deleted account, and nothing
 //! minted from a session survives the rotation that ended it.
 //!
-//! Account deletion is the account crate's `DELETE /me`; it is reproduced here step by step
+//! Account deletion is the account crate's `DELETE /v1/me`; it is reproduced here step by step
 //! with its exact locks (see `common::begin_account_deletion`), because that locking protocol is
 //! what this crate's locks serialize with.
 //!
@@ -34,7 +34,7 @@ async fn hold_id_claim(
     tx
 }
 
-// ---- POST /me/silicons vs DELETE /me ----------------------------------------------------
+// ---- POST /v1/me/silicons vs DELETE /v1/me ----------------------------------------------------
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn creating_a_silicon_while_the_custodian_deletes_its_account_is_refused() {
@@ -47,7 +47,7 @@ async fn creating_a_silicon_while_the_custodian_deletes_its_account_is_refused()
     let deletion = begin_account_deletion(&ctx.state.db, &carbon.uuid).await;
     let create = spawn_call(
         &ctx,
-        Req::post("/me/silicons")
+        Req::post("/v1/me/silicons")
             .bearer(&t)
             .json(json!({"id": id, "display_name": "Late"})),
     );
@@ -86,7 +86,7 @@ async fn deleting_an_account_while_it_creates_a_silicon_sees_the_silicon() {
     let paused = hold_id_claim(&ctx, &id).await;
     let create = spawn_call(
         &ctx,
-        Req::post("/me/silicons")
+        Req::post("/v1/me/silicons")
             .bearer(&t)
             .json(json!({"id": id, "display_name": "First"})),
     );
@@ -112,7 +112,7 @@ async fn deleting_an_account_while_it_creates_a_silicon_sees_the_silicon() {
     );
 }
 
-// ---- accepting a request named by email vs DELETE /me --------------------------------------
+// ---- accepting a request named by email vs DELETE /v1/me --------------------------------------
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn accepting_while_the_acceptor_deletes_its_account_is_refused() {
@@ -136,7 +136,7 @@ async fn accepting_while_the_acceptor_deletes_its_account_is_refused() {
     let deletion = begin_account_deletion(&ctx.state.db, &carbon.uuid).await;
     let accept = spawn_call(
         &ctx,
-        Req::post(&format!("/me/custodian-requests/{request_id}/accept")).bearer(&t),
+        Req::post(&format!("/v1/me/custodian-requests/{request_id}/accept")).bearer(&t),
     );
     wait_for_lock_waiters(&ctx, 1).await;
     finish_account_deletion(deletion, &carbon.uuid)
@@ -177,7 +177,7 @@ async fn deleting_an_account_while_it_accepts_a_request_sees_the_silicon() {
     let paused = hold_row_lock(&ctx, &silicon_uuid, "update").await;
     let accept = spawn_call(
         &ctx,
-        Req::post(&format!("/me/custodian-requests/{request_id}/accept")).bearer(&t),
+        Req::post(&format!("/v1/me/custodian-requests/{request_id}/accept")).bearer(&t),
     );
     wait_for_lock_waiters(&ctx, 1).await;
     let deletion = spawn_account_deletion(&ctx, &carbon.uuid);
@@ -202,7 +202,7 @@ async fn deleting_an_account_while_it_accepts_a_request_sees_the_silicon() {
     );
 }
 
-// ---- naming a Carbon by c:id vs DELETE /me -------------------------------------------------
+// ---- naming a Carbon by c:id vs DELETE /v1/me -------------------------------------------------
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn naming_a_carbon_that_is_deleting_its_account_is_refused() {
@@ -214,7 +214,7 @@ async fn naming_a_carbon_that_is_deleting_its_account_is_refused() {
     let deletion = begin_account_deletion(&ctx.state.db, &carbon.uuid).await;
     let create = spawn_call(
         &ctx,
-        Req::post("/silicons")
+        Req::post("/v1/silicons")
             .json(json!({"id": id, "display_name": "Orphan", "custodian": cid})),
     );
     wait_for_lock_waiters(&ctx, 1).await;
@@ -250,7 +250,7 @@ async fn a_request_stored_before_the_named_carbon_deletes_its_account_is_cancell
     let paused = hold_id_claim(&ctx, &id).await;
     let create = spawn_call(
         &ctx,
-        Req::post("/silicons")
+        Req::post("/v1/silicons")
             .json(json!({"id": id, "display_name": "Waits", "custodian": cid})),
     );
     wait_for_lock_waiters(&ctx, 1).await;
@@ -267,7 +267,7 @@ async fn a_request_stored_before_the_named_carbon_deletes_its_account_is_cancell
     assert_eq!(request_row(&ctx, request_id).await.0, "cancelled");
 }
 
-// ---- transfers vs the receiver's DELETE /me ------------------------------------------------
+// ---- transfers vs the receiver's DELETE /v1/me ------------------------------------------------
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_transfer_to_a_carbon_that_is_deleting_its_account_is_refused() {
@@ -280,7 +280,7 @@ async fn a_transfer_to_a_carbon_that_is_deleting_its_account_is_refused() {
     let deletion = begin_account_deletion(&ctx.state.db, &receiver.uuid).await;
     let transfer = spawn_call(
         &ctx,
-        Req::post(&format!("/me/silicons/{}/transfer", silicon.uuid))
+        Req::post(&format!("/v1/me/silicons/{}/transfer", silicon.uuid))
             .bearer(&t)
             .json(json!({"to": receiver.handle})),
     );
@@ -315,7 +315,7 @@ async fn a_short_lived_token_is_not_minted_from_a_session_a_rotation_just_ended(
     let mut rotation = hold_row_lock(&ctx, &silicon.uuid, "update").await;
     let slt = spawn_call(
         &ctx,
-        Req::post("/me/short-lived-tokens")
+        Req::post("/v1/me/short-lived-tokens")
             .bearer(&st)
             .json(json!({"app_id": app.app_id})),
     );
@@ -362,7 +362,7 @@ async fn the_rotation_is_stamped_when_it_takes_effect_so_older_tokens_are_refuse
     // An SLT minted the normal way before the rotation.
     let before = call(
         &ctx,
-        Req::post("/me/short-lived-tokens")
+        Req::post("/v1/me/short-lived-tokens")
             .bearer(&st)
             .json(json!({"app_id": app.app_id})),
     )
@@ -375,7 +375,7 @@ async fn the_rotation_is_stamped_when_it_takes_effect_so_older_tokens_are_refuse
     let mut minting = hold_row_lock(&ctx, &silicon.uuid, "share").await;
     let rotate = spawn_call(
         &ctx,
-        Req::post(&format!("/me/silicons/{}/stk", silicon.uuid))
+        Req::post(&format!("/v1/me/silicons/{}/stk", silicon.uuid))
             .bearer(&ct)
             .json(json!({})),
     );
@@ -438,7 +438,7 @@ async fn the_rotation_is_stamped_when_it_takes_effect_so_older_tokens_are_refuse
     assert!(row.created_at < stored);
 }
 
-// ---- POST /silicons/login vs the end of its Silicon ----------------------------------------
+// ---- POST /v1/silicons/login vs the end of its Silicon ----------------------------------------
 //
 // A sign-in reads the account (id → uuid, status, STK hash), counts the attempt on the Silicon's
 // row, checks the STK (Argon2: about a second in production, up to 3 s under load) and only then
@@ -446,11 +446,11 @@ async fn the_rotation_is_stamped_when_it_takes_effect_so_older_tokens_are_refuse
 // the account; whatever ends the Silicon then commits before that locked re-read. The right STK
 // must still be told why it can't sign in (403), never that it is wrong (401).
 
-/// Spawns `POST /silicons/login`.
+/// Spawns `POST /v1/silicons/login`.
 fn spawn_login(ctx: &TestContext, id: &str, stk: &str) -> JoinHandle<Resp> {
     spawn_call(
         ctx,
-        Req::post("/silicons/login").json(json!({"id": id, "stk": stk})),
+        Req::post("/v1/silicons/login").json(json!({"id": id, "stk": stk})),
     )
 }
 
@@ -476,7 +476,7 @@ async fn sign_in_racing<T: Send + 'static>(
     )
 }
 
-/// (uuid, si:id, STK) of a `POST /silicons` answer.
+/// (uuid, si:id, STK) of a `POST /v1/silicons` answer.
 fn self_created_parts(created: &Value) -> (String, String, String) {
     let s = |v: &Value| v.as_str().expect("string").to_string();
     (
@@ -520,7 +520,7 @@ async fn a_sign_in_whose_request_expires_while_its_stk_is_checked_says_custodian
     let (signed, read) = sign_in_racing(&ctx, &uuid, &id, &stk, || {
         spawn_call(
             &ctx,
-            Req::get(&format!("/silicons/requests/{request_id}")).bearer(request_token),
+            Req::get(&format!("/v1/silicons/requests/{request_id}")).bearer(request_token),
         )
     })
     .await;
@@ -556,7 +556,7 @@ async fn a_sign_in_whose_custodian_declines_while_its_stk_is_checked_says_custod
     let (signed, declined) = sign_in_racing(&ctx, &uuid, &id, &stk, || {
         spawn_call(
             &ctx,
-            Req::post(&format!("/me/custodian-requests/{request_id}/decline")).bearer(&t),
+            Req::post(&format!("/v1/me/custodian-requests/{request_id}/decline")).bearer(&t),
         )
     })
     .await;
@@ -595,7 +595,7 @@ async fn a_sign_in_whose_silicon_is_deleted_meanwhile_says_account_deleted() {
     let (silicon, stk) = ctx.silicon(&carbon.uuid).await;
     let id = silicon.handle.clone().expect("id");
 
-    // The custodian's deletion (core's delete_account, as DELETE /me/silicons/{uuid} runs it)
+    // The custodian's deletion (core's delete_account, as DELETE /v1/me/silicons/{uuid} runs it)
     // holds the Silicon's row while the sign-in waits to count its attempt.
     let mut deletion = hold_row_lock(&ctx, &silicon.uuid, "update").await;
     let signing_in = spawn_login(&ctx, &id, &stk);
@@ -631,7 +631,7 @@ async fn a_sign_in_whose_stk_is_rotated_meanwhile_is_refused_as_a_wrong_stk() {
     let (silicon, stk) = ctx.silicon(&carbon.uuid).await;
     let id = silicon.handle.clone().expect("id");
 
-    // A rotation (core's set_stk, as POST /me/silicons/{uuid}/stk runs it) commits while the
+    // A rotation (core's set_stk, as POST /v1/me/silicons/{uuid}/stk runs it) commits while the
     // sign-in waits: the STK it checked is dead by the time it would be accepted.
     let mut rotation = hold_row_lock(&ctx, &silicon.uuid, "update").await;
     let signing_in = spawn_login(&ctx, &id, &stk);

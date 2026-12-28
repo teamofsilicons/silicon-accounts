@@ -72,7 +72,7 @@ export const journey: Journey = {
       const reset = await patchConfig(ctx, "ledgerly", { flow: null });
       results.check("flow: null goes back to the default (one page)", reset.status === 200 && (reset.body.signin_config.flow ?? null) === null, `${reset.status} ${JSON.stringify(reset.body.signin_config.flow)}`);
 
-      const history = await api<{ items?: Array<{ version: number; changes: Array<{ path: string }> }> }>(ctx, "/apps/ledgerly/signin-config/history?limit=20", { direct: true, headers: { authorization: basicAuth("ledgerly") } });
+      const history = await api<{ items?: Array<{ version: number; changes: Array<{ path: string }> }> }>(ctx, "/v1/apps/ledgerly/signin-config/history?limit=20", { direct: true, headers: { authorization: basicAuth("ledgerly") } });
       const paths = (history.body.items ?? []).flatMap(item => item.changes.map(change => change.path));
       results.check("the history keeps every accepted change, newest first (flow, details, copy.opening_title)", history.status === 200 && (history.body.items?.[0]?.version ?? 0) > versionBefore && paths.includes("flow") && paths.includes("required_fields") && paths.includes("copy.opening_title"), `${history.status} ${JSON.stringify(paths.slice(0, 20))}`);
     } finally {

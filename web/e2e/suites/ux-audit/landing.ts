@@ -1,6 +1,6 @@
 /**
  * ux-audit: the signed-out surfaces of the account site in light and dark at 1440 and 390 px: the landing page (and
- * its link to the developer site, GET /meta developer_url), every step of the site's own sign-in (email, code, a
+ * its link to the developer site, GET /v1/meta developer_url), every step of the site's own sign-in (email, code, a
  * wrong code, setting up), the not-found page, a hosted link that cannot start, and the old /developer addresses, which
  * now lead to the developer site (UNDERSTANDING.md v2: "Anything about building apps lives on developers.teamofsilicons.com").
  * Each page: theme, no sideways scroll, axe, squircles, console, broken images, vocabulary, screenshots.
@@ -23,8 +23,8 @@ export const journeys: Journey[] = [
       const expected = [/status of 404 .*\/no-such-page/, /status of 422 .*\/flows\/[^/ ]+\/verify/, /status of 400 .*\/flows\b/];
       results.watch(page, "landing", expected);
       collectConsole(page, expected);
-      const meta = await json<{ developer_url?: string }>(`${env.site}/api/meta`);
-      results.check("meta: GET /meta names this stack's developer site (developer_url)", meta.body.developer_url?.replace(/\/+$/, "") === env.developer, String(meta.body.developer_url));
+      const meta = await json<{ developer_url?: string }>(`${env.site}/api/v1/meta`);
+      results.check("meta: GET /v1/meta names this stack's developer site (developer_url)", meta.body.developer_url?.replace(/\/+$/, "") === env.developer, String(meta.body.developer_url));
 
       // The landing page (signed out).
       await page.goto(`${env.site}/`);

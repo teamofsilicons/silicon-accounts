@@ -14,7 +14,7 @@ use crate::serde_util::{
 };
 use crate::types::account::{AccountKind, AccountSummary};
 
-/// `GET /apps/{app_id}/public`: what the hosted pages and the SDK need.
+/// `GET /v1/apps/{app_id}/public`: what the hosted pages and the SDK need.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct AppPublic {
@@ -173,7 +173,7 @@ pub struct CopyText {
     pub extra: BTreeMap<String, Value>,
 }
 
-/// An app the signed-in Carbon owns (`GET /me/owned-apps`).
+/// An app the signed-in Carbon owns (`GET /v1/me/owned-apps`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct OwnedApp {
@@ -206,7 +206,7 @@ pub struct OwnedApp {
     pub created_at: Option<OffsetDateTime>,
 }
 
-/// `GET /apps/{app_id}`: the app and its sign-in setup (secrets masked).
+/// `GET /v1/apps/{app_id}`: the app and its sign-in setup (secrets masked).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct AppDetails {
@@ -591,7 +591,7 @@ pub struct AppUser {
         skip_serializing_if = "Option::is_none"
     )]
     pub created_at: Option<OffsetDateTime>,
-    /// Last 20 sign-ins (only on `GET /apps/{app_id}/users/{uuid}`).
+    /// Last 20 sign-ins (only on `GET /v1/apps/{app_id}/users/{uuid}`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub history: Option<Vec<SigninEvent>>,
 }
@@ -1263,7 +1263,7 @@ pub const DEFAULT_UPDATES: &[&str] = &[
 pub enum SubscriptionDelivery {
     /// Signed POSTs to the app's webhook URL.
     Webhook,
-    /// Kept for `GET /events/stream` (Server-Sent Events).
+    /// Kept for `GET /v1/events/stream` (Server-Sent Events).
     Stream,
     /// A delivery this client doesn't know yet.
     #[serde(other)]
@@ -1284,7 +1284,7 @@ pub enum SubscriptionStatus {
     Unknown,
 }
 
-/// An app's event subscription (`/apps/{app_id}/subscriptions`).
+/// An app's event subscription (`/v1/apps/{app_id}/subscriptions`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct Subscription {
@@ -1355,7 +1355,7 @@ impl Updates {
     }
 }
 
-/// `POST /apps/{app_id}/subscriptions`.
+/// `POST /v1/apps/{app_id}/subscriptions`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewSubscription {
     /// Where updates go.
@@ -1414,7 +1414,7 @@ impl NewSubscription {
     }
 }
 
-/// `PATCH /apps/{app_id}/subscriptions/{subscription_id}`: what to change (at least one).
+/// `PATCH /v1/apps/{app_id}/subscriptions/{subscription_id}`: what to change (at least one).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SubscriptionChanges {
     /// New updates ([`Updates::Defaults`] leaves them unchanged).

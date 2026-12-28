@@ -9,7 +9,7 @@
  *
  * ADDRESSES are production's. The functions below give the ones this running site uses: a setting when there is one,
  * read when a request comes in (never while building), else production's. Settings exist only on the server, so call
- * the functions there; client code gets the other sites' addresses from GET /meta and falls back to ADDRESSES.
+ * the functions there; client code gets the other sites' addresses from GET /v1/meta and falls back to ADDRESSES.
  */
 
 /** This site in production. On its own for the SDK, which carries nothing it does not use. */
@@ -60,7 +60,7 @@ export function accountsBackendUrl(): string {
 /** This site's own address (SILICON_ACCOUNTS_URL), or null when the request's own address should be used. */
 export const accountsUrl = (): string | null => cleanUrl(process.env.SILICON_ACCOUNTS_URL);
 
-/** The other sites, when GET /meta cannot name them. */
+/** The other sites, when GET /v1/meta cannot name them. */
 export const developersUrl = (): string => cleanUrl(process.env.SILICON_DEVELOPERS_URL) ?? ADDRESSES.developers;
 export const organizationsUrl = (): string => cleanUrl(process.env.SILICON_ORGANIZATIONS_URL) ?? ADDRESSES.organizations;
 

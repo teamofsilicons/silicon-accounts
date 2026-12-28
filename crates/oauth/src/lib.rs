@@ -5,18 +5,18 @@
 //!
 //! | route | what |
 //! |---|---|
-//! | `POST /oauth/token` | every grant: `authorization_code`, `refresh_token`, `urn:silicon:params:oauth:grant-type:slt` (alias `slt`), `urn:ietf:params:oauth:grant-type:device_code`, `urn:ietf:params:oauth:grant-type:jwt-bearer`, `urn:ietf:params:oauth:grant-type:token-exchange` (a Silicon's trusted outside OIDC token; the sign-in ends when that token expires) |
-//! | `POST /oauth/revoke` | RFC 7009: ends the sign-in (token family) behind a refresh or access token; always 200 once the client is authenticated |
-//! | `POST /oauth/introspect` | RFC 7662: is this token of the calling app live right now? |
-//! | `GET`/`POST /userinfo` | the account as the token's app may see it, plus the OIDC claim names |
+//! | `POST /v1/oauth/token` | every grant: `authorization_code`, `refresh_token`, `urn:silicon:params:oauth:grant-type:slt` (alias `slt`), `urn:ietf:params:oauth:grant-type:device_code`, `urn:ietf:params:oauth:grant-type:jwt-bearer`, `urn:ietf:params:oauth:grant-type:token-exchange` (a Silicon's trusted outside OIDC token; the sign-in ends when that token expires) |
+//! | `POST /v1/oauth/revoke` | RFC 7009: ends the sign-in (token family) behind a refresh or access token; always 200 once the client is authenticated |
+//! | `POST /v1/oauth/introspect` | RFC 7662: is this token of the calling app live right now? |
+//! | `GET`/`POST /v1/userinfo` | the account as the token's app may see it, plus the OIDC claim names |
 //! | `GET /.well-known/openid-configuration` | OIDC discovery |
 //! | `GET /.well-known/oauth-authorization-server` | the same document as OAuth 2.0 authorization server metadata (RFC 8414) |
 //! | `GET /.well-known/spiffe-bundle.json` | the SPIFFE bundle: the identity-token key as a JWT-SVID signing key |
 //! | `GET /.well-known/jwks.json` | the Ed25519 key that signs access tokens and `id_tokens`, and the RS256 key of identity tokens |
-//! | `POST /device/authorize` | RFC 8628: starts a device sign-in for the silicon-accounts CLI |
+//! | `POST /v1/device/authorize` | RFC 8628: starts a device sign-in for the silicon-accounts CLI |
 //!
 //! Rules that hold across the crate:
-//! - `/oauth/*` answer errors as RFC 6749 bodies (`{"error","error_description"}`) because
+//! - `/v1/oauth/*` answer errors as RFC 6749 bodies (`{"error","error_description"}`) because
 //!   generic OAuth/OIDC libraries expect them; every description says exactly what was wrong.
 //!   Token, revocation and introspection responses are never cacheable (`Cache-Control: no-store`).
 //! - Clients authenticate with HTTP Basic or `client_id` + `client_secret` in the body. Two
@@ -86,11 +86,11 @@ pub const SIGNOUT_REASON_CODE_REUSE: &str =
 pub fn router() -> Router<AppState> {
     Router::new()
         .merge(cells::router())
-        .route("/oauth/token", post(token::token))
-        .route("/oauth/revoke", post(revoke::revoke))
-        .route("/oauth/introspect", post(introspect::introspect))
+        .route("/v1/oauth/token", post(token::token))
+        .route("/v1/oauth/revoke", post(revoke::revoke))
+        .route("/v1/oauth/introspect", post(introspect::introspect))
         .route(
-            "/userinfo",
+            "/v1/userinfo",
             get(userinfo::userinfo_get).post(userinfo::userinfo_post),
         )
         .route(
@@ -106,7 +106,7 @@ pub fn router() -> Router<AppState> {
             "/.well-known/spiffe-bundle.json",
             get(discovery::spiffe_bundle),
         )
-        .route("/device/authorize", post(device::authorize))
+        .route("/v1/device/authorize", post(device::authorize))
 }
 
 /// Background tasks of this crate: a sweep that deletes authorization codes, short-lived tokens,

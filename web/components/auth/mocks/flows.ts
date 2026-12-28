@@ -65,7 +65,7 @@ export const FIRST_PARTY: AppPublic = {
  * Where completed samples "redirect". It sits under  so the mock answers it (204 keeps the page where it is),
  * instead of the browser leaving for an app that does not exist.
  */
-export const SAMPLE_CALLBACK = "/__sample-callback";
+export const SAMPLE_CALLBACK = "/v1/__sample-callback";
 
 const minutes = (count: number) => new Date(Date.now() + count * 60_000).toISOString().replace(/\.\d{3}Z$/, ".000Z");
 const seconds = (count: number) => new Date(Date.now() + count * 1000).toISOString();

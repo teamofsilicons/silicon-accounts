@@ -150,7 +150,7 @@ export const journeys: Journey[] = [
         const answers: string[] = [];
         let sent = 0;
         for (let i = 0; i < 14 && sent < 10; i++) {
-          const answer = await pageFetch<{ error?: { code?: string } }>(helper, `/flows/${flowId}/email`, { method: "POST", body: { email: busy } });
+          const answer = await pageFetch<{ error?: { code?: string } }>(helper, `/v1/flows/${flowId}/email`, { method: "POST", body: { email: busy } });
           answers.push(`${answer.status}${answer.body?.error?.code ? ` ${answer.body.error.code}` : ""}`);
           if (answer.status < 300) sent++;
           // A sign-in that will not send again (it moved on) is swapped for a new one; the address's count stays.

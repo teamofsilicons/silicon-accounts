@@ -36,26 +36,26 @@ const activity: Journey = {
     // Someone else types ten wrong codes for the Carbon's email (the silicon-accounts CLI's code sign-in, from another
     // address): the lock that follows is a failed sign-in in the Carbon's activity.
     const sentAfter = await lastSeq(env);
-    const attempt = await api<{ challenge_id?: string }>(ctx, "/cli/login/start", { method: "POST", json: { email: carbon.email } });
+    const attempt = await api<{ challenge_id?: string }>(ctx, "/v1/cli/login/start", { method: "POST", json: { email: carbon.email } });
     const real = await codeFor(env, carbon.email, sentAfter);
     const wrong = real === "000000" ? "111111" : "000000";
     const refusals: number[] = [];
-    for (let i = 0; i < 10; i++) refusals.push((await api(ctx, "/cli/login/verify", { method: "POST", json: { challenge_id: attempt.body.challenge_id, code: wrong } })).status);
+    for (let i = 0; i < 10; i++) refusals.push((await api(ctx, "/v1/cli/login/verify", { method: "POST", json: { challenge_id: attempt.body.challenge_id, code: wrong } })).status);
     const newId = `${carbon.id}-v2`;
-    const changed = await call(probe, "/me/id", { method: "POST", json: { id: newId } });
+    const changed = await call(probe, "/v1/me/id", { method: "POST", json: { id: newId } });
     const issued = (await postJson<{ body?: { proof_id?: string } }>(`${env.apps}/briefcase/actions/issue-user_verification`, { uuid, receiving_app: "commit", scopes: ["files.read"] })).body.body?.proof_id ?? "";
-    const revoked = await call(probe, `/me/proofs/${issued}`, { method: "DELETE" });
-    const removed = await call(probe, "/me/apps/commit", { method: "DELETE" });
+    const revoked = await call(probe, `/v1/me/proofs/${issued}`, { method: "DELETE" });
+    const removed = await call(probe, "/v1/me/apps/commit", { method: "DELETE" });
     // 55 changes Briefcase can't see (date of birth), so the history passes one page without a webhook storm.
     let patched = 0;
-    for (let i = 0; i < 55; i++) patched += (await call(probe, "/me", { method: "PATCH", json: { dob: i % 2 ? "1990-01-02" : "1990-01-01" } })).status === 200 ? 1 : 0;
-    const zoned = await call(probe, "/me", { method: "PATCH", json: { timezone: "Pacific/Auckland" } });
+    for (let i = 0; i < 55; i++) patched += (await call(probe, "/v1/me", { method: "PATCH", json: { dob: i % 2 ? "1990-01-02" : "1990-01-01" } })).status === 200 ? 1 : 0;
+    const zoned = await call(probe, "/v1/me", { method: "PATCH", json: { timezone: "Pacific/Auckland" } });
     results.check("setup: id change, a proof issued and revoked, Commit removed, 55 date-of-birth changes, timezone Auckland", changed.status === 200 && !!issued && revoked.status === 204 && removed.status === 204 && patched === 55 && zoned.status === 200, `${changed.status} ${revoked.status} ${removed.status} ${patched} ${zoned.status}`);
 
     const all: Item[] = [];
     let cursor: string | null = null;
     do {
-      const pageOf: { items: Item[]; next_cursor: string | null } = (await call<{ items: Item[]; next_cursor: string | null }>(probe, `/me/history?limit=50${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`)).body;
+      const pageOf: { items: Item[]; next_cursor: string | null } = (await call<{ items: Item[]; next_cursor: string | null }>(probe, `/v1/me/history?limit=50${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`)).body;
       all.push(...pageOf.items);
       cursor = pageOf.next_cursor;
     } while (cursor && all.length < 1000);

@@ -3,7 +3,7 @@
 /**
  * "/" for a browser with a session cookie: Home (the column the page draws, redesign/decisions.md 2026-10-30). A page
  * load of "/" whose cookie the API refuses gets the public landing page from the server instead (proxy.ts asks
- * GET /session first), so signed out here only happens when the session ends while this tab is open: a short card
+ * GET /v1/session first), so signed out here only happens when the session ends while this tab is open: a short card
  * leads to sign in again, or to the landing page. Every section returns nothing without an account, so without this
  * card the page would be blank.
  */
