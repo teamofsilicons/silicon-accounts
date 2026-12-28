@@ -126,7 +126,7 @@ rewrites or relays a request to it; it may redirect a browser there, and fetch p
 | `/oauth/callback/google`, `/oauth/callback/apple` | 307 to the API's `/v1/oauth/callback/{provider}`, query, method and body intact (Apple posts). These are the addresses registered with Google and Apple |
 | `/.well-known/openid-configuration`, `/.well-known/oauth-authorization-server` | this site: the token issuer is the page address, and clients look for discovery there. `lib/server/openid-configuration.json` with the two addresses filled in; `crates/oauth/tests/api/discovery.rs` keeps it identical to the API's |
 | the other `/.well-known/*` (but `security.txt`) | 307 to the same path on the API |
-| `/v1/*`, `/api/v1/*`, `/openapi.json` | 404, naming the backend's address |
+| `/v1/*`, `/openapi.json` | 404, naming the backend's address |
 | `/`, signed out | the public landing page, server-rendered with no client providers (see "The public landing page") |
 | `/llms.txt`, `/llms-full.txt`, `/robots.txt`, `/sitemap.xml`, `/.well-known/security.txt`, `/manifest.webmanifest` | the site's own agent files (see "Agent entry points") |
 | `/sdk/v1.js` | `public/sdk/v1.js`, built from `sdk/v1.ts` by `pnpm build:sdk` (runs before `dev` and `build`); `Access-Control-Allow-Origin: *`, `Cache-Control: public, max-age=300` |
@@ -141,8 +141,7 @@ or a request header that pages start to use must also be in the API's lists (`is
 
 The session cookie is the API host's own (`__Host-`), so `proxy.ts` and the layouts read `sa_signed_in` instead
 (`seemsSignedIn`, `lib/server/session.ts`): a hint without a secret, set and cleared by the API with the session. When it
-is stale the API answers 401, clears it, and the page goes to `/sign-in` once. Cookies the API set on this host before
-the two were separated are cleared by `proxy.ts`.
+is stale the API answers 401, clears it, and the page goes to `/sign-in` once.
 
 The SDK runs on apps' own pages, so it calls the backend address itself, without cookies. It loads from this site and
 reads `/.well-known/openid-configuration` here once per page: the API is at the origin of its `token_endpoint`. An app

@@ -52,7 +52,7 @@ test("nothing is passed on: provider callbacks and the API's discovery files are
 
 test("the API is not on the page address: 404, naming the backend", async () => {
   setting("SILICON_ACCOUNTS_BACKEND_URL", BACKEND);
-  for (const path of ["/v1", "/v1/me", "/v1/session", "/v1/oauth/token", "/v1/oauth/callback/google", "/api/v1", "/api/v1/me", "/api/v1/session", "/api/v1/oauth/callback/google", "/openapi.json"]) {
+  for (const path of ["/v1", "/v1/me", "/v1/session", "/v1/oauth/token", "/v1/oauth/callback/google", "/openapi.json"]) {
     assert.equal(matches(path), true, path);
     const response = await ask(path, { headers: { cookie: "__Host-sa_session=abc" } });
     assert.equal(response.status, 404, path);
@@ -87,22 +87,11 @@ test("pages may call the backend, named by the server with each request, and nob
   assert.equal(sessionReturnUrl({ flow: "abc" }), `${BACKEND}/v1/session/return?flow=abc`);
 });
 
-test("cookies the backend once set on the page's address are cleared, and only those", async () => {
+test("only the hint decides which page \"/\" draws first", async () => {
   setting("SILICON_ACCOUNTS_BACKEND_URL", BACKEND);
-  const cookie = "__Host-sa_session=old; __Host-sa_profile_0f3a-1=old; __Host-sa_flow=old; __Host-sa_signup=old; sa_signed_in=1; sa_telemetry=off; other=1; __Host-other=1";
-  const response = await ask("/privacy", { headers: { cookie } });
-  const cleared = response.headers.getSetCookie();
-  assert.deepEqual(cleared.map(line => line.split("=")[0]).sort(), ["__Host-sa_flow", "__Host-sa_profile_0f3a-1", "__Host-sa_session", "__Host-sa_signup"]);
-  // A browser takes a __Host- cookie, also one that deletes, only with Secure, Path=/ and no Domain.
-  for (const line of cleared) assert.match(line, /^[^=]+=; Path=\/; .*Max-Age=0.*Secure/i, line);
-  for (const line of cleared) assert.doesNotMatch(line, /domain/i);
-  assert.deepEqual((await ask("/privacy", { headers: { cookie: "sa_signed_in=1" } })).headers.getSetCookie(), []);
-  // The old cookie says nothing any more: without the hint "/" is the landing page.
-  assert.equal((await ask("/", { headers: { cookie: "__Host-sa_session=old" } })).headers.get("x-middleware-request-x-sa-surface"), "public");
-
-  // Page and backend on one host, two ports: they share cookies, and these are live.
-  setting("SILICON_ACCOUNTS_BACKEND_URL", `${SITE}:8443`);
-  assert.deepEqual((await ask("/privacy", { headers: { cookie } })).headers.getSetCookie(), []);
+  const surface = async (cookie: string) => (await ask("/", { headers: { cookie } })).headers.get("x-middleware-request-x-sa-surface");
+  assert.equal(await surface("__Host-sa_session=abc"), "public");
+  assert.notEqual(await surface("sa_signed_in=1"), "public");
 });
 
 test("the site answers the discovery document at the issuer itself, for any origin", async () => {

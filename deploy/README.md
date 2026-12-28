@@ -105,8 +105,7 @@ passes nothing on. It redirects (307) two kinds of address to this host (`web/li
 It answers `/.well-known/openid-configuration` itself, because OpenID Connect looks for it at the issuer. Any `/v1/*`
 there is a 404 that names this host.
 
-**Order of release.** The API first, then the site: the new site needs the API's CORS answers and `GET
-/v1/session/return`. The API still serves the site from before, which passed every call on. [Caddyfile](Caddyfile) is this host's whole routing, exactly as it runs;
+**Order of release.** The API first, then the site: a page can only call what the API already answers. [Caddyfile](Caddyfile) is this host's whole routing, exactly as it runs;
 `python3 -m unittest discover -s deploy` checks it with stand-ins.
 
 **Visitors' addresses.** Pages of the account site call this host themselves, so it sees the visitor's address. The

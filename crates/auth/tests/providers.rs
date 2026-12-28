@@ -60,7 +60,7 @@ async fn apple_post(ctx: &TestContext, mock: &MockOidc, fields: &[(&str, &str)])
     .await
 }
 
-/// The same-site path a parked form_post continues at (the 303's Location).
+/// The path on this service a parked form_post continues at (the 303's Location).
 fn continue_path(ctx: &TestContext, r: &Resp) -> String {
     assert_eq!(r.status, 303, "{}", String::from_utf8_lossy(&r.body));
     assert!(
@@ -70,9 +70,12 @@ fn continue_path(ctx: &TestContext, r: &Resp) -> String {
     assert_eq!(r.headers["cache-control"], "no-store");
     let location = r.headers["location"].to_str().expect("location");
     let path = location
-        .strip_prefix(&ctx.state.settings.public_url)
-        .unwrap_or_else(|| panic!("{location} is not on the site"));
-    assert!(path.starts_with("/oauth/callback/apple?ticket="), "{path}");
+        .strip_prefix(&ctx.state.settings.backend_url)
+        .unwrap_or_else(|| panic!("{location} is not on this service"));
+    assert!(
+        path.starts_with("/v1/oauth/callback/apple?ticket="),
+        "{path}"
+    );
     path.to_string()
 }
 

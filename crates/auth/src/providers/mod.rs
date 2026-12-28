@@ -3,10 +3,10 @@
 //! - [`start`]: `POST /v1/flows/{id}/oauth/{provider}` builds the provider's authorize URL
 //!   (state bound to the flow, nonce, PKCE S256 for Google, `response_mode=form_post` for
 //!   Apple) with the app's own client (`mode: byo`) or ours (`mode: managed`).
-//! - [`callback`]: the site-facing `GET|POST /oauth/callback/{provider}` (forwarded to the
-//!   backend's `/v1/oauth/callback/{provider}`) accepts an answer only from the
+//! - [`callback`]: `GET|POST /v1/oauth/callback/{provider}` (the site's `/oauth/callback/{provider}`,
+//!   registered with the providers, redirects here) accepts an answer only from the
 //!   browser that started the sign-in (its `sa_flow` cookie; Apple's cookieless form_post
-//!   continues through a same-site 303), exchanges the code, verifies the id_token
+//!   continues through a 303), exchanges the code, verifies the id_token
 //!   ([`id_token`]) and resolves the identity (known identity → its account; verified email of
 //!   an account → link; else sign-up).
 //! - [`apple`]: Apple's client secret, an ES256 JWT signed with the `.p8` key.

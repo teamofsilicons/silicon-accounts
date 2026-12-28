@@ -6,13 +6,13 @@
  *                                         Apple send browsers to this address; it is registered with them.
  *   /.well-known/*                      → 307 to {backend}, same path; but security.txt and the two names of the
  *                                         discovery document are this site's own files (app/.well-known).
- *   /v1/*, /api/v1/*, /openapi.json     → 404, naming the backend's address
+ *   /v1/*, /openapi.json                 → 404, naming the backend's address
  */
 import { accountsBackendUrl } from "@/lib/endpoints";
 import { CORS_HEADERS, errorResponse } from "./public-response";
 
 const CALLBACKS = new Set(["/oauth/callback/google", "/oauth/callback/apple"]);
-const isApi = (pathname: string) => pathname === "/openapi.json" || /^(\/api)?\/v1(\/|$)/.test(pathname);
+const isApi = (pathname: string) => pathname === "/openapi.json" || /^\/v1(\/|$)/.test(pathname);
 
 /** The answer to a request for one of the API's addresses, or null when the address is the site's own. */
 export function backendAnswer({ pathname, search }: { pathname: string; search: string }): Response | null {

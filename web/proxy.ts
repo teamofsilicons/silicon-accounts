@@ -35,7 +35,7 @@ import { developerDocsPath } from "@/lib/docs-redirects";
 import { accountsBackendUrl, accountsUrl, interfacesBackendUrl } from "@/lib/endpoints";
 import { backendAnswer } from "@/lib/server/backend";
 import { developerUrl, organizationsFormOrigin } from "@/lib/server/meta";
-import { isOldBackendCookie, seemsSignedIn } from "@/lib/server/session";
+import { seemsSignedIn } from "@/lib/server/session";
 
 const isDev = process.env.NODE_ENV === "development";
 
@@ -134,17 +134,6 @@ function localImageSources(): string {
   return [...new Set(origins)].map(origin => ` ${origin}`).join("");
 }
 
-/**
- * Clears what the backend once set on this site's own address (isOldBackendCookie). Not when the backend is on this very
- * host (another port), where those cookies are its live ones.
- */
-function clearOldBackendCookies(request: NextRequest, response: NextResponse): void {
-  if (new URL(accountsBackendUrl()).hostname === new URL(publicBase(request)).hostname) return;
-  for (const { name } of request.cookies.getAll()) {
-    if (isOldBackendCookie(name)) response.cookies.set({ name, value: "", path: "/", maxAge: 0, httpOnly: true, sameSite: "lax", secure: true });
-  }
-}
-
 function contentSecurityPolicy(nonce: string, frameAncestorsValue: string, orgFormOrigin = ""): string {
   return [
     "default-src 'self'",
@@ -191,7 +180,6 @@ export async function proxy(request: NextRequest) {
   const response = surface === "public"
     ? NextResponse.rewrite(new URL(`/landing${request.nextUrl.search}`, request.url), { request: { headers: requestHeaders } })
     : NextResponse.next({ request: { headers: requestHeaders } });
-  clearOldBackendCookies(request, response);
   response.headers.set("Content-Security-Policy", csp);
   if (!ancestors.length) response.headers.set("X-Frame-Options", "DENY");
   response.headers.set("X-Content-Type-Options", "nosniff");
@@ -204,13 +192,13 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     // The API's paths, whatever headers the request has (lib/server/backend.ts). The files left out are this site's own.
-    "/api/v1/:path*", "/v1/:path*", "/oauth/callback/:path*", "/openapi.json", "/.well-known/((?!security\\.txt$|openid-configuration$|oauth-authorization-server$).*)",
+    "/v1/:path*", "/oauth/callback/:path*", "/openapi.json", "/.well-known/((?!security\\.txt$|openid-configuration$|oauth-authorization-server$).*)",
     // Documentation must redirect even for prefetch/RSC requests and generated static Markdown files.
     "/docs/:path*", "/docs.md",
     {
       // Every page: not the API's paths (above), Next's static assets, the SDK, public files or the agent files (route
       // handlers with their own headers).
-      source: "/((?!api/v1/|v1/|v1$|\\.well-known/|openapi\\.json|_next/static|_next/image|sdk/|fonts/|favicon\\.ico|icon\\.svg|icon-\\d+\\.png|icon-maskable-\\d+\\.png|apple-touch-icon\\.png|og\\.png|robots\\.txt|sitemap\\.xml|llms\\.txt|llms-full\\.txt|manifest\\.webmanifest).*)",
+      source: "/((?!v1/|v1$|\\.well-known/|openapi\\.json|_next/static|_next/image|sdk/|fonts/|favicon\\.ico|icon\\.svg|icon-\\d+\\.png|icon-maskable-\\d+\\.png|apple-touch-icon\\.png|og\\.png|robots\\.txt|sitemap\\.xml|llms\\.txt|llms-full\\.txt|manifest\\.webmanifest).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },

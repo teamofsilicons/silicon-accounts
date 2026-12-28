@@ -120,12 +120,12 @@ test("the API is at its own address: the site redirects or refuses, and passes n
       const ask = (path: string, init: RequestInit = {}) => fetch(`${origin}${path}`, { redirect: "manual", signal: AbortSignal.timeout(20_000), ...init });
       const cookie = "__Host-sa_session=abc; sa_signed_in=1";
 
-      for (const path of ["/api/v1/session", "/api/v1/me", "/v1/me", "/openapi.json"]) {
+      for (const path of ["/v1/session", "/v1/me", "/openapi.json"]) {
         const response = await ask(path, { headers: { cookie } });
         assert.equal(response.status, 404, `${path}: ${diagnostics()}`);
         assert.ok((await response.text()).includes(backend.url), path);
       }
-      assert.equal((await ask("/api/v1/me/photo", { method: "POST", headers: { "content-type": "image/png" }, body: Buffer.alloc(1024, "a") })).status, 404);
+      assert.equal((await ask("/v1/me/photo", { method: "POST", headers: { "content-type": "image/png" }, body: Buffer.alloc(1024, "a") })).status, 404);
 
       const apple = await ask("/oauth/callback/apple", {
         method: "POST",

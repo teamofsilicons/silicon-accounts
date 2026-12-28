@@ -6,10 +6,10 @@
 //! 2. **Only the browser that started the sign-in may deliver the answer**: the request must
 //!    carry the flow's binding cookie (`sa_flow`). A Google redirect is a top-level GET, so it
 //!    carries the SameSite=Lax cookie. Apple's form_post is a cross-site POST, which doesn't:
-//!    its answer is parked on the leg and the browser is sent (303) to
-//!    `GET /oauth/callback/{provider}?ticket=…` on the account site, and by it back here: a
-//!    GET that carries the cookie and is checked the same way. An answer delivered by any other browser is discarded (the leg
-//!    is used up and the flow says why): otherwise a genuine Google or Apple link forwarded to
+//!    its answer is parked on the leg and the browser is sent (303) back here with
+//!    `GET /v1/oauth/callback/{provider}?ticket=…`, which carries the cookie and is checked the
+//!    same way. An answer delivered by any other browser is discarded (the leg is used up and
+//!    the flow says why): otherwise a genuine Google or Apple link forwarded to
 //!    a victim would sign the sender's browser in as the victim.
 //!    An explicitly allowed localhost Accounts frontend uses the same parked-answer
 //!    mechanism for Google too: only a ticket returns to localhost, where the binding
@@ -250,7 +250,11 @@ async fn receive(
         model::save(&mut tx, &flow).await?;
         tx.commit().await?;
         let continuation = local_origin.map_or_else(
-            || callback_url(&state.settings, provider),
+            || {
+                state
+                    .settings
+                    .backend(&format!("/v1{}", callback_path(provider)))
+            },
             |origin| format!("{origin}{}", callback_path(provider)),
         );
         let location = with_query(&continuation, &[("ticket", Some(&ticket))]);

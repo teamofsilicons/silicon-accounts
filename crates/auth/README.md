@@ -282,8 +282,8 @@ otherwise let through) ·
 - **Only the browser that started the sign-in can deliver the answer.** The callback request must
   carry the flow's binding cookie (`sa_flow`, SameSite=Lax). A Google redirect is a top-level GET,
   so it does. Apple's form_post is a cross-site POST, which doesn't: its answer is parked on the leg
-  (keyring-encrypted) and the browser is sent `303` to `GET /oauth/callback/apple?ticket=…` (a
-  one-time ticket, only its HMAC stored), a same-site GET that carries the cookie and is checked the
+  (keyring-encrypted) and the browser is sent `303` to `GET /v1/oauth/callback/apple?ticket=…` (a
+  one-time ticket, only its HMAC stored), a GET that carries the cookie and is checked the
   same way. An answer delivered by any other browser is discarded (403 `flow_not_bound` page; the
   leg is used up so it can't be replayed; the flow shows `provider_answer_elsewhere`). Without this
   a genuine Google/Apple link forwarded to a victim would sign the sender in as the victim, and a

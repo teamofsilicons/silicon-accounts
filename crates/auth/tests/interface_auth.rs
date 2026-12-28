@@ -786,7 +786,7 @@ async fn hosted_google_and_apple_handoff_keep_the_interface_identity_and_pkce_fl
             assert_eq!(posted.status, 303);
             let location = posted.headers["location"].to_str().unwrap();
             let path = location
-                .strip_prefix(&ctx.state.settings.public_url)
+                .strip_prefix(&ctx.state.settings.backend_url)
                 .unwrap();
             assert_eq!(
                 browser
@@ -1233,7 +1233,7 @@ async fn interface_managed_providers_respect_domain_and_signup_restrictions() {
             let path = posted.headers["location"]
                 .to_str()
                 .unwrap()
-                .strip_prefix(&ctx.state.settings.public_url)
+                .strip_prefix(&ctx.state.settings.backend_url)
                 .unwrap();
             assert_eq!(
                 browser

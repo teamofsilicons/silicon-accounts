@@ -423,7 +423,7 @@ The callback verifies the provider's answer (state, PKCE, the `id_token` against
 keys, issuer, audience, expiry, nonce, a verified email) and answers **302** to
 `{PUBLIC_URL}/authorize/flow/{flow_id}`. The next `GET /v1/flows/{id}` claims the outcome.
 Apple's `form_post` is a cross-site POST without cookies, so we answer it with **303** to
-`GET /oauth/callback/apple?ticket=…` on the account site, which redirects to the backend: a GET, so it carries the binding cookie.
+`GET /v1/oauth/callback/apple?ticket=…`, which carries the binding cookie.
 
 Only the browser that started the sign-in can deliver the answer. An answer from any other
 browser is discarded (403 `flow_not_bound` page). A malformed `state` is a 400 `invalid_state`

@@ -207,8 +207,8 @@ async fn apple_connects_through_its_form_post() {
         .expect("location")
         .to_string();
     let path = next
-        .strip_prefix(&ctx.state.settings.public_url)
-        .expect("same site")
+        .strip_prefix(&ctx.state.settings.backend_url)
+        .expect("this service")
         .to_string();
     let r = b
         .call(&ctx, Req::get(&path).header("accept", "text/html"))

@@ -7,9 +7,3 @@
 const SIGNED_IN_COOKIE = "sa_signed_in";
 
 export const seemsSignedIn = (cookies: { get(name: string): { value: string } | undefined }): boolean => cookies.get(SIGNED_IN_COOKIE)?.value === "1";
-
-/**
- * Cookies the backend set on this site's address while the site still passed its answers on (until 2027-01). Nothing
- * here reads them; proxy.ts clears them, so an old session's secret does not keep coming to a site that has no use for it.
- */
-export const isOldBackendCookie = (name: string): boolean => /^__Host-sa_(session|flow|signup|profile_[a-zA-Z0-9_-]+)$/.test(name);
