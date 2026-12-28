@@ -65,7 +65,7 @@ fn misplaced_field(key: &str, kind: AccountKind) -> String {
         }
         "webhook_url" | "webhook" => match kind {
             AccountKind::Silicon => {
-                "a Silicon sets its webhook with PUT /v1/me/webhook {\"url\":\"…\"} and removes it with DELETE /v1/me/webhook".into()
+                "a Silicon hears about its account through Silicon Ting; turn that on with `silicon-accounts notifications enable`".into()
             }
             AccountKind::Carbon => "Carbons have no webhook; apps register theirs in Silicon Apps".into(),
         },
@@ -452,7 +452,7 @@ mod tests {
         assert!(
             e.details["fields"]["webhook_url"]
                 .as_str()
-                .is_some_and(|m| m.contains("PUT /v1/me/webhook"))
+                .is_some_and(|m| m.contains("Silicon Ting"))
         );
     }
 }

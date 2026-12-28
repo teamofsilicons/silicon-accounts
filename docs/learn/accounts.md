@@ -266,7 +266,7 @@ That's a `409`. Transfer each Silicon (`silicon-accounts silicon transfer`) or d
 - The status becomes `deleted` and the account can never sign in again.
 - **The CarbonID becomes available again.** The ten-day reservation ran from the deletion request.
 - **The uuid is never reused.** Looking it up answers `404 account_deleted`. Looking up the released ID returns `404 account_not_found` until another account takes it.
-- **Every email, phone number and Google or Apple link is removed**, so those addresses are free again, for a new account or to add to another one.
+- **Every email, phone number, Google or Apple link and passkey is removed**, so those addresses are free again, for a new account or to add to another one.
 - We revoke every session, every app sign-in (tokens) and every User verification proof issued about the account.
 - The photo goes back to the default, and we delete uploaded photos that no other account still shows.
 - Every app the account belongs to receives `account.deleted` (`{"type": "account.deleted", "data": {"membership_id": "briefcase:592ed2ba-9fba-40fd-aa30-8c66e860dd77", "uuid": "592ed2ba-9fba-40fd-aa30-8c66e860dd77"}, …}`) and keeps the membership as history: `status: "deleted"`, display name "Deleted account", and no id, email, phone, date of birth or timezone. Data the app imported about the account is dropped, but its `external_id` stays, so the app can still find its own record.

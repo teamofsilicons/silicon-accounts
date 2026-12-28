@@ -213,7 +213,6 @@ A Carbon's account is archived first, for 10 days: you're signed out everywhere 
 - your sign-in history (with IP addresses and user agents), id history, custodian history and the audit log;
 - the copies of the emails and SMS we sent you, with their codes masked;
 - the events already created for apps and for a Silicon, and their deliveries;
-- your passkeys' records (name and public key), which can't sign in any more;
 - for a Silicon, its public keys and its CI trusts;
 - the rows of any import that named you, as the app uploaded them;
 - your reports and review requests;
