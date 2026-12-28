@@ -60,7 +60,7 @@ export const journeys: Journey[] = [
         first = await verifyAs(ctx, "briefcase", toBriefcase.proof_token);
       }
       results.metric("access removed on /apps → receiving app sees invalid", Date.now() - started);
-      const apps = (await carbon.session.call<{ items: Array<{ app: { app_id: string }; status: string }> }>("GET", "/me/apps?limit=200")).body.items ?? [];
+      const apps = (await carbon.session.call<{ items: Array<{ app: { app_id: string }; status: string }> }>("GET", "/v1/me/apps?limit=200")).body.items ?? [];
       const status = (app: string) => apps.find(item => item.app.app_id === app)?.status ?? "missing";
       results.check("the account site removed dm's access (dm access_removed, Briefcase still active)", status("dm") === "access_removed" && status("briefcase") === "active", `dm ${status("dm")}, briefcase ${status("briefcase")}`);
       results.check("dm's proof for Briefcase → exactly invalid", isExactlyInvalid(first.body), JSON.stringify(first.body));
@@ -115,12 +115,12 @@ export const journeys: Journey[] = [
       const second = await appTokens(env, "dm", carbon.uuid);
       const onSecond = (await issueUserVerification(ctx, "dm", second.access_token, { receiving_app: "briefcase", scopes: ["pp.second"] })).body;
       results.check("two sign-ins (token families) at dm, a proof on each, both verify", familyOf(first.access_token) !== familyOf(second.access_token) && (await verifyAs(ctx, "briefcase", onFirst.proof_token)).body.valid === true && (await verifyAs(ctx, "briefcase", onSecond.proof_token)).body.valid === true, `${familyOf(first.access_token)} / ${familyOf(second.access_token)}`);
-      const revoke = await api<unknown>(ctx, "/oauth/revoke", {
+      const revoke = await api<unknown>(ctx, "/v1/oauth/revoke", {
         method: "POST",
         headers: { "content-type": "application/x-www-form-urlencoded", authorization: basicAuth("dm") },
         body: new URLSearchParams({ token: first.refresh_token ?? "" }).toString(),
       });
-      results.check("dm signs the first sign-in out (POST /oauth/revoke with its refresh token) → 200", revoke.status === 200, `${revoke.status} ${short(revoke.body)}`);
+      results.check("dm signs the first sign-in out (POST /v1/oauth/revoke with its refresh token) → 200", revoke.status === 200, `${revoke.status} ${short(revoke.body)}`);
       const familyRow = await row(env, `select revoked_at is not null, revoke_reason from token_families where id = '${familyOf(first.access_token)}'`);
       results.check("…which revoked that sign-in", familyRow?.[0] === "t", short(familyRow));
       const dead = await verifyAs(ctx, "briefcase", onFirst.proof_token);
@@ -133,10 +133,10 @@ export const journeys: Journey[] = [
       results.check("dm refreshing it → 410 proof_revoked, reason sign_in_revoked", refresh.status === 410 && errorCode(refresh.body) === "proof_revoked" && refresh.body.error?.details?.reason === "sign_in_revoked", `${refresh.status} ${short(refresh.body.error)}`);
       const storedEnd = await row(env, `select f.revoke_reason, f.revoked_by, a.details->>'sign_in_revoke_reason' from proof_families f left join audit_log a on a.target_id = f.id::text and a.action = 'proof.revoked' where f.id = '${onFirst.proof_id}'`);
       results.check("that refresh stored the end (sign_in_revoked by system) with an audit entry naming why the sign-in ended", storedEnd?.[0] === "sign_in_revoked" && storedEnd[1] === "system" && !!storedEnd[2], short(storedEnd));
-      const mine = (await carbon.session.call<{ items: MyProofItem[] }>("GET", "/me/proofs?limit=200")).body.items ?? [];
+      const mine = (await carbon.session.call<{ items: MyProofItem[] }>("GET", "/v1/me/proofs?limit=200")).body.items ?? [];
       const firstMine = mine.find(item => item.proof_id === onFirst.proof_id);
       const secondMine = mine.find(item => item.proof_id === onSecond.proof_id);
-      results.check("the Carbon's /me/proofs: the first revoked (sign_in_revoked), the second active", firstMine?.status === "revoked" && firstMine.revoke_reason === "sign_in_revoked" && secondMine?.status === "active", `${short(firstMine?.status)} ${short(firstMine?.revoke_reason)} / ${short(secondMine?.status)}`);
+      results.check("the Carbon's /v1/me/proofs: the first revoked (sign_in_revoked), the second active", firstMine?.status === "revoked" && firstMine.revoke_reason === "sign_in_revoked" && secondMine?.status === "active", `${short(firstMine?.status)} ${short(firstMine?.revoke_reason)} / ${short(secondMine?.status)}`);
       const fromDeadToken = await issueUserVerification(ctx, "dm", first.access_token, { receiving_app: "briefcase" });
       results.check("a new proof from the signed-out sign-in's access token → 400 invalid_subject_token (revoked)", fromDeadToken.status === 400 && errorCode(fromDeadToken.body) === "invalid_subject_token" && fromDeadToken.body.error?.details?.reason === "revoked", `${fromDeadToken.status} ${short(fromDeadToken.body.error)}`);
 
@@ -145,8 +145,8 @@ export const journeys: Journey[] = [
       const doomedSubject = (await appTokens(env, "dm", doomed.uuid)).access_token;
       const doomedProof = (await issueUserVerification(ctx, "dm", doomedSubject, { receiving_app: "briefcase" })).body;
       results.check("a second Carbon's proof verifies before the account is deleted", (await verifyAs(ctx, "briefcase", doomedProof.proof_token)).body.valid === true);
-      const deleted = await doomed.session.call<ApiErrorBody | null>("DELETE", "/me", { confirm: doomed.id });
-      results.check("the Carbon deletes its account (DELETE /me with its id) → 204", deleted.status === 204, `${deleted.status} ${short(deleted.body)}`);
+      const deleted = await doomed.session.call<ApiErrorBody | null>("DELETE", "/v1/me", { confirm: doomed.id });
+      results.check("the Carbon deletes its account (DELETE /v1/me with its id) → 204", deleted.status === 204, `${deleted.status} ${short(deleted.body)}`);
       const afterDelete = await verifyAs(ctx, "briefcase", doomedProof.proof_token);
       results.check("its proof → exactly invalid", isExactlyInvalid(afterDelete.body), JSON.stringify(afterDelete.body));
       const deletedRefresh = await refreshAs(ctx, "dm", doomedProof.proof_refresh_token);
@@ -157,11 +157,11 @@ export const journeys: Journey[] = [
       // A Silicon: signed into dm with a short-lived token, a proof on its behalf, then its custodian rotates the STK.
       const custodian = await signInToApp(ctx, "briefcase");
       const handle = `si:pp-${custodian.uuid.toLowerCase()}-${Date.now().toString(36)}`;
-      const created = await custodian.session.call<{ silicon: { uuid: string; id: string }; stk: string }>("POST", "/me/silicons", { id: handle, display_name: "Proof Scout" }, { "idempotency-key": crypto.randomUUID() });
+      const created = await custodian.session.call<{ silicon: { uuid: string; id: string }; stk: string }>("POST", "/v1/me/silicons", { id: handle, display_name: "Proof Scout" }, { "idempotency-key": crypto.randomUUID() });
       results.check("the custodian creates a Silicon (its STK shown once)", created.status === 201 && /^stk-[0-9a-f]{12}$/.test(created.body.stk ?? ""), `${created.status} ${short(created.body)}`);
       const silicon = created.body.silicon;
-      const login = await json<{ access_token?: string }>(`${env.site}/api/silicons/login`, { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": ctx.ip }, body: JSON.stringify({ id: silicon.id, stk: created.body.stk }) });
-      const slt = await json<{ slt?: string }>(`${env.site}/api/me/short-lived-tokens`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${login.body.access_token ?? ""}`, "x-forwarded-for": ctx.ip }, body: JSON.stringify({ app_id: "dm" }) });
+      const login = await json<{ access_token?: string }>(`${env.site}/api/v1/silicons/login`, { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": ctx.ip }, body: JSON.stringify({ id: silicon.id, stk: created.body.stk }) });
+      const slt = await json<{ slt?: string }>(`${env.site}/api/v1/me/short-lived-tokens`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${login.body.access_token ?? ""}`, "x-forwarded-for": ctx.ip }, body: JSON.stringify({ app_id: "dm" }) });
       const sltLogin = await json<{ ok?: boolean; uuid?: string }>(`${env.apps}/dm/slt-login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ slt: slt.body.slt }) });
       results.check("the Silicon signs in (si:id + STK), gets a short-lived token for dm, and dm exchanges it", login.status === 200 && slt.status < 300 && sltLogin.body.ok === true && sltLogin.body.uuid === silicon.uuid, `${login.status} ${slt.status} ${short(sltLogin.body)}`);
       const save = await json<{ ok?: boolean; verification?: Verification; proof?: { proof_id: string } }>(`${env.apps}/dm/actions/save-to-briefcase`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ uuid: silicon.uuid, filename: "scout.txt" }) });
@@ -169,7 +169,7 @@ export const journeys: Journey[] = [
       const siliconSubject = (await appTokens(env, "dm", silicon.uuid)).access_token;
       const siliconProof = (await issueUserVerification(ctx, "dm", siliconSubject, { receiving_app: "briefcase", scopes: ["pp.silicon"] })).body;
       results.check("…and a proof dm keeps for it verifies", (await verifyAs(ctx, "briefcase", siliconProof.proof_token)).body.valid === true);
-      const rotated = await custodian.session.call<{ stk?: string }>("POST", `/me/silicons/${silicon.uuid}/stk`, {});
+      const rotated = await custodian.session.call<{ stk?: string }>("POST", `/v1/me/silicons/${silicon.uuid}/stk`, {});
       results.check("the custodian rotates the Silicon's STK → 200 with a new STK", rotated.status === 200 && /^stk-/.test(rotated.body.stk ?? "") && rotated.body.stk !== created.body.stk, `${rotated.status} ${short(rotated.body)}`);
       const afterRotation = await verifyAs(ctx, "briefcase", siliconProof.proof_token);
       results.check("the rotation ended the Silicon's sign-ins, so its proof is exactly invalid at once", isExactlyInvalid(afterRotation.body), JSON.stringify(afterRotation.body));

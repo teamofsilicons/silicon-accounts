@@ -42,7 +42,7 @@ export const journey: Journey = {
       const value = await action();
       return { value, rows: await storedEvents(env, { account: carbon.uuid, afterMs: since - 1 }) };
     };
-    const patch = (carbon: Carbon, body: Record<string, unknown>) => during(carbon, async () => must(`PATCH /me ${JSON.stringify(body)}`, await carbon.visitor.call("PATCH", "/me", { json: body }), 200));
+    const patch = (carbon: Carbon, body: Record<string, unknown>) => during(carbon, async () => must(`PATCH /v1/me ${JSON.stringify(body)}`, await carbon.visitor.call("PATCH", "/v1/me", { json: body }), 200));
     /** What the app received for a stored event (the fake app lists only events whose v1 signature it verified). */
     const received = async (row: EventRow | undefined): Promise<AccountData | null> => {
       if (!row) return null;
@@ -101,7 +101,7 @@ export const journey: Journey = {
     checkEq(results, "…sends no event", targets(cancelled.rows), []);
     tz = await patch(ada, { timezone: "Africa/Nairobi" });
     checkEq(results, "…and keeps the grant as it was: the next timezone change still reaches briefcase", targets(tz.rows), ["account.updated→briefcase"]);
-    const myApps = must("my apps", await ada.visitor.call<{ items: Array<{ app: { app_id: string }; status: string }> }>("GET", "/me/apps?limit=200"), 200).body.items;
+    const myApps = must("my apps", await ada.visitor.call<{ items: Array<{ app: { app_id: string }; status: string }> }>("GET", "/v1/me/apps?limit=200"), 200).body.items;
     checkEq(results, "…and the membership stays active", myApps.filter(item => item.app.app_id === "briefcase").map(item => item.status), ["active"]);
 
     // ---- dm: its one custom page, the required phone added there, email ticked, timezone not -----------------------------
@@ -116,9 +116,9 @@ export const journey: Journey = {
     checkEq(results, "dm with timezone unticked: a timezone change reaches briefcase (granted) and not dm", targets(tz.rows), ["account.updated→briefcase"]);
     const email2 = `wh.grants2+${uid()}@example.test`;
     const seq = await lastSeq(env);
-    const challenge = must("add a second email", await ada.visitor.call<{ challenge_id: string }>("POST", "/me/emails", { json: { email: email2 } }), [200, 201]).body;
-    must("verify it", await ada.visitor.call("POST", "/me/emails/verify", { json: { challenge_id: challenge.challenge_id, code: await codeFor(env, email2, seq) } }), 200);
-    const primary = await during(ada, async () => must("make it primary", await ada.visitor.call("POST", `/me/emails/${encodeURIComponent(email2)}/primary`), 200));
+    const challenge = must("add a second email", await ada.visitor.call<{ challenge_id: string }>("POST", "/v1/me/emails", { json: { email: email2 } }), [200, 201]).body;
+    must("verify it", await ada.visitor.call("POST", "/v1/me/emails/verify", { json: { challenge_id: challenge.challenge_id, code: await codeFor(env, email2, seq) } }), 200);
+    const primary = await during(ada, async () => must("make it primary", await ada.visitor.call("POST", `/v1/me/emails/${encodeURIComponent(email2)}/primary`), 200));
     checkEq(results, "dm with email ticked: a new primary email reaches briefcase (required) and dm (ticked)", targets(primary.rows), ["account.updated→briefcase", "account.updated→dm"]);
     data = await received(rowFor(primary.rows, "dm"));
     checkEq(results, "dm received changed [email], the new address, and the phone it required — no timezone", { changed: data?.changed, email: data?.account?.email, phone: data?.account?.phone, keys: Object.keys(data?.account ?? {}).sort() }, { changed: ["email"], email: email2, phone, keys: [...BASE_KEYS, "email", "email_verified", "phone", "phone_verified"].sort() });
@@ -158,11 +158,11 @@ export const journey: Journey = {
     results.check("ledgerly cancelled on the review page: back at ledgerly with error=access_denied, after both pages", atReview.value.redirect.searchParams.get("error") === "access_denied" && atReview.value.pages.length === 2 && !!atReview.value.review, `${atReview.value.redirect.href} pages ${atReview.value.pages.length}`);
     const onPage = await during(cy, () => walkFlow(ctx, cy, "dm", { cancelAt: 0 }));
     results.check("dm cancelled on its page: back at dm with error=access_denied", onPage.value.redirect.searchParams.get("error") === "access_denied", onPage.value.redirect.href);
-    const cyApps = must("my apps", await cy.visitor.call<{ items: Array<{ app: { app_id: string } }> }>("GET", "/me/apps?limit=200"), 200).body.items.map(item => item.app.app_id);
+    const cyApps = must("my apps", await cy.visitor.call<{ items: Array<{ app: { app_id: string } }> }>("GET", "/v1/me/apps?limit=200"), 200).body.items.map(item => item.app.app_id);
     checkEq(results, "neither cancelled sign-in made a membership", cyApps, []);
     const cyRename = await patch(cy, { display_name: `WH Cancel ${uid()}`, timezone: "Europe/Oslo", dob: "1990-01-01" });
     checkEq(results, "so changes to that Carbon reach no app (nothing stored for ledgerly or dm)", targets([...atReview.rows, ...onPage.rows, ...cyRename.rows]), []);
-    const lookup = await appCall(env, "ledgerly", "GET", `/apps/ledgerly/users/${cy.uuid}`);
+    const lookup = await appCall(env, "ledgerly", "GET", `/v1/apps/ledgerly/users/${cy.uuid}`);
     results.check("…and ledgerly can't find the Carbon in its user base (404)", lookup.status === 404, `${lookup.status} ${short(lookup.body, 200)}`);
   },
 };

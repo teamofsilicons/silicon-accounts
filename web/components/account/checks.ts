@@ -12,7 +12,7 @@
  * They guard what the e2e walk and the UX audit found on these pages:
  *
  *   privacy-delete    deleting the account on Delete your account (/privacy/delete) lands on Account deletion requested (/goodbye) without calling
- *                     POST /session/signout (the deletion already ended every session, so it could only answer 401,
+ *                     POST /v1/session/signout (the deletion already ended every session, so it could only answer 401,
  *                     which browsers log as a failed request) or any other  call that fails
  *   silicon-tiles     every word a Silicon tile's button shows is part of its accessible name (WCAG 2.5.3, axe
  *                     label-content-name-mismatch), the name still starts "Manage <si:id>", a click anywhere on the tile
@@ -126,8 +126,8 @@ function watch(page: Page, label: string): void {
 /** The newest code sent to `email` after `after` (ms since the epoch), from the dev outbox. */
 async function outboxCode(base: string, email: string, after: number): Promise<string> {
   for (let attempt = 0; attempt < 80; attempt++) {
-    const response = await fetch(`${base}/api/dev/outbox?to=${encodeURIComponent(email)}&limit=5`);
-    if (!response.ok) throw new Error(`GET /dev/outbox answered ${response.status}: start the API with ACCOUNTS_EXPOSE_DEV_OUTBOX=true.`);
+    const response = await fetch(`${base}/api/v1/dev/outbox?to=${encodeURIComponent(email)}&limit=5`);
+    if (!response.ok) throw new Error(`GET /v1/dev/outbox answered ${response.status}: start the API with ACCOUNTS_EXPOSE_DEV_OUTBOX=true.`);
     const body = (await response.json()) as { items: Array<{ code: string | null; created_at: string }> };
     const code = body.items.find(item => item.code && Date.parse(item.created_at) > after)?.code;
     if (code) return code;
@@ -142,7 +142,7 @@ async function newCarbon(env: Env, label: string, viewport = { width: 1440, heig
   await context.addInitScript({ content: env.axe });
   // Its own forwarded address on the site's  (the stacks trust it), so the per-network limits are its own.
   const ip = `10.${byte()}.${byte()}.${byte()}`;
-  await context.route(`${env.base}/api/**`, route => route.continue({ headers: { ...route.request().headers(), "x-forwarded-for": ip } }));
+  await context.route(`${env.base}/api/v1/**`, route => route.continue({ headers: { ...route.request().headers(), "x-forwarded-for": ip } }));
   const page = await context.newPage();
   watch(page, label);
   const email = `chk.${label}.${env.run}.${Math.random().toString(36).slice(2, 7)}@example.test`;
@@ -155,8 +155,8 @@ async function newCarbon(env: Env, label: string, viewport = { width: 1440, heig
   await page.keyboard.type(code, { delay: 25 });
   await page.getByRole("button", { name: "Create account" }).click({ timeout: 30_000 });
   await page.waitForURL(`${env.base}/`, { timeout: 30_000 });
-  const me = await call<{ uuid: string; id: string }>(page, "/me");
-  if (me.status !== 200) throw new Error(`GET /me answered ${me.status} after signing up ${email}`);
+  const me = await call<{ uuid: string; id: string }>(page, "/v1/me");
+  if (me.status !== 200) throw new Error(`GET /v1/me answered ${me.status} after signing up ${email}`);
   return { context, page, email, id: me.body.id, uuid: me.body.uuid };
 }
 
@@ -220,15 +220,15 @@ const checks: Check[] = [
         const signouts: string[] = [];
         const failing: string[] = [];
         page.on("request", request => {
-          if (new URL(request.url()).pathname === "/api/session/signout") signouts.push(`${request.method()} ${request.url()}`);
+          if (new URL(request.url()).pathname === "/api/v1/session/signout") signouts.push(`${request.method()} ${request.url()}`);
         });
         page.on("response", response => {
-          if (response.url().startsWith(`${env.base}/api/`) && response.status() >= 400) failing.push(`${response.request().method()} ${new URL(response.url()).pathname} ${response.status()}`);
+          if (response.url().startsWith(`${env.base}/api/v1/`) && response.status() >= 400) failing.push(`${response.request().method()} ${new URL(response.url()).pathname} ${response.status()}`);
         });
-        const deleted = page.waitForResponse(response => new URL(response.url()).pathname === "/api/me" && response.request().method() === "DELETE", { timeout: 20_000 });
+        const deleted = page.waitForResponse(response => new URL(response.url()).pathname === "/api/v1/me" && response.request().method() === "DELETE", { timeout: 20_000 });
         await dialog.getByRole("button", { name: "Delete Account" }).click();
         const answer = await deleted;
-        expect(answer.status() === 204, `DELETE /me answered ${answer.status()}, not 204`);
+        expect(answer.status() === 204, `DELETE /v1/me answered ${answer.status()}, not 204`);
         await page.waitForURL(`${env.base}/goodbye`, { timeout: 20_000 });
         const landing = await page.getByRole("heading", { name: "Account deletion requested" }).waitFor({ timeout: 20_000 }).then(() => true, () => false);
         expect(landing, "after the deletion the browser did not land on Account deletion requested");
@@ -236,8 +236,8 @@ const checks: Check[] = [
         await sleep(1_500);
         expect(signouts.length === 0, `the site signed out a session the deletion had already ended: ${signouts.join(", ")}`);
         expect(failing.length === 0, `requests failed after the deletion: ${failing.join(", ")}`);
-        const session = await leaver.context.request.get(`${env.base}/api/session`);
-        expect(session.status() === 401, `GET /session answered ${session.status()} after the deletion, not 401`);
+        const session = await leaver.context.request.get(`${env.base}/api/v1/session`);
+        expect(session.status() === 401, `GET /v1/session answered ${session.status()} after the deletion, not 401`);
       } finally {
         await leaver.context.close();
       }
@@ -252,8 +252,8 @@ const checks: Check[] = [
         { id: `si:chk-a-very-long-silicon-${env.run}`, name: `A Silicon With A Rather Long Display Name ${env.run}` },
       ];
       for (const silicon of made) {
-        const created = await call(page, "/me/silicons", { method: "POST", body: { id: silicon.id, display_name: silicon.name } });
-        expect(created.status === 201, `POST /me/silicons ${silicon.id} answered ${created.status}: ${JSON.stringify(created.body).slice(0, 200)}`);
+        const created = await call(page, "/v1/me/silicons", { method: "POST", body: { id: silicon.id, display_name: silicon.name } });
+        expect(created.status === 201, `POST /v1/me/silicons ${silicon.id} answered ${created.status}: ${JSON.stringify(created.body).slice(0, 200)}`);
       }
       await visit(page, `${env.base}/silicons`, "Silicons in your care");
       const stored = page.getByRole("button", { name: "I've stored it" });
@@ -316,8 +316,8 @@ const checks: Check[] = [
       const carbon = await keeper(env);
       const { page } = carbon;
       const asking = `si:chk-asks-${env.run}`;
-      const created = await call(page, "/silicons", { method: "POST", body: { id: asking, display_name: `Asks ${env.run}`, custodian: carbon.id } });
-      expect(created.status === 201 || created.status === 202, `POST /silicons answered ${created.status}: ${JSON.stringify(created.body).slice(0, 200)}`);
+      const created = await call(page, "/v1/silicons", { method: "POST", body: { id: asking, display_name: `Asks ${env.run}`, custodian: carbon.id } });
+      expect(created.status === 201 || created.status === 202, `POST /v1/silicons answered ${created.status}: ${JSON.stringify(created.body).slice(0, 200)}`);
       await visit(page, `${env.base}/silicons`, "Silicons in your care");
       const card = page.getByRole("listitem", { name: `Custodian request from ${asking}` });
       const shown = await card.waitFor({ timeout: 20_000 }).then(() => true, () => false);

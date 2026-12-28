@@ -86,7 +86,7 @@ pub enum Commands {
 
     /// Show the signed-in account (uuid, id, kind, custodian…).
     ///
-    /// Calls GET /me with the stored session. Use `silicon-accounts login status` for a quick check that also works offline.
+    /// Calls GET /v1/me with the stored session. Use `silicon-accounts login status` for a quick check that also works offline.
     #[command(
         after_long_help = "Examples:\n  silicon-accounts whoami\n  silicon-accounts whoami --json | jq -r .uuid"
     )]
@@ -1369,7 +1369,7 @@ pub enum AppCommand {
     Webhook(AppWebhookArgs),
     /// Event subscriptions: where the app's updates go (its webhook or the event stream), which updates it wants, and whether each is active or paused.
     ///
-    /// An app has at most one webhook subscription (it is the app's webhook) and one stream subscription (read it at GET /events/stream with the app's credentials). The updates are id_change, display_name_change, pfp_change, timezone_change, email_change, phone_change, custodian_change, access_removed and account_deleted; a new subscription gets id_change, display_name_change, pfp_change, access_removed and account_deleted unless you pick others.
+    /// An app has at most one webhook subscription (it is the app's webhook) and one stream subscription (read it at GET /v1/events/stream with the app's credentials). The updates are id_change, display_name_change, pfp_change, timezone_change, email_change, phone_change, custodian_change, access_removed and account_deleted; a new subscription gets id_change, display_name_change, pfp_change, access_removed and account_deleted unless you pick others.
     #[command(
         visible_alias = "subscriptions",
         after_long_help = "Examples:\n  silicon-accounts app subscription list\n  silicon-accounts app subscription create stream\n  silicon-accounts app subscription create webhook https://briefcase.example/webhooks --update id_change --update account_deleted\n  silicon-accounts app subscription update 0192f0c2-… --pause\n  silicon-accounts app subscription update 0192f0c2-… --all-updates --resume\n  silicon-accounts app subscription test 0192f0c2-…\n  silicon-accounts app subscription delete 0192f0c2-…"
@@ -1599,7 +1599,7 @@ pub enum ProofCommand {
     },
     /// Issue an app verification proof that one other app can verify (one proof per app).
     #[command(
-        long_about = "Issue an app verification proof: a token that proves to exactly one other app that a request really comes from this app. The receiving app checks it with `silicon-accounts app proof verify` (or POST /proofs/verify). An app verification proof is always for one app: to talk to several apps, issue one proof per app, and each app verifies its own. Managers can also make, see and revoke these proofs in the developer portal. The central history on the developer site, under App verification, retains records and token events for apps you manage; raw token values are shown only when generated.",
+        long_about = "Issue an app verification proof: a token that proves to exactly one other app that a request really comes from this app. The receiving app checks it with `silicon-accounts app proof verify` (or POST /v1/proofs/verify). An app verification proof is always for one app: to talk to several apps, issue one proof per app, and each app verifies its own. Managers can also make, see and revoke these proofs in the developer portal. The central history on the developer site, under App verification, retains records and token events for apps you manage; raw token values are shown only when generated.",
         after_long_help = "Examples:\n  silicon-accounts app proof app-verification --to remind --ttl 300\n  silicon-accounts app proof app-verification --to waveform --scope notifications.send\n  silicon-accounts app proof list --kind app_verification"
     )]
     AppVerification {
@@ -1744,7 +1744,7 @@ pub struct AppSubscriptionArgs {
 pub enum DeliveryArg {
     /// Signed POSTs to a webhook URL.
     Webhook,
-    /// The event stream (GET /events/stream).
+    /// The event stream (GET /v1/events/stream).
     Stream,
 }
 

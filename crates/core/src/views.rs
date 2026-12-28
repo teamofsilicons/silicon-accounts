@@ -1,7 +1,7 @@
 //! API views (the JSON shapes in 02-api.md) and the database-backed builders for them.
 //!
 //! - [`AccountSummary`] — public-ish identity (lookups, custodian refs, lists).
-//! - [`MeView`] — `GET /me` (Carbon or Silicon variant); build with [`load_me`].
+//! - [`MeView`] — `GET /v1/me` (Carbon or Silicon variant); build with [`load_me`].
 //! - [`AccountForApp`] — what an app sees, limited by granted scopes; build with
 //!   [`load_account_for_app`] or [`AccountForApp::build`].
 //! - [`TokenResponse`] — the token endpoint body (built by `repo::tokens::issue_tokens`).
@@ -115,7 +115,7 @@ pub struct IdentityView {
     pub last_used_at: Option<OffsetDateTime>,
 }
 
-/// A passkey in `Me.passkeys` and `GET /me/passkeys`.
+/// A passkey in `Me.passkeys` and `GET /v1/me/passkeys`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PasskeyView {
     pub id: uuid::Uuid,
@@ -152,7 +152,7 @@ impl From<&Identity> for IdentityView {
     }
 }
 
-/// `GET /me`. Carbon-only fields are omitted for Silicons and vice versa.
+/// `GET /v1/me`. Carbon-only fields are omitted for Silicons and vice versa.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MeView {
     #[serde(default)]
@@ -274,7 +274,7 @@ impl MeView {
     }
 }
 
-/// Loads everything `GET /me` shows for an account.
+/// Loads everything `GET /v1/me` shows for an account.
 pub async fn load_me(conn: &mut PgConnection, account: &Account) -> ApiResult<MeView> {
     let org = crate::repo::organizations::organization(conn, &account.uuid).await?;
     let mut result = match account.kind {

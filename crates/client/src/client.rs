@@ -659,7 +659,7 @@ impl Response {
                 self.what,
                 self.status.as_u16()
             ),
-            "Make sure the URL points at Silicon Accounts (GET /meta answers with its version) and that this client is up to date with the service.",
+            "Make sure the URL points at Silicon Accounts (GET /v1/meta answers with its version) and that this client is up to date with the service.",
         )
     }
 }
@@ -760,7 +760,7 @@ pub(crate) fn error_from_response(
         hint: Some(
             default_hint(status)
                 .unwrap_or(
-                    "Check that the URL points at Silicon Accounts (GET /meta should answer).",
+                    "Check that the URL points at Silicon Accounts (GET /v1/meta should answer).",
                 )
                 .to_owned(),
         ),
@@ -872,7 +872,7 @@ mod tests {
             StatusCode::TOO_MANY_REQUESTS,
             &headers,
             body,
-            "POST /flows/x/email",
+            "POST /v1/flows/x/email",
         );
         assert_eq!(err.code(), "rate_limited");
         assert_eq!(err.status(), Some(429));
@@ -891,7 +891,7 @@ mod tests {
             StatusCode::BAD_REQUEST,
             &headers,
             br#"{"error":"invalid_grant","error_description":"The refresh token was already used."}"#,
-            "POST /oauth/token",
+            "POST /v1/oauth/token",
         );
         assert_eq!(err.code(), "invalid_grant");
         assert!(err.is_unauthenticated());
@@ -904,7 +904,7 @@ mod tests {
             StatusCode::BAD_GATEWAY,
             &headers,
             b"<html>Bad gateway</html>",
-            "GET /me",
+            "GET /v1/me",
         );
         assert_eq!(err.code(), "http_502");
         assert!(err.message().contains("<html>Bad gateway</html>"), "{err}");

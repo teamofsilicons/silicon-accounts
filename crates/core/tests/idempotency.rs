@@ -21,7 +21,7 @@ async fn body_of(r: axum::response::Response) -> serde_json::Value {
 async fn same_key_and_body_replays_without_running_twice() {
     let ctx = TestContext::new().await;
     let runs = Arc::new(AtomicUsize::new(0));
-    let scope = idempotency::scope("account:a8K", "POST", "/me/silicons");
+    let scope = idempotency::scope("account:a8K", "POST", "/v1/me/silicons");
     let body = json!({"id": "si:scout", "display_name": "Scout"});
     let work = |n: Arc<AtomicUsize>| async move {
         let i = n.fetch_add(1, Ordering::SeqCst) + 1;
@@ -96,7 +96,7 @@ async fn same_key_and_body_replays_without_running_twice() {
     assert_eq!(err.status, StatusCode::CONFLICT);
 
     // Same key in another scope (another caller or endpoint) is independent.
-    let scope2 = idempotency::scope("account:zQo", "POST", "/me/silicons");
+    let scope2 = idempotency::scope("account:zQo", "POST", "/v1/me/silicons");
     idempotency::run(&ctx.state, Some("key-1"), &scope2, &other, true, || {
         work(runs.clone())
     })
@@ -133,7 +133,7 @@ async fn same_key_and_body_replays_without_running_twice() {
 #[tokio::test]
 async fn ordinary_responses_replay_for_a_day_and_failures_are_not_stored() {
     let ctx = TestContext::new().await;
-    let scope = idempotency::scope("app:briefcase", "POST", "/apps/briefcase/webhook/replay");
+    let scope = idempotency::scope("app:briefcase", "POST", "/v1/apps/briefcase/webhook/replay");
     let body = json!({"delivery_ids": []});
     idempotency::run(&ctx.state, Some("k"), &scope, &body, false, || async {
         Ok((StatusCode::OK, json!({"ok": true})))
@@ -186,7 +186,7 @@ async fn ordinary_responses_replay_for_a_day_and_failures_are_not_stored() {
 #[tokio::test]
 async fn concurrent_duplicate_sees_in_progress() {
     let ctx = TestContext::new().await;
-    let scope = idempotency::scope("ip:1.2.3.4", "POST", "/silicons");
+    let scope = idempotency::scope("ip:1.2.3.4", "POST", "/v1/silicons");
     let hash = idempotency::request_hash(&json!({"a": 1}));
     assert_eq!(
         idempotency::begin(&ctx.state.db, &scope, "k", &hash)

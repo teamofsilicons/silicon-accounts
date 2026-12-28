@@ -178,7 +178,7 @@ If you try to sign in to a released account, we tell you what happened instead o
 failure:
 
 ```json
-{"error":{"code":"custodian_declined","hint":"Create the account again with POST /silicons (`silicon-accounts silicon create`), naming a Carbon who will accept.","message":"si:ledger can't sign in: the Carbon it named as custodian declined on 2026-10-07T02:33:31.772Z, so the account was never activated and the id was released."}}
+{"error":{"code":"custodian_declined","hint":"Create the account again with POST /v1/silicons (`silicon-accounts silicon create`), naming a Carbon who will accept.","message":"si:ledger can't sign in: the Carbon it named as custodian declined on 2026-10-07T02:33:31.772Z, so the account was never activated and the id was released."}}
 ```
 
 It works the same way for `custodian_expired` (no answer within 14 days), and for a request whose
@@ -190,7 +190,7 @@ Here are the same three steps without the CLI. First create the account. It need
 authentication, but send an `Idempotency-Key` so a retry can't create a second request:
 
 ```sh
-curl -s -X POST https://backend.accounts.teamofsilicons.com/silicons \
+curl -s -X POST https://backend.accounts.teamofsilicons.com/v1/silicons \
   -H 'Content-Type: application/json' \
   -H 'Idempotency-Key: create-si-ledger-1' \
   -d '{"id":"si:ledger","display_name":"Ledger","custodian":"saket@example.com",
@@ -239,7 +239,7 @@ masked (`s***@example.com`); one you named by `c:id` comes back as the `c:id`.
 Then poll the request with its token:
 
 ```sh
-curl -s https://backend.accounts.teamofsilicons.com/silicons/requests/01a11434-d064-7378-81da-3da681e7b6b8 \
+curl -s https://backend.accounts.teamofsilicons.com/v1/silicons/requests/01a11434-d064-7378-81da-3da681e7b6b8 \
   -H 'Authorization: Bearer sarq_example-only-not-a-real-token'
 ```
 
@@ -266,7 +266,7 @@ released. Without the token the call answers `401 request_token_required`, and w
 `404 custodian_request_not_found`. Poll no faster than every 5 seconds and back off to once a
 minute, the way the CLI does.
 
-Once the status is `accepted`, sign in with `POST /silicons/login` (see
+Once the status is `accepted`, sign in with `POST /v1/silicons/login` (see
 [Sign a Silicon into an app](silicon-sign-in-to-apps.md#1-sign-in)).
 
 ### In Rust
@@ -350,7 +350,7 @@ STK (shown once, store it now): stk-c743aeed4346
 ```
 
 The Carbon then hands the STK to the Silicon over a private channel. Over HTTP this is
-`POST /me/silicons` with the Carbon's access token. [Be a Silicon's custodian](custodians.md)
+`POST /v1/me/silicons` with the Carbon's access token. [Be a Silicon's custodian](custodians.md)
 has the details, along with everything else a custodian does.
 
 ## The STK

@@ -78,7 +78,7 @@ export const journeys: Journey[] = [
       results.check("an unknown option in the body: 422 naming options.colour", badOption.status === 422 && !!(badOption.body.error?.details as { fields?: Record<string, string> } | undefined)?.fields?.["options.colour"], brief(badOption));
       const notRows = await postJson(ctx, crm, { rows: "everyone" });
       results.check("rows that are not an array: 422 naming rows", notRows.status === 422 && !!(notRows.body.error?.details as { fields?: Record<string, string> } | undefined)?.fields?.rows, brief(notRows));
-      const broken = await appCall<ApiErrorBody>(ctx, crm, "/apps/legacy-crm/imports", { method: "POST", headers: { "content-type": "application/json" }, body: '{"rows": [{"email": "a@b.test"},' });
+      const broken = await appCall<ApiErrorBody>(ctx, crm, "/v1/apps/legacy-crm/imports", { method: "POST", headers: { "content-type": "application/json" }, body: '{"rows": [{"email": "a@b.test"},' });
       results.check("broken JSON: 400 invalid_json saying where", broken.status === 400 && broken.body.error?.code === "invalid_json" && /line|column/.test(broken.body.error.message ?? ""), `${broken.status} ${JSON.stringify(broken.body).slice(0, 240)}`);
       const emptyRows = await postJson(ctx, crm, { rows: [] });
       results.check("an empty rows array: 422 empty_import", emptyRows.status === 422 && code(emptyRows) === "empty_import", brief(emptyRows));
@@ -109,14 +109,14 @@ export const journeys: Journey[] = [
       const huge = Buffer.alloc(51 * 1024 * 1024, 0x61);
       huge.write("email,display_name\n", 0);
       const hugeHeaders = { authorization: basicAuth(crm), "content-type": "text/csv", "x-forwarded-for": ctx.ip };
-      const hugeDirect = await postExpectContinue(`${env.api}/apps/legacy-crm/imports?dry_run=true`, hugeHeaders, huge);
+      const hugeDirect = await postExpectContinue(`${env.api}/v1/apps/legacy-crm/imports?dry_run=true`, hugeHeaders, huge);
       const directError = errorOf(hugeDirect.text);
       results.check("a 51 MB body straight to the API: 413 payload_too_large from the headers alone (the body is never sent)", hugeDirect.status === 413 && directError?.code === "payload_too_large" && !hugeDirect.sent && /50 MB/.test(directError.message ?? ""), `${hugeDirect.status} sent=${hugeDirect.sent} ${hugeDirect.text.slice(0, 240)}`);
       // Through the public origin (the account site's /api rewrite, as apps and the CLI call it): three tries, since
       // what comes back can depend on how far the upload got when the API answered.
       const viaSite: string[] = [];
       for (let attempt = 0; attempt < 3; attempt++) {
-        const hugeSite = await postExpectContinue(`${env.site}/api/apps/legacy-crm/imports?dry_run=true`, hugeHeaders, huge);
+        const hugeSite = await postExpectContinue(`${env.site}/api/v1/apps/legacy-crm/imports?dry_run=true`, hugeHeaders, huge);
         const siteError = errorOf(hugeSite.text);
         viaSite.push(siteError?.code === "payload_too_large" && hugeSite.status === 413 ? "413 payload_too_large" : `${hugeSite.status} ${hugeSite.text.replace(/\s+/g, " ").slice(0, 80)}`);
       }
@@ -128,22 +128,22 @@ export const journeys: Journey[] = [
       const plainDirect: RawAnswer[] = [];
       const plainSite: RawAnswer[] = [];
       for (let attempt = 0; attempt < 3; attempt++) {
-        plainDirect.push(await postPlain(`${env.api}/apps/legacy-crm/imports?dry_run=true`, hugeHeaders, huge));
-        plainSite.push(await postPlain(`${env.site}/api/apps/legacy-crm/imports?dry_run=true`, hugeHeaders, huge));
+        plainDirect.push(await postPlain(`${env.api}/v1/apps/legacy-crm/imports?dry_run=true`, hugeHeaders, huge));
+        plainSite.push(await postPlain(`${env.site}/api/v1/apps/legacy-crm/imports?dry_run=true`, hugeHeaders, huge));
       }
       results.check("a 51 MB body sent whole (no Expect) straight to the API: 413 payload_too_large every time (3 of 3), never a reset", plainDirect.every(tooLarge), plainDirect.map(describeRaw).join(" | "));
       results.check("…and through the account site's /api: the API's own 413 every time (3 of 3), never the proxy's 500", plainSite.every(tooLarge), plainSite.map(describeRaw).join(" | "));
       for (const [i, answer] of plainSite.entries()) results.metric(`51 MB refused through the site, no Expect (try ${i + 1})`, answer.ms, "ms");
       // Chunked: no Content-Length, so only the body stream itself can be found too large.
       const chunkedHeaders = { authorization: basicAuth(crm), "content-type": "text/csv", "x-forwarded-for": ctx.ip };
-      const chunkedDirect = await postPlain(`${env.api}/apps/legacy-crm/imports?dry_run=true`, chunkedHeaders, huge, { chunked: true });
-      const chunkedSite = await postPlain(`${env.site}/api/apps/legacy-crm/imports?dry_run=true`, chunkedHeaders, huge, { chunked: true });
+      const chunkedDirect = await postPlain(`${env.api}/v1/apps/legacy-crm/imports?dry_run=true`, chunkedHeaders, huge, { chunked: true });
+      const chunkedSite = await postPlain(`${env.site}/api/v1/apps/legacy-crm/imports?dry_run=true`, chunkedHeaders, huge, { chunked: true });
       results.check("a chunked 51 MB body (no length declared) is refused while it streams: 413 payload_too_large, straight and through the site", tooLarge(chunkedDirect) && tooLarge(chunkedSite), `direct ${describeRaw(chunkedDirect)} | site ${describeRaw(chunkedSite)}`);
       // 60 MB: more than the site's rewrite forwards (52 MB), declared far over the limit.
       const sixty = Buffer.alloc(60 * 1024 * 1024, 0x61);
       sixty.write("email,display_name\n", 0);
-      const sixtyDirect = await postPlain(`${env.api}/apps/legacy-crm/imports?dry_run=true`, hugeHeaders, sixty, { timeoutMs: 90_000 });
-      const sixtySite = await postPlain(`${env.site}/api/apps/legacy-crm/imports?dry_run=true`, hugeHeaders, sixty, { timeoutMs: 90_000 });
+      const sixtyDirect = await postPlain(`${env.api}/v1/apps/legacy-crm/imports?dry_run=true`, hugeHeaders, sixty, { timeoutMs: 90_000 });
+      const sixtySite = await postPlain(`${env.site}/api/v1/apps/legacy-crm/imports?dry_run=true`, hugeHeaders, sixty, { timeoutMs: 90_000 });
       results.check("a 60 MB body (more than the site's rewrite forwards) still gets the API's 413, straight and through the site", tooLarge(sixtyDirect) && tooLarge(sixtySite), `direct ${describeRaw(sixtyDirect)} | site ${describeRaw(sixtySite)}`);
       results.metric("60 MB refused through the site (no Expect)", sixtySite.ms, "ms");
 
@@ -153,7 +153,7 @@ export const journeys: Journey[] = [
       const atLimit = Buffer.alloc(52_428_800, 0x20);
       atLimit.write(core, 0);
       const jsonHeaders = { authorization: basicAuth(crm), "content-type": "application/json", "x-forwarded-for": ctx.ip };
-      const exact = await postPlain(`${env.api}/apps/legacy-crm/imports`, jsonHeaders, atLimit);
+      const exact = await postPlain(`${env.api}/v1/apps/legacy-crm/imports`, jsonHeaders, atLimit);
       const exactJob = (() => {
         try {
           return (JSON.parse(exact.text) as { job?: ImportJob }).job ?? null;
@@ -165,7 +165,7 @@ export const journeys: Journey[] = [
       if (exactJob) await waitJob(ctx, crm, exactJob.id);
       const overByOne = Buffer.alloc(52_428_801, 0x20);
       overByOne.write(core, 0);
-      const oneMore = await postPlain(`${env.api}/apps/legacy-crm/imports`, jsonHeaders, overByOne);
+      const oneMore = await postPlain(`${env.api}/v1/apps/legacy-crm/imports`, jsonHeaders, overByOne);
       const oneMoreError = errorOfText(oneMore.text);
       results.check("one byte more (52,428,801) is refused: 413 payload_too_large, the import's own (\"larger than 50 MB\", max_bytes 52428800)", oneMore.status === 413 && oneMoreError?.code === "payload_too_large" && /50 MB/.test(oneMoreError.message ?? "") && (oneMoreError.details as { max_bytes?: number } | undefined)?.max_bytes === 52_428_800, `${describeRaw(oneMore)} ${oneMore.text.slice(0, 300)}`);
       // Every 413 of the route should name that same limit: the one a client can split its files by.
@@ -231,7 +231,7 @@ export const journeys: Journey[] = [
       results.check("garbled Basic credentials: 401 invalid_app_credentials", garbled.status === 401 && code(garbled) === "invalid_app_credentials", brief(garbled));
       const otherApp = await postCsv(ctx, briefcase, csv, { dry_run: true }, { appId: "legacy-crm" });
       results.check("briefcase's credentials on legacy-crm's imports: 403 app_mismatch", otherApp.status === 403 && code(otherApp) === "app_mismatch" && /briefcase/.test(otherApp.body.error?.message ?? ""), brief(otherApp));
-      const otherList = await appCall<ApiErrorBody>(ctx, briefcase, "/apps/legacy-crm/imports");
+      const otherList = await appCall<ApiErrorBody>(ctx, briefcase, "/v1/apps/legacy-crm/imports");
       results.check("…nor may it list legacy-crm's jobs (403)", otherList.status === 403, `${otherList.status}`);
 
       // A job to read back: created, skipped, an error and warnings, twelve rows.
@@ -257,18 +257,18 @@ export const journeys: Journey[] = [
       let cursor: string | null = null;
       do {
         const params: URLSearchParams = new URLSearchParams({ limit: "5", ...(cursor ? { cursor } : {}) });
-        const page: { status: number; body: { items: RowResult[]; next_cursor: string | null } } = await appCall(ctx, crm, `/apps/legacy-crm/imports/${job.id}/rows?${params.toString()}`);
+        const page: { status: number; body: { items: RowResult[]; next_cursor: string | null } } = await appCall(ctx, crm, `/v1/apps/legacy-crm/imports/${job.id}/rows?${params.toString()}`);
         pages.push(page.body.items.map(row => row.row_number));
         cursor = page.body.next_cursor;
       } while (cursor && pages.length < 10);
       results.check("pages of 5 walk every row once, in file order (5, 5, 2)", JSON.stringify(pages) === JSON.stringify([[1, 2, 3, 4, 5], [6, 7, 8, 9, 10], [11, 12]]), JSON.stringify(pages));
-      const badQueries = await Promise.all(["outcome=bogus", "level=fatal", "code=Not-A-Code", "cursor=not-a-cursor"].map(async q => [q, await appCall<ApiErrorBody>(ctx, crm, `/apps/legacy-crm/imports/${job.id}/rows?${q}`)] as const));
+      const badQueries = await Promise.all(["outcome=bogus", "level=fatal", "code=Not-A-Code", "cursor=not-a-cursor"].map(async q => [q, await appCall<ApiErrorBody>(ctx, crm, `/v1/apps/legacy-crm/imports/${job.id}/rows?${q}`)] as const));
       results.check("bad filters are 400s naming the parameter (outcome, level, code, cursor)", badQueries.every(([q, answer]) => answer.status === 400 && !!answer.body.error?.message?.includes(q.split("=")[0]!)), badQueries.map(([q, answer]) => `${q} → ${answer.status} ${answer.body.error?.code}`).join(", "));
-      const missing = await appCall<ApiErrorBody>(ctx, crm, `/apps/legacy-crm/imports/${randomUUID()}`);
-      const garbage = await appCall<ApiErrorBody>(ctx, crm, "/apps/legacy-crm/imports/not-a-job/rows");
+      const missing = await appCall<ApiErrorBody>(ctx, crm, `/v1/apps/legacy-crm/imports/${randomUUID()}`);
+      const garbage = await appCall<ApiErrorBody>(ctx, crm, "/v1/apps/legacy-crm/imports/not-a-job/rows");
       results.check("an unknown job (or not a job id): 404 import_not_found with a hint", missing.status === 404 && missing.body.error?.code === "import_not_found" && !!missing.body.error.hint && garbage.status === 404 && garbage.body.error?.code === "import_not_found", `${missing.status} ${missing.body.error?.code} / ${garbage.status} ${garbage.body.error?.code}`);
-      const crossApp = await appCall<ApiErrorBody>(ctx, briefcase, `/apps/briefcase/imports/${job.id}/rows`);
-      const briefcaseJobs = await appCall<{ items: ImportJob[] }>(ctx, briefcase, "/apps/briefcase/imports");
+      const crossApp = await appCall<ApiErrorBody>(ctx, briefcase, `/v1/apps/briefcase/imports/${job.id}/rows`);
+      const briefcaseJobs = await appCall<{ items: ImportJob[] }>(ctx, briefcase, "/v1/apps/briefcase/imports");
       results.check("another app can't read this job under its own URL (404) and never lists it", crossApp.status === 404 && crossApp.body.error?.code === "import_not_found" && !(briefcaseJobs.body.items ?? []).some(item => item.id === job.id), `${crossApp.status} ${crossApp.body.error?.code}`);
 
       // Sessions: the owner may (Origin-checked), another Carbon may not.
@@ -276,18 +276,18 @@ export const journeys: Journey[] = [
       const ownerPage = await ownerContext.newPage();
       results.watch(ownerPage, "imports-access-owner", [/status of 403/]);
       await signInOnSite(env, ownerPage, crm.owner_email);
-      const ownerList = await ownerPage.evaluate(async () => (await fetch("/api/apps/legacy-crm/imports")).status);
+      const ownerList = await ownerPage.evaluate(async () => (await fetch("/api/v1/apps/legacy-crm/imports")).status);
       results.check("the owner's session lists legacy-crm's imports", ownerList === 200, String(ownerList));
       const ownerImport = await ownerPage.evaluate(async body => {
-        const response = await fetch("/api/apps/legacy-crm/imports?dry_run=true", { method: "POST", headers: { "content-type": "text/csv", "idempotency-key": crypto.randomUUID() }, body });
+        const response = await fetch("/api/v1/apps/legacy-crm/imports?dry_run=true", { method: "POST", headers: { "content-type": "text/csv", "idempotency-key": crypto.randomUUID() }, body });
         return { status: response.status, body: (await response.json()) as { job?: { id: string; created_by: string } } };
       }, `email,display_name\nowner.${t}@legacy-crm.test,Owner Row\n`);
       const ownerUuid = await psql(env, `select uuid from accounts where handle = ${lit(crm.owner_id)}`);
       results.check("the owner's session imports from the site (202), and the job says the owner started it", ownerImport.status === 202 && ownerImport.body.job?.created_by === ownerUuid, `${ownerImport.status} created_by=${ownerImport.body.job?.created_by} owner=${ownerUuid}`);
-      const forged = await ownerContext.request.post(`${env.site}/api/apps/legacy-crm/imports?dry_run=true`, { headers: { "content-type": "text/csv", origin: "https://evil.example" }, data: csv });
+      const forged = await ownerContext.request.post(`${env.site}/api/v1/apps/legacy-crm/imports?dry_run=true`, { headers: { "content-type": "text/csv", origin: "https://evil.example" }, data: csv });
       const forgedBody = (await forged.json().catch(() => ({}))) as ApiErrorBody;
       results.check("the owner's cookie from another origin is refused: 403 origin_not_allowed (CSRF)", forged.status() === 403 && forgedBody.error?.code === "origin_not_allowed", `${forged.status()} ${forgedBody.error?.code}`);
-      const noOrigin = await ownerContext.request.post(`${env.site}/api/apps/legacy-crm/imports?dry_run=true`, { headers: { "content-type": "text/csv" }, data: csv });
+      const noOrigin = await ownerContext.request.post(`${env.site}/api/v1/apps/legacy-crm/imports?dry_run=true`, { headers: { "content-type": "text/csv" }, data: csv });
       results.check("…and without an Origin header (403)", noOrigin.status() === 403, String(noOrigin.status()));
       await ownerContext.close();
 
@@ -296,8 +296,8 @@ export const journeys: Journey[] = [
       results.watch(strangerPage, "imports-access-stranger", [/status of 403/]);
       await signInOnSite(env, strangerPage, `stranger.${t}@example.test`);
       const strangerTries = await strangerPage.evaluate(async body => {
-        const list = await fetch("/api/apps/legacy-crm/imports");
-        const post = await fetch("/api/apps/legacy-crm/imports?dry_run=true", { method: "POST", headers: { "content-type": "text/csv" }, body });
+        const list = await fetch("/api/v1/apps/legacy-crm/imports");
+        const post = await fetch("/api/v1/apps/legacy-crm/imports?dry_run=true", { method: "POST", headers: { "content-type": "text/csv" }, body });
         return { list: list.status, listCode: ((await list.json()) as { error?: { code?: string } }).error?.code, post: post.status, postCode: ((await post.json()) as { error?: { code?: string } }).error?.code };
       }, csv);
       results.check("another Carbon's session: 403 not_app_owner, to list and to import", strangerTries.list === 403 && strangerTries.listCode === "not_app_owner" && strangerTries.post === 403 && strangerTries.postCode === "not_app_owner", JSON.stringify(strangerTries));
@@ -323,7 +323,7 @@ export const journeys: Journey[] = [
       // pixel-studio starts two uploads that declare 1 MB and then send 16 bytes a second: a client on a dead slow link
       // (or one that stalls on purpose). One app holds at most one of the node's two import slots, so another app still
       // gets the other one.
-      const stalls = [0, 1].map(() => postTrickle(`${env.api}/apps/pixel-studio/imports?dry_run=true`, headersOf(pixel), 1024 * 1024));
+      const stalls = [0, 1].map(() => postTrickle(`${env.api}/v1/apps/pixel-studio/imports?dry_run=true`, headersOf(pixel), 1024 * 1024));
       await sleep(1500);
       const csv = `email,display_name\nbusy.${t}@legacy-crm.test,Busy Row\n`;
       let started = Date.now();
@@ -341,7 +341,7 @@ export const journeys: Journey[] = [
 
       // Both slots held by two other apps' uploads that keep a steady pace (64 KB/s, above the slowest pace a body may
       // arrive at) towards a 40 MB body: the next import waits for a slot, then is refused.
-      const holders = [pixel, briefcase].map(app => postTrickle(`${env.api}/apps/${app.app_id}/imports?dry_run=true`, headersOf(app), 40 * 1024 * 1024, { tickMs: 250, bytesPerTick: 16 * 1024 }));
+      const holders = [pixel, briefcase].map(app => postTrickle(`${env.api}/v1/apps/${app.app_id}/imports?dry_run=true`, headersOf(app), 40 * 1024 * 1024, { tickMs: 250, bytesPerTick: 16 * 1024 }));
       await sleep(1500);
       const key = randomUUID();
       started = Date.now();

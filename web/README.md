@@ -16,8 +16,8 @@ Everything for people who build apps is on the developer site
    the developer site, and shows the landing page at `/` to visitors who are not signed in.
 2. The page comes from `app/`: account pages in `app/(app)/(shell)/`, sign-in pages in `app/(app)/(auth)/`, the landing
    page in `app/landing/`. Their parts are in `components/`.
-3. Pages get data only through the hooks in `lib/query/`, which call this same address under `/api/*`.
-4. `proxy.ts` passes `/api/*`, the Google and Apple return addresses and `/.well-known/*` (but `security.txt`) on to
+3. Pages get data only through the hooks in `lib/query/`, which call this same address under `/api/v1/*`.
+4. `proxy.ts` passes `/api/v1/*`, the Google and Apple return addresses and `/.well-known/*` (but `security.txt`) on to
    the Rust server at `SILICON_ACCOUNTS_BACKEND_URL` (`lib/server/backend.ts`), and names the visitor's address with
    `ACCOUNTS_SITE_KEY`. Any other `/*` here is a 404 that names the backend.
 5. A hosted sign-in is a flow the server drives: the page reads the next step from the API and draws it
@@ -82,7 +82,7 @@ see "Front ends on Vercel" in `../deploy/README.md`.
 Building apps is not done here. Everything about an app's sign-in (its methods, Google and Apple, details and flows,
 page styling, redirect URLs, user base and imports, webhooks, App verification proofs, embed snippets) lives on the developer site,
 developers.teamofsilicons.com ([silicon-developers](https://github.com/teamofsilicons/silicon-developers), its own Next.js app). This site only links there: the
-sidebar's Developers and Docs, the landing page's footer and the apps page lead to `developer_url` from `GET /meta`, and
+sidebar's Developers and Docs, the landing page's footer and the apps page lead to `developer_url` from `GET /v1/meta`, and
 `/developer[/*]` redirects there (see Topology).
 
 > **The areas' Playwright checks are paused, out of date with v2.** `components/*/checks.ts` were written for the v1
@@ -122,7 +122,7 @@ site (its cookies, and the API's Origin check, need one origin), and the site's 
 
 | Path | Served by |
 | --- | --- |
-| `/api/*` | the API's `/*` (`{backend}/*`): every call a page makes. Pages write the API's own path (`/me`); `apiPath` in `lib/api/http.ts` puts `/api` in front |
+| `/api/v1/*` | the API's `/*` (`{backend}/*`): every call a page makes. Pages write the API's own path (`/v1/me`); `apiPath` in `lib/api/v1/http.ts` puts `/api` in front |
 | `/oauth/callback/google`, `/oauth/callback/apple` | the same path on the API: the addresses registered with Google and Apple. This step sets the sign-in cookie, so it stays on this host |
 | `/.well-known/*` (but `security.txt`) | the same path on the API: discovery is looked for on the page address (the token issuer) |
 | any other `/*`, `/openapi.json` | 404, naming the backend's address |
@@ -133,7 +133,7 @@ site (its cookies, and the API's Origin check, need one origin), and the site's 
 | everything else | the pages below |
 
 `proxy.ts` does the forwarding (`lib/server/backend.ts`), as a rewrite: method, body, cookies, `Origin`, query,
-`Set-Cookie` and `Location` pass through as they are. Pages open no event stream: programs read `/events/stream` on the
+`Set-Cookie` and `Location` pass through as they are. Pages open no event stream: programs read `/v1/events/stream` on the
 backend itself (Next's own compression would hold its events back here). On our own Next server, bodies pass up to 52 MB and
 answers may take 5 minutes (`experimental.proxyClientMaxBodySize`, `proxyTimeout` in `next.config.ts`).
 
@@ -155,7 +155,7 @@ address the site calls or links to is in `lib/endpoints.ts`.
 | `SILICON_ACCOUNTS_BACKEND_URL` | the API's address. Default: production's, and `http://127.0.0.1:8589` in development |
 | `SILICON_ACCOUNTS_URL` | this site's own address, used in its redirects and llms files. Default: the request's |
 | `ACCOUNTS_SITE_KEY` | secret, the same value as the server's (32 characters or more). Unset: the site names no visitor. Set it only where whatever is in front of the site writes `X-Forwarded-For` itself, as Vercel does: the first address in it is the one the site vouches for |
-| `SILICON_DEVELOPERS_URL`, `SILICON_ORGANIZATIONS_URL` | the other sites, for when `GET /meta` cannot name them. Default: production's |
+| `SILICON_DEVELOPERS_URL`, `SILICON_ORGANIZATIONS_URL` | the other sites, for when `GET /v1/meta` cannot name them. Default: production's |
 | `ACCOUNTS_IRIS_BASE_URL`, `SILICON_INTERFACES_BACKEND_URL` | local stacks only: loopback hosts whose images the pages may show |
 
 `proxy.ts` (Next 16's middleware) gives every page a per-request nonce and these headers: a nonce CSP
@@ -167,7 +167,7 @@ For a local stack, `proxy.ts` also permits images from the loopback origins of t
 
 `proxy.ts` also sends every old developer address to the developer site with a `307`: `/developer` to its home and
 `/developer/{app_id}[/{tab}]` to `/apps/{app_id}[/{tab}]` there, query kept. The site's address is `developer_url` from
-`GET /meta` (cached for a minute; `SILICON_DEVELOPERS_URL`, then https://developers.teamofsilicons.com, when the API
+`GET /v1/meta` (cached for a minute; `SILICON_DEVELOPERS_URL`, then https://developers.teamofsilicons.com, when the API
 cannot say).
 
 Documentation redirects use that same runtime developer-site configuration and HTTP **308**, including prefetch,
@@ -178,11 +178,11 @@ original fragment because `Location` does not replace it. Unknown deep paths rea
 The account sidebar's foot (beside the page or in the phone sheet), the command palette ("Other sites") and the signed-out landing
 link directly to the developer site and its `/docs` (`ELSEWHERE` in `lib/navigation.ts`), using `developer_url` rather
 than an obsolete account-site docs address. They are never sections: the sidebar's sections are only this site's pages
-(number keys 1 to 7). Account pages, `/api`, hosted sign-in and
+(number keys 1 to 7). Account pages, `/api/v1`, hosted sign-in and
 the embed remain on the Accounts origin.
 
 The embed page `/embed/v1/buttons` is the one page other sites may frame: `proxy.ts` reads the app's
-`GET /apps/{app_id}/public` and answers `frame-ancestors 'self' <allowed_origins>` (none listed, unknown app or API
+`GET /v1/apps/{app_id}/public` and answers `frame-ancestors 'self' <allowed_origins>` (none listed, unknown app or API
 unreachable: `'none'` plus `X-Frame-Options: DENY`). The page renders on a transparent document, reports its height to
 the parent (`{type: "silicon-accounts:resize", height}`) and its buttons navigate the top window to `/authorize`.
 
@@ -214,7 +214,7 @@ This starts only the frontend, with an isolated `.next-live-9100` build director
 `SILICON_ACCOUNTS_BACKEND_URL=https://backend.accounts.teamofsilicons.com`. Every account edit uses production data.
 The API must include exactly `http://localhost:9100` in `ACCOUNTS_EXTRA_ALLOWED_ORIGINS`.
 Use `localhost`, not `127.0.0.1` or another port. Requests go through the frontend's existing
-same-origin `/api`; this does not enable credentialed CORS.
+same-origin `/api/v1`; this does not enable credentialed CORS.
 
 Google and Apple keep their registered production callback URLs. For a first-party flow
 returning to the explicitly allowed localhost origin, the API parks the provider answer and
@@ -422,7 +422,7 @@ Direct buttons and intents (UNDERSTANDING.md "Adding sign-in to an app"), the sa
   option are dropped (with one console warning), the embed never forwards `login_hint`, and /authorize drops it before
   the flow is created. The Carbon always types it on our pages.
 
-The SDK and the embed page both read `GET /apps/{app_id}/public` and try a read the browser cut off twice more
+The SDK and the embed page both read `GET /v1/apps/{app_id}/public` and try a read the browser cut off twice more
 (after 0.5 s and 1.5 s) before they report a problem: Safari cancels a page's and its frames' requests as soon as the
 page starts navigating away (before `pagehide`), which used to log a false error on the app's console whenever
 someone clicked sign-in while the buttons were still loading. The cut can come before the answer (the fetch rejects:
@@ -514,7 +514,7 @@ under 1024 px. The choices live in the address
 `/__request` (2026-11-12) shows a custodian request rethought as a decision in four designs (Choice, Pass, Sheet in `components/account/silicons/request-designs.tsx`, and the ordered list in `request-view.tsx`) with sample requests; the live page keeps its card until Anil picks.
 Silicon avatars across browsers (2026-11-13): reduced motion through `lib/media-query.ts` (old Safari's addListener), motion only on screen, photos fall back to the pixel avatar, and a grey wash where `color-mix()` is missing.
 `/__silicon-motion` (2026-11-13) compares the avatars' motion styles on their cards (alive, colour wave, sparkle, watcher, glow, on hover; `SiliconMotion` in `components/account/parts/silicon-avatar.tsx`).
-`/__silicon-cards` (2026-11-12) shows Silicon cards with their pixel avatars (`lib/silicon-avatar.ts`, `components/account/parts/silicon-card.tsx`) in four blends and the generator's range; its saved-file row reproduces old opaque PNGs and a new transparent GIF. `SiliconMark` and `SiliconCard` draw a Silicon's picture everywhere (`lib/silicon-picture.ts`: the look made for it, its default pixel avatar, or its own photo). The Silicon page's Photo dialog makes its avatar (`silicons/silicon-avatar-editor.tsx`) and uploads a transparent animated GIF as the Silicon's public photo. The GIF contains its editable settings; the editor can recover them on another browser. A card reads an older opaque PNG through the site's own `/api/photos`, recognises the mosaic cells, removes only the gradient background, and samples the saved creature's colours for its blended wash (`lib/silicon-photo-asset.ts`); a new GIF supplies colours from its first frame, while ordinary photos remain full bleed. At large sizes `SiliconAvatar` (`components/account/parts/silicon-avatar.tsx`) animates it from the generator's frames: shimmer, glances, blinks and a twinkling halo (no up-and-down motion); reduced motion shows a still frame.
+`/__silicon-cards` (2026-11-12) shows Silicon cards with their pixel avatars (`lib/silicon-avatar.ts`, `components/account/parts/silicon-card.tsx`) in four blends and the generator's range; its saved-file row reproduces old opaque PNGs and a new transparent GIF. `SiliconMark` and `SiliconCard` draw a Silicon's picture everywhere (`lib/silicon-picture.ts`: the look made for it, its default pixel avatar, or its own photo). The Silicon page's Photo dialog makes its avatar (`silicons/silicon-avatar-editor.tsx`) and uploads a transparent animated GIF as the Silicon's public photo. The GIF contains its editable settings; the editor can recover them on another browser. A card reads an older opaque PNG through the site's own `/api/v1/photos`, recognises the mosaic cells, removes only the gradient background, and samples the saved creature's colours for its blended wash (`lib/silicon-photo-asset.ts`); a new GIF supplies colours from its first frame, while ordinary photos remain full bleed. At large sizes `SiliconAvatar` (`components/account/parts/silicon-avatar.tsx`) animates it from the generator's frames: shimmer, glances, blinks and a twinkling halo (no up-and-down motion); reduced motion shows a still frame.
 `/__account` (2026-11-12) compares designs for Home's Your account cards (picture, band, cover, gradient; `components/account/parts/account-cards.tsx`, the lab in `components/kitchen/account/`).
 `/__cards` (2026-11-11) compares card systems for Your Silicons and Your apps (tile, tile + footer, picture, stacked), both sections in one anatomy, and Home's app card in six paddings (`components/kitchen/cards/`).
 `/__links` (2026-11-10) compares the phone field's switches as Silicon UI Button's `link` variant (local patch), underlined at rest or on hover only, beside today's ghost xs button (`components/kitchen/links/`).
@@ -550,7 +550,7 @@ Areas add their own screens in `components/<area>/screens.ts`:
 ```ts
 import type { ScreenSpec } from "@/scripts/screens-types";
 export const screens: ScreenSpec[] = [
-  { name: "account-apps", path: "/apps", routes: [["GET /me/apps", () => ({ json: { items: [], next_cursor: null } })]] },
+  { name: "account-apps", path: "/apps", routes: [["GET /v1/me/apps", () => ({ json: { items: [], next_cursor: null } })]] },
   { name: "auth-flow-briefcase", path: "/authorize/flow/flow_briefcase", as: "signed-out" },
 ];
 ```
@@ -743,7 +743,7 @@ brief: fonts SF Pro and BDO Grotesk; light #F7F8FA / #292929, dark #02040A / #F7
   font (Geist) wears the site's faces (`isSiliconLook`, `data-look="silicon"`, DemiBold headings); any font of its own
   is kept. Silicon Accounts' own pages (`HostedFrame site`) carry `data-look="silicon"` too. "Powered by", the embed's
   pill and the SDK (`sdk/v1.ts`: the same recognition, 9.2 KB gzipped) use the new colours.
-- **Device approval for apps' tools** (`components/auth/device.tsx`): `GET /device/{user_code}` now names the app
+- **Device approval for apps' tools** (`components/auth/device.tsx`): `GET /v1/device/{user_code}` now names the app
   (`app`, `first_party`, `scopes`); an app's own command-line tool is shown in the app's look ("Sign in to {app}?",
   what it will see, "Powered by"), the silicon-accounts CLI keeps the Silicon Accounts look.
 
@@ -795,13 +795,13 @@ arrow after the last word. The footer change is this site's only difference from
 `components/site/site.module.css` (the store's copy has the same footer).
 
 - `proxy.ts` marks the request `x-sa-surface: public` for a page load of `/` without a session cookie, or with one the
-  API refuses (a 401 from `GET /session`; that cookie is then cleared), and rewrites it to `app/landing` (a direct
+  API refuses (a 401 from `GET /v1/session`; that cookie is then cleared), and rewrites it to `app/landing` (a direct
   visit to `/landing` goes back to `/`). That route sits outside `app/(app)`, so its module graph has no client
   providers and no account shell: the page ships only its islands and Next's runtime. Its links are plain
   `<a>` elements, so leaving it is a full page load (eslint allows that for `components/site` and
   `components/landing`). With a live session `/` is the identity home as before; a session that ends while the tab is
   open shows a short "You're signed out" card (`components/account/home.tsx`).
-- The developer site's address comes from `GET /meta` on the server (`lib/server/meta.ts`, shared with proxy.ts). The
+- The developer site's address comes from `GET /v1/meta` on the server (`lib/server/v1/meta.ts`, shared with proxy.ts). The
   footer's API link and the landing's machine links lead to the API reference there.
 - SEO (`lib/seo.tsx`, `lib/site.ts`): title, description, canonical, Open Graph and Twitter on `/`; Organization and
   WebSite JSON-LD on the public surface, WebApplication/SoftwareApplication, WebPage and FAQPage on the landing. Every
@@ -964,7 +964,7 @@ in `redesign/api-gaps.md`).
   `create-silicon.tsx`; `revealCreated` keeps its STK for its page); no account page uses a side panel any more
   (`SidePanel` and `SiliconDrawer` remain, unused).
 - **Picture colours** (`lib/picture-colours.ts`, 2026-10-30): `usePictureColours(src)` reads a picture's main colours (by hue and shade) in a
-  32 px canvas (greys, whites and blacks left out) for Home's ring. Uploaded photos (`{backend}/photos/…`, no CORS) are read through the site's own `/api`; another
+  32 px canvas (greys, whites and blacks left out) for Home's ring. Uploaded photos (`{backend}/v1/photos/…`, no CORS) are read through the site's own `/api/v1`; another
   origin's photo needs CORS to be read;
   without it, or with under one colour, it returns null and the ring keeps the Silicon colours. `usePicturePalette(src, count)`
   gives the picture's colours as they are (k-means, dark to light) for Home's You card.
@@ -1056,7 +1056,7 @@ and migration behavior. App webhook management remains on the developer site.
 
 ### Browser profile switching
 
-The header and Your Accounts load the browser’s independently authenticated profiles and their linked work accounts from `GET /session/accounts`. Switching through `POST /session/accounts/switch` opens Home with a fresh page cache. Account-page requests include the UUID rendered by the tab in `X-Accounts-Profile` so an old tab cannot apply a change to a different active account. App logos come from the app record. An empty account keeps the Home introduction visible.
+The header and Your Accounts load the browser’s independently authenticated profiles and their linked work accounts from `GET /v1/session/accounts`. Switching through `POST /v1/session/accounts/switch` opens Home with a fresh page cache. Account-page requests include the UUID rendered by the tab in `X-Accounts-Profile` so an old tab cannot apply a change to a different active account. App logos come from the app record. An empty account keeps the Home introduction visible.
 
 ### Hosted sign-in artwork
 

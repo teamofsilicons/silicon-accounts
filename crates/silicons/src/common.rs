@@ -5,7 +5,7 @@
 //! # Locks on account rows
 //!
 //! The changes that end an account's ability to act update-lock its `silicon-accounts` row before they
-//! look at anything else: `DELETE /me` (the account crate) locks the Carbon before it checks
+//! look at anything else: `DELETE /v1/me` (the account crate) locks the Carbon before it checks
 //! custody and deletes, and an STK rotation locks the Silicon before it revokes its sessions.
 //! Everything here that relies on an account staying usable until it commits share-locks the
 //! same row inside its transaction and re-checks under that lock ([`lock_own_account`],
@@ -56,7 +56,7 @@ pub async fn ensure_id_free(conn: &mut PgConnection, id: &AccountId) -> ApiResul
         .map(ToString::to_string)
         .collect();
     let hint = if suggestions.is_empty() {
-        "Pick another id; check one with GET /ids/available?id=si:<handle>.".to_string()
+        "Pick another id; check one with GET /v1/ids/available?id=si:<handle>.".to_string()
     } else {
         format!("Pick another id, for example {}.", suggestions.join(", "))
     };
@@ -75,9 +75,9 @@ pub fn silicon_not_found(key: &str) -> ApiError {
         format!("You are not the custodian of a Silicon '{key}'."),
     )
     .hint(
-        "List the Silicons you are custodian of with GET /me/silicons (`silicon-accounts silicon list`). Only a \
+        "List the Silicons you are custodian of with GET /v1/me/silicons (`silicon-accounts silicon list`). Only a \
          Silicon's custodian can manage it, and a self-created Silicon becomes yours only after you accept its \
-         request (GET /me/custodian-requests).",
+         request (GET /v1/me/custodian-requests).",
     )
     .detail("silicon", key)
 }
@@ -136,7 +136,7 @@ pub fn request_not_found(raw: &str) -> ApiError {
         "custodian_request_not_found",
         format!("No pending custodian request '{}' is addressed to you.", raw.trim()),
     )
-    .hint("List the requests waiting for you with GET /me/custodian-requests (`silicon-accounts custodian requests`). Requests named by email show up once that email is verified on your account.")
+    .hint("List the requests waiting for you with GET /v1/me/custodian-requests (`silicon-accounts custodian requests`). Requests named by email show up once that email is verified on your account.")
     .detail("request_id", raw.trim())
 }
 
@@ -203,7 +203,7 @@ fn own_account_inactive(me: &Account, now: Option<&Account>, doing: &str) -> Api
 
 /// Share-locks the signed-in Carbon's own account row and checks, under the lock, that it is
 /// still active; returns its current row. Use it before making the Carbon a custodian (creating
-/// a Silicon, accepting a request): `DELETE /me` update-locks the same row before it checks
+/// a Silicon, accepting a request): `DELETE /v1/me` update-locks the same row before it checks
 /// custody, so either the deletion commits first and this refuses (401 `account_deleted`), or it
 /// waits and then finds the Silicon in this Carbon's custody (409 `custodian_of_silicons`).
 /// Without the lock both could succeed, leaving a Silicon whose custodian is a deleted account.

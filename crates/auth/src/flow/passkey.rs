@@ -2,9 +2,9 @@
 //!
 //! Two calls, both bound to the flow like every other method step:
 //!
-//! - `POST /flows/{id}/passkey/options` → the request options for
+//! - `POST /v1/flows/{id}/passkey/options` → the request options for
 //!   `navigator.credentials.get()`. The challenge is kept on the flow (`FlowExtras.passkey_challenge`).
-//! - `POST /flows/{id}/passkey` with `{"credential": PublicKeyCredential.toJSON()}` → the flow,
+//! - `POST /v1/flows/{id}/passkey` with `{"credential": PublicKeyCredential.toJSON()}` → the flow,
 //!   signed in. The authenticator answered with one of the Carbon's passkeys; the account is the
 //!   one that passkey was added to. A passkey never signs anyone up: an unknown passkey is 401
 //!   `passkey_unknown`.
@@ -31,7 +31,7 @@ use super::{FlowApp, FlowResponse, load_bound, next};
 /// Passkey sign-ins started from one IP per minute.
 const OPTIONS_PER_IP: rate_limit::Limit = rate_limit::Limit::new(60, 60);
 
-/// `POST /flows/{id}/passkey/options` → `PublicKeyCredentialRequestOptionsJSON`.
+/// `POST /v1/flows/{id}/passkey/options` → `PublicKeyCredentialRequestOptionsJSON`.
 pub async fn options(
     State(state): State<AppState>,
     meta: ClientMeta,
@@ -86,7 +86,7 @@ fn not_recognised() -> ApiError {
     .hint("Sign in another way, then add a passkey under Security on the account site.")
 }
 
-/// `POST /flows/{id}/passkey` with `{"credential"}` → the flow, signed in.
+/// `POST /v1/flows/{id}/passkey` with `{"credential"}` → the flow, signed in.
 pub async fn sign_in(
     State(state): State<AppState>,
     meta: ClientMeta,
@@ -129,7 +129,7 @@ pub async fn sign_in(
             "passkey_challenge_missing",
             "This passkey answer isn't for the current sign-in (it was already used, or never asked for).",
         )
-        .hint(format!("Start again with POST /flows/{id}/passkey/options."));
+        .hint(format!("Start again with POST /v1/flows/{id}/passkey/options."));
         return persist_failure(tx, &mut flow, e).await;
     };
 

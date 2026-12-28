@@ -1,5 +1,5 @@
 /**
- * Helpers of the "imports" suite (user imports: POST /apps/{app_id}/imports and what it creates). Kept in the suite
+ * Helpers of the "imports" suite (user imports: POST /v1/apps/{app_id}/imports and what it creates). Kept in the suite
  * (README: a shared helper the harness lacks lives in the suite's `_helpers.ts` until the harness owner moves it).
  *
  * Every journey imports a *tagged* copy of a fixture (testkit/fixtures/imports): its new emails move to a sub-domain
@@ -114,7 +114,7 @@ export function postCsv(ctx: Caller, app: FakeApp | null, body: string | Buffer,
   if (extra.contentType !== null) headers["content-type"] = extra.contentType ?? "text/csv";
   if (extra.key) headers["idempotency-key"] = extra.key;
   const appId = extra.appId ?? app?.app_id ?? "legacy-crm";
-  return appCall<{ job?: ImportJob } & ApiErrorBody>(ctx, app, `/apps/${appId}/imports${query(options)}`, {
+  return appCall<{ job?: ImportJob } & ApiErrorBody>(ctx, app, `/v1/apps/${appId}/imports${query(options)}`, {
     method: "POST",
     headers,
     body: typeof body === "string" ? body : new Uint8Array(body),
@@ -127,7 +127,7 @@ export function postCsv(ctx: Caller, app: FakeApp | null, body: string | Buffer,
 export function postJson(ctx: Caller, app: FakeApp, payload: unknown, extra: { key?: string | null; direct?: boolean; query?: ImportOptionsQuery } = {}) {
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (extra.key) headers["idempotency-key"] = extra.key;
-  return appCall<{ job?: ImportJob } & ApiErrorBody>(ctx, app, `/apps/${app.app_id}/imports${query(extra.query ?? {})}`, {
+  return appCall<{ job?: ImportJob } & ApiErrorBody>(ctx, app, `/v1/apps/${app.app_id}/imports${query(extra.query ?? {})}`, {
     method: "POST",
     headers,
     body: JSON.stringify(payload),
@@ -175,7 +175,7 @@ export function postExpectContinue(url: string, headers: Record<string, string>,
 }
 
 export async function getJob(ctx: Caller, app: FakeApp, jobId: string): Promise<ImportJob> {
-  const answer = await appCall<{ job: ImportJob }>(ctx, app, `/apps/${app.app_id}/imports/${jobId}`);
+  const answer = await appCall<{ job: ImportJob }>(ctx, app, `/v1/apps/${app.app_id}/imports/${jobId}`);
   if (answer.status !== 200) throw new Error(`GET import ${jobId}: ${answer.status} ${JSON.stringify(answer.body).slice(0, 300)}`);
   return answer.body.job;
 }
@@ -197,7 +197,7 @@ export async function allRows(ctx: Caller, app: FakeApp, jobId: string, filter: 
   let cursor: string | null = null;
   do {
     const params = new URLSearchParams({ limit: "200", ...filter, ...(cursor ? { cursor } : {}) });
-    const page: JsonAnswer<{ items: RowResult[]; next_cursor: string | null }> = await appCall(ctx, app, `/apps/${app.app_id}/imports/${jobId}/rows?${params.toString()}`);
+    const page: JsonAnswer<{ items: RowResult[]; next_cursor: string | null }> = await appCall(ctx, app, `/v1/apps/${app.app_id}/imports/${jobId}/rows?${params.toString()}`);
     if (page.status !== 200) throw new Error(`GET rows of ${jobId}: ${page.status} ${JSON.stringify(page.body).slice(0, 300)}`);
     rows.push(...page.body.items);
     cursor = page.body.next_cursor;
@@ -206,7 +206,7 @@ export async function allRows(ctx: Caller, app: FakeApp, jobId: string, filter: 
 }
 
 export async function listJobs(ctx: Caller, app: FakeApp): Promise<ImportJob[]> {
-  const answer = await appCall<{ items: ImportJob[] }>(ctx, app, `/apps/${app.app_id}/imports?limit=200`);
+  const answer = await appCall<{ items: ImportJob[] }>(ctx, app, `/v1/apps/${app.app_id}/imports?limit=200`);
   if (answer.status !== 200) throw new Error(`GET imports: ${answer.status}`);
   return answer.body.items;
 }
@@ -979,11 +979,11 @@ export interface FlowView {
   };
 }
 
-/** The hosted flow's own view (GET /flows/{id}) of the page's current flow, read with the page's cookies. */
+/** The hosted flow's own view (GET /v1/flows/{id}) of the page's current flow, read with the page's cookies. */
 export async function flowView(page: import("@playwright/test").Page): Promise<FlowView | null> {
   const id = /\/authorize\/flow\/([^/?#]+)/.exec(page.url())?.[1];
   if (!id) return null;
-  const view: unknown = await page.evaluate(async flow => ((await (await fetch(`/api/flows/${flow}`)).json()) as { flow?: unknown }).flow ?? null, id);
+  const view: unknown = await page.evaluate(async flow => ((await (await fetch(`/api/v1/flows/${flow}`)).json()) as { flow?: unknown }).flow ?? null, id);
   return (view ?? null) as FlowView | null;
 }
 

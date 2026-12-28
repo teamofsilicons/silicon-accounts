@@ -27,7 +27,7 @@ async fn send(ctx: &TestContext, req: Req) -> Resp {
 async fn issue(ctx: &TestContext, token: &str, body: Value) -> Resp {
     send(
         ctx,
-        Req::post("/me/identity-tokens").bearer(token).json(body),
+        Req::post("/v1/me/identity-tokens").bearer(token).json(body),
     )
     .await
 }
@@ -35,7 +35,7 @@ async fn issue(ctx: &TestContext, token: &str, body: Value) -> Resp {
 async fn allow(ctx: &TestContext, token: &str, silicon: &str, audiences: Value) -> Resp {
     send(
         ctx,
-        Req::put(&format!("/silicons/{silicon}/identity-audiences"))
+        Req::put(&format!("/v1/silicons/{silicon}/identity-audiences"))
             .bearer(token)
             .json(json!({ "audiences": audiences })),
     )
@@ -75,7 +75,7 @@ async fn a_silicon_gets_identity_tokens_only_for_audiences_its_custodian_allows(
     // Nothing is allowed until the custodian says so.
     let r = send(
         &ctx,
-        Req::get(&format!("/silicons/{handle}/identity-audiences")).bearer(&silicon_token),
+        Req::get(&format!("/v1/silicons/{handle}/identity-audiences")).bearer(&silicon_token),
     )
     .await;
     assert_eq!(r.status, 200, "{}", r.json);
@@ -251,14 +251,14 @@ async fn our_own_api_never_takes_an_identity_token() {
         .expect("token")
         .to_string();
 
-    let me = send(&ctx, Req::get("/me").bearer(&token)).await;
+    let me = send(&ctx, Req::get("/v1/me").bearer(&token)).await;
     assert_eq!(me.status, 401, "{}", me.json);
     assert_eq!(me.error_code(), Some("identity_token_not_accepted"));
-    let info = send(&ctx, Req::get("/userinfo").bearer(&token)).await;
+    let info = send(&ctx, Req::get("/v1/userinfo").bearer(&token)).await;
     assert_eq!(info.status, 401, "{}", info.json);
     let r = send(
         &ctx,
-        Req::post("/me/short-lived-tokens")
+        Req::post("/v1/me/short-lived-tokens")
             .bearer(&token)
             .json(json!({"app_id": "briefcase"})),
     )
@@ -267,7 +267,7 @@ async fn our_own_api_never_takes_an_identity_token() {
     let (app, secret) = ctx.app("briefcase").await;
     let introspected = send(
         &ctx,
-        Req::post("/oauth/introspect")
+        Req::post("/v1/oauth/introspect")
             .basic(&app.app_id, &secret)
             .form(&[("token", token.as_str())]),
     )
@@ -461,7 +461,7 @@ async fn a_silicon_gets_a_jwt_svid_the_spiffe_bundle_verifies() {
     );
 
     // Our own API refuses a JWT-SVID as a bearer token like any identity token.
-    let r = send(&ctx, Req::get("/me").bearer(&svid)).await;
+    let r = send(&ctx, Req::get("/v1/me").bearer(&svid)).await;
     assert_eq!(r.status, 401, "{}", r.json);
     assert_eq!(r.error_code(), Some("identity_token_not_accepted"));
 }

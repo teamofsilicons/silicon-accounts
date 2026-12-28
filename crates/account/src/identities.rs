@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 use crate::util::{audit_self, clip, single_page};
 
-/// `GET /me/identities` → `{"items":[{"provider","subject","email","created_at",
+/// `GET /v1/me/identities` → `{"items":[{"provider","subject","email","created_at",
 /// "last_used_at"}],"next_cursor":null}`. `subject` is what DELETE needs.
 pub(crate) async fn list(State(state): State<AppState>, me: CarbonAuth) -> ApiResult<Json<Value>> {
     let mut conn = state.db.acquire().await?;
@@ -20,7 +20,7 @@ pub(crate) async fn list(State(state): State<AppState>, me: CarbonAuth) -> ApiRe
     Ok(Json(single_page(&views)?))
 }
 
-/// `DELETE /me/identities/{provider}/{subject}` → 204. Refused (409
+/// `DELETE /v1/me/identities/{provider}/{subject}` → 204. Refused (409
 /// `last_sign_in_method`) when it is the only way left to sign in to the account.
 pub(crate) async fn unlink(
     State(state): State<AppState>,
@@ -37,7 +37,7 @@ pub(crate) async fn unlink(
                 Provider::expected()
             ),
         )
-        .hint("Use the provider and subject from GET /me/identities.")
+        .hint("Use the provider and subject from GET /v1/me/identities.")
     })?;
     let mut tx = state.db.begin().await?;
     // Lock the account so two disconnects can't both pass the "another way to sign in" check.
@@ -66,7 +66,7 @@ pub(crate) async fn unlink(
                 me.account.display_id()
             ),
         )
-        .hint("Add an email (POST /me/emails) or a phone number (POST /me/phones) first, then disconnect it."));
+        .hint("Add an email (POST /v1/me/emails) or a phone number (POST /v1/me/phones) first, then disconnect it."));
     }
     identities::remove(&mut tx, me.uuid(), provider, &subject).await?;
     audit_self(

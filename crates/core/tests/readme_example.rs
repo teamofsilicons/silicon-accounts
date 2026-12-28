@@ -11,7 +11,7 @@ use axum::{Router, extract::State, http::StatusCode, response::Response, routing
 use serde::{Deserialize, Serialize};
 
 pub fn router() -> Router<AppState> {
-    Router::new().route("/me/id", post(change_my_id))
+    Router::new().route("/v1/me/id", post(change_my_id))
 }
 
 #[derive(Deserialize, Serialize)]
@@ -26,7 +26,7 @@ async fn change_my_id(
     key: Option<IdempotencyKey>,
     Json(body): Json<ChangeId>,
 ) -> Result<Response, ApiError> {
-    let scope = idempotency::scope(&format!("account:{}", me.uuid()), "POST", "/me/id");
+    let scope = idempotency::scope(&format!("account:{}", me.uuid()), "POST", "/v1/me/id");
     idempotency::run(&state, key.as_deref(), &scope, &body, false, || async {
         let new_id = AccountId::parse_for_kind(&body.id, me.kind())
             .map_err(|e| accounts::invalid_id_error(&e))?;
@@ -74,7 +74,7 @@ async fn readme_handler_works() {
     let token = ctx.first_party_tokens(&me).await.access_token;
 
     let req = || {
-        Req::post("/me/id")
+        Req::post("/v1/me/id")
             .bearer(&token)
             .header("idempotency-key", "k-1")
             .json(serde_json::json!({"id": "second-id"}))
@@ -103,7 +103,7 @@ async fn readme_handler_works() {
     let r = ctx
         .call(
             router(),
-            Req::post("/me/id")
+            Req::post("/v1/me/id")
                 .bearer(&token)
                 .json(serde_json::json!({"id": "si:nope"})),
         )
@@ -121,7 +121,7 @@ async fn readme_handler_works() {
     let r = ctx
         .call(
             router(),
-            Req::post("/me/id")
+            Req::post("/v1/me/id")
                 .bearer(&token)
                 .json(serde_json::json!({"id": "c:taken-id"})),
         )

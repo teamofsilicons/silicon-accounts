@@ -78,17 +78,17 @@ export interface SiliconMember {
 }
 
 /**
- * A Silicon made by the Carbon signed in on `custodianPage` (POST /me/silicons, so the Carbon is its custodian), signed
+ * A Silicon made by the Carbon signed in on `custodianPage` (POST /v1/me/silicons, so the Carbon is its custodian), signed
  * in with its si:id and STK, which then gets a short-lived token for `app` that the app's server exchanges for its
  * tokens (the fake app's POST /<app>/slt-login): how a Silicon joins an app (it never sees a sign-in page).
  */
 export async function siliconJoins(ctx: Ctx, custodianPage: Page, app: string, handle: string): Promise<SiliconMember> {
   const id = `si:${handle}`;
-  const created = await siteCall<{ silicon?: { uuid: string; id: string }; stk?: string }>(custodianPage, ctx.env, "POST", "/me/silicons", { id, display_name: `Silicon ${handle}`, timezone: "Asia/Kolkata" }, { "idempotency-key": randomUUID() });
+  const created = await siteCall<{ silicon?: { uuid: string; id: string }; stk?: string }>(custodianPage, ctx.env, "POST", "/v1/me/silicons", { id, display_name: `Silicon ${handle}`, timezone: "Asia/Kolkata" }, { "idempotency-key": randomUUID() });
   if (created.status !== 201 || !created.body.silicon || !created.body.stk) throw new Error(`creating ${id} answered ${created.status}: ${JSON.stringify(created.body).slice(0, 300)}`);
-  const login = await api<{ access_token?: string }>(ctx, "/silicons/login", { method: "POST", direct: true, json: { id, stk: created.body.stk, client_label: "developer-site suite" } });
+  const login = await api<{ access_token?: string }>(ctx, "/v1/silicons/login", { method: "POST", direct: true, json: { id, stk: created.body.stk, client_label: "developer-site suite" } });
   if (login.status !== 200 || !login.body.access_token) throw new Error(`${id} signing in answered ${login.status}: ${JSON.stringify(login.body).slice(0, 300)}`);
-  const slt = await api<{ slt?: string }>(ctx, "/me/short-lived-tokens", { method: "POST", direct: true, headers: { authorization: `Bearer ${login.body.access_token}` }, json: { app_id: app } });
+  const slt = await api<{ slt?: string }>(ctx, "/v1/me/short-lived-tokens", { method: "POST", direct: true, headers: { authorization: `Bearer ${login.body.access_token}` }, json: { app_id: app } });
   if (![200, 201].includes(slt.status) || !slt.body.slt) throw new Error(`${id}'s short-lived token for ${app} answered ${slt.status}: ${JSON.stringify(slt.body).slice(0, 300)}`);
   const exchange = await json<Record<string, unknown>>(`${ctx.env.apps}/${app}/slt-login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ slt: slt.body.slt }) });
   return { uuid: created.body.silicon.uuid, id: created.body.silicon.id, stk: created.body.stk, exchange };
@@ -105,13 +105,13 @@ export interface ImportJobView {
   error: string | null;
 }
 
-/** An import the app's own server starts (POST /apps/{app}/imports, its credentials), followed until it finishes. */
+/** An import the app's own server starts (POST /v1/apps/{app}/imports, its credentials), followed until it finishes. */
 export async function importAsApp(ctx: Ctx, app: string, rows: Array<Record<string, unknown>>, options: Record<string, unknown> = {}): Promise<ImportJobView> {
-  const started = await api<{ job?: ImportJobView }>(ctx, `/apps/${app}/imports`, { method: "POST", direct: true, headers: { authorization: appBasic(app), "idempotency-key": randomUUID() }, json: { rows, options } });
+  const started = await api<{ job?: ImportJobView }>(ctx, `/v1/apps/${app}/imports`, { method: "POST", direct: true, headers: { authorization: appBasic(app), "idempotency-key": randomUUID() }, json: { rows, options } });
   if (![200, 201, 202].includes(started.status) || !started.body.job) throw new Error(`starting an import into ${app} answered ${started.status}: ${JSON.stringify(started.body).slice(0, 300)}`);
   const id = started.body.job.id;
   const done = await until(async () => {
-    const job = (await api<{ job?: ImportJobView }>(ctx, `/apps/${app}/imports/${id}`, { direct: true, headers: { authorization: appBasic(app) } })).body.job;
+    const job = (await api<{ job?: ImportJobView }>(ctx, `/v1/apps/${app}/imports/${id}`, { direct: true, headers: { authorization: appBasic(app) } })).body.job;
     return job && (job.status === "completed" || job.status === "failed") ? job : null;
   }, 60_000, 400);
   if (!done) throw new Error(`the import ${id} into ${app} did not finish within 60 s`);

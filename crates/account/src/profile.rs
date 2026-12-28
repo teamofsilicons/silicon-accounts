@@ -1,4 +1,4 @@
-//! `GET /me`, `PATCH /me` and `POST /me/id` for Carbons and Silicons.
+//! `GET /v1/me`, `PATCH /v1/me` and `POST /v1/me/id` for Carbons and Silicons.
 
 use accounts_core::events;
 use accounts_core::http::{AccountAuth, ClientMeta, IdempotencyKey, Json};
@@ -20,7 +20,7 @@ use time::Date;
 
 use crate::util::{audit_self, idem_scope, json_type};
 
-/// `GET /me` — the full own view (Carbon: emails, phones, identities, custodian_of;
+/// `GET /v1/me` — the full own view (Carbon: emails, phones, identities, custodian_of;
 /// Silicon: custodian, webhook_url, stk_rotated_at).
 pub(crate) async fn get_me(
     State(state): State<AppState>,
@@ -39,7 +39,7 @@ enum PfpChange {
     Set(String),
 }
 
-/// A validated `PATCH /me` body.
+/// A validated `PATCH /v1/me` body.
 #[derive(Debug, Default)]
 struct ParsedPatch {
     display_name: Option<String>,
@@ -48,36 +48,36 @@ struct ParsedPatch {
     pfp: Option<PfpChange>,
 }
 
-/// Where a field that PATCH /me doesn't change is managed instead.
+/// Where a field that PATCH /v1/me doesn't change is managed instead.
 fn misplaced_field(key: &str, kind: AccountKind) -> String {
     match key {
         "id" | "handle" => {
-            "the id can't be changed with PATCH /me; use POST /me/id {\"id\":\"…\"} (the old id stays reserved for you for 10 days)".into()
+            "the id can't be changed with PATCH /v1/me; use POST /v1/me/id {\"id\":\"…\"} (the old id stays reserved for you for 10 days)".into()
         }
         "email" | "emails" => {
-            "emails are managed with POST /me/emails (add, then verify the code), POST /me/emails/{email}/primary and DELETE /me/emails/{email}".into()
+            "emails are managed with POST /v1/me/emails (add, then verify the code), POST /v1/me/emails/{email}/primary and DELETE /v1/me/emails/{email}".into()
         }
         "phone" | "phones" => {
-            "phone numbers are managed with POST /me/phones (add, then verify the code), POST /me/phones/{phone}/primary and DELETE /me/phones/{phone}".into()
+            "phone numbers are managed with POST /v1/me/phones (add, then verify the code), POST /v1/me/phones/{phone}/primary and DELETE /v1/me/phones/{phone}".into()
         }
         "identities" => {
-            "linked identities are listed at GET /me/identities and disconnected with DELETE /me/identities/{provider}/{subject}".into()
+            "linked identities are listed at GET /v1/me/identities and disconnected with DELETE /v1/me/identities/{provider}/{subject}".into()
         }
         "webhook_url" | "webhook" => match kind {
             AccountKind::Silicon => {
-                "a Silicon sets its webhook with PUT /me/webhook {\"url\":\"…\"} and removes it with DELETE /me/webhook".into()
+                "a Silicon sets its webhook with PUT /v1/me/webhook {\"url\":\"…\"} and removes it with DELETE /v1/me/webhook".into()
             }
             AccountKind::Carbon => "Carbons have no webhook; apps register theirs in Silicon Apps".into(),
         },
         "custodian" => {
-            "a Silicon's custodian only changes by a transfer its custodian starts (POST /me/silicons/{uuid}/transfer) and the new Carbon accepts".into()
+            "a Silicon's custodian only changes by a transfer its custodian starts (POST /v1/me/silicons/{uuid}/transfer) and the new Carbon accepts".into()
         }
         "stk" => {
-            "a Silicon's STK is rotated by its custodian with POST /me/silicons/{uuid}/stk".into()
+            "a Silicon's STK is rotated by its custodian with POST /v1/me/silicons/{uuid}/stk".into()
         }
         "uuid" | "kind" | "status" | "created_at" | "updated_at" | "version" | "custodian_of"
         | "stk_rotated_at" => format!("{key} is read-only"),
-        _ => "is not a field of PATCH /me; the fields you can change are display_name, timezone, dob (Carbons only) and pfp_url".into(),
+        _ => "is not a field of PATCH /v1/me; the fields you can change are display_name, timezone, dob (Carbons only) and pfp_url".into(),
     }
 }
 
@@ -166,7 +166,7 @@ fn parse_patch(settings: &Settings, account: &Account, body: &Value) -> ApiResul
                     Ok(v) => out.pfp = Some(PfpChange::Set(v)),
                     Err(m) => fields.add(
                         key,
-                        format!("{m}; use an https URL, upload a photo with POST /me/photo, or send null for the default photo"),
+                        format!("{m}; use an https URL, upload a photo with POST /v1/me/photo, or send null for the default photo"),
                     ),
                 },
                 other => fields.add(
@@ -184,7 +184,7 @@ fn parse_patch(settings: &Settings, account: &Account, body: &Value) -> ApiResul
     Ok(out)
 }
 
-/// `PATCH /me` `{"display_name"?,"timezone"?,"dob"?,"pfp_url"?}` → Me. Only real changes
+/// `PATCH /v1/me` `{"display_name"?,"timezone"?,"dob"?,"pfp_url"?}` → Me. Only real changes
 /// are written; then `version` bumps, member apps get `account.updated` with the changed fields
 /// they can see (apps that can see none are skipped), and a Silicon's own webhook gets
 /// `silicon.updated`. A Silicon's dob is immutable (422 `dob_immutable`). `"pfp_url": null`
@@ -196,7 +196,7 @@ pub(crate) async fn patch_me(
     key: Option<IdempotencyKey>,
     Json(body): Json<Value>,
 ) -> Result<Response, ApiError> {
-    let scope = idem_scope(me.uuid(), "PATCH", "/me");
+    let scope = idem_scope(me.uuid(), "PATCH", "/v1/me");
     idempotency::run(&state, key.as_deref(), &scope, &body, false, || async {
         let mut tx = state.db.begin().await?;
         let account = apply_patch(&mut tx, &state, &me.account, &body, &meta).await?;
@@ -298,7 +298,7 @@ pub(crate) struct ChangeIdBody {
     id: String,
 }
 
-/// `POST /me/id` `{"id":"c:new"}` (a bare handle gets the account's prefix) → Me. The old id
+/// `POST /v1/me/id` `{"id":"c:new"}` (a bare handle gets the account's prefix) → Me. The old id
 /// is reserved for this account for 10 days; taking back one's own reserved id deletes the
 /// reservation. Member apps get `account.id_changed`, a Silicon's webhook `silicon.id_changed`.
 /// At most [`ID_CHANGES_PER_DAY`] changes per 24 hours (429 `rate_limited`). Errors: 422
@@ -310,7 +310,7 @@ pub(crate) async fn change_id(
     key: Option<IdempotencyKey>,
     Json(body): Json<ChangeIdBody>,
 ) -> Result<Response, ApiError> {
-    let scope = idem_scope(me.uuid(), "POST", "/me/id");
+    let scope = idem_scope(me.uuid(), "POST", "/v1/me/id");
     idempotency::run(&state, key.as_deref(), &scope, &body, false, || async {
         let mut tx = state.db.begin().await?;
         let account = apply_id(&mut tx, &me.account, &body.id, &meta).await?;
@@ -427,7 +427,7 @@ mod tests {
         assert!(
             fields["id"]
                 .as_str()
-                .is_some_and(|m| m.contains("POST /me/id"))
+                .is_some_and(|m| m.contains("POST /v1/me/id"))
         );
 
         let e = parse_patch(&s, &c, &json!(["x"])).expect_err("not an object");
@@ -452,7 +452,7 @@ mod tests {
         assert!(
             e.details["fields"]["webhook_url"]
                 .as_str()
-                .is_some_and(|m| m.contains("PUT /me/webhook"))
+                .is_some_and(|m| m.contains("PUT /v1/me/webhook"))
         );
     }
 }

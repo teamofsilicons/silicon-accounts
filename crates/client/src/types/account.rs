@@ -128,7 +128,7 @@ pub struct AccountRef {
     pub status: Option<String>,
 }
 
-/// The signed-in account's full view of itself (`GET /me`). Also used for the
+/// The signed-in account's full view of itself (`GET /v1/me`). Also used for the
 /// Silicon views custodians see.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -344,7 +344,7 @@ pub struct Identity {
     pub last_used_at: Option<OffsetDateTime>,
 }
 
-/// A passkey a Carbon added to sign in with (`GET /me/passkeys`). Adding one is a browser
+/// A passkey a Carbon added to sign in with (`GET /v1/me/passkeys`). Adding one is a browser
 /// ceremony on the account site.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -374,7 +374,7 @@ pub struct Passkey {
     pub last_used_at: Option<OffsetDateTime>,
 }
 
-/// Profile fields to change (`PATCH /me`). `None` leaves a field unchanged.
+/// Profile fields to change (`PATCH /v1/me`). `None` leaves a field unchanged.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct ProfileUpdate {
     /// New display name (1..100 characters).
@@ -416,7 +416,7 @@ pub struct PhotoUploaded {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct PhotoInfo {
-    /// The photo id (its URL is `{PUBLIC_URL}/photos/{id}`).
+    /// The photo id (its URL is `{PUBLIC_URL}/v1/photos/{id}`).
     #[serde(default, deserialize_with = "lenient_string")]
     pub id: String,
     /// `image/png`, `image/jpeg`, `image/webp` or `image/gif`.
@@ -509,7 +509,7 @@ pub struct AppSummary {
     pub homepage_url: Option<String>,
 }
 
-/// An app the signed-in account has signed into (`GET /me/apps`).
+/// An app the signed-in account has signed into (`GET /v1/me/apps`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct MyApp {
@@ -564,7 +564,7 @@ pub struct MyApp {
     pub last_active_at: Option<OffsetDateTime>,
 }
 
-/// A browser session or a first-party (CLI) token family (`GET /me/sessions`).
+/// A browser session or a first-party (CLI) token family (`GET /v1/me/sessions`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct SessionInfo {
@@ -616,7 +616,7 @@ pub struct SessionInfo {
     pub current: bool,
 }
 
-/// One entry of the account's history (`GET /me/history`).
+/// One entry of the account's history (`GET /v1/me/history`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct HistoryItem {
@@ -651,7 +651,7 @@ pub struct HistoryItem {
     pub meta: Value,
 }
 
-/// Filters for `GET /me/history`.
+/// Filters for `GET /v1/me/history`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct HistoryQuery {
     /// `signin`, `id_change`, `custodian`, `proof`, `app_access` or `security`.
@@ -662,7 +662,7 @@ pub struct HistoryQuery {
     pub cursor: Option<String>,
 }
 
-/// A pending CLI sign-in as the approving Carbon sees it (`GET /device/{user_code}`).
+/// A pending CLI sign-in as the approving Carbon sees it (`GET /v1/device/{user_code}`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct DeviceRequest {

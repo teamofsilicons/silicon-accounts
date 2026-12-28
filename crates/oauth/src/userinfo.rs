@@ -1,4 +1,4 @@
-//! `GET` / `POST /userinfo` (OIDC Core §5.3): the account behind an access token, as the
+//! `GET` / `POST /v1/userinfo` (OIDC Core §5.3): the account behind an access token, as the
 //! token's app may see it — `AccountForApp` limited to the granted scopes, plus the OIDC claim
 //! names (`sub`, `name`, `picture`, `email`, `email_verified`, `phone_number`,
 //! `phone_number_verified`, `zoneinfo`, `birthdate`).
@@ -38,7 +38,7 @@ struct UserinfoForm {
     access_token: Option<String>,
 }
 
-/// `GET /userinfo`.
+/// `GET /v1/userinfo`.
 pub(crate) async fn userinfo_get(State(state): State<AppState>, headers: HeaderMap) -> Response {
     match bearer(&headers) {
         Ok(token) => answer(&state, token).await,
@@ -46,7 +46,7 @@ pub(crate) async fn userinfo_get(State(state): State<AppState>, headers: HeaderM
     }
 }
 
-/// `POST /userinfo` (Authorization header or a form `access_token`).
+/// `POST /v1/userinfo` (Authorization header or a form `access_token`).
 pub(crate) async fn userinfo_post(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -87,9 +87,9 @@ async fn answer(state: &AppState, token: Option<String>) -> Response {
         return bearer_error(
             ApiError::unauthenticated(
                 "unauthenticated",
-                "/userinfo needs an access token: send Authorization: Bearer <access token>.",
+                "/v1/userinfo needs an access token: send Authorization: Bearer <access token>.",
             )
-            .hint("Use the access_token your app received from POST /oauth/token."),
+            .hint("Use the access_token your app received from POST /v1/oauth/token."),
         );
     };
     match userinfo(state, &token).await {
@@ -173,7 +173,7 @@ fn expired(state: &AppState, exp: i64) -> ApiError {
             duration_text(state.settings.access_token_ttl_seconds)
         ),
     )
-    .hint("Refresh it with POST /oauth/token grant_type=refresh_token (the silicon-accounts CLI does this automatically).")
+    .hint("Refresh it with POST /v1/oauth/token grant_type=refresh_token (the silicon-accounts CLI does this automatically).")
     .detail("expired_at", at)
 }
 
@@ -242,7 +242,7 @@ fn bearer(headers: &HeaderMap) -> Result<Option<String>, ApiError> {
         return Err(ApiError::unauthenticated(
             "invalid_authorization",
             format!(
-                "/userinfo takes Authorization: Bearer <access token>; the '{scheme}' scheme is not accepted here."
+                "/v1/userinfo takes Authorization: Bearer <access token>; the '{scheme}' scheme is not accepted here."
             ),
         )
         .hint("Send the access token of the account's sign-in, not app credentials."));

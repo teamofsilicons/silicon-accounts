@@ -72,11 +72,11 @@ export const journey: Journey = {
     results.check("the newest refresh token → 410 proof_revoked (reason refresh_token_reuse)", newest.status === 410 && errorCode(newest.body) === "proof_revoked" && newest.body.error?.details?.reason === "refresh_token_reuse", `${newest.status} ${short(newest.body.error)}`);
     const revoked = await appListing(ctx, "dm", p0.proof_id);
     results.check("dm's listing: revoked, revoke_reason refresh_token_reuse", revoked?.status === "revoked" && revoked.revoke_reason === "refresh_token_reuse" && !!revoked.revoked_at, short(revoked));
-    const mine = (await carbon.session.call<{ items: MyProofItem[] }>("GET", "/me/proofs?limit=200")).body.items?.find(item => item.proof_id === p0.proof_id);
-    results.check("the Carbon's /me/proofs: revoked because the refresh token was reused", mine?.status === "revoked" && mine.revoke_reason === "refresh_token_reuse", short(mine));
+    const mine = (await carbon.session.call<{ items: MyProofItem[] }>("GET", "/v1/me/proofs?limit=200")).body.items?.find(item => item.proof_id === p0.proof_id);
+    results.check("the Carbon's /v1/me/proofs: revoked because the refresh token was reused", mine?.status === "revoked" && mine.revoke_reason === "refresh_token_reuse", short(mine));
     const audit = await row(env, `select count(*) filter (where action = 'proof.refresh_token_reused'), max(account_uuid) from audit_log where target_id = '${p0.proof_id}'`);
     results.check("the reuse is in the audit log, tied to the Carbon", audit?.[0] === "1" && audit[1] === carbon.uuid, short(audit));
-    const history = (await carbon.session.call<{ items: Array<{ id: string }> }>("GET", "/me/history?kind=proof&limit=50")).body.items ?? [];
+    const history = (await carbon.session.call<{ items: Array<{ id: string }> }>("GET", "/v1/me/history?kind=proof&limit=50")).body.items ?? [];
     results.check("the Carbon's history shows the proof issued and revoked", history.some(item => item.id === `proof:${p0.proof_id}:issued`) && history.some(item => item.id === `proof:${p0.proof_id}:revoked`), history.map(item => item.id).join(", ").slice(0, 300));
 
     // A retry storm without a key: the token row lock serializes them, one rotation, one reuse, the rest find it revoked.

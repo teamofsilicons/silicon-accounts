@@ -5,7 +5,7 @@
 //! `hint` says what to do next. 429/423 responses carry `Retry-After` and
 //! `details.retry_after_seconds`; 500s never leak internals and carry `details.request_id`.
 //!
-//! [`OAuthError`] renders RFC 6749 bodies (`{"error","error_description"}`) for `/oauth/*`.
+//! [`OAuthError`] renders RFC 6749 bodies (`{"error","error_description"}`) for `/v1/oauth/*`.
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -353,7 +353,7 @@ impl FieldErrors {
     }
 }
 
-/// RFC 6749 error for `/oauth/*`: `{"error":"invalid_grant","error_description":"..."}`.
+/// RFC 6749 error for `/v1/oauth/*`: `{"error":"invalid_grant","error_description":"..."}`.
 #[derive(Debug, Clone)]
 pub struct OAuthError {
     pub status: StatusCode,
@@ -487,7 +487,7 @@ impl From<sqlx::Error> for OAuthError {
 
 impl From<ApiError> for OAuthError {
     /// Maps an [`ApiError`] onto the closest OAuth error (used when shared helpers are reused
-    /// by `/oauth/*`).
+    /// by `/v1/oauth/*`).
     fn from(e: ApiError) -> Self {
         let error: &'static str = match e.status {
             StatusCode::UNAUTHORIZED => "invalid_client",

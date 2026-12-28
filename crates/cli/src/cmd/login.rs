@@ -220,7 +220,7 @@ pub async fn login(ctx: &Ctx, args: LoginArgs) -> CliResult<Outcome> {
 }
 
 /// The stored session, checked with the service: with `app`, the short-lived token minted with it
-/// (that call is the check); otherwise `GET /me`. Both refresh an expired access token once.
+/// (that call is the check); otherwise `GET /v1/me`. Both refresh an expired access token once.
 /// Fails with `session_ended` when the session was revoked or its refresh was refused (the stored
 /// session is then deleted), so the caller signs in again instead of reporting a dead session.
 async fn reuse_session(ctx: &Ctx, app: Option<&str>) -> CliResult<Outcome> {

@@ -1,4 +1,4 @@
-//! `POST /silicons/login`: a Silicon signs in with its si:id and STK and gets first-party
+//! `POST /v1/silicons/login`: a Silicon signs in with its si:id and STK and gets first-party
 //! tokens (`aud = silicon-accounts`, token family origin `silicon_login`).
 //!
 //! - Unknown si:id and wrong STK get the same 401 `invalid_credentials`, after the same Argon2id
@@ -17,7 +17,7 @@
 //!   re-read under a lock after the check, and the answer is the one an id that was already gone
 //!   gets. An STK rotated meanwhile is dead, so that one is `invalid_credentials`.
 //! - 60 attempts per minute per IP on top of the per-Silicon lock, shared with
-//!   `grant_type=jwt-bearer` at `POST /oauth/token` (core's `rate_limit::SILICON_LOGIN_BUCKET`).
+//!   `grant_type=jwt-bearer` at `POST /v1/oauth/token` (core's `rate_limit::SILICON_LOGIN_BUCKET`).
 //! - `{"assertion": "<JWT>"}` instead of `id` and `stk` signs in with one of the Silicon's
 //!   registered keys (core's `silicon_keys::sign_in`): no STK, no lockout (a signature can't be
 //!   guessed), 401 `invalid_assertion` when anything about it is wrong.
@@ -48,7 +48,7 @@ pub const LOCK_SECONDS: i64 = accounts::STK_LOCK_SECONDS;
 /// Label of the token family when the caller sends no `client_label`.
 pub const DEFAULT_LABEL: &str = "Silicon sign-in";
 
-/// `POST /silicons/login` body: `{"id", "stk"}`, or `{"assertion"}` (a JWT signed with one of
+/// `POST /v1/silicons/login` body: `{"id", "stk"}`, or `{"assertion"}` (a JWT signed with one of
 /// the Silicon's registered keys, see `keys`).
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -112,7 +112,7 @@ async fn record_attempt(
     .await
 }
 
-/// `POST /silicons/login`.
+/// `POST /v1/silicons/login`.
 pub async fn login(
     State(state): State<AppState>,
     meta: ClientMeta,
@@ -339,7 +339,7 @@ async fn not_yet_active(
             "custodian_pending",
             format!("{full} can't sign in yet: no Carbon has accepted to be its custodian."),
         )
-        .hint("Create the account again naming a custodian (POST /silicons), or ask a Carbon to create it for you (POST /me/silicons)."));
+        .hint("Create the account again naming a custodian (POST /v1/silicons), or ask a Carbon to create it for you (POST /v1/me/silicons)."));
     };
     let label = views::custodian_label(conn, &request).await?;
     if request.is_overdue() {
@@ -354,7 +354,7 @@ async fn not_yet_active(
         ),
     )
     .hint(format!(
-        "Wait for {label} to accept on {site}, or poll GET /silicons/requests/{} with the request token (`silicon-accounts silicon request status {} --wait`).",
+        "Wait for {label} to accept on {site}, or poll GET /v1/silicons/requests/{} with the request token (`silicon-accounts silicon request status {} --wait`).",
         request.id,
         request.id
     ))
@@ -370,7 +370,7 @@ fn custodian_gone(full: &str) -> ApiError {
             "{full} can't sign in: the Carbon it named as custodian deleted their account before accepting, so the account was never activated and the id was released."
         ),
     )
-    .hint("Create the account again with POST /silicons (`silicon-accounts silicon create`), naming a Carbon who will accept.")
+    .hint("Create the account again with POST /v1/silicons (`silicon-accounts silicon create`), naming a Carbon who will accept.")
 }
 
 fn custodian_expired(full: &str, expired_at: OffsetDateTime) -> ApiError {
@@ -381,7 +381,7 @@ fn custodian_expired(full: &str, expired_at: OffsetDateTime) -> ApiError {
             format_rfc3339_ms(expired_at)
         ),
     )
-    .hint("Create the account again with POST /silicons (`silicon-accounts silicon create`), naming a Carbon who will accept.")
+    .hint("Create the account again with POST /v1/silicons (`silicon-accounts silicon create`), naming a Carbon who will accept.")
 }
 
 /// The account that last held an id (from `handle_history`).
@@ -440,7 +440,7 @@ async fn released_error(
                     .unwrap_or_default()
             ),
         )
-        .hint("Create the account again with POST /silicons (`silicon-accounts silicon create`), naming a Carbon who will accept."),
+        .hint("Create the account again with POST /v1/silicons (`silicon-accounts silicon create`), naming a Carbon who will accept."),
         Some(r) if r.status == status::EXPIRED => custodian_expired(full, r.expires_at),
         Some(r) if r.status == status::CANCELLED => custodian_gone(full),
         _ => ApiError::forbidden(

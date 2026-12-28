@@ -561,7 +561,7 @@ impl<'a> AppClient<'a> {
         self.client.execute(request).await?.json()
     }
 
-    /// `GET /userinfo` with an access token of this app.
+    /// `GET /v1/userinfo` with an access token of this app.
     pub async fn userinfo(&self, access_token: &str) -> Result<UserInfo> {
         self.client
             .get(
@@ -580,12 +580,12 @@ impl<'a> AppClient<'a> {
 
     // ---- the app and its sign-in setup ----------------------------------------------------
 
-    /// `GET /apps/{app_id}`.
+    /// `GET /v1/apps/{app_id}`.
     pub async fn app(&self) -> Result<AppDetails> {
         self.get(self.app_url(&[])).await
     }
 
-    /// `PATCH /apps/{app_id}/signin-config`: deep-merges `patch` into the sign-in setup
+    /// `PATCH /v1/apps/{app_id}/signin-config`: deep-merges `patch` into the sign-in setup
     /// (arrays replace). Pass `expected_version` (from [`AppDetails::config_version`]) to
     /// fail with `config_version_conflict` instead of overwriting someone else's change.
     /// Secrets go in `{"google":{"client_secret":"…"}}` / `{"apple":{"private_key":"…"}}`.
@@ -621,7 +621,7 @@ impl<'a> AppClient<'a> {
         response.json()
     }
 
-    /// `GET /apps/{app_id}/signin-config/history`.
+    /// `GET /v1/apps/{app_id}/signin-config/history`.
     pub async fn signin_config_history(
         &self,
         page: &PageRequest,
@@ -638,7 +638,7 @@ impl<'a> AppClient<'a> {
 
     // ---- user base ------------------------------------------------------------------------
 
-    /// `GET /apps/{app_id}/users`.
+    /// `GET /v1/apps/{app_id}/users`.
     pub async fn users(&self, query: &UsersQuery) -> Result<Page<AppUser>> {
         let url = self.app_url_query(
             &["users"],
@@ -654,7 +654,7 @@ impl<'a> AppClient<'a> {
         self.client.get_page(url, self.auth()).await
     }
 
-    /// `GET /apps/{app_id}/users/{uuid}` (with the last 20 sign-ins).
+    /// `GET /v1/apps/{app_id}/users/{uuid}` (with the last 20 sign-ins).
     pub async fn user(&self, uuid: &str) -> Result<AppUser> {
         let response = self
             .send(
@@ -669,7 +669,7 @@ impl<'a> AppClient<'a> {
 
     // ---- imports --------------------------------------------------------------------------
 
-    /// `POST /apps/{app_id}/imports`: starts a background import of existing users. Each
+    /// `POST /v1/apps/{app_id}/imports`: starts a background import of existing users. Each
     /// row is matched to the account that has its email or phone; otherwise an unclaimed
     /// Carbon is created (no email or SMS is sent). Pass an idempotency key so a retried
     /// upload never creates a second job.
@@ -725,7 +725,7 @@ impl<'a> AppClient<'a> {
         response.json_from(unwrap_key(response.value()?, "job"))
     }
 
-    /// `GET /apps/{app_id}/imports`.
+    /// `GET /v1/apps/{app_id}/imports`.
     pub async fn imports(&self, page: &PageRequest) -> Result<Page<ImportJob>> {
         let url = self.app_url_query(
             &["imports"],
@@ -737,7 +737,7 @@ impl<'a> AppClient<'a> {
         self.client.get_page(url, self.auth()).await
     }
 
-    /// `GET /apps/{app_id}/imports/{job_id}`.
+    /// `GET /v1/apps/{app_id}/imports/{job_id}`.
     pub async fn import_job(&self, job_id: &str) -> Result<ImportJob> {
         let response = self
             .send(
@@ -750,7 +750,7 @@ impl<'a> AppClient<'a> {
         response.json_from(unwrap_key(response.value()?, "job"))
     }
 
-    /// `GET /apps/{app_id}/imports/{job_id}/rows`: per-row outcomes, filtered by outcome,
+    /// `GET /v1/apps/{app_id}/imports/{job_id}/rows`: per-row outcomes, filtered by outcome,
     /// by message level (`error`, `warning`, `info`) or by message code (`id_conflict`…).
     pub async fn import_rows(
         &self,
@@ -823,7 +823,7 @@ impl<'a> AppClient<'a> {
 
     // ---- webhooks -------------------------------------------------------------------------
 
-    /// `PUT /apps/{app_id}/webhook`: sets the endpoint. When the app has no signing secret
+    /// `PUT /v1/apps/{app_id}/webhook`: sets the endpoint. When the app has no signing secret
     /// yet (the first time, or after [`AppClient::remove_webhook`]) one is generated and
     /// returned once in [`AppWebhook::secret`]; saving the endpoint again, to the same URL or
     /// another, keeps the secret (`secret` is `None`) and the chosen updates. Replace the secret
@@ -872,19 +872,19 @@ impl<'a> AppClient<'a> {
 
     // ---- event subscriptions ----------------------------------------------------------
 
-    /// `GET /apps/{app_id}/subscriptions`: where the app's updates go (at most one webhook
+    /// `GET /v1/apps/{app_id}/subscriptions`: where the app's updates go (at most one webhook
     /// and one stream subscription).
     pub async fn subscriptions(&self) -> Result<Page<Subscription>> {
         self.get(self.app_url(&["subscriptions"])).await
     }
 
-    /// `GET /apps/{app_id}/subscriptions/{subscription_id}`.
+    /// `GET /v1/apps/{app_id}/subscriptions/{subscription_id}`.
     pub async fn subscription(&self, subscription_id: &str) -> Result<Subscription> {
         self.get(self.app_url(&["subscriptions", subscription_id.trim()]))
             .await
     }
 
-    /// `POST /apps/{app_id}/subscriptions`. A webhook subscription's answer carries its
+    /// `POST /v1/apps/{app_id}/subscriptions`. A webhook subscription's answer carries its
     /// signing secret once ([`Subscription::secret`]); with an idempotency key, a retry within
     /// 10 minutes returns the same answer instead of failing with `subscription_exists`.
     pub async fn create_subscription(
@@ -902,7 +902,7 @@ impl<'a> AppClient<'a> {
         .json()
     }
 
-    /// `PATCH /apps/{app_id}/subscriptions/{subscription_id}`: change its updates, pause or
+    /// `PATCH /v1/apps/{app_id}/subscriptions/{subscription_id}`: change its updates, pause or
     /// resume it, or move a webhook (the signing secret stays).
     pub async fn update_subscription(
         &self,
@@ -926,7 +926,7 @@ impl<'a> AppClient<'a> {
         .json()
     }
 
-    /// `DELETE /apps/{app_id}/subscriptions/{subscription_id}`. Deleting the webhook
+    /// `DELETE /v1/apps/{app_id}/subscriptions/{subscription_id}`. Deleting the webhook
     /// subscription removes the app's webhook.
     pub async fn delete_subscription(&self, subscription_id: &str) -> Result<()> {
         self.send(
@@ -939,7 +939,7 @@ impl<'a> AppClient<'a> {
         .map(|_| ())
     }
 
-    /// `POST /apps/{app_id}/subscriptions/{subscription_id}/test`: queues a `ping` on it.
+    /// `POST /v1/apps/{app_id}/subscriptions/{subscription_id}/test`: queues a `ping` on it.
     pub async fn test_subscription(
         &self,
         subscription_id: &str,
@@ -969,14 +969,14 @@ impl<'a> AppClient<'a> {
         .json()
     }
 
-    /// `DELETE /apps/{app_id}/webhook`.
+    /// `DELETE /v1/apps/{app_id}/webhook`.
     pub async fn remove_webhook(&self) -> Result<()> {
         self.send(Method::DELETE, self.app_url(&["webhook"]), None, None)
             .await
             .map(|_| ())
     }
 
-    /// `POST /apps/{app_id}/webhook/rotate-secret`: the old secret stops signing
+    /// `POST /v1/apps/{app_id}/webhook/rotate-secret`: the old secret stops signing
     /// immediately. With an idempotency key, a retry within 10 minutes returns the same new
     /// secret instead of rotating again.
     pub async fn rotate_webhook_secret(
@@ -993,7 +993,7 @@ impl<'a> AppClient<'a> {
         .json()
     }
 
-    /// `POST /apps/{app_id}/webhook/test`: queues a `ping` event. With an idempotency key,
+    /// `POST /v1/apps/{app_id}/webhook/test`: queues a `ping` event. With an idempotency key,
     /// a retry queues no second ping.
     pub async fn test_webhook(&self, idempotency_key: Option<&str>) -> Result<WebhookTestResult> {
         let response = self
@@ -1007,7 +1007,7 @@ impl<'a> AppClient<'a> {
         Ok(serde_json::from_value(response.value()?).unwrap_or_default())
     }
 
-    /// `GET /apps/{app_id}/webhook/deliveries`.
+    /// `GET /v1/apps/{app_id}/webhook/deliveries`.
     pub async fn deliveries(&self, query: &DeliveriesQuery) -> Result<Page<WebhookDelivery>> {
         let url = self.app_url_query(
             &["webhook", "deliveries"],
@@ -1020,13 +1020,13 @@ impl<'a> AppClient<'a> {
         self.client.get_page(url, self.auth()).await
     }
 
-    /// `GET /apps/{app_id}/webhook/deliveries/{id}` with attempts and payload.
+    /// `GET /v1/apps/{app_id}/webhook/deliveries/{id}` with attempts and payload.
     pub async fn delivery(&self, delivery_id: &str) -> Result<DeliveryDetail> {
         self.get(self.app_url(&["webhook", "deliveries", delivery_id.trim()]))
             .await
     }
 
-    /// `POST /apps/{app_id}/webhook/replay`: re-queues deliveries (max 100).
+    /// `POST /v1/apps/{app_id}/webhook/replay`: re-queues deliveries (max 100).
     pub async fn replay(
         &self,
         request: &ReplayRequest,
@@ -1047,7 +1047,7 @@ impl<'a> AppClient<'a> {
 
     // ---- proofs ---------------------------------------------------------------------------
 
-    /// `POST /proofs/user-verification`: get a proof that this app may act at `receiving_app` on
+    /// `POST /v1/proofs/user-verification`: get a proof that this app may act at `receiving_app` on
     /// behalf of the account behind `subject_token` (an access token issued to this app,
     /// after the account consented in your own UI).
     pub async fn issue_user_verification(
@@ -1067,8 +1067,8 @@ impl<'a> AppClient<'a> {
     }
 
     /// Issues an app verification proof for exactly one app (`request.receiving_app`). With app
-    /// credentials this calls `POST /proofs/app-verification`; through the owner's session it calls
-    /// `POST /apps/{app_id}/proofs/app-verification` (the app's App verification page). To talk to several apps,
+    /// credentials this calls `POST /v1/proofs/app-verification`; through the owner's session it calls
+    /// `POST /v1/apps/{app_id}/proofs/app-verification` (the app's App verification page). To talk to several apps,
     /// issue one proof per app: each app verifies its own.
     pub async fn issue_app_verification(
         &self,
@@ -1103,7 +1103,7 @@ impl<'a> AppClient<'a> {
         self.client.execute(request).await?.json()
     }
 
-    /// `POST /proofs/refresh`: a new proof token and a rotated refresh token (reusing
+    /// `POST /v1/proofs/refresh`: a new proof token and a rotated refresh token (reusing
     /// an old refresh token revokes the proof).
     pub async fn refresh_proof(
         &self,
@@ -1124,7 +1124,7 @@ impl<'a> AppClient<'a> {
         self.client.execute(request).await?.json()
     }
 
-    /// `POST /proofs/verify`: is this proof token valid for this app right now?
+    /// `POST /v1/proofs/verify`: is this proof token valid for this app right now?
     /// Anything else (unknown, expired, revoked, for another app, account removed…) is
     /// [`ProofVerification::Invalid`] by design.
     pub async fn verify_proof(&self, proof_token: &str) -> Result<ProofVerification> {
@@ -1148,7 +1148,7 @@ impl<'a> AppClient<'a> {
     }
 
     /// Revokes a proof this app issued. Through the owner's session only
-    /// [`ProofRef::Id`] works (`DELETE /apps/{app_id}/proofs/{id}`).
+    /// [`ProofRef::Id`] works (`DELETE /v1/apps/{app_id}/proofs/{id}`).
     pub async fn revoke_proof(&self, proof: &ProofRef) -> Result<()> {
         if let (AppAuth::Owner(_), ProofRef::Id(id)) = (&self.auth, proof) {
             return self
@@ -1171,7 +1171,7 @@ impl<'a> AppClient<'a> {
         self.client.execute(request).await.map(|_| ())
     }
 
-    /// `GET /apps/{app_id}/proofs`: proofs this app issued.
+    /// `GET /v1/apps/{app_id}/proofs`: proofs this app issued.
     pub async fn proofs(&self, query: &ProofsQuery) -> Result<Page<AppProof>> {
         let url = self.app_url_query(
             &["proofs"],
@@ -1187,13 +1187,13 @@ impl<'a> AppClient<'a> {
 
     // ---- lookup -------------------------------------------------------------------------
 
-    /// `GET /accounts/{uuid}`: the current public identity of an account.
+    /// `GET /v1/accounts/{uuid}`: the current public identity of an account.
     pub async fn lookup(&self, uuid: &str) -> Result<AccountSummary> {
         self.get(self.client.endpoint(&["accounts", uuid.trim()]))
             .await
     }
 
-    /// `GET /accounts/by-id/{id}` (current ids only).
+    /// `GET /v1/accounts/by-id/{id}` (current ids only).
     pub async fn lookup_by_id(&self, id: &str) -> Result<AccountSummary> {
         self.get(self.client.endpoint(&[
             "accounts",

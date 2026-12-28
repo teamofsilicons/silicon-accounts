@@ -188,7 +188,7 @@ const lockout: Journey = {
     results.check("10 wrong codes for an account's email → a failed sign-in in its history (email, briefcase)", JSON.stringify(history) === JSON.stringify([["email", "failed", "briefcase"]]), JSON.stringify(history));
     const audit = await sql(env, `select details->>'wrong_codes', details->>'destination' from audit_log where account_uuid = '${uuid}' and action = 'signin.locked'`);
     results.check("…and signin.locked in the audit log (masked destination)", audit.length === 1 && audit[0]?.[0] === "10" && audit[0]?.[1] === "v***@example.test", JSON.stringify(audit));
-    const ownersSession = await owner.get("/me");
+    const ownersSession = await owner.get("/v1/me");
     results.check("the account's own session is untouched by the lock", ownersSession.status === 200);
 
     // In the browser: 9 wrong codes elsewhere, the 10th typed on the page locks it; reloaded after the cooldown it works.

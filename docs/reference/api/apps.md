@@ -19,12 +19,12 @@ related:
 
 Create your app in Silicon Apps first. Then use these endpoints to set up its sign-in, look after its users, bring in the users you already have and hear about changes through webhooks.
 
-Most `/apps/{app_id}/…` routes take **app or author** authentication: either the app's own credentials (`-u app_id:app_secret`) or the session of one of its authors, meaning its owner or a co-author who accepted an invite in Silicon Apps. Three routes work differently: `/public`, `/account-verification-request` and [verification history](proofs.md#get-appsapp_idproofsproof_idhistory) at `/proofs/{proof_id}/history`. Their sections say what access they need.
+Most `/v1/apps/{app_id}/…` routes take **app or author** authentication: either the app's own credentials (`-u app_id:app_secret`) or the session of one of its authors, meaning its owner or a co-author who accepted an invite in Silicon Apps. Three routes work differently: `/public`, `/account-verification-request` and [verification history](proofs.md#get-appsapp_idproofsproof_idhistory) at `/proofs/{proof_id}/history`. Their sections say what access they need.
 
 When the caller is wrong, we say how. Credentials for a different app get `403 app_mismatch`, an account that isn't one of the app's authors gets `403 not_app_owner`, and an unknown app gets `404 unknown_app`. A disabled app's own credentials get `403 app_disabled`, but its authors can still manage it.
 
 ```sh
-curl -s "$SILICON_ACCOUNTS_BACKEND_URL/apps/$APP_ID" -u "$APP_ID:$APP_SECRET"
+curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$APP_ID" -u "$APP_ID:$APP_SECRET"
 ```
 
 ```json
@@ -71,7 +71,7 @@ If you want your app's sign-in to run on your own domain, open the app's **Sign-
 
 Sending the form doesn't verify your account, approve a domain or set up hosting on your domain. The Team (the people who run Silicon Accounts and Silicon Apps) does the review, and any domain setup, by hand.
 
-### `GET /apps/{app_id}/account-verification-request`
+### `GET /v1/apps/{app_id}/account-verification-request`
 
 **A signed-in account that currently manages the app**: an Accounts session, or an access token issued to `silicon-accounts` or to the developer platform (`developer`). The app's Basic credentials can't submit or read the account's request. We check current ownership or accepted authorship on every request.
 
@@ -83,7 +83,7 @@ Returns **200** with your latest request, or `null` if you have none:
 
 The request belongs to your account, not to each app separately, so a request you sent from another app you manage can show up here. Other managers of the app don't see your reason or your request. Responses are `Cache-Control: no-store`.
 
-### `POST /apps/{app_id}/account-verification-request`
+### `POST /v1/apps/{app_id}/account-verification-request`
 
 The same signed-in manager authentication. The body is `{"reason":"Why I need account verification"}`. We trim the reason; it must be 1 to 5,000 characters with no NUL, and we treat it as plain text. Unknown fields are refused, so a caller can't choose the email recipients or the approval state. An optional `Idempotency-Key` replays the same submission, with its original status; reusing the key with a different body is a conflict.
 
@@ -112,7 +112,7 @@ We save the request and two separate email notifications in one transaction. The
 
 Validation failures are **422** `validation_failed`, missing or unsuitable sign-in is **401**, and a caller who doesn't currently manage the app gets **403** `not_app_owner`. Losing management access also stops you replaying an earlier submission through that app.
 
-## `GET /apps/{app_id}/public`
+## `GET /v1/apps/{app_id}/public`
 
 Everything a sign-in page needs to know about the app. It's public and sends
 `Access-Control-Allow-Origin: *`, on errors too, so an embed can read why it failed. It's
@@ -137,7 +137,7 @@ deployment has no credentials for them. `allowed_origins` are the origins that m
 sign-in iframe (`/embed/v1/buttons`, also through the SDK's `mountFrame`); the SDK's own buttons
 work on any origin. Errors: 404 `unknown_app`, 403 `app_disabled`.
 
-## `GET /me/owned-apps`
+## `GET /v1/me/owned-apps`
 
 **account (Carbon)**: the apps you own, newest first, paginated.
 
@@ -150,23 +150,23 @@ work on any origin. Errors: 404 `unknown_app`, 403 `app_disabled`.
 }
 ```
 
-## `GET /apps/{app_id}`
+## `GET /v1/apps/{app_id}`
 
 The app with its sign-in setup, webhook and statistics (the example is at the top of this page).
 We never return secrets: `google.client_secret_set` and `apple.private_key_set` tell you whether
 one is stored.
 
-## `PATCH /apps/{app_id}/signin-config`
+## `PATCH /v1/apps/{app_id}/signin-config`
 
 Changes the sign-in setup. **Idempotent.** Send only what you want to change: objects merge,
 arrays and plain values replace, and `null` resets a field to its default. Unknown keys are
 refused. Add `"expected_version": n` (from `config_version`) and we fail with 409
 `config_version_conflict` instead of overwriting a change someone else made in between. The body
 can be up to 512 KB, enough for two inline logos of up to 128 KB each. Answers **200** with the
-same body as `GET /apps/{app_id}`.
+same body as `GET /v1/apps/{app_id}`.
 
 ```sh
-curl -s -X PATCH "$SILICON_ACCOUNTS_BACKEND_URL/apps/$APP_ID/signin-config" -u "$APP_ID:$APP_SECRET" \
+curl -s -X PATCH "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$APP_ID/signin-config" -u "$APP_ID:$APP_SECRET" \
   -H 'Content-Type: application/json' -H 'Idempotency-Key: cfg-2026-10-07-1' \
   -d '{"expected_version":1,"optional_fields":["email","dob"],"copy":{"subtitle":"Reminders that respect your timezone."}}'
 ```
@@ -223,7 +223,7 @@ The page footer always says "Powered by Silicon Accounts", and no setting remove
 
 Every option is explained in the guide, [Sign-in configuration](../../start/sign-in-config.md).
 
-## `GET /apps/{app_id}/signin-config/history`
+## `GET /v1/apps/{app_id}/signin-config/history`
 
 Every version of the setup, newest first, paginated. `actor` is `app`, `system` or the uuid of
 the author who made the change (then `actor_account` names them). Secrets show as
@@ -249,7 +249,7 @@ the author who made the change (then `actor_account` names them). Secrets show a
 
 ## The user base
 
-### `GET /apps/{app_id}/users`
+### `GET /v1/apps/{app_id}/users`
 
 Every account that signed into the app or was imported. You can filter with:
 
@@ -269,7 +269,7 @@ Every account that signed into the app or was imported. You can filter with:
       "kind": "carbon",
       "id": "c:ada",
       "display_name": "Ada King",
-      "pfp_url": "https://backend.accounts.teamofsilicons.com/photos/01a11437-b512-76e4-ae95-3378b29e547e",
+      "pfp_url": "https://backend.accounts.teamofsilicons.com/v1/photos/01a11437-b512-76e4-ae95-3378b29e547e",
       "email": "ada.work@example.test",
       "timezone": "Europe/London",
       "status": "active",
@@ -291,10 +291,10 @@ email and phone (Carbons only), and dob and timezone within the granted scopes. 
 `imported` member you get the values from your import. For `access_removed` you get nothing. A
 deleted account stays in the list as history, with `status: "deleted"`,
 `display_name: "Deleted account"`, the default photo, `id: null` and no contact details. A
-Silicon's entry has no `custodian`: read it from the token response, `/userinfo` or
-`GET /accounts/{uuid}`. Errors: 400 `invalid_query` (an unknown `status`, `kind` or `source`).
+Silicon's entry has no `custodian`: read it from the token response, `/v1/userinfo` or
+`GET /v1/accounts/{uuid}`. Errors: 400 `invalid_query` (an unknown `status`, `kind` or `source`).
 
-### `GET /apps/{app_id}/users/{uuid}`
+### `GET /v1/apps/{app_id}/users/{uuid}`
 
 One member, plus its `history`: the last 20 sign-ins at this app (`at`, `method`, `outcome`, and
 no IP addresses).
@@ -320,7 +320,7 @@ Bring in the users your app already has. Follow [Import existing users](../../st
 for the steps; [How imports work](../../learn/imports.md) explains the rules behind every row
 outcome.
 
-### `POST /apps/{app_id}/imports`
+### `POST /v1/apps/{app_id}/imports`
 
 **Idempotent.** Send either CSV (`Content-Type: text/csv` or `application/csv`) with the options
 as query parameters, or JSON (`application/json`) as `{"rows": [ {…}, … ], "options": {…}}`.
@@ -335,7 +335,7 @@ as query parameters, or JSON (`application/json`) as `{"rows": [ {…}, … ], "
   rows per app per 24 hours.
 
 ```sh
-curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/apps/$APP_ID/imports?default_country=US" -u "$APP_ID:$APP_SECRET" \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$APP_ID/imports?default_country=US" -u "$APP_ID:$APP_SECRET" \
   -H 'Content-Type: text/csv' -H 'Idempotency-Key: import-users-2026-10-07' --data-binary @users.csv
 ```
 
@@ -375,11 +375,11 @@ made:
 - 503 `imports_busy`: the server is already parsing another import and it did not finish within 30
   seconds (`Retry-After: 15`).
 
-### `GET /apps/{app_id}/imports` and `GET /apps/{app_id}/imports/{job_id}`
+### `GET /v1/apps/{app_id}/imports` and `GET /v1/apps/{app_id}/imports/{job_id}`
 
 The jobs, newest first (paginated), or one job as `{"job": ImportJob}`. 404 `import_not_found`.
 
-### `GET /apps/{app_id}/imports/{job_id}/rows`
+### `GET /v1/apps/{app_id}/imports/{job_id}/rows`
 
 Every row's outcome, in file order. You can filter with `outcome` (`pending`, `created`,
 `matched`, `updated`, `skipped`, `error`), `level` (rows with a message of that level: `error`,
@@ -422,7 +422,7 @@ accounts.
 How events reach your app. The format, signature and event types are in
 [Webhooks](webhooks.md), and the guide is [Webhooks](../../start/webhooks.md).
 
-### `PUT /apps/{app_id}/webhook`
+### `PUT /v1/apps/{app_id}/webhook`
 
 Send `{"url", "events"?, "preserve_secret"?}` and get **200** `{"url", "secret", "events"}`
 (`Cache-Control: no-store`). **Idempotent** (10 minutes). Unknown fields are refused. In
@@ -454,7 +454,7 @@ Saving it again, to another URL:
 { "url": "https://app.example/hooks/accounts-v2", "secret": null, "events": null }
 ```
 
-Silicon Apps' `PUT /apps/{app_id}/webhook` writes this same record and keeps the secret the
+Silicon Apps' `PUT /v1/apps/{app_id}/webhook` writes this same record and keeps the secret the
 same way. When you leave `events` out there, it sends the five recommended updates, which replace
 the picks. So the secret is the same whichever you use (this endpoint,
 `silicon-accounts app webhook set`, the developer platform's Webhooks tab, Silicon Apps' API,
@@ -463,7 +463,7 @@ save decides the URL and the updates. Moving the URL with
 [`PATCH …/subscriptions/{subscription_id}`](#patch-appsapp_idsubscriptionssubscription_id)
 keeps the secret too.
 
-### `GET /apps/{app_id}/webhook`
+### `GET /v1/apps/{app_id}/webhook`
 
 **200** `{"url", "secret_set", "events", "subscription_id", "status"}`: the endpoint (or null), whether
 a signing secret is stored, the updates it gets (`events`, null for every update), and the webhook
@@ -473,32 +473,32 @@ subscription behind it with its status ([Event subscriptions](#event-subscriptio
 { "url": "http://127.0.0.1:8798/briefcase", "secret_set": true, "events": ["id_change"], "subscription_id": "70a1e076-0f93-4b95-ab86-70b681893a19", "status": "active" }
 ```
 
-### `DELETE /apps/{app_id}/webhook`
+### `DELETE /v1/apps/{app_id}/webhook`
 
 **204.** The URL and the signing secret are removed, so the next `PUT` makes a new secret.
 Pending deliveries become `failed`, and you can replay them once a URL is set again. Calling it
 twice is harmless.
 
-### `POST /apps/{app_id}/webhook/rotate-secret`
+### `POST /v1/apps/{app_id}/webhook/rotate-secret`
 
 **200** `{"secret": "whsec_…"}`. **Idempotent** (10 minutes). The old secret stops signing at
 once, and every delivery, retry and replay is signed with the new one. 409 `webhook_not_set`
 when no URL is set.
 
-### `POST /apps/{app_id}/webhook/generate-secret`
+### `POST /v1/apps/{app_id}/webhook/generate-secret`
 
 The same as `rotate-secret`, and it also works before a URL is set: **200** `{"secret": "whsec_…"}`,
 **idempotent** (10 minutes), never 409 `webhook_not_set`. Use it to set up your receiver with the
 secret first, then `PUT` the URL, which keeps it. Silicon Apps'
-`POST /apps/{app_id}/webhook/rotate` calls this endpoint and returns the secret as
+`POST /v1/apps/{app_id}/webhook/rotate` calls this endpoint and returns the secret as
 `webhook_secret`.
 
-### `POST /apps/{app_id}/webhook/test`
+### `POST /v1/apps/{app_id}/webhook/test`
 
 Queues a `ping`. **Idempotent**: a retry doesn't queue a second ping. **202**
 `{"event_id", "delivery_id", "type": "ping"}`. 409 `webhook_not_set`.
 
-### `GET /apps/{app_id}/webhook/deliveries`
+### `GET /v1/apps/{app_id}/webhook/deliveries`
 
 Newest first. Filter with `status` (`pending`, `delivered`, `failed`), `limit` and `cursor`.
 
@@ -526,7 +526,7 @@ Newest first. Filter with `status` (`pending`, `delivered`, `failed`), `limit` a
 }
 ```
 
-### `GET /apps/{app_id}/webhook/deliveries/{delivery_id}`
+### `GET /v1/apps/{app_id}/webhook/deliveries/{delivery_id}`
 
 One delivery with its `attempts` (each `{attempted_at, status_code, error, duration_ms}`),
 `attempt_count`, and the exact `payload` that was signed. If the account no longer has a live
@@ -534,7 +534,7 @@ membership with your app (it removed your access) or was deleted, events carryin
 `payload.data` cut down to `{uuid, membership_id}`, with `payload_redacted: true` and
 `payload_redacted_reason`. 404 `delivery_not_found`.
 
-### `POST /apps/{app_id}/webhook/replay`
+### `POST /v1/apps/{app_id}/webhook/replay`
 
 Sends deliveries again. **Idempotent.** The body is either `{"delivery_ids": ["…"]}` (1 to 100),
 or `{"status": "failed", "since": "2026-10-01T00:00:00Z"}` (`since` is optional) for up to 100
@@ -563,8 +563,8 @@ Errors: 422 `validation_failed` (neither field, or more than 100 ids), 409 `webh
 
 A subscription says where your app's updates go, which updates it wants, and whether it's
 active or paused. `delivery` is `webhook` (signed POSTs to your URL) or `stream` (kept for
-[`GET /events/stream`](webhooks.md#event-stream)). An app has at most one of each. The webhook
-subscription is your app's webhook, so `PUT /apps/{app_id}/webhook` and these endpoints change
+[`GET /v1/events/stream`](webhooks.md#event-stream)). An app has at most one of each. The webhook
+subscription is your app's webhook, so `PUT /v1/apps/{app_id}/webhook` and these endpoints change
 the same thing. Auth: **app or author**.
 
 The updates are the ones you pick in Silicon Apps, and each one brings these event types:
@@ -599,17 +599,17 @@ The Subscription object:
   "secret_set": false,
   "updates": ["id_change", "display_name_change", "pfp_change", "access_removed", "account_deleted"],
   "event_types": ["account.id_changed", "account.updated", "account.deleted", "membership.signed_out", "membership.access_removed", "ping"],
-  "stream_url": "https://backend.accounts.teamofsilicons.com/events/stream",
+  "stream_url": "https://backend.accounts.teamofsilicons.com/v1/events/stream",
   "created_at": "2026-10-09T01:27:31.898Z",
   "updated_at": "2026-10-09T01:27:31.898Z"
 }
 ```
 
-### `GET /apps/{app_id}/subscriptions`
+### `GET /v1/apps/{app_id}/subscriptions`
 
 **200** `{"items": [Subscription…], "next_cursor": null}`, with the webhook first.
 
-### `POST /apps/{app_id}/subscriptions`
+### `POST /v1/apps/{app_id}/subscriptions`
 
 `{"delivery": "webhook" | "stream", "url"?, "updates"?, "status"?}` → **201** Subscription.
 **Idempotent** (10 minutes). `url` is required for a webhook and refused for a stream. Leave
@@ -620,7 +620,7 @@ made with [`generate-secret`](#post-appsapp_idwebhookgenerate-secret) is stored 
 returns the same secret. Unknown fields are refused.
 
 ```sh
-curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/apps/$APP_ID/subscriptions" -u "$APP_ID:$APP_SECRET" \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$APP_ID/subscriptions" -u "$APP_ID:$APP_SECRET" \
   -H 'Content-Type: application/json' -H 'Idempotency-Key: stream-sub-1' \
   -d '{"delivery":"stream"}'
 ```
@@ -629,32 +629,32 @@ Errors: 409 `subscription_exists` (`details.subscription_id`: change that one in
 `invalid_updates` (`details.allowed`), 422 `validation_failed` (`url` missing, refused, or not a
 public https URL in production).
 
-### `GET /apps/{app_id}/subscriptions/{subscription_id}`
+### `GET /v1/apps/{app_id}/subscriptions/{subscription_id}`
 
 **200** Subscription. 404 `subscription_not_found`.
 
-### `PATCH /apps/{app_id}/subscriptions/{subscription_id}`
+### `PATCH /v1/apps/{app_id}/subscriptions/{subscription_id}`
 
 `{"updates"?, "status"?, "url"?}` (at least one) → **200** Subscription. **Idempotent** (24 hours).
 `status: "paused"` pauses it and `"active"` resumes it. `url` moves a webhook to another endpoint
 and keeps its signing secret (rotate it with `POST …/webhook/rotate-secret`).
 
 ```sh
-curl -s -X PATCH "$SILICON_ACCOUNTS_BACKEND_URL/apps/$APP_ID/subscriptions/$SUB_ID" -u "$APP_ID:$APP_SECRET" \
+curl -s -X PATCH "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$APP_ID/subscriptions/$SUB_ID" -u "$APP_ID:$APP_SECRET" \
   -H 'Content-Type: application/json' -d '{"updates":["id_change"]}'
 ```
 
 Errors: 404 `subscription_not_found`, 422 `invalid_updates`, 422 `validation_failed` (nothing to
 change, or a `url` for a stream).
 
-### `DELETE /apps/{app_id}/subscriptions/{subscription_id}`
+### `DELETE /v1/apps/{app_id}/subscriptions/{subscription_id}`
 
 **204.** Deleting the webhook subscription removes the webhook URL and secret, just like
-`DELETE /apps/{app_id}/webhook` (pending deliveries fail, and you can replay them once a URL is
+`DELETE /v1/apps/{app_id}/webhook` (pending deliveries fail, and you can replay them once a URL is
 set again). Deleting the stream subscription ends its open streams within 30 seconds
 (`stream.closed`, reason `subscription_deleted`). 404 `subscription_not_found`.
 
-### `POST /apps/{app_id}/subscriptions/{subscription_id}/test`
+### `POST /v1/apps/{app_id}/subscriptions/{subscription_id}/test`
 
 Queues a `ping` on that subscription, whether it's active or paused. **Idempotent**: a retry
 doesn't queue a second ping. **202** `{"subscription_id", "event_id", "delivery_id", "type": "ping"}`.
@@ -664,7 +664,7 @@ doesn't queue a second ping. **202** `{"subscription_id", "event_id", "delivery_
 { "subscription_id": "01a11e45-c73a-7003-a0b9-38ed30a0fd80", "event_id": "01a11e45-eec2-774a-83b0-138146e4f988", "delivery_id": null, "type": "ping" }
 ```
 
-## `POST /internal/apps/sync`
+## `POST /v1/internal/apps/sync`
 
 The Silicon Apps stand-in: Silicon Apps upserts the apps it owns through this endpoint. Auth:
 **internal** (`Authorization: Bearer <ACCOUNTS_INTERNAL_TOKEN>`), so apps and accounts can't call

@@ -1,4 +1,4 @@
-//! Browser session endpoints: `GET /session`, `POST /session/signout`.
+//! Browser session endpoints: `GET /v1/session`, `POST /v1/session/signout`.
 
 use accounts_core::http::cookies::{SESSION_COOKIE, SIGNUP_COOKIE, append_cookie, clear_cookie};
 use accounts_core::http::{AccountAuth, AuthVia, ClientMeta, check_origin};
@@ -17,7 +17,7 @@ use crate::flow::signup;
 use crate::util::no_store;
 use accounts_core::http::browser_profiles::{BrowserProfiles, choices};
 
-/// `GET /session` (session): the signed-in account and its session.
+/// `GET /v1/session` (session): the signed-in account and its session.
 ///
 /// Cookie: `{"account": AccountSummary, "session": {"id","kind":"browser","created_at",
 /// "expires_at","last_seen_at"}}`. A first-party Bearer token describes its sign-in instead
@@ -161,7 +161,7 @@ pub async fn switch_profile(
     Ok(response)
 }
 
-/// `POST /session/signout` (session): revokes this browser session (or, with a Bearer
+/// `POST /v1/session/signout` (session): revokes this browser session (or, with a Bearer
 /// token, its first-party sign-in) and clears the cookies. 204. Signing out of the account
 /// site doesn't sign the account out of apps.
 ///

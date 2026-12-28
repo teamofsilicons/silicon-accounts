@@ -1,4 +1,4 @@
-//! `POST /device/authorize` and `grant_type=urn:ietf:params:oauth:grant-type:device_code`.
+//! `POST /v1/device/authorize` and `grant_type=urn:ietf:params:oauth:grant-type:device_code`.
 
 use accounts_core::repo::tokens;
 use accounts_core::test_support::{Req, Resp, TestContext};
@@ -9,7 +9,7 @@ use crate::common::*;
 const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
 
 async fn authorize(ctx: &TestContext, body: Value) -> Resp {
-    ctx.call(router(), Req::post("/device/authorize").json(body))
+    ctx.call(router(), Req::post("/v1/device/authorize").json(body))
         .await
 }
 
@@ -167,12 +167,12 @@ async fn an_unlabelled_device_sign_in_gets_the_default_label() {
     let ctx = TestContext::new().await;
     let carbon = ctx.carbon().await;
     // Empty body, and a form body: both fine.
-    let r = ctx.call(router(), Req::post("/device/authorize")).await;
+    let r = ctx.call(router(), Req::post("/v1/device/authorize")).await;
     assert_eq!(r.status, 200, "{}", r.json);
     let r2 = ctx
         .call(
             router(),
-            Req::post("/device/authorize")
+            Req::post("/v1/device/authorize")
                 .form(&[("client_id", "silicon-accounts"), ("scope", "profile")]),
         )
         .await;
@@ -225,7 +225,7 @@ async fn device_authorization_requests_are_validated() {
     let r = ctx
         .call(
             router(),
-            Req::post("/device/authorize")
+            Req::post("/v1/device/authorize")
                 .basic(&app.app_id, &secret)
                 .json(json!({})),
         )
@@ -237,7 +237,7 @@ async fn device_authorization_requests_are_validated() {
     let r = ctx
         .call(
             router(),
-            Req::post("/device/authorize")
+            Req::post("/v1/device/authorize")
                 .header("content-type", "application/json")
                 .header("x-test", "1"),
         )
@@ -247,7 +247,7 @@ async fn device_authorization_requests_are_validated() {
         "an empty JSON body is no parameters: {}",
         r.json
     );
-    let mut broken = Req::post("/device/authorize").header("content-type", "application/json");
+    let mut broken = Req::post("/v1/device/authorize").header("content-type", "application/json");
     broken.body = b"{\"client_label\": ".to_vec();
     let r = ctx.call(router(), broken).await;
     assert_eq!(r.status, 400);
@@ -311,35 +311,35 @@ async fn missing_unknown_and_wrong_kinds_of_device_codes() {
 
 #[tokio::test]
 async fn the_device_routes_merge_with_the_approval_routes() {
-    // The auth crate serves /device/{user_code}(/approve|/deny) next to this crate's
-    // POST /device/authorize; the server merges both routers.
+    // The auth crate serves /v1/device/{user_code}(/approve|/deny) next to this crate's
+    // POST /v1/device/authorize; the server merges both routers.
     let ctx = TestContext::new().await;
     let merged = router().merge(
         axum::Router::new()
             .route(
-                "/device/{user_code}",
+                "/v1/device/{user_code}",
                 axum::routing::get(|| async { "approval page" }),
             )
             .route(
-                "/device/{user_code}/approve",
+                "/v1/device/{user_code}/approve",
                 axum::routing::post(|| async { "approved" }),
             ),
     );
     let r = ctx
         .call(
             merged.clone(),
-            Req::post("/device/authorize").json(json!({})),
+            Req::post("/v1/device/authorize").json(json!({})),
         )
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
     let r = ctx
-        .call(merged.clone(), Req::get("/device/WDJB-MJHT"))
+        .call(merged.clone(), Req::get("/v1/device/WDJB-MJHT"))
         .await;
     assert_eq!(r.body, b"approval page");
     let r = ctx
-        .call(merged.clone(), Req::post("/device/WDJB-MJHT/approve"))
+        .call(merged.clone(), Req::post("/v1/device/WDJB-MJHT/approve"))
         .await;
     assert_eq!(r.body, b"approved");
-    let r = ctx.call(merged, Req::get("/device/authorize")).await;
+    let r = ctx.call(merged, Req::get("/v1/device/authorize")).await;
     assert_eq!(r.status, 405, "authorize is POST only");
 }

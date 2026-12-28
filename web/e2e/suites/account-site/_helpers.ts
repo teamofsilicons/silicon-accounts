@@ -142,7 +142,7 @@ export async function call<T = Record<string, unknown>>(page: Page, path: string
   }, payload) as Promise<Answer<T>>;
 }
 
-export const getMe = async (probe: Page): Promise<Me> => (await call<Me>(probe, "/me")).body;
+export const getMe = async (probe: Page): Promise<Me> => (await call<Me>(probe, "/v1/me")).body;
 
 /**
  * Sends `times` requests of `size` bytes (starting with `head`, the rest `fill` bytes) to `path` from inside `page`, one
@@ -212,7 +212,7 @@ export const hintOf = (body: unknown): string => ((body as { error?: { hint?: st
 
 /** Adds and verifies an email (or phone) through the API, the way the site does: POST, the code, POST …/verify. */
 export async function addContact(env: Env, probe: Page, channel: "email" | "phone", value: string): Promise<Answer<unknown>> {
-  const route = channel === "email" ? "/me/emails" : "/me/phones";
+  const route = channel === "email" ? "/v1/me/emails" : "/v1/me/phones";
   const after = await lastSeq(env);
   const started = await call<{ challenge_id?: string }>(probe, route, { method: "POST", json: channel === "email" ? { email: value } : { phone: value } });
   if (started.status !== 201 || !started.body.challenge_id) return started;
@@ -309,7 +309,7 @@ export async function signIntoApp(env: Env, page: Page, app: string, options: Ap
 export const rowsSeen = (rows: Array<{ field: string; mode: string; missing: boolean; ticked: boolean | null }>): string =>
   rows.map(row => `${row.field}:${row.mode}${row.missing ? ":missing" : ""}${row.ticked === null ? "" : row.ticked ? ":ticked" : ":unticked"}`).join(" ");
 
-/** A row of an app's user base (GET /apps/{app_id}/users/{uuid}, as the app itself reads it). */
+/** A row of an app's user base (GET /v1/apps/{app_id}/users/{uuid}, as the app itself reads it). */
 export interface UserBaseRow {
   uuid: string;
   membership_id: string;
@@ -326,7 +326,7 @@ export interface UserBaseRow {
 
 /** The app's own view of one member of its user base (with the app's credentials). */
 export async function userBaseRow(ctx: Ctx, app: string, uuid: string): Promise<{ status: number; row: UserBaseRow | null; body: unknown }> {
-  const answer = await api<{ user?: UserBaseRow } & Partial<UserBaseRow>>(ctx, `/apps/${app}/users/${uuid}`, { headers: { authorization: appAuth(app) } });
+  const answer = await api<{ user?: UserBaseRow } & Partial<UserBaseRow>>(ctx, `/v1/apps/${app}/users/${uuid}`, { headers: { authorization: appAuth(app) } });
   const row = (answer.body?.user ?? (answer.body?.uuid ? answer.body : null)) as UserBaseRow | null;
   return { status: answer.status, row, body: answer.body };
 }
@@ -393,7 +393,7 @@ export async function appRefresh(env: Env, app: string, uuid: string): Promise<{
   return { status: answer.body.status ?? answer.status, error };
 }
 
-/** The fake app's GET /userinfo with the access token it holds for `uuid`: the status Silicon Accounts answered. */
+/** The fake app's GET /v1/userinfo with the access token it holds for `uuid`: the status Silicon Accounts answered. */
 export async function appUserinfo(env: Env, app: string, uuid: string): Promise<{ status: number; body: Record<string, unknown> }> {
   const answer = await json<{ status?: number; body?: Record<string, unknown> }>(`${env.apps}/${app}/userinfo?uuid=${encodeURIComponent(uuid)}`);
   return { status: answer.body.status ?? answer.status, body: answer.body.body ?? {} };

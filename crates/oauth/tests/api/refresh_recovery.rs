@@ -295,7 +295,7 @@ async fn malformed_keys_and_wrong_clients_cannot_recover() {
     let me = ctx
         .call(
             router(),
-            Req::get("/userinfo").bearer(s(
+            Req::get("/v1/userinfo").bearer(s(
                 assert_refresh(&keyed(&ctx, &app, &secret, token, "valid").await),
                 "access_token",
             )),

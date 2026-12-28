@@ -2,7 +2,7 @@
 
 /**
  * /__activity: the Activity page as it is, beside three other ways to draw the same history (Anil, 2026-11-12: "it's
- * pretty good; a playground with 2 or 3 alternative designs"). All four read the real history (GET /me/history), the
+ * pretty good; a playground with 2 or 3 alternative designs"). All four read the real history (GET /v1/me/history), the
  * first page of 50, in the account's timezone; nothing here acts.
  *
  *   Now                 the page: a section per day, the kind's icon, the time at the end

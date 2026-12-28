@@ -37,7 +37,7 @@ async fn a_sign_in_that_read_the_key_before_its_revocation_is_refused() {
         "{}.{}",
         part(json!({"alg": "EdDSA", "kid": key_id.to_string()})),
         part(json!({
-            "iss": s.uuid, "sub": s.uuid, "aud": ctx.state.settings.backend("/oauth/token"),
+            "iss": s.uuid, "sub": s.uuid, "aud": ctx.state.settings.backend("/v1/oauth/token"),
             "exp": now + 60, "jti": "race",
         }))
     );
@@ -46,7 +46,7 @@ async fn a_sign_in_that_read_the_key_before_its_revocation_is_refused() {
         b64(&signing.sign(signed.as_bytes()).to_bytes())
     );
 
-    // The revocation holds the key's row lock, like DELETE /silicons/{id}/keys/{key_id}.
+    // The revocation holds the key's row lock, like DELETE /v1/silicons/{id}/keys/{key_id}.
     let mut revoke = ctx.state.db.begin().await.expect("begin");
     sqlx::query("select id from silicon_keys where id = $1 for update")
         .bind(key_id)

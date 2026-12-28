@@ -21,7 +21,7 @@ async fn setup() -> (TestContext, String, Account, String) {
         .access_token;
     let r = send(
         &ctx,
-        Req::put("/internal/organizations/testorg")
+        Req::put("/v1/internal/organizations/testorg")
             .basic(organizations::APP_ID, &secret)
             .json(json!({"name":"Test organization","version":1})),
     )
@@ -32,7 +32,7 @@ async fn setup() -> (TestContext, String, Account, String) {
 async fn create(ctx: &TestContext, secret: &str, body: Value) -> Resp {
     send(
         ctx,
-        Req::post("/internal/organizations/testorg/accounts")
+        Req::post("/v1/internal/organizations/testorg/accounts")
             .basic(organizations::APP_ID, secret)
             .header("idempotency-key", &uuid::Uuid::new_v4().to_string())
             .json(body),
@@ -63,7 +63,7 @@ async fn work_identity_is_separate_and_linking_preserves_personal_privacy() {
     let first = ctx.first_party_tokens(&personal).await;
     let r = send(
         &ctx,
-        Req::get("/me/linked-accounts").bearer(&first.access_token),
+        Req::get("/v1/me/linked-accounts").bearer(&first.access_token),
     )
     .await;
     assert_eq!(r.json["main_uuid"], personal.uuid);
@@ -78,7 +78,7 @@ async fn work_identity_is_separate_and_linking_preserves_personal_privacy() {
     let own = ctx.first_party_tokens(&work).await;
     let r = send(
         &ctx,
-        Req::post("/me/id")
+        Req::post("/v1/me/id")
             .bearer(&own.access_token)
             .json(json!({"id":"c:hijack.testorg"})),
     )
@@ -86,7 +86,7 @@ async fn work_identity_is_separate_and_linking_preserves_personal_privacy() {
     assert_eq!(r.status, 403, "{}", r.json);
     let r = send(
         &ctx,
-        Req::delete("/me")
+        Req::delete("/v1/me")
             .bearer(&own.access_token)
             .json(json!({"confirm":work.id()})),
     )
@@ -96,7 +96,7 @@ async fn work_identity_is_separate_and_linking_preserves_personal_privacy() {
     let other_tokens = ctx.first_party_tokens(&other).await;
     let r = send(
         &ctx,
-        Req::post("/me/linked-accounts/link")
+        Req::post("/v1/me/linked-accounts/link")
             .bearer(&first.access_token)
             .json(json!({"target_access_token":other_tokens.access_token})),
     )
@@ -112,7 +112,7 @@ async fn work_identity_is_separate_and_linking_preserves_personal_privacy() {
     let r = send(
         &ctx,
         Req::post(&format!(
-            "/internal/organizations/testorg/accounts/{}/close",
+            "/v1/internal/organizations/testorg/accounts/{}/close",
             work.uuid
         ))
         .basic(organizations::APP_ID, &secret)
@@ -153,7 +153,7 @@ async fn organization_policy_immediately_revokes_tokens_proofs_and_respects_excl
         .await;
     let granted = ctx.tokens_for(&work, &app.app_id, &[Scope::Profile]).await;
     let own = ctx.first_party_tokens(&work).await;
-    let r=send(&ctx,Req::put(&format!("/internal/organizations/testorg/accounts/{}/policy",work.uuid)).basic(organizations::APP_ID,&secret).json(json!({"version":2,"mode":"only","apps":[],"extra_apps":[app.app_id],"excluded_apps":[app.app_id,"silicon-accounts","silicon-organizations"]}))).await;
+    let r=send(&ctx,Req::put(&format!("/v1/internal/organizations/testorg/accounts/{}/policy",work.uuid)).basic(organizations::APP_ID,&secret).json(json!({"version":2,"mode":"only","apps":[],"extra_apps":[app.app_id],"excluded_apps":[app.app_id,"silicon-accounts","silicon-organizations"]}))).await;
     assert_eq!(r.status, 200, "{}", r.json);
     assert!(
         r.json["removed_apps"]
@@ -163,7 +163,7 @@ async fn organization_policy_immediately_revokes_tokens_proofs_and_respects_excl
     );
     let r = send(
         &ctx,
-        Req::post("/me/short-lived-tokens")
+        Req::post("/v1/me/short-lived-tokens")
             .bearer(&own.access_token)
             .json(json!({"app_id":app.app_id})),
     )
@@ -171,7 +171,7 @@ async fn organization_policy_immediately_revokes_tokens_proofs_and_respects_excl
     assert_eq!(r.status, 403, "{}", r.json);
     let r = send(
         &ctx,
-        Req::post("/oauth/introspect")
+        Req::post("/v1/oauth/introspect")
             .basic(&app.app_id, &app_secret)
             .form(&[("token", &granted.access_token)]),
     )
@@ -179,7 +179,7 @@ async fn organization_policy_immediately_revokes_tokens_proofs_and_respects_excl
     assert_eq!(r.json["active"], false);
     let r = send(
         &ctx,
-        Req::post("/oauth/token")
+        Req::post("/v1/oauth/token")
             .basic(&app.app_id, &app_secret)
             .form(&[
                 ("grant_type", "refresh_token"),
@@ -188,7 +188,7 @@ async fn organization_policy_immediately_revokes_tokens_proofs_and_respects_excl
     )
     .await;
     assert_eq!(r.status, 400, "{}", r.json);
-    let r = send(&ctx, Req::get("/me").bearer(&own.access_token)).await;
+    let r = send(&ctx, Req::get("/v1/me").bearer(&own.access_token)).await;
     assert_eq!(r.status, 200, "{}", r.json);
     assert!(
         organizations::allowed(&mut *ctx.conn().await, &work.uuid, organizations::APP_ID)
@@ -200,7 +200,7 @@ async fn organization_policy_immediately_revokes_tokens_proofs_and_respects_excl
     let r = send(
         &ctx,
         Req::put(&format!(
-            "/internal/organizations/testorg/accounts/{}/policy",
+            "/v1/internal/organizations/testorg/accounts/{}/policy",
             work.uuid
         ))
         .basic(organizations::APP_ID, &secret)
@@ -235,13 +235,13 @@ async fn organization_silicon_has_durable_custody_and_cross_kind_handle_reservat
     assert!(agent.custodian_uuid.is_none());
     let r = send(
         &ctx,
-        Req::post("/silicons/login").json(json!({"id":agent.id(),"stk":stk})),
+        Req::post("/v1/silicons/login").json(json!({"id":agent.id(),"stk":stk})),
     )
     .await;
     assert_eq!(r.status, 200, "{}", r.json);
     let r = send(
         &ctx,
-        Req::get("/me").bearer(r.json["access_token"].as_str().unwrap()),
+        Req::get("/v1/me").bearer(r.json["access_token"].as_str().unwrap()),
     )
     .await;
     assert_eq!(r.json["org_custodian"]["org_id"], "testorg");
@@ -263,7 +263,7 @@ async fn organization_silicon_has_durable_custody_and_cross_kind_handle_reservat
     let r = send(
         &ctx,
         Req::post(&format!(
-            "/internal/organizations/testorg/accounts/{uuid}/rename"
+            "/v1/internal/organizations/testorg/accounts/{uuid}/rename"
         ))
         .basic(organizations::APP_ID, &secret)
         .json(json!({"handle":"new-agent"})),
@@ -281,7 +281,7 @@ async fn organization_silicon_has_durable_custody_and_cross_kind_handle_reservat
 #[tokio::test]
 async fn guest_invitation_proves_email_and_creates_only_work_account() {
     let (ctx, secret, _, _) = setup().await;
-    let invite=send(&ctx,Req::post("/internal/organizations/testorg/invitations").basic(organizations::APP_ID,&secret).json(json!({"invite_id":"invite-guest","email":"guest-new@example.test","handle":"guest-new","return_to":"https://organizations.teamofsilicons.com/invites/invite-guest"}))).await;
+    let invite=send(&ctx,Req::post("/v1/internal/organizations/testorg/invitations").basic(organizations::APP_ID,&secret).json(json!({"invite_id":"invite-guest","email":"guest-new@example.test","handle":"guest-new","return_to":"https://organizations.teamofsilicons.com/invites/invite-guest"}))).await;
     assert_eq!(invite.status, 201, "{}", invite.json);
     let ticket = invite.json["ticket"].as_str().unwrap();
     let before: i64 = sqlx::query_scalar("select count(*) from accounts")
@@ -290,13 +290,13 @@ async fn guest_invitation_proves_email_and_creates_only_work_account() {
         .unwrap();
     let sent = send(
         &ctx,
-        Req::post(&format!("/work-invitations/{ticket}/email-code")),
+        Req::post(&format!("/v1/work-invitations/{ticket}/email-code")),
     )
     .await;
     assert_eq!(sent.status, 200, "{}", sent.json);
     let message:String=sqlx::query_scalar("select text_body from outbound_messages where to_address='guest-new@example.test' order by created_at desc limit 1").fetch_one(&ctx.state.db).await.unwrap();
     let code = accounts_core::delivery::extract_code(&message).unwrap();
-    let verified=send(&ctx,Req::post(&format!("/work-invitations/{ticket}/verify")).json(json!({"challenge_id":sent.json["challenge_id"],"code":code,"display_name":"Guest","dob":"1995-03-02","timezone":"Asia/Kolkata"}))).await;
+    let verified=send(&ctx,Req::post(&format!("/v1/work-invitations/{ticket}/verify")).json(json!({"challenge_id":sent.json["challenge_id"],"code":code,"display_name":"Guest","dob":"1995-03-02","timezone":"Asia/Kolkata"}))).await;
     assert_eq!(verified.status, 200, "{}", verified.json);
     let after_proof: i64 = sqlx::query_scalar("select count(*) from accounts")
         .fetch_one(&ctx.state.db)
@@ -322,7 +322,7 @@ async fn guest_invitation_proves_email_and_creates_only_work_account() {
     let slt = accepted.json["slt"].as_str().unwrap();
     let signed = send(
         &ctx,
-        Req::post("/oauth/token")
+        Req::post("/v1/oauth/token")
             .basic(organizations::APP_ID, &secret)
             .form(&[
                 ("grant_type", "urn:silicon:params:oauth:grant-type:slt"),
@@ -336,7 +336,7 @@ async fn guest_invitation_proves_email_and_creates_only_work_account() {
 async fn exchange_slt(ctx: &TestContext, app: &str, secret: &str, slt: &str, key: &str) -> Resp {
     send(
         ctx,
-        Req::post("/oauth/token")
+        Req::post("/v1/oauth/token")
             .basic(app, secret)
             .header("idempotency-key", key)
             .form(&[("grant_type", "slt"), ("slt", slt)]),
@@ -375,7 +375,7 @@ async fn keyed_slt_recovery_is_bound_and_never_resurrects_a_rotated_session() {
     assert_eq!(wrong.status, 409, "{}", wrong.json);
     let refreshed = send(
         &ctx,
-        Req::post("/oauth/token")
+        Req::post("/v1/oauth/token")
             .basic(&app.app_id, &secret)
             .form(&[
                 ("grant_type", "refresh_token"),
@@ -419,7 +419,7 @@ async fn keyed_code_recovery_binds_redirect_and_pkce_and_honors_replay_revocatio
     .await
     .unwrap();
     let request = |key: &str, redirect: &str, proof: &str| {
-        Req::post("/oauth/token")
+        Req::post("/v1/oauth/token")
             .basic(&app.app_id, &secret)
             .header("idempotency-key", key)
             .form(&[
@@ -494,7 +494,7 @@ async fn silicon_link_requires_recipient_or_current_custodian_consent() {
     let r = send(
         &ctx,
         Req::post(&format!(
-            "/internal/organizations/testorg/accounts/{work}/link-request"
+            "/v1/internal/organizations/testorg/accounts/{work}/link-request"
         ))
         .basic(organizations::APP_ID, &secret)
         .header("idempotency-key", "link-consent")
@@ -512,7 +512,7 @@ async fn silicon_link_requires_recipient_or_current_custodian_consent() {
     let unrelated = ctx.first_party_tokens(&unrelated).await;
     let deny = send(
         &ctx,
-        Req::post(&format!("/me/linked-accounts/requests/{id}/accept"))
+        Req::post(&format!("/v1/me/linked-accounts/requests/{id}/accept"))
             .bearer(&unrelated.access_token)
             .json(json!({})),
     )
@@ -521,13 +521,13 @@ async fn silicon_link_requires_recipient_or_current_custodian_consent() {
     let custody = ctx.first_party_tokens(&custodian).await;
     let list = send(
         &ctx,
-        Req::get("/me/linked-accounts/requests").bearer(&custody.access_token),
+        Req::get("/v1/me/linked-accounts/requests").bearer(&custody.access_token),
     )
     .await;
     assert_eq!(list.json["items"].as_array().unwrap().len(), 1);
     let accepted = send(
         &ctx,
-        Req::post(&format!("/me/linked-accounts/requests/{id}/accept"))
+        Req::post(&format!("/v1/me/linked-accounts/requests/{id}/accept"))
             .bearer(&custody.access_token)
             .json(json!({})),
     )
@@ -554,7 +554,7 @@ async fn account_creation_receipt_survives_http_cache_loss_and_actor_refresh() {
     let (ctx, secret, personal, actor) = setup().await;
     let body = json!({"kind":"carbon","handle":"recovered","actor_token":actor});
     let request = |body: Value| {
-        Req::post("/internal/organizations/testorg/accounts")
+        Req::post("/v1/internal/organizations/testorg/accounts")
             .basic(organizations::APP_ID, &secret)
             .header("idempotency-key", "durable-create")
             .json(body)
@@ -594,12 +594,12 @@ async fn proof_receiver_policy_revokes_and_logs_without_receiver_membership() {
     let subject = ctx
         .tokens_for(&work, &issuer.app_id, &[Scope::Profile])
         .await;
-    let issued=send(&ctx,Req::post("/proofs/user-verification").basic(&issuer.app_id,&issuer_secret).json(json!({"subject_token":subject.access_token,"receiving_app":receiver.app_id,"scopes":["read"]}))).await;
+    let issued=send(&ctx,Req::post("/v1/proofs/user-verification").basic(&issuer.app_id,&issuer_secret).json(json!({"subject_token":subject.access_token,"receiving_app":receiver.app_id,"scopes":["read"]}))).await;
     assert_eq!(issued.status, 201, "{}", issued.json);
     let policy = send(
         &ctx,
         Req::put(&format!(
-            "/internal/organizations/testorg/accounts/{}/policy",
+            "/v1/internal/organizations/testorg/accounts/{}/policy",
             work.uuid
         ))
         .basic(organizations::APP_ID, &secret)
@@ -609,7 +609,7 @@ async fn proof_receiver_policy_revokes_and_logs_without_receiver_membership() {
     assert_eq!(policy.status, 200, "{}", policy.json);
     let checked = send(
         &ctx,
-        Req::post("/proofs/verify")
+        Req::post("/v1/proofs/verify")
             .basic(&receiver.app_id, &receiver_secret)
             .json(json!({"proof_token":issued.json["proof_token"]})),
     )

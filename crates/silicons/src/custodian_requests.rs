@@ -3,9 +3,9 @@
 //! addressed to a Carbon when it names their uuid, or an email verified on their account (so a
 //! Carbon named by email before they signed up finds it waiting).
 //!
-//! - `GET /me/custodian-requests` → pending requests, newest first (paginated)
-//! - `POST /me/custodian-requests/{id}/accept` → 204
-//! - `POST /me/custodian-requests/{id}/decline` → 204
+//! - `GET /v1/me/custodian-requests` → pending requests, newest first (paginated)
+//! - `POST /v1/me/custodian-requests/{id}/accept` → 204
+//! - `POST /v1/me/custodian-requests/{id}/decline` → 204
 //!
 //! The effects of each decision are in [`crate::lifecycle`].
 
@@ -24,7 +24,7 @@ use crate::lifecycle;
 use crate::requests;
 use crate::views::{self, RequestView};
 
-/// `GET /me/custodian-requests`.
+/// `GET /v1/me/custodian-requests`.
 pub async fn list(
     State(state): State<AppState>,
     me: CarbonAuth,
@@ -71,7 +71,7 @@ enum Decision {
     Decline,
 }
 
-/// `POST /me/custodian-requests/{id}/accept`.
+/// `POST /v1/me/custodian-requests/{id}/accept`.
 pub async fn accept(
     State(state): State<AppState>,
     me: CarbonAuth,
@@ -81,7 +81,7 @@ pub async fn accept(
     decide(&state, &me, &meta, &raw_id, Decision::Accept).await
 }
 
-/// `POST /me/custodian-requests/{id}/decline`.
+/// `POST /v1/me/custodian-requests/{id}/decline`.
 pub async fn decline(
     State(state): State<AppState>,
     me: CarbonAuth,
@@ -133,7 +133,7 @@ async fn decide(
                     .unwrap_or_default()
             ),
         )
-        .hint("List the requests still waiting for you with GET /me/custodian-requests.")
+        .hint("List the requests still waiting for you with GET /v1/me/custodian-requests.")
         .detail("status", request.status.clone()));
     }
     if request.is_overdue() {

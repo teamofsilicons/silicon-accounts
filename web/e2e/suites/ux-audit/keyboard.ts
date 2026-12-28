@@ -305,7 +305,7 @@ export const journeys: Journey[] = [
       results.check("keyboard-account: dm holds a user verification proof on the Carbon's behalf", issued.ok, String(issued.status));
       await page.goto(`${env.site}/`);
       await page.locator("main").first().waitFor({ timeout: 30_000 });
-      const created = await pageFetch(page, "/me/silicons", { method: "POST", body: { id: `si:uxa-keys-${Date.now().toString(36)}`, display_name: "Keyboard Scout" } });
+      const created = await pageFetch(page, "/v1/me/silicons", { method: "POST", body: { id: `si:uxa-keys-${Date.now().toString(36)}`, display_name: "Keyboard Scout" } });
       results.check("keyboard-account: a Silicon in the Carbon's care", created.status === 200 || created.status === 201, String(created.status));
       // Every page at 1440 light; at 390 dark (the phone bar instead of the dock) the pages with the most controls.
       const pages = [["/", "identity"], ["/sign-in-methods", "sign-in-methods"], ["/apps", "apps"], ["/silicons", "silicons"], ["/proofs", "proofs"], ["/activity", "activity"], ["/privacy", "privacy"]] as const;

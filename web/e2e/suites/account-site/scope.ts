@@ -2,7 +2,7 @@
  * What the account site is for (UNDERSTANDING.md "Where things live" and "accounts.teamofsilicons.com"): a Carbon
  * manages their own account there (details, emails and phone numbers, the apps they signed into, proofs, Silicons).
  * "Anything about building apps lives on developers.teamofsilicons.com, not here." In v2 (06-v2 §1) the dock's Developer
- * item, the landing page's footer and /apps lead to the developer site (`developer_url` from GET /meta), and every
+ * item, the landing page's footer and /apps lead to the developer site (`developer_url` from GET /v1/meta), and every
  * old /developer[/*] address of the account site answers 307 there.
  */
 import type { Journey } from "../../context";
@@ -31,8 +31,8 @@ const scope: Journey = {
     results.check("setup: signed into Briefcase", account?.uuid === carbon.uuid);
 
     // The service names the developer site; the stack points it at this stack's developer site (base + 5).
-    const meta = await api<{ developer_url?: string; public_url?: string }>(ctx, "/meta");
-    results.check("GET /meta names the developer site (developer_url)", meta.status === 200 && meta.body.developer_url === env.developer, `${meta.status} developer_url ${meta.body.developer_url} (want ${env.developer})`);
+    const meta = await api<{ developer_url?: string; public_url?: string }>(ctx, "/v1/meta");
+    results.check("GET /v1/meta names the developer site (developer_url)", meta.status === 200 && meta.body.developer_url === env.developer, `${meta.status} developer_url ${meta.body.developer_url} (want ${env.developer})`);
 
     // The sections of the site: the sidebar's "Account sections", then "Other sites" (Developers, Docs); the phone sheet,
     // the number keys and the command palette read the same lists.

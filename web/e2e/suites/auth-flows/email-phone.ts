@@ -100,7 +100,7 @@ const emailApi: Journey = {
     const { env, results } = ctx;
     const b = new Browserish(env, ctx.ip);
     const s = await startSignIn(b, "briefcase");
-    results.check("POST /flows → 201 with the sa_flow binding cookie", s.reply.status === 201 && !!b.jar.get("sa_flow"), brief(s.reply));
+    results.check("POST /v1/flows → 201 with the sa_flow binding cookie", s.reply.status === 201 && !!b.jar.get("sa_flow"), brief(s.reply));
     const setCookie = s.reply.headers.get("set-cookie") ?? "";
     results.check("sa_flow is HttpOnly, SameSite=Lax, Path=/", /HttpOnly/i.test(setCookie) && /SameSite=Lax/i.test(setCookie) && /Path=\//.test(setCookie), setCookie.replace(/saf_[A-Za-z0-9_-]+/, "saf_…"));
     results.check("a new flow starts at choose_method with briefcase's methods in its order, intent signin, no method hint", s.flow.step === "choose_method" && s.flow.methods.join(",") === "google,apple,email,phone" && s.flow.intent === "signin" && s.flow.method_hint === null, `${s.flow.step} ${s.flow.methods.join(",")} ${s.flow.intent} ${s.flow.method_hint}`);
@@ -136,9 +136,9 @@ const emailApi: Journey = {
     await startSignIn(stranger, "briefcase");
     const guess = await stranger.act(s.flow.id, "verify", { code: sent.code ?? "000000" });
     results.check("another browser with its own sa_flow can't verify this flow's code → 403 flow_not_bound", guess.status === 403 && errorCode(guess) === "flow_not_bound", brief(guess));
-    const foreign = await b.post(`/flows/${s.flow.id}/verify`, { code: sent.code }, { origin: "https://evil.example" });
+    const foreign = await b.post(`/v1/flows/${s.flow.id}/verify`, { code: sent.code }, { origin: "https://evil.example" });
     results.check("the right browser from a foreign Origin → 403 origin_not_allowed", foreign.status === 403 && errorCode(foreign) === "origin_not_allowed", brief(foreign));
-    const noOrigin = await b.post(`/flows/${s.flow.id}/verify`, { code: sent.code }, { origin: null });
+    const noOrigin = await b.post(`/v1/flows/${s.flow.id}/verify`, { code: sent.code }, { origin: null });
     results.check("…and without an Origin → 403 origin_not_allowed", noOrigin.status === 403 && errorCode(noOrigin) === "origin_not_allowed", brief(noOrigin));
     const stillWaiting = await b.flow(s.flow.id);
     results.check("refused attempts left the flow at verify_code", stillWaiting.body.flow?.step === "verify_code", brief(stillWaiting));
@@ -163,7 +163,7 @@ const emailApi: Journey = {
     results.check("a flow created with login_hint: 201, and the FlowView never carries it (no login_hint key, the address nowhere)", hs.reply.status === 201 && !("login_hint" in (hs.flow as unknown as Record<string, unknown>)) && !hs.reply.text.includes(hint), hs.reply.text.slice(0, 120));
     const stored = await sql(env, `select count(*) from signin_flows where id = '${hs.flow.id}' and (provider_state::text like '%${hint}%' or coalesce(state, '') like '%${hint}%')`);
     results.check("…nor is it stored with the flow", stored[0]?.[0] === "0", JSON.stringify(stored));
-    const hgo = await hb.post<{ authorize_url?: string }>(`/flows/${hs.flow.id}/oauth/google`);
+    const hgo = await hb.post<{ authorize_url?: string }>(`/v1/flows/${hs.flow.id}/oauth/google`);
     const googleUrl = new URL(hgo.body?.authorize_url ?? "http://x/");
     results.check("…and Google's authorize request carries no login_hint", hgo.status === 200 && !googleUrl.searchParams.has("login_hint") && !googleUrl.href.includes(encodeURIComponent(hint)), googleUrl.href.slice(0, 200));
 

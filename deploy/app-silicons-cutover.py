@@ -73,23 +73,23 @@ def new_behaviour():
     # The new route asks for app credentials (404 route_not_found on the old API), on the API and through the
     # account site's proxy, and the API's own description lists it.
     for base in ('http://127.0.0.1:8589', 'http://127.0.0.1:8590'):
-        status, body = get(base + '/accounts/0199aaaa-0000-7000-8000-000000000000/silicons')
+        status, body = get(base + '/v1/accounts/0199aaaa-0000-7000-8000-000000000000/silicons')
         assert status == 401 and json.loads(body)['error']['code'] == 'app_credentials_required', (base, status,
                                                                                                   body[:300])
         status, body = get(base + '/openapi.json')
-        assert status == 200 and '/accounts/{uuid}/silicons' in json.loads(body)['paths'], (base, 'openapi',
+        assert status == 200 and '/v1/accounts/{uuid}/silicons' in json.loads(body)['paths'], (base, 'openapi',
                                                                                                status)
         # What was there before still is.
-        status, body = get(base + '/accounts/0199aaaa-0000-7000-8000-000000000000')
+        status, body = get(base + '/v1/accounts/0199aaaa-0000-7000-8000-000000000000')
         assert status == 401 and json.loads(body)['error']['code'] == 'unauthenticated', (base, 'lookup', status,
                                                                                          body[:300])
-        for path in ('/.well-known/openid-configuration', '/.well-known/jwks.json', '/capabilities',
-                     '/federation/providers'):
+        for path in ('/.well-known/openid-configuration', '/.well-known/jwks.json', '/v1/capabilities',
+                     '/v1/federation/providers'):
             status, body = get(base + path)
             assert status == 200, (base, path, status, body[:300])
 
 
-HEALTH = ('http://127.0.0.1:8589/readyz', 'http://127.0.0.1:8590/meta', 'http://127.0.0.1:8590/')
+HEALTH = ('http://127.0.0.1:8589/readyz', 'http://127.0.0.1:8590/v1/meta', 'http://127.0.0.1:8590/')
 UNITS = ('accounts-api',)
 
 assert os.geteuid() == 0

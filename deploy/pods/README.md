@@ -73,19 +73,19 @@ A=http://accounts-1:8080; O='Origin: http://localhost:8590'   # the Origin must 
 ```
 
 The short way gives an access token for Accounts itself, for a Carbon that exists:
-`POST $A/cli/login/start {"email": …}` answers a `challenge_id`; read the code; then
-`POST $A/cli/login/verify {"challenge_id", "code", "client_label"}` answers the tokens.
+`POST $A/v1/cli/login/start {"email": …}` answers a `challenge_id`; read the code; then
+`POST $A/v1/cli/login/verify {"challenge_id", "code", "client_label"}` answers the tokens.
 
 The full way is what the sign-in pages do. It also makes a new Carbon, and ends with a code for the app. Keep the
 cookies between the calls and send the Origin each time:
 
-1. `POST /flows {"app_id", "redirect_uri", "state"}` answers `{"flow": {"id", "step", …}}`
-2. `POST /flows/{id}/email {"email": "ada@example.test"}`
-3. `GET /dev/outbox?to=ada@example.test&limit=1`: `items[0].code` is the 6-digit code
-4. `POST /flows/{id}/verify {"code"}`
+1. `POST /v1/flows {"app_id", "redirect_uri", "state"}` answers `{"flow": {"id", "step", …}}`
+2. `POST /v1/flows/{id}/email {"email": "ada@example.test"}`
+3. `GET /v1/dev/outbox?to=ada@example.test&limit=1`: `items[0].code` is the 6-digit code
+4. `POST /v1/flows/{id}/verify {"code"}`
 5. while `step` is not `complete`: `signup` wants `POST …/signup {"display_name", "id": "c:ada", "timezone", "dob"}`,
    `details` wants `POST …/details/continue {"share": []}`, `review` wants `POST …/review {"approve": true}`
-6. `redirect_to` then holds `code`. The app exchanges it at `POST /oauth/token` with its id and secret (HTTP Basic),
+6. `redirect_to` then holds `code`. The app exchanges it at `POST /v1/oauth/token` with its id and secret (HTTP Basic),
    `grant_type=authorization_code`, `code` and `redirect_uri` as a form
 
 `sign_in` in `two_copies.py` is exactly this in 30 lines.
@@ -95,7 +95,7 @@ cookies between the calls and send the Origin each time:
 Silicon Apps does this in real life. With `Authorization: Bearer $ACCOUNTS_INTERNAL_TOKEN`:
 
 ```json
-POST /internal/apps/sync
+POST /v1/internal/apps/sync
 {"apps": [{"app_id": "notes", "name": "Notes", "owner_id": "c:notes-owner", "owner_email": "notes-owner@example.test",
   "secret": "sa_app_<at least 17 characters>", "webhook_url": "http://notes:8080/hooks", "webhook_secret": "whsec_<at least 16>",
   "signin_defaults": {"redirect_uris": ["https://notes.example/callback"], "required_fields": ["email"]}}]}
@@ -106,9 +106,9 @@ not its sign-in setup.
 
 ### Make a Silicon
 
-Signed in as a Carbon (cookie and Origin, or a token for Accounts): `POST /me/silicons {"id": "si:helper", "display_name": "Helper"}`
-answers its `stk`, once. The Silicon signs in with `POST /silicons/login {"id", "stk"}`. For an app it then asks
-`POST /me/short-lived-tokens {"app_id": "notes"}`, and the app exchanges that `slt` with `grant_type=slt`.
+Signed in as a Carbon (cookie and Origin, or a token for Accounts): `POST /v1/me/silicons {"id": "si:helper", "display_name": "Helper"}`
+answers its `stk`, once. The Silicon signs in with `POST /v1/silicons/login {"id", "stk"}`. For an app it then asks
+`POST /v1/me/short-lived-tokens {"app_id": "notes"}`, and the app exchanges that `slt` with `grant_type=slt`.
 
 ## Who it calls
 
@@ -162,7 +162,7 @@ read-only. With a wrong certificate `migrate` and `serve` stop and say so; the p
 
 The live database is a Postgres on the server of Accounts, not RDS, so it moves too. Photos are in it. The size of the
 tables was not measured. Nothing else of Accounts is on that server: the mail service for Silicon Apps there is this
-same program, and the pods answer its address `/internal/apps/mail` themselves.
+same program, and the pods answer its address `/v1/internal/apps/mail` themselves.
 
 1. Stop the old server, so nobody writes any more. Sign-in is down until step 4.
 2. `pg_dump -Fc` the database, and `pg_restore --no-owner --exit-on-error` it into the empty Postgres 18.
@@ -206,8 +206,8 @@ dies while it sends it; receivers know it by its `event_id`.
 - **Stopping takes a few seconds.** After `SIGTERM`, `/readyz` says 503 and event streams close at once. For 5 more
   seconds the copy still answers new requests, because the load balancer needs a moment to notice. Then it finishes what
   it has. All together it takes at most 25 seconds.
-- **Saved links never change.** The database keeps a photo as `{ACCOUNTS_PUBLIC_URL}/photos/{id}`, everybody else sees
-  `{SILICON_ACCOUNTS_BACKEND_URL}/photos/{id}`. The clean-up of old photos knows both, and an older version of the
+- **Saved links never change.** The database keeps a photo as `{ACCOUNTS_PUBLIC_URL}/v1/photos/{id}`, everybody else sees
+  `{SILICON_ACCOUNTS_BACKEND_URL}/v1/photos/{id}`. The clean-up of old photos knows both, and an older version of the
   server finds the form it knows, so neither deletes a photo that somebody shows.
 - **5 database connections per copy.** A request uses one at a time and never waits for a second while it holds one.
   An import keeps one until it is done.

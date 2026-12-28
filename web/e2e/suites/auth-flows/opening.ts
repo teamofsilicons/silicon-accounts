@@ -46,12 +46,12 @@ async function stopFirstNavigation(page: Page, prefix: string): Promise<{ stoppe
 const stoppedNoise = (oidc: string) => new RegExp(`requestfailed GET ${literally(oidc)}/(google|apple)/authorize`);
 
 /**
- * The app's public config (GET /apps/<id>/public), whose first answer is a 200 with its body cut short: what a page
+ * The app's public config (GET /v1/apps/<id>/public), whose first answer is a 200 with its body cut short: what a page
  * reads when WebKit cancels the transfer after the headers came. Later reads go through. Returns the reads so far.
  */
 async function cutFirstConfigRead(page: Page, site: string, appId: string): Promise<() => number> {
   let reads = 0;
-  const url = `${site}/api/apps/${appId}/public`;
+  const url = `${site}/api/v1/apps/${appId}/public`;
   await page.route(
     candidate => candidate.href.startsWith(url),
     async (route: Route) => {

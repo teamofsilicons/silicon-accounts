@@ -62,7 +62,7 @@ export const journey: Journey = {
     let after = await lastSeqs(ctx, [...APPS, sink]);
     let since = Date.now();
     const newId = `si:wh-member2-${uid()}`;
-    must("the custodian changes the si:id", await keeper.visitor.call("POST", `/me/silicons/${silicon.uuid}/id`, { json: { id: newId } }), 200);
+    must("the custodian changes the si:id", await keeper.visitor.call("POST", `/v1/me/silicons/${silicon.uuid}/id`, { json: { id: newId } }), 200);
     checkEq(results, "si:id change: account.id_changed for briefcase and remind, silicon.id_changed for the Silicon", (await storedEvents(env, { account: silicon.uuid, afterMs: since - 1 })).map(row => `${row.type}→${row.target_kind}:${row.target_kind === "app" ? row.target_id : "self"}`).sort(), ["account.id_changed→app:briefcase", "account.id_changed→app:remind", "silicon.id_changed→silicon:self"]);
     for (const app of APPS) {
       const event = await waitEvent(env, app, { type: "account.id_changed", uuid: silicon.uuid, after: after[app] });
@@ -81,7 +81,7 @@ export const journey: Journey = {
     after = await lastSeqs(ctx, [...APPS, sink]);
     since = Date.now();
     const name = `WH Member ${uid()}`;
-    must("the custodian renames the Silicon", await keeper.visitor.call("PATCH", `/me/silicons/${silicon.uuid}`, { json: { display_name: name } }), 200);
+    must("the custodian renames the Silicon", await keeper.visitor.call("PATCH", `/v1/me/silicons/${silicon.uuid}`, { json: { display_name: name } }), 200);
     for (const app of APPS) {
       const event = await waitEvent(env, app, { type: "account.updated", uuid: silicon.uuid, after: after[app] });
       if (!results.check(`detail change: ${app} received account.updated`, !!event)) continue;
@@ -97,11 +97,11 @@ export const journey: Journey = {
     results.check("detail change: the Silicon's own webhook got silicon.updated {uuid, id, changed: [display_name], silicon (its full view)}", !!updatedData && updatedData.uuid === silicon.uuid && updatedData.id === newId && sameJson(updatedData.changed, ["display_name"]) && updatedData.silicon?.display_name === name, short(updatedData, 400));
 
     // ---- transfer to another Carbon ---------------------------------------------------------------------------------------
-    const transfer = must("transfer the Silicon", await keeper.visitor.call<{ request: { id: string } }>("POST", `/me/silicons/${silicon.uuid}/transfer`, { json: { to: heir.id } }), 201).body.request;
+    const transfer = must("transfer the Silicon", await keeper.visitor.call<{ request: { id: string } }>("POST", `/v1/me/silicons/${silicon.uuid}/transfer`, { json: { to: heir.id } }), 201).body.request;
     checkEq(results, "a transfer that is only requested tells nobody", (await storedEvents(env, { account: silicon.uuid, afterMs: Date.now() - 2_000 })).filter(row => row.type.includes("custodian")).length, 0);
     after = await lastSeqs(ctx, [...APPS, sink]);
     since = Date.now();
-    must("the heir accepts", await heir.visitor.call("POST", `/me/custodian-requests/${transfer.id}/accept`), [200, 204]);
+    must("the heir accepts", await heir.visitor.call("POST", `/v1/me/custodian-requests/${transfer.id}/accept`), [200, 204]);
     checkEq(results, "transfer accepted: silicon.custodian_changed to briefcase and remind, silicon.custodian.changed to the Silicon", (await storedEvents(env, { account: silicon.uuid, afterMs: since - 1 })).map(row => `${row.type}→${row.target_kind === "app" ? row.target_id : "self"}`).sort(), ["silicon.custodian.changed→self", "silicon.custodian_changed→briefcase", "silicon.custodian_changed→remind"]);
     for (const app of APPS) {
       const event = await waitEvent(env, app, { type: "silicon.custodian_changed", uuid: silicon.uuid, after: after[app] });
@@ -116,36 +116,36 @@ export const journey: Journey = {
     const ownData = own?.payload.data as { uuid?: string; id?: string; from?: { uuid?: string }; to?: { uuid?: string } } | undefined;
     results.check("transfer: the Silicon's own webhook got silicon.custodian.changed {uuid, id, from, to}", !!ownData && ownData.uuid === silicon.uuid && ownData.id === newId && ownData.from?.uuid === keeper.uuid && ownData.to?.uuid === heir.uuid, short(ownData, 400));
     after = await lastSeqs(ctx, APPS);
-    must("the new custodian renames it", await heir.visitor.call("PATCH", `/me/silicons/${silicon.uuid}`, { json: { display_name: `${name} II` } }), 200);
+    must("the new custodian renames it", await heir.visitor.call("PATCH", `/v1/me/silicons/${silicon.uuid}`, { json: { display_name: `${name} II` } }), 200);
     const afterTransfer = await waitEvent(env, "briefcase", { type: "account.updated", uuid: silicon.uuid, after: after.briefcase });
     checkEq(results, "after the transfer, apps' account.updated names the new custodian", (afterTransfer?.payload.data as { account?: { custodian?: unknown } } | undefined)?.account?.custodian, { uuid: heir.uuid, id: heir.id });
     since = Date.now();
-    const stranger = await keeper.visitor.call("PATCH", `/me/silicons/${silicon.uuid}`, { json: { display_name: "Not mine any more" } });
+    const stranger = await keeper.visitor.call("PATCH", `/v1/me/silicons/${silicon.uuid}`, { json: { display_name: "Not mine any more" } });
     checkEq(results, "the old custodian can no longer change it (404), and nothing is sent", { status: stranger.status, events: (await storedEvents(env, { account: silicon.uuid, afterMs: since - 1 })).length }, { status: 404, events: 0 });
 
     // ---- STK rotation --------------------------------------------------------------------------------------------------------
     after = await lastSeqs(ctx, [...APPS, sink]);
     since = Date.now();
-    must("the new custodian rotates the STK", await heir.visitor.call("POST", `/me/silicons/${silicon.uuid}/stk`, { json: {} }), 200);
+    must("the new custodian rotates the STK", await heir.visitor.call("POST", `/v1/me/silicons/${silicon.uuid}/stk`, { json: {} }), 200);
     checkEq(results, "STK rotated: membership.signed_out once per app (briefcase, remind) and silicon.stk_rotated for the Silicon", (await storedEvents(env, { account: silicon.uuid, afterMs: since - 1 })).map(row => `${row.type}→${row.target_kind === "app" ? row.target_id : "self"}`).sort(), ["membership.signed_out→briefcase", "membership.signed_out→remind", "silicon.stk_rotated→self"]);
     for (const app of APPS) {
       const event: InboxEvent | null = await waitEvent(env, app, { type: "membership.signed_out", uuid: silicon.uuid, after: after[app] });
       results.check(`STK rotated: ${app} received membership.signed_out`, !!event);
       if (event) checkEq(results, `STK rotated: ${app}'s data is {uuid, membership_id, reason: stk_rotated}`, event.payload.data, { uuid: silicon.uuid, membership_id: `${app}:${silicon.uuid}`, reason: "stk_rotated" });
-      const refresh = await appCall<{ error?: string }>(env, app, "POST", "/oauth/token", { form: { grant_type: "refresh_token", refresh_token: sessions[app as keyof typeof sessions].refreshToken } });
+      const refresh = await appCall<{ error?: string }>(env, app, "POST", "/v1/oauth/token", { form: { grant_type: "refresh_token", refresh_token: sessions[app as keyof typeof sessions].refreshToken } });
       results.check(`STK rotated: ${app}'s refresh token is dead`, refresh.status === 400 && refresh.body.error === "invalid_grant", String(refresh.status));
     }
     const rotated = await waitEvent(env, sink, { type: "silicon.stk_rotated", uuid: silicon.uuid, after: after[sink] });
     const rotatedData = rotated?.payload.data as { uuid?: string; id?: string; rotated_at?: string; rotated_by?: { uuid?: string; id?: string } } | undefined;
     results.check("STK rotated: the Silicon's own webhook got silicon.stk_rotated {uuid, id, rotated_at, rotated_by: the new custodian}", !!rotatedData && rotatedData.uuid === silicon.uuid && rotatedData.id === newId && /Z$/.test(rotatedData.rotated_at ?? "") && rotatedData.rotated_by?.uuid === heir.uuid, short(rotatedData, 400));
-    const oldToken = await bearerCall(env, token, "GET", "/me");
+    const oldToken = await bearerCall(env, token, "GET", "/v1/me");
     results.check("STK rotated: the Silicon's old session is dead (401)", oldToken.status === 401, String(oldToken.status));
     results.check("STK rotated: the payloads carry no STK", !JSON.stringify(rotated?.payload ?? {}).includes("stk-"), "");
 
     // ---- deletion ------------------------------------------------------------------------------------------------------------
     after = await lastSeqs(ctx, APPS);
     since = Date.now();
-    must("the custodian deletes the Silicon", await heir.visitor.call("DELETE", `/me/silicons/${silicon.uuid}`, { json: { confirm: newId } }), [200, 204]);
+    must("the custodian deletes the Silicon", await heir.visitor.call("DELETE", `/v1/me/silicons/${silicon.uuid}`, { json: { confirm: newId } }), [200, 204]);
     checkEq(results, "Silicon deleted: account.deleted to briefcase and remind (no other app event)", (await storedEvents(env, { account: silicon.uuid, afterMs: since - 1 })).filter(row => row.target_kind === "app").map(row => `${row.type}→${row.target_id}`).sort(), ["account.deleted→briefcase", "account.deleted→remind"]);
     for (const app of APPS) {
       const event = await waitEvent(env, app, { type: "account.deleted", uuid: silicon.uuid, after: after[app] });

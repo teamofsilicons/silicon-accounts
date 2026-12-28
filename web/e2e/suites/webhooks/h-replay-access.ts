@@ -47,7 +47,7 @@ export const journey: Journey = {
     const { env, results } = ctx;
     const pending = await drainApp(env, APP);
     results.check(`setup: ${APP} has no pending delivery before faults go on`, pending === 0, `${pending} pending`);
-    const replay = (body: unknown) => appCall<ReplayAnswer>(env, APP, "POST", `/apps/${APP}/webhook/replay`, { json: body, idempotencyKey: randomUUID() });
+    const replay = (body: unknown) => appCall<ReplayAnswer>(env, APP, "POST", `/v1/apps/${APP}/webhook/replay`, { json: body, idempotencyKey: randomUUID() });
     /** Waits for the first attempt of each delivery, makes them 72 hours old, and waits until they failed for good. */
     const failForGood = async (rows: EventRow[]) => {
       for (const row of rows) await waitAttempts(env, row.delivery_id, 1);
@@ -67,13 +67,13 @@ export const journey: Journey = {
       await signIntoApp(ctx, carbon, APP);
       await setFaults(env, APP, 1000, 500);
       let since = Date.now();
-      must("rename", await carbon.visitor.call("PATCH", "/me", { json: { display_name: `WH Access ${uid()}` } }), 200);
+      must("rename", await carbon.visitor.call("PATCH", "/v1/me", { json: { display_name: `WH Access ${uid()}` } }), 200);
       const updated = await latest(carbon, "account.updated", since);
       since = Date.now();
-      must("change the id", await carbon.visitor.call("POST", "/me/id", { json: { id: `c:wh-access2-${uid()}` } }), 200);
+      must("change the id", await carbon.visitor.call("POST", "/v1/me/id", { json: { id: `c:wh-access2-${uid()}` } }), 200);
       const idChanged = await latest(carbon, "account.id_changed", since);
       since = Date.now();
-      must("remove the app's access", await carbon.visitor.call("DELETE", `/me/apps/${APP}`), [200, 204]);
+      must("remove the app's access", await carbon.visitor.call("DELETE", `/v1/me/apps/${APP}`), [200, 204]);
       const removed = await latest(carbon, "membership.access_removed", since);
       const failed = await failForGood([updated, idChanged, removed]);
       results.check("setup: the three deliveries failed for good", failed.every(d => d.status === "failed"), failed.map(d => `${d.type}: ${d.status}`).join(", "));
@@ -109,10 +109,10 @@ export const journey: Journey = {
       await signIntoApp(ctx, leaving, APP);
       await setFaults(env, APP, 1000, 500);
       since = Date.now();
-      must("rename", await leaving.visitor.call("PATCH", "/me", { json: { display_name: `WH Leaving ${uid()}` } }), 200);
+      must("rename", await leaving.visitor.call("PATCH", "/v1/me", { json: { display_name: `WH Leaving ${uid()}` } }), 200);
       const lastWords = await latest(leaving, "account.updated", since);
       since = Date.now();
-      must("delete the account", await leaving.visitor.call("DELETE", "/me", { json: { confirm: leaving.id } }), [200, 204]);
+      must("delete the account", await leaving.visitor.call("DELETE", "/v1/me", { json: { confirm: leaving.id } }), [200, 204]);
       const deleted = await latest(leaving, "account.deleted", since);
       await failForGood([lastWords, deleted]);
       await setFaults(env, APP, 0);

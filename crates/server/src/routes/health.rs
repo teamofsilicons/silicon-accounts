@@ -175,7 +175,7 @@ pub async fn readyz(
     r
 }
 
-/// `GET /meta` body.
+/// `GET /v1/meta` body.
 #[derive(Debug, Clone, Serialize)]
 pub struct Meta {
     pub name: &'static str,

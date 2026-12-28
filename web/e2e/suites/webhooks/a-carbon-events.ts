@@ -80,7 +80,7 @@ const profileJourney: Journey = {
     let after = await seqs(ctx, apps);
     let since = Date.now();
     const newId = `c:wh-renamed-${uid()}`;
-    must("change the id", await carbon.visitor.call("POST", "/me/id", { json: { id: newId } }), 200);
+    must("change the id", await carbon.visitor.call("POST", "/v1/me/id", { json: { id: newId } }), 200);
     const idRows = await storedEvents(env, { account: carbon.uuid, type: "account.id_changed" });
     checkEq(results, "id change: one account.id_changed per member app with a webhook (briefcase, dm, remind; spacestation has no webhook)", idRows.map(row => row.target_id).sort(), apps);
     results.check("id change: every app's event has its own event_id", new Set(idRows.map(row => row.event_id)).size === idRows.length, idRows.map(row => row.event_id).join(", "));
@@ -101,7 +101,7 @@ const profileJourney: Journey = {
     after = await seqs(ctx, apps);
     since = Date.now();
     const name = `WH Renamed ${uid()}`;
-    must("rename", await carbon.visitor.call("PATCH", "/me", { json: { display_name: name } }), 200);
+    must("rename", await carbon.visitor.call("PATCH", "/v1/me", { json: { display_name: name } }), 200);
     checkEq(results, "display name: account.updated is stored for briefcase, dm and remind", await targetsSince(ctx, carbon.uuid, "account.updated", since), apps);
     got = await receivedBy(ctx, apps, carbon.uuid, "account.updated", after);
     const versions: Record<string, number[]> = { briefcase: [], dm: [], remind: [] };
@@ -124,7 +124,7 @@ const profileJourney: Journey = {
     // ---- account.updated: a field only one app may see -----------------------------------------------------------------
     after = await seqs(ctx, apps);
     since = Date.now();
-    must("change the timezone", await carbon.visitor.call("PATCH", "/me", { json: { timezone: "Europe/Berlin" } }), 200);
+    must("change the timezone", await carbon.visitor.call("PATCH", "/v1/me", { json: { timezone: "Europe/Berlin" } }), 200);
     checkEq(results, "timezone: only remind (the one app granted timezone) gets account.updated; briefcase and dm were not given it (left unticked)", await targetsSince(ctx, carbon.uuid, "account.updated", since), ["remind"]);
     const tz = (await receivedBy(ctx, ["remind"], carbon.uuid, "account.updated", after)).remind;
     const tzData = tz?.payload.data as { changed?: string[]; account?: Record<string, unknown> } | undefined;
@@ -133,14 +133,14 @@ const profileJourney: Journey = {
 
     // ---- a field no app may see -------------------------------------------------------------------------------------
     since = Date.now();
-    must("change the date of birth", await carbon.visitor.call("PATCH", "/me", { json: { dob: "1990-05-17" } }), 200);
+    must("change the date of birth", await carbon.visitor.call("PATCH", "/v1/me", { json: { dob: "1990-05-17" } }), 200);
     checkEq(results, "date of birth: no member app was granted dob, so no event at all", (await storedEvents(env, { account: carbon.uuid, afterMs: since - 1 })).map(row => `${row.type}→${row.target_id}`), []);
 
     // ---- several fields at once: each app hears only of what it may see ---------------------------------------------
     after = await seqs(ctx, apps);
     since = Date.now();
     const name2 = `WH Both ${uid()}`;
-    must("rename and move", await carbon.visitor.call("PATCH", "/me", { json: { display_name: name2, timezone: "America/Chicago" } }), 200);
+    must("rename and move", await carbon.visitor.call("PATCH", "/v1/me", { json: { display_name: name2, timezone: "America/Chicago" } }), 200);
     got = await receivedBy(ctx, apps, carbon.uuid, "account.updated", after);
     const changed = Object.fromEntries(apps.map(app => [app, ((got[app]?.payload.data as { changed?: string[] } | undefined)?.changed ?? []).slice().sort()]));
     checkEq(results, "name + timezone at once: briefcase and dm hear [display_name], remind [display_name, timezone]", changed, { briefcase: ["display_name"], dm: ["display_name"], remind: ["display_name", "timezone"] });
@@ -153,13 +153,13 @@ const profileJourney: Journey = {
     // ---- primary email: briefcase and dm (scope email), not remind -------------------------------------------------------
     const email2 = `wh.second+${uid()}@example.test`;
     let seq = await lastSeq(env);
-    const challenge = must("add a second email", await carbon.visitor.call<{ challenge_id: string }>("POST", "/me/emails", { json: { email: email2 } }), [200, 201]).body;
+    const challenge = must("add a second email", await carbon.visitor.call<{ challenge_id: string }>("POST", "/v1/me/emails", { json: { email: email2 } }), [200, 201]).body;
     since = Date.now();
-    must("verify the second email", await carbon.visitor.call("POST", "/me/emails/verify", { json: { challenge_id: challenge.challenge_id, code: await codeFor(env, email2, seq) } }), 200);
+    must("verify the second email", await carbon.visitor.call("POST", "/v1/me/emails/verify", { json: { challenge_id: challenge.challenge_id, code: await codeFor(env, email2, seq) } }), 200);
     checkEq(results, "adding a second (not primary) email changes nothing an app sees: no event", (await storedEvents(env, { account: carbon.uuid, afterMs: since - 1 })).map(row => `${row.type}→${row.target_id}`), []);
     after = await seqs(ctx, apps);
     since = Date.now();
-    must("make it primary", await carbon.visitor.call("POST", `/me/emails/${encodeURIComponent(email2)}/primary`), 200);
+    must("make it primary", await carbon.visitor.call("POST", `/v1/me/emails/${encodeURIComponent(email2)}/primary`), 200);
     checkEq(results, "new primary email: account.updated for briefcase and dm (scope email), not remind", await targetsSince(ctx, carbon.uuid, "account.updated", since), ["briefcase", "dm"]);
     got = await receivedBy(ctx, ["briefcase", "dm"], carbon.uuid, "account.updated", after);
     for (const app of ["briefcase", "dm"]) {
@@ -171,11 +171,11 @@ const profileJourney: Journey = {
     // ---- primary phone: only dm (scope phone) ------------------------------------------------------------------------------
     const phone2 = randomPhone();
     seq = await lastSeq(env);
-    const phoneChallenge = must("add a second phone", await carbon.visitor.call<{ challenge_id: string }>("POST", "/me/phones", { json: { phone: phone2 } }), [200, 201]).body;
-    must("verify the second phone", await carbon.visitor.call("POST", "/me/phones/verify", { json: { challenge_id: phoneChallenge.challenge_id, code: await codeFor(env, phone2, seq) } }), 200);
+    const phoneChallenge = must("add a second phone", await carbon.visitor.call<{ challenge_id: string }>("POST", "/v1/me/phones", { json: { phone: phone2 } }), [200, 201]).body;
+    must("verify the second phone", await carbon.visitor.call("POST", "/v1/me/phones/verify", { json: { challenge_id: phoneChallenge.challenge_id, code: await codeFor(env, phone2, seq) } }), 200);
     after = await seqs(ctx, ["dm"]);
     since = Date.now();
-    must("make the phone primary", await carbon.visitor.call("POST", `/me/phones/${encodeURIComponent(phone2)}/primary`), 200);
+    must("make the phone primary", await carbon.visitor.call("POST", `/v1/me/phones/${encodeURIComponent(phone2)}/primary`), 200);
     checkEq(results, "new primary phone: account.updated only for dm (the one app granted phone)", await targetsSince(ctx, carbon.uuid, "account.updated", since), ["dm"]);
     const phoneEvent = (await receivedBy(ctx, ["dm"], carbon.uuid, "account.updated", after)).dm;
     const phoneData = phoneEvent?.payload.data as { changed?: string[]; account?: Record<string, unknown> } | undefined;
@@ -188,8 +188,8 @@ const profileJourney: Journey = {
     // Five renames at once: deliveries may arrive in any order, so the version is what tells the app which is current.
     const burstSince = Date.now();
     const names = Array.from({ length: 5 }, (_, index) => `WH Burst ${index} ${uid()}`);
-    await Promise.all(names.map(burstName => carbon.visitor.call("PATCH", "/me", { json: { display_name: burstName } })));
-    const finalName = must("me", await carbon.visitor.call<{ display_name: string }>("GET", "/me"), 200).body.display_name;
+    await Promise.all(names.map(burstName => carbon.visitor.call("PATCH", "/v1/me", { json: { display_name: burstName } })));
+    const finalName = must("me", await carbon.visitor.call<{ display_name: string }>("GET", "/v1/me"), 200).body.display_name;
     const burstRows = await until(async () => {
       const rows = (await storedEvents(env, { account: carbon.uuid, type: "account.updated", target: "remind", afterMs: burstSince - 1 })).filter(row => row.status === "delivered");
       return rows.length >= 5 ? rows : null;
@@ -231,7 +231,7 @@ const endsJourney: Journey = {
     // ---- membership.access_removed -------------------------------------------------------------------------------------
     let since = Date.now();
     let after = (await inboxEvents(env, "remind", { uuid: "none" })).last_seq;
-    must("remove remind's access", await carbon.visitor.call("DELETE", "/me/apps/remind"), [200, 204]);
+    must("remove remind's access", await carbon.visitor.call("DELETE", "/v1/me/apps/remind"), [200, 204]);
     checkEq(results, "access removed: membership.access_removed is stored for remind only", (await storedEvents(env, { account: carbon.uuid, afterMs: since - 1 })).map(row => `${row.type}→${row.target_id}`), ["membership.access_removed→remind"]);
     const removed = await waitEvent(env, "remind", { type: "membership.access_removed", uuid: carbon.uuid, after });
     results.check("access removed: remind received it with a valid signature", !!removed);
@@ -240,28 +240,28 @@ const endsJourney: Journey = {
       results.check("access removed: the envelope is right", problems.length === 0, problems.join("; "));
       checkEq(results, "access removed: data is exactly {uuid, membership_id}", removed.payload.data, { uuid: carbon.uuid, membership_id: `remind:${carbon.uuid}` });
     }
-    const myApps = must("my apps", await carbon.visitor.call<{ items: Array<{ app: { app_id: string }; status: string }> }>("GET", "/me/apps?limit=200"), 200).body.items;
+    const myApps = must("my apps", await carbon.visitor.call<{ items: Array<{ app: { app_id: string }; status: string }> }>("GET", "/v1/me/apps?limit=200"), 200).body.items;
     checkEq(results, "access removed: only remind's membership is access_removed", Object.fromEntries(myApps.map(item => [item.app.app_id, item.status])), { briefcase: "active", dm: "active", remind: "access_removed" });
 
     // A later change no longer reaches remind.
     since = Date.now();
-    must("rename", await carbon.visitor.call("PATCH", "/me", { json: { display_name: `WH After ${uid()}` } }), 200);
+    must("rename", await carbon.visitor.call("PATCH", "/v1/me", { json: { display_name: `WH After ${uid()}` } }), 200);
     checkEq(results, "after access removal: a rename reaches briefcase and dm, never remind", (await storedEvents(env, { account: carbon.uuid, type: "account.updated", afterMs: since - 1 })).map(row => row.target_id).sort(), ["briefcase", "dm"]);
     since = Date.now();
-    must("remove remind's access again", await carbon.visitor.call("DELETE", "/me/apps/remind"), [200, 204, 404, 409]);
+    must("remove remind's access again", await carbon.visitor.call("DELETE", "/v1/me/apps/remind"), [200, 204, 404, 409]);
     checkEq(results, "removing an already removed access sends nothing again", (await storedEvents(env, { account: carbon.uuid, afterMs: since - 1 })).map(row => `${row.type}→${row.target_id}`), []);
 
     // ---- membership.signed_out (app_revoked) --------------------------------------------------------------------------
     since = Date.now();
     after = (await inboxEvents(env, "briefcase", { uuid: "none" })).last_seq;
-    must("briefcase revokes its refresh token", await appCall(env, "briefcase", "POST", "/oauth/revoke", { form: { token: briefcase.refreshToken } }), 200);
+    must("briefcase revokes its refresh token", await appCall(env, "briefcase", "POST", "/v1/oauth/revoke", { form: { token: briefcase.refreshToken } }), 200);
     const signedOut = await waitEvent(env, "briefcase", { type: "membership.signed_out", uuid: carbon.uuid, after });
     results.check("signed out: briefcase received membership.signed_out with a valid signature", !!signedOut);
     if (signedOut) checkEq(results, "signed out: data is {uuid, membership_id, reason: app_revoked}", signedOut.payload.data, { uuid: carbon.uuid, membership_id: `briefcase:${carbon.uuid}`, reason: "app_revoked" });
-    must("revoke again", await appCall(env, "briefcase", "POST", "/oauth/revoke", { form: { token: briefcase.refreshToken } }), 200);
+    must("revoke again", await appCall(env, "briefcase", "POST", "/v1/oauth/revoke", { form: { token: briefcase.refreshToken } }), 200);
     checkEq(results, "signed out: revoking the same sign-in again tells briefcase nothing new", (await storedEvents(env, { account: carbon.uuid, type: "membership.signed_out", afterMs: since - 1 })).map(row => row.target_id), ["briefcase"]);
     since = Date.now();
-    must("rename", await carbon.visitor.call("PATCH", "/me", { json: { display_name: `WH Still ${uid()}` } }), 200);
+    must("rename", await carbon.visitor.call("PATCH", "/v1/me", { json: { display_name: `WH Still ${uid()}` } }), 200);
     checkEq(results, "signed out is not access removed: briefcase (membership still active) keeps getting account.updated", (await storedEvents(env, { account: carbon.uuid, type: "account.updated", afterMs: since - 1 })).map(row => row.target_id).sort(), ["briefcase", "dm"]);
 
     // ---- deletion refused while custodian: nothing is sent -----------------------------------------------------------
@@ -269,7 +269,7 @@ const endsJourney: Journey = {
     await signIntoApp(ctx, keeper, "briefcase");
     const silicon = await createSilicon(keeper, "kept");
     since = Date.now();
-    const refusedDelete = await keeper.visitor.call<{ error?: { code?: string } }>("DELETE", "/me", { json: { confirm: keeper.id } });
+    const refusedDelete = await keeper.visitor.call<{ error?: { code?: string } }>("DELETE", "/v1/me", { json: { confirm: keeper.id } });
     results.check("a custodian can't delete their account (409 custodian_of_silicons)", refusedDelete.status === 409 && refusedDelete.body.error?.code === "custodian_of_silicons", `${refusedDelete.status} ${short(refusedDelete.body, 200)}`);
     checkEq(results, "…and the refused deletion sent no account.deleted", (await storedEvents(env, { account: keeper.uuid, afterMs: since - 1 })).map(row => `${row.type}→${row.target_id}`), []);
     results.check("(the Silicon it keeps)", !!silicon.uuid, silicon.id);
@@ -277,8 +277,8 @@ const endsJourney: Journey = {
     // ---- account.deleted ----------------------------------------------------------------------------------------------
     const afterApps = { briefcase: (await inboxEvents(env, "briefcase", { uuid: "none" })).last_seq, dm: (await inboxEvents(env, "dm", { uuid: "none" })).last_seq };
     since = Date.now();
-    const me = must("me", await carbon.visitor.call<{ id: string }>("GET", "/me"), 200).body;
-    must("delete the account", await carbon.visitor.call("DELETE", "/me", { json: { confirm: me.id } }), [200, 204]);
+    const me = must("me", await carbon.visitor.call<{ id: string }>("GET", "/v1/me"), 200).body;
+    must("delete the account", await carbon.visitor.call("DELETE", "/v1/me", { json: { confirm: me.id } }), [200, 204]);
     checkEq(results, "deleted: account.deleted is stored for briefcase and dm, not remind (access removed) and nothing else", (await storedEvents(env, { account: carbon.uuid, afterMs: since - 1 })).map(row => `${row.type}→${row.target_id}`).sort(), ["account.deleted→briefcase", "account.deleted→dm"]);
     for (const app of ["briefcase", "dm"] as const) {
       const event = await waitEvent(env, app, { type: "account.deleted", uuid: carbon.uuid, after: afterApps[app] });
@@ -288,7 +288,7 @@ const endsJourney: Journey = {
       results.check(`deleted: ${app}'s envelope is right`, problems.length === 0, problems.join("; "));
       checkEq(results, `deleted: ${app}'s data is exactly {uuid, membership_id} (no account data)`, event.payload.data, { uuid: carbon.uuid, membership_id: `${app}:${carbon.uuid}` });
     }
-    const lookup = await appCall(env, "briefcase", "GET", `/accounts/${carbon.uuid}`);
+    const lookup = await appCall(env, "briefcase", "GET", `/v1/accounts/${carbon.uuid}`);
     results.check("deleted: briefcase can no longer look the account up (404)", lookup.status === 404, String(lookup.status));
   },
 };

@@ -32,7 +32,7 @@ async fn add_an_email_with_a_code() {
 
     let r = call(
         &ctx,
-        Req::post("/me/emails")
+        Req::post("/v1/me/emails")
             .bearer(&tok)
             .json(json!({ "email": new })),
     )
@@ -52,7 +52,7 @@ async fn add_an_email_with_a_code() {
 
     let r = call(
         &ctx,
-        Req::post("/me/emails/verify")
+        Req::post("/v1/me/emails/verify")
             .bearer(&tok)
             .json(json!({ "challenge_id": challenge, "code": code })),
     )
@@ -71,14 +71,14 @@ async fn add_an_email_with_a_code() {
     // The code is single use; the same request with an idempotency key replays instead.
     let r = call(
         &ctx,
-        Req::post("/me/emails/verify")
+        Req::post("/v1/me/emails/verify")
             .bearer(&tok)
             .json(json!({ "challenge_id": challenge, "code": code })),
     )
     .await;
     assert_error(&r, 409, "code_already_used");
 
-    let r = call(&ctx, Req::get("/me/emails").bearer(&tok)).await;
+    let r = call(&ctx, Req::get("/v1/me/emails").bearer(&tok)).await;
     assert_status(&r, 200);
     assert_eq!(emails_of(&r.json).len(), 2);
     assert_eq!(r.json["next_cursor"], Value::Null);
@@ -103,7 +103,7 @@ async fn email_conflicts_limits_and_bad_codes() {
     let carbon = ctx.carbon().await;
     let tok = token(&ctx, &carbon).await;
     let add = |email: &str| {
-        Req::post("/me/emails")
+        Req::post("/v1/me/emails")
             .bearer(&tok)
             .json(json!({ "email": email }))
     };
@@ -121,7 +121,7 @@ async fn email_conflicts_limits_and_bad_codes() {
     assert_error(&r, 422, "invalid_email");
     let r = call(
         &ctx,
-        Req::post("/me/emails").bearer(&tok).json(json!({})),
+        Req::post("/v1/me/emails").bearer(&tok).json(json!({})),
     )
     .await;
     assert_error(&r, 422, "validation_failed");
@@ -136,7 +136,7 @@ async fn email_conflicts_limits_and_bad_codes() {
     let code = latest_code(&ctx, &fresh).await;
     let wrong = if code == "000000" { "111111" } else { "000000" };
     let verify = |t: &str, c: &str| {
-        Req::post("/me/emails/verify")
+        Req::post("/v1/me/emails/verify")
             .bearer(t)
             .json(json!({ "challenge_id": challenge, "code": c }))
     };
@@ -149,7 +149,7 @@ async fn email_conflicts_limits_and_bad_codes() {
     // A phone-verify endpoint won't take an email challenge either.
     let r = call(
         &ctx,
-        Req::post("/me/phones/verify")
+        Req::post("/v1/me/phones/verify")
             .bearer(&tok)
             .json(json!({ "challenge_id": challenge, "code": code })),
     )
@@ -157,7 +157,7 @@ async fn email_conflicts_limits_and_bad_codes() {
     assert_error(&r, 404, "challenge_not_found");
     let r = call(
         &ctx,
-        Req::post("/me/emails/verify")
+        Req::post("/v1/me/emails/verify")
             .bearer(&tok)
             .json(json!({ "challenge_id": "nope", "code": code })),
     )
@@ -203,7 +203,7 @@ async fn sending_codes_to_one_address_is_rate_limited() {
     for _ in 0..10 {
         let r = call(
             &ctx,
-            Req::post("/me/emails")
+            Req::post("/v1/me/emails")
                 .bearer(&tok)
                 .json(json!({ "email": email })),
         )
@@ -212,7 +212,7 @@ async fn sending_codes_to_one_address_is_rate_limited() {
     }
     let r = call(
         &ctx,
-        Req::post("/me/emails")
+        Req::post("/v1/me/emails")
             .bearer(&tok)
             .json(json!({ "email": email })),
     )
@@ -228,7 +228,7 @@ async fn adding_is_idempotent_with_a_key() {
     let tok = token(&ctx, &carbon).await;
     let email = format!("once-{}@example.test", rand_suffix());
     let req = || {
-        Req::post("/me/emails")
+        Req::post("/v1/me/emails")
             .bearer(&tok)
             .header("idempotency-key", "add-email-1")
             .json(json!({ "email": email }))
@@ -264,7 +264,7 @@ async fn primary_changes_reach_apps_with_the_email_scope() {
 
     let r = call(
         &ctx,
-        Req::post(&format!("/me/emails/{}/primary", second.to_uppercase())).bearer(&tok),
+        Req::post(&format!("/v1/me/emails/{}/primary", second.to_uppercase())).bearer(&tok),
     )
     .await;
     assert_status(&r, 200);
@@ -288,7 +288,7 @@ async fn primary_changes_reach_apps_with_the_email_scope() {
     // Already primary: nothing changes.
     let r = call(
         &ctx,
-        Req::post(&format!("/me/emails/{second}/primary")).bearer(&tok),
+        Req::post(&format!("/v1/me/emails/{second}/primary")).bearer(&tok),
     )
     .await;
     assert_status(&r, 200);
@@ -301,7 +301,7 @@ async fn primary_changes_reach_apps_with_the_email_scope() {
 
     let r = call(
         &ctx,
-        Req::post("/me/emails/nobody@example.test/primary").bearer(&tok),
+        Req::post("/v1/me/emails/nobody@example.test/primary").bearer(&tok),
     )
     .await;
     assert_error(&r, 404, "email_not_found");
@@ -309,26 +309,26 @@ async fn primary_changes_reach_apps_with_the_email_scope() {
     // The primary can't be removed; any other can.
     let r = call(
         &ctx,
-        Req::delete(&format!("/me/emails/{second}")).bearer(&tok),
+        Req::delete(&format!("/v1/me/emails/{second}")).bearer(&tok),
     )
     .await;
     assert_error(&r, 409, "cannot_remove_primary");
     let r = call(
         &ctx,
-        Req::delete(&format!("/me/emails/{first}")).bearer(&tok),
+        Req::delete(&format!("/v1/me/emails/{first}")).bearer(&tok),
     )
     .await;
     assert_status(&r, 200);
     assert_eq!(emails_of(&r.json), vec![(second.clone(), true)]);
     let r = call(
         &ctx,
-        Req::delete(&format!("/me/emails/{first}")).bearer(&tok),
+        Req::delete(&format!("/v1/me/emails/{first}")).bearer(&tok),
     )
     .await;
     assert_error(&r, 404, "email_not_found");
     let r = call(
         &ctx,
-        Req::delete("/me/emails/not%20an%20email").bearer(&tok),
+        Req::delete("/v1/me/emails/not%20an%20email").bearer(&tok),
     )
     .await;
     assert_error(&r, 422, "invalid_email");
@@ -344,7 +344,7 @@ async fn phones_work_the_same_way() {
     // A local number with its country.
     let r = call(
         &ctx,
-        Req::post("/me/phones")
+        Req::post("/v1/me/phones")
             .bearer(&tok)
             .json(json!({ "phone": "98765 43210", "country": "in" })),
     )
@@ -361,7 +361,7 @@ async fn phones_work_the_same_way() {
     let code = latest_code(&ctx, "+919876543210").await;
     let r = call(
         &ctx,
-        Req::post("/me/phones/verify")
+        Req::post("/v1/me/phones/verify")
             .bearer(&tok)
             .json(json!({ "challenge_id": challenge, "code": code })),
     )
@@ -380,7 +380,7 @@ async fn phones_work_the_same_way() {
 
     let r = call(
         &ctx,
-        Req::post("/me/phones")
+        Req::post("/v1/me/phones")
             .bearer(&tok)
             .json(json!({ "phone": "12345" })),
     )
@@ -388,7 +388,7 @@ async fn phones_work_the_same_way() {
     assert_error(&r, 422, "invalid_phone");
     let r = call(
         &ctx,
-        Req::post("/me/phones")
+        Req::post("/v1/me/phones")
             .bearer(&tok)
             .json(json!({ "phone": "9876543211", "country": "Atlantis" })),
     )
@@ -400,7 +400,7 @@ async fn phones_work_the_same_way() {
         .expect("second phone");
     let r = call(
         &ctx,
-        Req::post("/me/phones/+919876543211/primary").bearer(&tok),
+        Req::post("/v1/me/phones/+919876543211/primary").bearer(&tok),
     )
     .await;
     assert_status(&r, 200);
@@ -411,20 +411,20 @@ async fn phones_work_the_same_way() {
     );
     let r = call(
         &ctx,
-        Req::delete("/me/phones/%2B919876543211").bearer(&tok),
+        Req::delete("/v1/me/phones/%2B919876543211").bearer(&tok),
     )
     .await;
     assert_error(&r, 409, "cannot_remove_primary");
     let r = call(
         &ctx,
-        Req::delete("/me/phones/+919876543210").bearer(&tok),
+        Req::delete("/v1/me/phones/+919876543210").bearer(&tok),
     )
     .await;
     assert_status(&r, 200);
     assert_eq!(r.json["items"].as_array().map(Vec::len), Some(1));
-    let r = call(&ctx, Req::get("/me/phones").bearer(&tok)).await;
+    let r = call(&ctx, Req::get("/v1/me/phones").bearer(&tok)).await;
     assert_eq!(r.json["items"].as_array().map(Vec::len), Some(1));
-    let r = call(&ctx, Req::delete("/me/phones/9876543211").bearer(&tok)).await;
+    let r = call(&ctx, Req::delete("/v1/me/phones/9876543211").bearer(&tok)).await;
     assert_error(&r, 422, "invalid_phone");
 }
 
@@ -434,9 +434,9 @@ async fn silicons_have_no_emails_or_phones() {
     let (silicon, _) = ctx.silicon(&ctx.carbon().await.uuid).await;
     let tok = token(&ctx, &silicon).await;
     for req in [
-        Req::get("/me/emails"),
-        Req::get("/me/phones"),
-        Req::post("/me/emails").json(json!({"email": "si@example.test"})),
+        Req::get("/v1/me/emails"),
+        Req::get("/v1/me/phones"),
+        Req::post("/v1/me/emails").json(json!({"email": "si@example.test"})),
     ] {
         let r = call(&ctx, req.bearer(&tok)).await;
         assert_error(&r, 403, "carbon_only");
@@ -461,14 +461,14 @@ async fn an_imported_unverified_email_is_verified_in_place() {
     // It can't be the primary before it is proven.
     let r = call(
         &ctx,
-        Req::post(&format!("/me/emails/{imported}/primary")).bearer(&tok),
+        Req::post(&format!("/v1/me/emails/{imported}/primary")).bearer(&tok),
     )
     .await;
     assert_error(&r, 409, "email_not_verified");
 
     let r = call(
         &ctx,
-        Req::post("/me/emails")
+        Req::post("/v1/me/emails")
             .bearer(&tok)
             .json(json!({ "email": imported })),
     )
@@ -481,7 +481,7 @@ async fn an_imported_unverified_email_is_verified_in_place() {
     let code = latest_code(&ctx, &imported).await;
     let r = call(
         &ctx,
-        Req::post("/me/emails/verify")
+        Req::post("/v1/me/emails/verify")
             .bearer(&tok)
             .json(json!({ "challenge_id": challenge, "code": code })),
     )
@@ -500,7 +500,7 @@ async fn an_imported_unverified_email_is_verified_in_place() {
     );
     let r = call(
         &ctx,
-        Req::post(&format!("/me/emails/{imported}/primary")).bearer(&tok),
+        Req::post(&format!("/v1/me/emails/{imported}/primary")).bearer(&tok),
     )
     .await;
     assert_status(&r, 200);
@@ -525,7 +525,7 @@ async fn an_address_claimed_while_the_code_was_in_flight_is_refused() {
     let contested = format!("contested-{}@example.test", rand_suffix());
     let r = call(
         &ctx,
-        Req::post("/me/emails")
+        Req::post("/v1/me/emails")
             .bearer(&tok)
             .json(json!({ "email": contested })),
     )
@@ -545,13 +545,13 @@ async fn an_address_claimed_while_the_code_was_in_flight_is_refused() {
     .expect("the other account proves it first");
     let r = call(
         &ctx,
-        Req::post("/me/emails/verify")
+        Req::post("/v1/me/emails/verify")
             .bearer(&tok)
             .json(json!({ "challenge_id": challenge, "code": code })),
     )
     .await;
     assert_error(&r, 409, "email_in_use");
-    let r = call(&ctx, Req::get("/me/emails").bearer(&tok)).await;
+    let r = call(&ctx, Req::get("/v1/me/emails").bearer(&tok)).await;
     assert_eq!(emails_of(&r.json).len(), 0);
 }
 
@@ -573,7 +573,7 @@ async fn in_use_answers_use_up_the_add_budget() {
         .await;
     let tok = token(&ctx, &prober).await;
     let add_email = |email: &str| {
-        Req::post("/me/emails")
+        Req::post("/v1/me/emails")
             .bearer(&tok)
             .json(json!({ "email": email }))
     };
@@ -584,7 +584,7 @@ async fn in_use_answers_use_up_the_add_budget() {
     // The 409s used up the budget: phones share it, and so do addresses nobody has.
     let r = call(
         &ctx,
-        Req::post("/me/phones")
+        Req::post("/v1/me/phones")
             .bearer(&tok)
             .json(json!({ "phone": "+12025550199" })),
     )
@@ -607,7 +607,7 @@ async fn in_use_answers_use_up_the_add_budget() {
     let other = ctx.carbon().await;
     let r = call(
         &ctx,
-        Req::post("/me/emails")
+        Req::post("/v1/me/emails")
             .bearer(&token(&ctx, &other).await)
             .json(json!({ "email": fresh })),
     )
@@ -667,7 +667,7 @@ async fn add_attempts_are_limited_per_network() {
     )
     .await;
     let add = |tok: &str, email: &str, ip: &str| {
-        Req::post("/me/emails")
+        Req::post("/v1/me/emails")
             .bearer(tok)
             .header("x-forwarded-for", ip)
             .json(json!({ "email": email }))
@@ -724,7 +724,7 @@ async fn verifying_an_imported_primary_tells_the_apps() {
         async move {
             let r = call(
                 ctx,
-                Req::post("/me/emails")
+                Req::post("/v1/me/emails")
                     .bearer(&tok)
                     .json(json!({ "email": email })),
             )
@@ -737,7 +737,7 @@ async fn verifying_an_imported_primary_tells_the_apps() {
             let code = latest_code(ctx, &email).await;
             call(
                 ctx,
-                Req::post("/me/emails/verify")
+                Req::post("/v1/me/emails/verify")
                     .bearer(&tok)
                     .json(json!({ "challenge_id": challenge, "code": code })),
             )
@@ -779,7 +779,7 @@ async fn a_code_verified_while_the_account_is_deleted_adds_nothing() {
     let late = format!("late-{}@example.test", rand_suffix());
     let r = call(
         &ctx,
-        Req::post("/me/emails")
+        Req::post("/v1/me/emails")
             .bearer(&tok)
             .json(json!({ "email": late })),
     )
@@ -800,7 +800,7 @@ async fn a_code_verified_while_the_account_is_deleted_adds_nothing() {
         .expect("lock");
     let verify = call(
         &ctx,
-        Req::post("/me/emails/verify")
+        Req::post("/v1/me/emails/verify")
             .bearer(&tok)
             .json(json!({ "challenge_id": challenge, "code": code })),
     );
@@ -905,7 +905,7 @@ async fn add_and_verify_phone_via_twilio_verify() {
 
     let r = call(
         &ctx,
-        Req::post("/me/phones")
+        Req::post("/v1/me/phones")
             .bearer(&tok)
             .json(json!({ "phone": "+918894979874" })),
     )
@@ -932,7 +932,7 @@ async fn add_and_verify_phone_via_twilio_verify() {
 
     let bad = call(
         &ctx,
-        Req::post("/me/phones/verify")
+        Req::post("/v1/me/phones/verify")
             .bearer(&tok)
             .json(json!({ "challenge_id": challenge, "code": "999999" })),
     )
@@ -942,7 +942,7 @@ async fn add_and_verify_phone_via_twilio_verify() {
 
     let ok = call(
         &ctx,
-        Req::post("/me/phones/verify")
+        Req::post("/v1/me/phones/verify")
             .bearer(&tok)
             .json(json!({ "challenge_id": challenge, "code": "246810" })),
     )

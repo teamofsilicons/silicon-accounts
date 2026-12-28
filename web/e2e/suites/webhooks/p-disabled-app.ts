@@ -36,7 +36,7 @@ export const journey: Journey = {
     const rename = async () => {
       const since = Date.now();
       const name = `WH Disabled ${uid()}`;
-      must("rename", await carbon.visitor.call("PATCH", "/me", { json: { display_name: name } }), 200);
+      must("rename", await carbon.visitor.call("PATCH", "/v1/me", { json: { display_name: name } }), 200);
       const all = await storedEvents(env, { account: carbon.uuid, type: "account.updated", afterMs: since - 1 });
       return { name, rows: all.filter(row => row.target_id === APP), targets: all.map(row => row.target_id).sort() };
     };
@@ -96,7 +96,7 @@ export const journey: Journey = {
       const overAttempt = (await attemptsOf(e3.delivery_id)).at(-1);
       results.check("disabled past 72 hours after the event: failed for good (the last attempt not sent because the app is disabled)", over?.status === "failed" && overAttempt?.status_code === null && /is disabled/.test(overAttempt?.error ?? ""), short({ status: over?.status, attempt: overAttempt }));
       await setStatus("active");
-      const replay = must("the app replays it once enabled", await appCall<{ replayed: string[] }>(env, APP, "POST", `/apps/${APP}/webhook/replay`, { json: { delivery_ids: [e3.delivery_id] }, idempotencyKey: randomUUID() }), 200).body;
+      const replay = must("the app replays it once enabled", await appCall<{ replayed: string[] }>(env, APP, "POST", `/v1/apps/${APP}/webhook/replay`, { json: { delivery_ids: [e3.delivery_id] }, idempotencyKey: randomUUID() }), 200).body;
       const replayed = await waitEvent(env, APP, { event_id: e3.event_id });
       results.check("enabled again, the app replays it and it arrives with the same event_id", sameJson(replay.replayed, [e3.delivery_id]) && !!replayed && sameJson(replayed.payload, e3.payload), short(replay));
       const d3 = await getDelivery(env, APP, e3.delivery_id);

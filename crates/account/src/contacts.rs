@@ -55,8 +55,8 @@ fn channel(kind: ContactKind) -> OtpChannel {
 
 fn route(kind: ContactKind) -> &'static str {
     match kind {
-        ContactKind::Email => "/me/emails",
-        ContactKind::Phone => "/me/phones",
+        ContactKind::Email => "/v1/me/emails",
+        ContactKind::Phone => "/v1/me/phones",
     }
 }
 
@@ -73,7 +73,7 @@ async fn list(state: &AppState, kind: ContactKind, uuid: &str) -> ApiResult<Json
     Ok(Json(list_body(&mut conn, kind, uuid).await?))
 }
 
-/// Normalizes a path value (`/me/emails/{email}`, `/me/phones/{phone}`).
+/// Normalizes a path value (`/v1/me/emails/{email}`, `/v1/me/phones/{phone}`).
 fn normalize_path_value(kind: ContactKind, raw: &str) -> ApiResult<String> {
     Ok(match kind {
         ContactKind::Email => normalize::normalize_email(raw)?,
@@ -202,7 +202,7 @@ async fn verify(
         .await?;
         let mut tx = state.db.begin().await?;
         // Re-checked under the row lock that deletion also takes. A request that authenticated
-        // just before `DELETE /me` committed must not attach the address to the deleted
+        // just before `DELETE /v1/me` committed must not attach the address to the deleted
         // account, where nobody could ever use it again.
         let live = accounts::lock(&mut tx, me.uuid())
             .await?
@@ -322,7 +322,7 @@ async fn remove(
 
 // ---- emails ----------------------------------------------------------------------------
 
-/// `GET /me/emails` → `{"items":[{"email","is_primary","verified_at","verified_via","created_at"}],"next_cursor":null}`.
+/// `GET /v1/me/emails` → `{"items":[{"email","is_primary","verified_at","verified_via","created_at"}],"next_cursor":null}`.
 pub(crate) async fn list_emails(
     State(state): State<AppState>,
     me: CarbonAuth,
@@ -335,7 +335,7 @@ pub(crate) struct AddEmailBody {
     email: String,
 }
 
-/// `POST /me/emails` `{"email"}` → 201 `{"challenge_id","channel","destination","expires_at",
+/// `POST /v1/me/emails` `{"email"}` → 201 `{"challenge_id","channel","destination","expires_at",
 /// "resend_available_at"}`. 409 `email_in_use` / `email_already_added`, 422
 /// `email_limit_reached` (10), 429 when too many codes went to that address or too many add
 /// attempts came from this account or network.
@@ -359,7 +359,7 @@ pub(crate) async fn add_email(
     .await
 }
 
-/// `POST /me/emails/verify` `{"challenge_id","code"}` → the updated email list.
+/// `POST /v1/me/emails/verify` `{"challenge_id","code"}` → the updated email list.
 pub(crate) async fn verify_email(
     State(state): State<AppState>,
     me: CarbonAuth,
@@ -378,7 +378,7 @@ pub(crate) async fn verify_email(
     .await
 }
 
-/// `POST /me/emails/{email}/primary` → the updated email list.
+/// `POST /v1/me/emails/{email}/primary` → the updated email list.
 pub(crate) async fn make_email_primary(
     State(state): State<AppState>,
     me: CarbonAuth,
@@ -388,7 +388,7 @@ pub(crate) async fn make_email_primary(
     make_primary(&state, &me, &meta, ContactKind::Email, &email).await
 }
 
-/// `DELETE /me/emails/{email}` → the updated email list (409 `cannot_remove_primary`).
+/// `DELETE /v1/me/emails/{email}` → the updated email list (409 `cannot_remove_primary`).
 pub(crate) async fn remove_email(
     State(state): State<AppState>,
     me: CarbonAuth,
@@ -400,7 +400,7 @@ pub(crate) async fn remove_email(
 
 // ---- phones ----------------------------------------------------------------------------
 
-/// `GET /me/phones` → `{"items":[{"phone","is_primary","verified_at","verified_via","created_at"}],"next_cursor":null}`.
+/// `GET /v1/me/phones` → `{"items":[{"phone","is_primary","verified_at","verified_via","created_at"}],"next_cursor":null}`.
 pub(crate) async fn list_phones(
     State(state): State<AppState>,
     me: CarbonAuth,
@@ -415,7 +415,7 @@ pub(crate) struct AddPhoneBody {
     country: Option<String>,
 }
 
-/// `POST /me/phones` `{"phone","country"?}` → 201 challenge (see [`add_email`]).
+/// `POST /v1/me/phones` `{"phone","country"?}` → 201 challenge (see [`add_email`]).
 pub(crate) async fn add_phone(
     State(state): State<AppState>,
     me: CarbonAuth,
@@ -436,7 +436,7 @@ pub(crate) async fn add_phone(
     .await
 }
 
-/// `POST /me/phones/verify` `{"challenge_id","code"}` → the updated phone list.
+/// `POST /v1/me/phones/verify` `{"challenge_id","code"}` → the updated phone list.
 pub(crate) async fn verify_phone(
     State(state): State<AppState>,
     me: CarbonAuth,
@@ -455,7 +455,7 @@ pub(crate) async fn verify_phone(
     .await
 }
 
-/// `POST /me/phones/{phone}/primary` → the updated phone list.
+/// `POST /v1/me/phones/{phone}/primary` → the updated phone list.
 pub(crate) async fn make_phone_primary(
     State(state): State<AppState>,
     me: CarbonAuth,
@@ -465,7 +465,7 @@ pub(crate) async fn make_phone_primary(
     make_primary(&state, &me, &meta, ContactKind::Phone, &phone).await
 }
 
-/// `DELETE /me/phones/{phone}` → the updated phone list (409 `cannot_remove_primary`).
+/// `DELETE /v1/me/phones/{phone}` → the updated phone list (409 `cannot_remove_primary`).
 pub(crate) async fn remove_phone(
     State(state): State<AppState>,
     me: CarbonAuth,

@@ -96,7 +96,7 @@ export const journey: Journey = {
     results.check("the request keeps the address it was sent to and records the Carbon who answered it", row[0]?.[0] === "accepted" && row[0]?.[1] === address && row[0]?.[2] === carbon.uuid && row[0]?.[3] === carbon.uuid, short(row));
     const hook = await waitSink(env, key, "silicon.custodian.accepted", candidate => dataOf(candidate).request_id === requestId);
     results.check("its webhook got silicon.custodian.accepted naming the Carbon", obj(dataOf(hook).custodian).id === carbon.id, short(hook?.payload, 200));
-    const history = await asCarbon<Json>(env, carbon, "GET", "/me/history?kind=custodian");
+    const history = await asCarbon<Json>(env, carbon, "GET", "/v1/me/history?kind=custodian");
     const titles = ((obj(history.body).items ?? []) as Json[]).map(item => str(item.title));
     results.check("the Carbon's history: became the custodian", titles.includes(`Became the custodian of ${sid}`), short(titles));
   },

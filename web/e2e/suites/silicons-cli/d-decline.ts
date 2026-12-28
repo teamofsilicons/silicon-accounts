@@ -76,9 +76,9 @@ export const journey: Journey = {
     const declined = await waitSink(env, key, "silicon.custodian.declined", candidate => dataOf(candidate).request_id === requestId);
     const data = dataOf(declined);
     results.check("its webhook got silicon.custodian.declined (reason declined, released), signature verified", data.reason === "declined" && data.released === true && data.uuid === uuid && data.id === sid && data.custodian === carbon.id, short(declined?.payload, 260));
-    const again = await asCarbon<Json>(env, carbon, "POST", `/me/custodian-requests/${requestId}/accept`, {});
+    const again = await asCarbon<Json>(env, carbon, "POST", `/v1/me/custodian-requests/${requestId}/accept`, {});
     results.check("the declined request can't be accepted afterwards (409 custodian_request_not_pending)", again.status === 409 && str(obj(obj(again.body).error).code) === "custodian_request_not_pending", `${again.status} ${short(again.body)}`);
-    const history = await asCarbon<Json>(env, carbon, "GET", "/me/history?kind=custodian");
+    const history = await asCarbon<Json>(env, carbon, "GET", "/v1/me/history?kind=custodian");
     const entry = ((obj(history.body).items ?? []) as Json[]).find(item => item.title === `Custodian request of ${sid} declined`);
     results.check("the Carbon's history: the request declined, the id released", str(entry?.detail) === `${sid} was released: the Silicon never became active`, short(entry));
 
@@ -99,7 +99,7 @@ export const journey: Journey = {
     results.check("…and that Silicon was released too", after.body.status === "declined" && obj(after.body.silicon).status === "deleted", short(after.body));
     const empty = await accounts(env, ["custodian", "requests", "--json"], { home: carbonHome });
     results.check("nothing is waiting for the Carbon any more", ((empty.json?.items ?? []) as Json[]).length === 0, said(empty));
-    const mine = await asCarbon<Json>(env, carbon, "GET", "/me/silicons");
+    const mine = await asCarbon<Json>(env, carbon, "GET", "/v1/me/silicons");
     results.check("the Carbon is custodian of neither", !((obj(mine.body).items ?? []) as Json[]).some(item => item.id === sid));
     await context.close();
   },

@@ -612,7 +612,7 @@ impl Ctx {
                 return Err(CliError::new(
                     1,
                     "unexpected_response",
-                    "The sign-in succeeded but neither the token response nor GET /me said which account it is.",
+                    "The sign-in succeeded but neither the token response nor GET /v1/me said which account it is.",
                     "Retry; if it persists, report it with `silicon-accounts report`.",
                 ));
             }

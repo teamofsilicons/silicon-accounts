@@ -66,7 +66,7 @@ pub async fn all_rows(ctx: &TestContext, app_id: &str, secret: &str, job_id: &st
     let mut out = Vec::new();
     let mut cursor: Option<String> = None;
     loop {
-        let mut uri = format!("/apps/{app_id}/imports/{job_id}/rows?limit=200");
+        let mut uri = format!("/v1/apps/{app_id}/imports/{job_id}/rows?limit=200");
         if let Some(c) = &cursor {
             uri.push_str(&format!("&cursor={c}"));
         }

@@ -20,7 +20,7 @@ use crate::util::{clip, ts};
 /// spaces); longer inputs are reported invalid without echoing them back.
 const MAX_ID_INPUT: usize = 64;
 
-/// `GET /accounts/{uuid}` and `GET /accounts/by-id/{id}` together: 600 lookups per minute
+/// `GET /v1/accounts/{uuid}` and `GET /v1/accounts/by-id/{id}` together: 600 lookups per minute
 /// per app, or per signed-in account. uuids come from a sequence, so without a limit one caller
 /// could walk every account.
 pub const LOOKUPS_PER_MINUTE: Limit = Limit::new(600, 60);
@@ -100,12 +100,12 @@ async fn requester_for(
             "silicon_not_found",
             format!("You are not the custodian of a Silicon '{}'.", clip(target, 40)),
         )
-        .hint("Pass the uuid or si:id of a Silicon you are custodian of (GET /me/silicons), or leave out ?for= to check the id for yourself.")
+        .hint("Pass the uuid or si:id of a Silicon you are custodian of (GET /v1/me/silicons), or leave out ?for= to check the id for yourself.")
         .detail("silicon", clip(target, 40))),
     }
 }
 
-/// The `GET /ids/available` body: core's [`IdAvailability`] plus `suggestions`, up to three
+/// The `GET /v1/ids/available` body: core's [`IdAvailability`] plus `suggestions`, up to three
 /// available ids close to the one asked for (empty when it is available, or when the input has
 /// no `c:`/`si:` prefix to tell which kind of id to suggest).
 #[derive(Debug, Serialize)]
@@ -127,7 +127,7 @@ fn suggestion_seed(input: &str) -> Option<(AccountKind, String)> {
     }
 }
 
-/// `GET /ids/available?id=c:saket` — public, 120 requests per minute per IP. With a session,
+/// `GET /v1/ids/available?id=c:saket` — public, 120 requests per minute per IP. With a session,
 /// an id reserved for the caller (one of its recent ids) is `available: true, reclaimable: true`.
 /// A custodian adds `&for=<the Silicon's uuid or si:id>` to ask the same for one of its Silicons
 /// (whose reserved ids it may take back for it).
@@ -147,7 +147,7 @@ pub(crate) async fn id_available(
     let Some(input) = q.id else {
         return Err(ApiError::bad_request(
             "invalid_query",
-            "The query parameter 'id' is required: GET /ids/available?id=c:saket (a Carbon id) or ?id=si:scout (a Silicon id).",
+            "The query parameter 'id' is required: GET /v1/ids/available?id=c:saket (a Carbon id) or ?id=si:scout (a Silicon id).",
         )
         .hint("Pass the full id including its c: or si: prefix."));
     };
@@ -228,7 +228,7 @@ pub(crate) struct AccountLookup {
 ///
 /// Normally excludes the display name and photo. Those are details an account shares with an app by signing
 /// in to it, and it can take them back by removing the app's access, so an app reads them from
-/// its user base (`GET /apps/{app_id}/users/{uuid}`), which follows that: an account that
+/// its user base (`GET /v1/apps/{app_id}/users/{uuid}`), which follows that: an account that
 /// removed the app's access shows none of its data there, whatever it changes afterwards. A
 /// lookup that answered them to any app would undo that with one call. The operator may
 /// explicitly grant a trusted directory app basic names/photos via
@@ -297,7 +297,7 @@ async fn lookup_view(
     })
 }
 
-/// `GET /accounts/{uuid}` — app or session (see [`LOOKUPS_PER_MINUTE`]); see [`LookupView`]
+/// `GET /v1/accounts/{uuid}` — app or session (see [`LOOKUPS_PER_MINUTE`]); see [`LookupView`]
 /// for what each sees. 404 for unknown and deleted accounts.
 pub(crate) async fn by_uuid(
     State(state): State<AppState>,
@@ -314,7 +314,7 @@ pub(crate) async fn by_uuid(
                 format!("'{shown}' is an id, not a uuid: this route takes the permanent uuid of an account."),
             )
             .hint(format!(
-                "Look ids up with GET /accounts/by-id/{}.",
+                "Look ids up with GET /v1/accounts/by-id/{}.",
                 uuid.to_lowercase()
             )));
         }
@@ -330,7 +330,7 @@ pub(crate) async fn by_uuid(
             "account_not_found",
             format!("No account has the uuid '{uuid}'."),
         )
-        .hint("uuids are case-sensitive; check the value, or look the account up by its id with GET /accounts/by-id/{id}.")
+        .hint("uuids are case-sensitive; check the value, or look the account up by its id with GET /v1/accounts/by-id/{id}.")
     })?;
     if account.status == AccountStatus::Deleted {
         return Err(ApiError::not_found(
@@ -351,7 +351,7 @@ pub(crate) async fn by_uuid(
     ))
 }
 
-/// `GET /accounts/by-id/{id}` — app or session (see [`LOOKUPS_PER_MINUTE`]); the same answer
+/// `GET /v1/accounts/by-id/{id}` — app or session (see [`LOOKUPS_PER_MINUTE`]); the same answer
 /// as by uuid. Only current ids resolve.
 pub(crate) async fn by_id(
     State(state): State<AppState>,
@@ -381,7 +381,7 @@ pub(crate) async fn by_id(
                 "{full} was some account's id until recently and is reserved for it until {}; ids change, so store and look up accounts by uuid.",
                 ts(until)
             ),
-            None => "Check the spelling; ids change, so store and look up accounts by uuid (GET /accounts/{uuid}).".to_string(),
+            None => "Check the spelling; ids change, so store and look up accounts by uuid (GET /v1/accounts/{uuid}).".to_string(),
         };
         return Err(ApiError::not_found(
             "account_not_found",
@@ -395,12 +395,12 @@ pub(crate) async fn by_id(
     ))
 }
 
-/// `GET /accounts/{uuid}/silicons` — an app the operator trusts as a directory
+/// `GET /v1/accounts/{uuid}/silicons` — an app the operator trusts as a directory
 /// (ACCOUNTS_PROFILE_DIRECTORY_APP_IDS) lists the Silicons of one of its own users: an active
 /// account with an active membership at the app. An account's Silicons are not part of its public
 /// identity, so no other app gets the list, and a trusted one only for accounts that signed in
 /// to it and have not removed its access. The items are the custodian's own list
-/// (`GET /me/silicons`), oldest first, each as the app's lookup of that Silicon answers it.
+/// (`GET /v1/me/silicons`), oldest first, each as the app's lookup of that Silicon answers it.
 /// One call counts as one lookup ([`LOOKUPS_PER_MINUTE`]).
 pub(crate) async fn silicons(
     State(state): State<AppState>,
@@ -416,7 +416,7 @@ pub(crate) async fn silicons(
             "directory_app_only",
             format!("'{app_id}' can't list an account's Silicons: only an app the operator trusts as a directory can."),
         )
-        .hint("Look a Silicon up with GET /accounts/by-id/{id}: the answer names its custodian."));
+        .hint("Look a Silicon up with GET /v1/accounts/by-id/{id}: the answer names its custodian."));
     }
     let uuid = uuid.trim();
     let limit = page.limit();

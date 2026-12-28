@@ -1,4 +1,4 @@
-//! `GET /me/history`.
+//! `GET /v1/me/history`.
 
 use std::collections::HashSet;
 
@@ -83,7 +83,7 @@ async fn one_timeline_over_every_source() {
     assert_status(
         &call(
             &ctx,
-            Req::post("/me/id")
+            Req::post("/v1/me/id")
                 .bearer(&tok)
                 .json(json!({ "id": new_id })),
         )
@@ -93,7 +93,7 @@ async fn one_timeline_over_every_source() {
     assert_status(
         &call(
             &ctx,
-            Req::patch("/me")
+            Req::patch("/v1/me")
                 .bearer(&tok)
                 .json(json!({ "display_name": "New Name" })),
         )
@@ -103,13 +103,13 @@ async fn one_timeline_over_every_source() {
     assert_status(
         &call(
             &ctx,
-            Req::delete(&format!("/me/apps/{leaving}")).bearer(&tok),
+            Req::delete(&format!("/v1/me/apps/{leaving}")).bearer(&tok),
         )
         .await,
         204,
     );
 
-    let r = call(&ctx, Req::get("/me/history").bearer(&tok)).await;
+    let r = call(&ctx, Req::get("/v1/me/history").bearer(&tok)).await;
     assert_status(&r, 200);
     let all = items(&r.json);
     let kinds: HashSet<&str> = all.iter().filter_map(|i| i["kind"].as_str()).collect();
@@ -191,8 +191,8 @@ async fn filter_by_kind_and_page_through() {
     let mut cursor: Option<String> = None;
     loop {
         let path = match &cursor {
-            Some(c) => format!("/me/history?kind=signin&limit=3&cursor={c}"),
-            None => "/me/history?kind=signin&limit=3".to_string(),
+            Some(c) => format!("/v1/me/history?kind=signin&limit=3&cursor={c}"),
+            None => "/v1/me/history?kind=signin&limit=3".to_string(),
         };
         let r = call(&ctx, Req::get(&path).bearer(&tok)).await;
         assert_status(&r, 200);
@@ -213,19 +213,19 @@ async fn filter_by_kind_and_page_through() {
     let unique: HashSet<&String> = seen.iter().collect();
     assert_eq!(unique.len(), 7);
 
-    let r = call(&ctx, Req::get("/me/history?kind=id_change").bearer(&tok)).await;
+    let r = call(&ctx, Req::get("/v1/me/history?kind=id_change").bearer(&tok)).await;
     assert_eq!(items(&r.json).len(), 1);
-    let r = call(&ctx, Req::get("/me/history?kind=proof").bearer(&tok)).await;
+    let r = call(&ctx, Req::get("/v1/me/history?kind=proof").bearer(&tok)).await;
     assert_eq!(items(&r.json).len(), 0);
-    let r = call(&ctx, Req::get("/me/history?kind=logins").bearer(&tok)).await;
+    let r = call(&ctx, Req::get("/v1/me/history?kind=logins").bearer(&tok)).await;
     assert_error(&r, 400, "invalid_history_kind");
     let r = call(
         &ctx,
-        Req::get("/me/history?cursor=not-a-cursor").bearer(&tok),
+        Req::get("/v1/me/history?cursor=not-a-cursor").bearer(&tok),
     )
     .await;
     assert_error(&r, 400, "invalid_cursor");
-    let r = call(&ctx, Req::get("/me/history")).await;
+    let r = call(&ctx, Req::get("/v1/me/history")).await;
     assert_error(&r, 401, "unauthenticated");
 }
 
@@ -281,7 +281,7 @@ async fn custodian_changes_from_each_side() {
 
     let r = call(
         &ctx,
-        Req::get("/me/history?kind=custodian").bearer(&token(&ctx, &silicon).await),
+        Req::get("/v1/me/history?kind=custodian").bearer(&token(&ctx, &silicon).await),
     )
     .await;
     let mine = items(&r.json);
@@ -310,7 +310,7 @@ async fn custodian_changes_from_each_side() {
     );
     let r = call(
         &ctx,
-        Req::get("/me/history?kind=security").bearer(&token(&ctx, &silicon).await),
+        Req::get("/v1/me/history?kind=security").bearer(&token(&ctx, &silicon).await),
     )
     .await;
     let security = items(&r.json);
@@ -324,7 +324,7 @@ async fn custodian_changes_from_each_side() {
 
     let r = call(
         &ctx,
-        Req::get("/me/history?kind=custodian").bearer(&token(&ctx, &first).await),
+        Req::get("/v1/me/history?kind=custodian").bearer(&token(&ctx, &first).await),
     )
     .await;
     let theirs = items(&r.json);
@@ -340,7 +340,7 @@ async fn custodian_changes_from_each_side() {
     );
     let r = call(
         &ctx,
-        Req::get("/me/history?kind=custodian").bearer(&token(&ctx, &second).await),
+        Req::get("/v1/me/history?kind=custodian").bearer(&token(&ctx, &second).await),
     )
     .await;
     let new_custodian = items(&r.json);
@@ -352,7 +352,7 @@ async fn custodian_changes_from_each_side() {
     );
     let r = call(
         &ctx,
-        Req::get("/me/history?kind=app_access").bearer(&token(&ctx, &silicon).await),
+        Req::get("/v1/me/history?kind=app_access").bearer(&token(&ctx, &silicon).await),
     )
     .await;
     find(&items(&r.json), "app_access", "imported your account");
@@ -388,7 +388,7 @@ async fn entries_written_by_someone_else_hide_their_ip_and_contacts() {
         async move {
             let r = call(
                 ctx,
-                Req::get("/me/history?kind=custodian").bearer(&token(ctx, &account).await),
+                Req::get("/v1/me/history?kind=custodian").bearer(&token(ctx, &account).await),
             )
             .await;
             assert_status(&r, 200);
@@ -476,7 +476,7 @@ async fn entries_about_a_silicon_name_it() {
     drop(conn);
     let r = call(
         &ctx,
-        Req::get("/me/history").bearer(&token(&ctx, &carbon).await),
+        Req::get("/v1/me/history").bearer(&token(&ctx, &carbon).await),
     )
     .await;
     assert_status(&r, 200);
@@ -543,7 +543,7 @@ async fn sign_ins_name_the_cli_and_the_package_not_a_browser() {
     drop(conn);
     let r = call(
         &ctx,
-        Req::get("/me/history?kind=signin").bearer(&token(&ctx, &carbon).await),
+        Req::get("/v1/me/history?kind=signin").bearer(&token(&ctx, &carbon).await),
     )
     .await;
     assert_status(&r, 200);
@@ -577,7 +577,7 @@ async fn sign_ins_name_the_cli_and_the_package_not_a_browser() {
 }
 
 /// Signing a browser, a CLI sign-in and the developer site out from Settings (`DELETE
-/// /me/sessions/{id}`) names each as what it was: the developer site's sign-out once read as
+/// /v1/me/sessions/{id}`) names each as what it was: the developer site's sign-out once read as
 /// a second "A CLI sign-in was signed out".
 #[tokio::test]
 async fn sign_outs_from_settings_name_what_was_signed_out() {
@@ -591,14 +591,14 @@ async fn sign_outs_from_settings_name_what_was_signed_out() {
         .await;
     let listed = call(
         &ctx,
-        Req::get("/me/sessions").session(&ctx.state.settings, &cookie),
+        Req::get("/v1/me/sessions").session(&ctx.state.settings, &cookie),
     )
     .await;
     assert_status(&listed, 200);
     let sessions = items(&listed.json);
     assert_eq!(sessions.len(), 5, "{}", listed.json);
     let current_family: Vec<String> = {
-        let mine = call(&ctx, Req::get("/me/sessions").bearer(&tok)).await;
+        let mine = call(&ctx, Req::get("/v1/me/sessions").bearer(&tok)).await;
         items(&mine.json)
             .into_iter()
             .filter(|s| s["current"] == true)
@@ -620,21 +620,21 @@ async fn sign_outs_from_settings_name_what_was_signed_out() {
     for id in [pick("browser"), pick("cli"), pick("developer")] {
         let r = call(
             &ctx,
-            Req::delete(&format!("/me/sessions/{id}")).session(&ctx.state.settings, &cookie),
+            Req::delete(&format!("/v1/me/sessions/{id}")).session(&ctx.state.settings, &cookie),
         )
         .await;
         assert_status(&r, 204);
     }
     let r = call(
         &ctx,
-        Req::get("/me").session(&ctx.state.settings, &other_browser),
+        Req::get("/v1/me").session(&ctx.state.settings, &other_browser),
     )
     .await;
     assert_error(&r, 401, "session_expired");
 
     let r = call(
         &ctx,
-        Req::get("/me/history?kind=security&limit=50").bearer(&tok),
+        Req::get("/v1/me/history?kind=security&limit=50").bearer(&tok),
     )
     .await;
     assert_status(&r, 200);
@@ -701,7 +701,7 @@ async fn a_revoked_proof_says_why_in_words() {
     }
     let r = call(
         &ctx,
-        Req::get("/me/history?kind=proof").bearer(&token(&ctx, &carbon).await),
+        Req::get("/v1/me/history?kind=proof").bearer(&token(&ctx, &carbon).await),
     )
     .await;
     assert_status(&r, 200);
@@ -888,7 +888,7 @@ async fn entries_from_sign_in_flows_read_as_sentences() {
             "token_family",
             json!({"reason": "user_signed_out", "token_type": "refresh_token", "label": "code:0123456789abcdef"}),
         ),
-        // The developer site signing itself out (its BFF calls /oauth/revoke): the Carbon
+        // The developer site signing itself out (its BFF calls /v1/oauth/revoke): the Carbon
         // signed out there; the developer platform didn't sign them out.
         (
             "oauth.token_revoked",
@@ -934,7 +934,7 @@ async fn entries_from_sign_in_flows_read_as_sentences() {
     drop(conn);
     let r = call(
         &ctx,
-        Req::get("/me/history?kind=security&limit=50").bearer(&token(&ctx, &carbon).await),
+        Req::get("/v1/me/history?kind=security&limit=50").bearer(&token(&ctx, &carbon).await),
     )
     .await;
     assert_status(&r, 200);
@@ -1048,7 +1048,7 @@ async fn switching_to_a_linked_account_is_a_signin_in_its_history_and_org_log() 
     let cookie = ctx.browser_session(&personal).await;
     let r = call(
         &ctx,
-        Req::post("/me/linked-accounts/switch")
+        Req::post("/v1/me/linked-accounts/switch")
             .session(&ctx.state.settings, &cookie)
             .json(json!({"account_uuid": work.uuid})),
     )

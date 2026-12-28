@@ -78,18 +78,18 @@ pub async fn signed_in_code(
     .expect("create authorization code")
 }
 
-/// `POST /oauth/token` with HTTP Basic client authentication and a form body.
+/// `POST /v1/oauth/token` with HTTP Basic client authentication and a form body.
 pub fn token_req(app_id: &str, secret: &str, form: &[(&str, &str)]) -> Req {
-    Req::post("/oauth/token")
+    Req::post("/v1/oauth/token")
         .basic(app_id, secret)
         .form(form)
 }
 
-/// `POST /oauth/token` as the first-party public client (`client_id=silicon-accounts`, no secret).
+/// `POST /v1/oauth/token` as the first-party public client (`client_id=silicon-accounts`, no secret).
 pub fn public_token_req(form: &[(&str, &str)]) -> Req {
     let mut pairs = form.to_vec();
     pairs.push(("client_id", "silicon-accounts"));
-    Req::post("/oauth/token").form(&pairs)
+    Req::post("/v1/oauth/token").form(&pairs)
 }
 
 /// Exchanges a code with the right `redirect_uri` (and verifier when given).
@@ -295,7 +295,7 @@ pub async fn wait_for_lock_waiters(ctx: &TestContext, n: i64) {
     }
 }
 
-/// What `DELETE /me/apps/{app_id}` does (account crate): lock the membership, then remove
+/// What `DELETE /v1/me/apps/{app_id}` does (account crate): lock the membership, then remove
 /// the access (membership, the app's token families, its User verification proofs). The transaction is left
 /// open so a test can run something while the removal is in flight.
 pub async fn begin_access_removal(
@@ -318,7 +318,7 @@ pub async fn begin_access_removal(
     tx
 }
 
-/// What `POST /me/silicons/{uuid}/stk` does (silicons crate): lock the Silicon, set a new
+/// What `POST /v1/me/silicons/{uuid}/stk` does (silicons crate): lock the Silicon, set a new
 /// STK, revoke every sign-in of the Silicon. The transaction is left open.
 pub async fn begin_stk_rotation(
     state: &AppState,

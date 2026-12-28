@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * What an opened Activity row shows: the `meta` of a `GET /me/history` item turned into readable label and value
+ * What an opened Activity row shows: the `meta` of a `GET /v1/me/history` item turned into readable label and value
  * pairs. The service sends a different meta per source (crates/account/src/history.rs `describe()`):
  *
  * | item id         | meta                                                                                       |

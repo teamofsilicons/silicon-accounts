@@ -62,7 +62,7 @@ section('new primary email → only briefcase (email scope)');
   const after = await messaging.lastSeq();
   const add = await me.addEmail(email2);
   await me.verifyEmail(add.challenge_id, await messaging.waitForCode({ to: email2, after }));
-  const prim = await carbon.browser.http.post(`/me/emails/${encodeURIComponent(email2)}/primary`);
+  const prim = await carbon.browser.http.post(`/v1/me/emails/${encodeURIComponent(email2)}/primary`);
   check(prim.status === 200, `make primary → ${prim.status}`, prim.body);
   const eb = await fake.waitForEvent('briefcase', { type: 'account.updated', uuid, after: s1 });
   check((eb.payload.data.changed as string[]).includes('email') && (eb.payload.data.account as any)?.email === email2, `briefcase: email → ${(eb.payload.data.account as any)?.email}`, eb.payload.data);
@@ -78,7 +78,7 @@ section('sign out: briefcase revokes its refresh token → membership.signed_out
   const refresh = held?.tokens?.refresh_token ?? held?.refresh_token;
   check(typeof refresh === 'string', 'briefcase holds a refresh token');
   const rv = await accounts.app('briefcase').revoke(refresh);
-  check(rv.status === 200, `POST /oauth/revoke → ${rv.status}`, rv.body);
+  check(rv.status === 200, `POST /v1/oauth/revoke → ${rv.status}`, rv.body);
   const eb = await fake.waitForEvent('briefcase', { type: 'membership.signed_out', uuid, after: s1 });
   check(eb.payload.data.reason === 'app_revoked', `reason ${eb.payload.data.reason}`, eb.payload.data);
   const again: any = await accounts.app('briefcase').tokenRaw({ grant_type: 'refresh_token', refresh_token: refresh });
@@ -91,8 +91,8 @@ section('access removal on the account site → membership.access_removed; the a
   const st: any = await fake.state('browser', true);
   const held = (st.accounts as any[]).find((a) => (a.uuid ?? a.account?.uuid) === uuid);
   const refresh = held?.tokens?.refresh_token ?? held?.refresh_token;
-  const del = await carbon.browser.http.delete('/me/apps/browser');
-  check(del.status === 204, `DELETE /me/apps/browser → ${del.status}`, del.body);
+  const del = await carbon.browser.http.delete('/v1/me/apps/browser');
+  check(del.status === 204, `DELETE /v1/me/apps/browser → ${del.status}`, del.body);
   const ew = await fake.waitForEvent('browser', { type: 'membership.access_removed', uuid, after: s2 });
   check(ew.payload.data.membership_id === `browser:${uuid}`, 'browser got membership.access_removed', ew.payload);
   const r: any = await accounts.app('browser').tokenRaw({ grant_type: 'refresh_token', refresh_token: refresh });

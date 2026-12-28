@@ -1,7 +1,7 @@
 """The checks of two-copies.sh: two running copies of the image must behave as one service.
 
 Everything here is made up and made for this run. A Carbon signs in through the same calls the
-sign-in pages make, and the code comes from the development outbox (GET /dev/outbox), which
+sign-in pages make, and the code comes from the development outbox (GET /v1/dev/outbox), which
 exists only outside production.
 """
 
@@ -122,9 +122,9 @@ class Browser:
     def sign_in(self, email, app=APP):
         """The hosted sign-in from start to finish; returns the code the app gets."""
         flow = self.call(
-            "POST", "/flows", {"app_id": app, "redirect_uri": REDIRECT, "state": "s1"}
+            "POST", "/v1/flows", {"app_id": app, "redirect_uri": REDIRECT, "state": "s1"}
         ).expect(200, 201)["flow"]
-        step = lambda path, body: self.call("POST", f"/flows/{flow['id']}/{path}", body).expect(200, 201)["flow"]
+        step = lambda path, body: self.call("POST", f"/v1/flows/{flow['id']}/{path}", body).expect(200, 201)["flow"]
         flow = step("email", {"email": email})
         flow = step("verify", {"code": outbox_code(self.copies[0], email)})
         for _ in range(8):
@@ -148,7 +148,7 @@ class Browser:
 
 def outbox_code(copy, email):
     """The newest code sent to an address, from the development outbox."""
-    path = "/dev/outbox?limit=1&to=" + urllib.parse.quote(email)
+    path = "/v1/dev/outbox?limit=1&to=" + urllib.parse.quote(email)
     return copy.call("GET", path).expect(200)["items"][0]["code"]
 
 
@@ -165,7 +165,7 @@ class Stream(threading.Thread):
         if last_event_id:
             headers["Last-Event-ID"] = last_event_id
         self.connection = copy.connect(timeout=120)
-        self.connection.request("GET", "/events/stream", headers=headers)
+        self.connection.request("GET", "/v1/events/stream", headers=headers)
         self.response = self.connection.getresponse()
         if self.response.status != 200:
             raise AssertionError(f"stream: {self.response.status} {self.response.read()[:400]!r}")
@@ -211,7 +211,7 @@ def register_app(copy, secret, webhook=None):
         app["webhook_url"] = webhook
         app["webhook_secret"] = "whsec_" + os.urandom(24).hex()
     return copy.call(
-        "POST", "/internal/apps/sync", {"apps": [app]}, bearer=os.environ["TOS_APPS_TOKEN"]
+        "POST", "/v1/internal/apps/sync", {"apps": [app]}, bearer=os.environ["TOS_APPS_TOKEN"]
     ).expect(200)
 
 
@@ -220,7 +220,7 @@ def new_secret():
 
 
 def tokens(copy, secret, **form):
-    return copy.call("POST", "/oauth/token", form=form, basic=(APP, secret))
+    return copy.call("POST", "/v1/oauth/token", form=form, basic=(APP, secret))
 
 
 def sql(run, query):
@@ -269,12 +269,12 @@ def part1(run, state):
     ada = Browser(copies)
     code = ada.sign_in("ada@example.test")
     ok("a sign-in whose every step lands on the other copy")
-    me = [c.call("GET", "/me", headers={"Cookie": f"sa_session={ada.cookies['sa_session']}"}).expect(200) for c in copies]
+    me = [c.call("GET", "/v1/me", headers={"Cookie": f"sa_session={ada.cookies['sa_session']}"}).expect(200) for c in copies]
     check(me[0]["id"] == "c:ada" and me[0] == me[1], "the browser's session works on both copies")
     first = tokens(two, secret, grant_type="authorization_code", code=code, redirect_uri=REDIRECT).expect(200)
     ok("a code given out by one copy is exchanged on the other")
     for c in copies:
-        info = c.call("GET", "/userinfo", bearer=first["access_token"]).expect(200)
+        info = c.call("GET", "/v1/userinfo", bearer=first["access_token"]).expect(200)
         check(info["sub"] == first["account"]["uuid"], f"{c.container}: the access token works")
     second = tokens(one, secret, grant_type="refresh_token", refresh_token=first["refresh_token"]).expect(200)
     third = tokens(two, secret, grant_type="refresh_token", refresh_token=second["refresh_token"]).expect(200)
@@ -285,7 +285,7 @@ def part1(run, state):
     def same_refresh(c):
         form = {"grant_type": "refresh_token", "refresh_token": third["refresh_token"]}
         for _ in range(20):
-            r = c.call("POST", "/oauth/token", form=form, basic=(APP, secret), headers={"Idempotency-Key": "one-refresh"})
+            r = c.call("POST", "/v1/oauth/token", form=form, basic=(APP, secret), headers={"Idempotency-Key": "one-refresh"})
             if r.status != 409:
                 return r.expect(200)
             time.sleep(0.2)
@@ -295,9 +295,9 @@ def part1(run, state):
         both = list(pool.map(same_refresh, copies))
     check(both[0]["refresh_token"] == both[1]["refresh_token"], "one refresh sent to both copies gives one new token")
 
-    silicon = ada.call("POST", "/me/silicons", {"id": "si:ada-helper", "display_name": "Ada's helper"}).expect(201)
-    login = two.call("POST", "/silicons/login", {"id": "si:ada-helper", "stk": silicon["stk"]}).expect(200)
-    slt = one.call("POST", "/me/short-lived-tokens", {"app_id": APP}, bearer=login["access_token"]).expect(200, 201)
+    silicon = ada.call("POST", "/v1/me/silicons", {"id": "si:ada-helper", "display_name": "Ada's helper"}).expect(201)
+    login = two.call("POST", "/v1/silicons/login", {"id": "si:ada-helper", "stk": silicon["stk"]}).expect(200)
+    slt = one.call("POST", "/v1/me/short-lived-tokens", {"app_id": APP}, bearer=login["access_token"]).expect(200, 201)
     helper = tokens(two, secret, grant_type="slt", slt=slt["slt"]).expect(200)
     check(helper["account"]["id"] == "si:ada-helper", "a Silicon made on one copy signs in to the app through both")
 
@@ -308,23 +308,23 @@ def part1(run, state):
 
     print("2. an event stream on one copy hears what the other does", flush=True)
     two.call(
-        "POST", f"/apps/{APP}/subscriptions", {"delivery": "stream", "updates": None}, basic=(APP, secret)
+        "POST", f"/v1/apps/{APP}/subscriptions", {"delivery": "stream", "updates": None}, basic=(APP, secret)
     ).expect(201)
     stream = Stream(one, (APP, secret))
     time.sleep(1)
     started = time.time()
-    two.call("PATCH", "/me", {"display_name": "Ada L."}, headers={"Cookie": f"sa_session={ada.cookies['sa_session']}", "Origin": SITE}).expect(200)
+    two.call("PATCH", "/v1/me", {"display_name": "Ada L."}, headers={"Cookie": f"sa_session={ada.cookies['sa_session']}", "Origin": SITE}).expect(200)
     at, _ = stream.wait_for("account.updated")
     ok(f"the event arrived after {at - started:.1f} s")
 
     print("3. work on a timer happens once", flush=True)
     rows = [{"email": f"import{i}@example.test", "display_name": f"Import {i}"} for i in range(1200)]
-    job = one.call("POST", f"/apps/{APP}/imports", {"rows": rows, "options": {}}, basic=(APP, secret)).expect(200, 201, 202)["job"]
+    job = one.call("POST", f"/v1/apps/{APP}/imports", {"rows": rows, "options": {}}, basic=(APP, secret)).expect(200, 201, 202)["job"]
     for i in range(30):
-        two.call("POST", f"/apps/{APP}/webhook/test", basic=(APP, secret)).expect(200, 201, 202)
+        two.call("POST", f"/v1/apps/{APP}/webhook/test", basic=(APP, secret)).expect(200, 201, 202)
     end = time.time() + 90
     while True:
-        done = two.call("GET", f"/apps/{APP}/imports/{job['id']}", basic=(APP, secret)).expect(200)
+        done = two.call("GET", f"/v1/apps/{APP}/imports/{job['id']}", basic=(APP, secret)).expect(200)
         done = done.get("job", done)
         if done["status"] in ("completed", "failed") or time.time() > end:
             break
@@ -369,7 +369,7 @@ def part1(run, state):
             c = random.choice(list(ready) or copies)
             try:
                 if i % 3:
-                    r = c.call("GET", "/userinfo", bearer=mine["access_token"])
+                    r = c.call("GET", "/v1/userinfo", bearer=mine["access_token"])
                 else:
                     r = tokens(c, secret, grant_type="refresh_token", refresh_token=mine["refresh_token"])
                     mine = r.json if r.status == 200 else mine
@@ -383,7 +383,7 @@ def part1(run, state):
     def slow_upload():
         body = json.dumps({"rows": [{"email": "slow@example.test"}], "options": {}}).encode()
         c = one.connect(timeout=40)
-        c.putrequest("POST", f"/apps/{APP}/imports")
+        c.putrequest("POST", f"/v1/apps/{APP}/imports")
         c.putheader("Content-Type", "application/json")
         c.putheader("Content-Length", str(len(body)))
         c.putheader("Authorization", "Basic " + base64.b64encode(f"{APP}:{secret}".encode()).decode())
@@ -419,7 +419,7 @@ def part1(run, state):
     code = docker("inspect", "-f", "{{.State.ExitCode}}", one.container)
     check(code == "0" and took < 28, f"copy 1 stopped by itself in {took:.1f} s, exit code {code}")
     last = [e["id"] for _, e in stream.events if e.get("id")][-1]
-    two.call("PATCH", "/me", {"display_name": "Ada again"}, headers={"Cookie": f"sa_session={ada.cookies['sa_session']}", "Origin": SITE}).expect(200)
+    two.call("PATCH", "/v1/me", {"display_name": "Ada again"}, headers={"Cookie": f"sa_session={ada.cookies['sa_session']}", "Origin": SITE}).expect(200)
     Stream(two, (APP, secret), last).wait_for("account.updated")
     ok("the stream goes on at copy 2 from the last event")
 
@@ -438,7 +438,7 @@ def part2(run, state):
     copies = [Copy(run, 1), Copy(run, 2)]
     for c in copies:
         c.wait_ready()
-        me = c.call("GET", "/me", headers={"Cookie": f"sa_session={state['session']}"}).expect(200)
+        me = c.call("GET", "/v1/me", headers={"Cookie": f"sa_session={state['session']}"}).expect(200)
         check(me["display_name"] == "Ada again", f"{c.container}: the browser is still signed in")
     refresh = state["refresh"]
     for c in copies:
@@ -492,10 +492,10 @@ def alone(run, state):
     def new_import(name, count):
         rows = [{"email": f"{name}{i}@example.test", "display_name": f"{name} {i}"} for i in range(count)]
         body = {"rows": rows, "options": {}}
-        return one.call("POST", f"/apps/{APP}/imports", body, basic=(APP, secret)).expect(202)["job"]["id"]
+        return one.call("POST", f"/v1/apps/{APP}/imports", body, basic=(APP, secret)).expect(202)["job"]["id"]
 
     def look_at(job):
-        return one.call("GET", f"/apps/{APP}/imports/{job}", basic=(APP, secret)).expect(200)["job"]
+        return one.call("GET", f"/v1/apps/{APP}/imports/{job}", basic=(APP, secret)).expect(200)["job"]
 
     def until(what, seconds, look):
         end = time.time() + seconds
@@ -525,7 +525,7 @@ def alone(run, state):
             rows = 20000
             job = new_import(how, rows)
             if how == "stop":
-                pings = [one.call("POST", f"/apps/{APP}/webhook/test", basic=(APP, secret)).expect(202)["event_id"] for _ in range(150)]
+                pings = [one.call("POST", f"/v1/apps/{APP}/webhook/test", basic=(APP, secret)).expect(202)["event_id"] for _ in range(150)]
             until("the import has begun", 60, lambda: people(how) > 0)
             started = time.time()
             docker("stop", "-t", "30", container) if how == "stop" else docker("kill", container)
@@ -561,7 +561,7 @@ def alone(run, state):
 def rename(copy, state, name):
     """One event for the app's stream: the Carbon changes its display name."""
     headers = {"Cookie": f"sa_session={state['session']}", "Origin": SITE}
-    copy.call("PATCH", "/me", {"display_name": name}, headers=headers).expect(200)
+    copy.call("PATCH", "/v1/me", {"display_name": name}, headers=headers).expect(200)
 
 
 def before_move(run, state):
@@ -575,7 +575,7 @@ def before_move(run, state):
     signed_in = tokens(copies[0], state["secret"], grant_type="authorization_code", code=code, redirect_uri=REDIRECT)
     state["refresh"] = signed_in.expect(200)["refresh_token"]
     state["session"] = bea.cookies["sa_session"]
-    copies[0].call("POST", f"/apps/{APP}/subscriptions", {"delivery": "stream"}, basic=(APP, state["secret"])).expect(201)
+    copies[0].call("POST", f"/v1/apps/{APP}/subscriptions", {"delivery": "stream"}, basic=(APP, state["secret"])).expect(201)
     # Postgres numbers its transactions. This one has counted much further than a new one.
     subprocess.run(
         ["docker", "exec", "-e", "PGOPTIONS=-csynchronous_commit=off", os.environ["TOS_DB"], "psql", "-q", "-U", "postgres",
@@ -597,7 +597,7 @@ def after_move(run, state):
     copies = [Copy(run, 1), Copy(run, 2)]
     for c in copies:
         c.wait_ready()
-        c.call("GET", "/me", headers={"Cookie": f"sa_session={state['session']}"}).expect(200)
+        c.call("GET", "/v1/me", headers={"Cookie": f"sa_session={state['session']}"}).expect(200)
     ok("the browser is still signed in on both copies")
     refresh = state["refresh"]
     for c in copies:
@@ -639,7 +639,7 @@ def production(run, state):
         check(all(v.startswith(f"{api}/") for v in ours.values()), "the API has its own address", ours)
         keys = c.call("GET", "/.well-known/jwks.json").expect(200)["keys"]
         check(os.environ["ACCOUNTS_JWT_KEY_ID"] in [k["kid"] for k in keys], "its signing key is published", keys)
-        check(c.call("GET", "/dev/outbox").status == 404, "nobody can read codes from the development outbox")
+        check(c.call("GET", "/v1/dev/outbox").status == 404, "nobody can read codes from the development outbox")
     encrypted = (
         "select bool_and(s.ssl) from pg_stat_activity a join pg_stat_ssl s using (pid) "
         "where a.client_addr is not null and a.datname = 'production'"

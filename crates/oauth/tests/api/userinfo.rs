@@ -1,4 +1,4 @@
-//! GET / POST /userinfo.
+//! GET / POST /v1/userinfo.
 
 use accounts_core::jwt::AccessTokenInput;
 use accounts_core::models::{AccountKind, Scope};
@@ -9,7 +9,7 @@ use uuid::Uuid;
 use crate::common::*;
 
 async fn userinfo(ctx: &TestContext, access_token: &str) -> Resp {
-    ctx.call(router(), Req::get("/userinfo").bearer(access_token))
+    ctx.call(router(), Req::get("/v1/userinfo").bearer(access_token))
         .await
 }
 
@@ -174,19 +174,19 @@ async fn errors_carry_a_bearer_challenge() {
     let carbon = ctx.carbon().await;
     let (app, secret) = ctx.app("briefcase").await;
 
-    let r = ctx.call(router(), Req::get("/userinfo")).await;
+    let r = ctx.call(router(), Req::get("/v1/userinfo")).await;
     assert_challenge(&r, 401, "unauthenticated", None);
     let r = ctx
         .call(
             router(),
-            Req::get("/userinfo").basic(&app.app_id, &secret),
+            Req::get("/v1/userinfo").basic(&app.app_id, &secret),
         )
         .await;
     assert_challenge(&r, 401, "invalid_authorization", None);
     let r = ctx
         .call(
             router(),
-            Req::get("/userinfo").header("authorization", "Bearer"),
+            Req::get("/v1/userinfo").header("authorization", "Bearer"),
         )
         .await;
     assert_challenge(&r, 401, "invalid_token", Some("invalid_token"));
@@ -344,13 +344,13 @@ async fn post_takes_the_token_in_the_header_or_the_form_but_not_both() {
     let tokens = sign_in(&ctx, &app.app_id, &secret, &carbon, &[Scope::Profile]).await;
     let access = s(&tokens, "access_token");
     let r = ctx
-        .call(router(), Req::post("/userinfo").bearer(access))
+        .call(router(), Req::post("/v1/userinfo").bearer(access))
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
     let r = ctx
         .call(
             router(),
-            Req::post("/userinfo").form(&[("access_token", access)]),
+            Req::post("/v1/userinfo").form(&[("access_token", access)]),
         )
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
@@ -358,13 +358,13 @@ async fn post_takes_the_token_in_the_header_or_the_form_but_not_both() {
     let r = ctx
         .call(
             router(),
-            Req::post("/userinfo")
+            Req::post("/v1/userinfo")
                 .bearer(access)
                 .form(&[("access_token", access)]),
         )
         .await;
     assert_challenge(&r, 400, "invalid_request", Some("invalid_request"));
-    let r = ctx.call(router(), Req::post("/userinfo")).await;
+    let r = ctx.call(router(), Req::post("/v1/userinfo")).await;
     assert_challenge(&r, 401, "unauthenticated", None);
 }
 

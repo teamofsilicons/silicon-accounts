@@ -1,6 +1,6 @@
 //! The app's webhook (app or owner):
 //!
-//! - `PUT /apps/{app_id}/webhook` `{"url","events"?}` → `{"url","secret","events"}`: sets
+//! - `PUT /v1/apps/{app_id}/webhook` `{"url","events"?}` → `{"url","secret","events"}`: sets
 //!   the URL. One rule for the secret, as everywhere (`PATCH …/subscriptions/{id}`, the Silicon
 //!   Apps sync): saving the URL keeps the stored signing secret (`secret` is null), and a new one
 //!   is made (and shown once) only when none is stored, which is when the webhook is first
@@ -8,13 +8,13 @@
 //!   keeps the current picks (every update for a new webhook), `null` picks every update, a
 //!   list picks those. `preserve_secret` is still accepted and changes nothing (keeping the
 //!   secret is what every save does).
-//! - `DELETE /apps/{app_id}/webhook` → 204. Pending deliveries become `failed` (replayable
+//! - `DELETE /v1/apps/{app_id}/webhook` → 204. Pending deliveries become `failed` (replayable
 //!   once a new URL is set).
-//! - `POST /apps/{app_id}/webhook/rotate-secret` → `{"secret"}`.
-//! - `POST /apps/{app_id}/webhook/test` → enqueues a `ping` → `{"event_id","delivery_id"}`.
-//! - `GET /apps/{app_id}/webhook/deliveries?status&limit&cursor`, `GET …/deliveries/{id}`
+//! - `POST /v1/apps/{app_id}/webhook/rotate-secret` → `{"secret"}`.
+//! - `POST /v1/apps/{app_id}/webhook/test` → enqueues a `ping` → `{"event_id","delivery_id"}`.
+//! - `GET /v1/apps/{app_id}/webhook/deliveries?status&limit&cursor`, `GET …/deliveries/{id}`
 //!   (+ attempts + the payload, `payload_redacted` when the app may no longer see it).
-//! - `POST /apps/{app_id}/webhook/replay` (Idempotency-Key) `{"delivery_ids":[…]}` or
+//! - `POST /v1/apps/{app_id}/webhook/replay` (Idempotency-Key) `{"delivery_ids":[…]}` or
 //!   `{"status":"failed","since":"…"}` (max 100): re-queues with attempts 0, manual_replays+1
 //!   and `requeued_at` = now (a fresh 72 h of retries from the replay), keeping the event id and
 //!   payload; the worker sends it to the CURRENT url signed with the CURRENT secret. Response `{"replayed":[ids],"skipped":[{delivery_id,reason,message}],
@@ -58,24 +58,24 @@ pub const MAX_REPLAY: usize = 100;
 pub(crate) fn router() -> Router<AppState> {
     Router::new()
         .route(
-            "/apps/{app_id}/webhook",
+            "/v1/apps/{app_id}/webhook",
             get(get_webhook).put(set_webhook).delete(remove_webhook),
         )
         .route(
-            "/apps/{app_id}/webhook/rotate-secret",
+            "/v1/apps/{app_id}/webhook/rotate-secret",
             post(rotate_secret),
         )
         .route(
-            "/apps/{app_id}/webhook/generate-secret",
+            "/v1/apps/{app_id}/webhook/generate-secret",
             post(generate_secret),
         )
-        .route("/apps/{app_id}/webhook/test", post(test_webhook))
-        .route("/apps/{app_id}/webhook/deliveries", get(list_deliveries))
+        .route("/v1/apps/{app_id}/webhook/test", post(test_webhook))
+        .route("/v1/apps/{app_id}/webhook/deliveries", get(list_deliveries))
         .route(
-            "/apps/{app_id}/webhook/deliveries/{delivery_id}",
+            "/v1/apps/{app_id}/webhook/deliveries/{delivery_id}",
             get(get_delivery),
         )
-        .route("/apps/{app_id}/webhook/replay", post(replay))
+        .route("/v1/apps/{app_id}/webhook/replay", post(replay))
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -101,7 +101,7 @@ fn webhook_not_set(app_id: &str) -> ApiError {
         "webhook_not_set",
         format!("The app '{app_id}' has no webhook URL, so there is nowhere to send events."),
     )
-    .hint("Set one first with PUT /apps/{app_id}/webhook {\"url\":\"https://…\"}.")
+    .hint("Set one first with PUT /v1/apps/{app_id}/webhook {\"url\":\"https://…\"}.")
 }
 
 async fn current_webhook(conn: &mut sqlx::PgConnection, app_id: &str) -> ApiResult<Option<String>> {
@@ -144,7 +144,7 @@ async fn set_webhook(
     let scope = idempotency::scope(
         &caller_scope(&auth),
         "PUT",
-        &format!("/apps/{app_id}/webhook"),
+        &format!("/v1/apps/{app_id}/webhook"),
     );
     // The first save answers with a new secret: a retry with the same key gets the same answer
     // for 10 minutes.
@@ -315,7 +315,7 @@ async fn rotate_secret_impl(
         &caller_scope(&auth),
         "POST",
         &format!(
-            "/apps/{app_id}/webhook/{}",
+            "/v1/apps/{app_id}/webhook/{}",
             if allow_unconfigured {
                 "generate-secret"
             } else {
@@ -372,7 +372,7 @@ async fn test_webhook(
     let scope = idempotency::scope(
         &caller_scope(&auth),
         "POST",
-        &format!("/apps/{app_id}/webhook/test"),
+        &format!("/v1/apps/{app_id}/webhook/test"),
     );
     idempotency::run(&state, key.as_deref(), &scope, &json!({}), false, || async {
         let mut tx = state.db.begin().await?;
@@ -494,7 +494,7 @@ fn delivery_not_found(id: &str, app_id: &str) -> ApiError {
         "delivery_not_found",
         format!("No webhook delivery '{id}' exists for the app '{app_id}'."),
     )
-    .hint("List deliveries with GET /apps/{app_id}/webhook/deliveries to find delivery ids.")
+    .hint("List deliveries with GET /v1/apps/{app_id}/webhook/deliveries to find delivery ids.")
 }
 
 #[derive(Debug, sqlx::FromRow)]
@@ -706,7 +706,7 @@ async fn replay(
     let scope = idempotency::scope(
         &caller_scope(&auth),
         "POST",
-        &format!("/apps/{app_id}/webhook/replay"),
+        &format!("/v1/apps/{app_id}/webhook/replay"),
     );
     idempotency::run(&state, key.as_deref(), &scope, &body, false, || async {
         let result = run_replay(&state, &auth, &body, meta.ip.as_deref()).await?;

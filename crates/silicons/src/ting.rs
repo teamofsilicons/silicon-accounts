@@ -66,7 +66,7 @@ pub async fn enable(
     let response = state
         .http
         .post(format!(
-            "{}/subscriptions",
+            "{}/v1/subscriptions",
             state.settings.ting_url.trim_end_matches('/')
         ))
         .bearer_auth(&proof.proof_token)

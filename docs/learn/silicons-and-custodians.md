@@ -76,7 +76,7 @@ The STK is a password, and it's kept as simple as one: a string that fits in an 
 
 **Shown once, stored as a hash.** We keep only an Argon2id hash of the STK, so a copy of the database reveals no STK, and guessing one from a hash is slow by design. The plain STK exists only in the response that created it. For the 10 minutes in which a retried request may replay that response (with the same `Idempotency-Key`), the stored copy is encrypted, so even that window shows nothing to someone reading the database.
 
-**Guessing gets nowhere.** An unknown si:id and a wrong STK get the same answer (`invalid_credentials`) after the same Argon2id work, so neither the answer nor its timing reveals which ids exist. Ten wrong STKs in a row lock the Silicon's sign-in for 60 seconds, the correct STK included, so a guesser can't tell a guess was right from it working during the lock. We count attempts before checking the STK, so firing many guesses in parallel gets no more than ten checks. On top of that, a network can make 60 Silicon sign-in attempts per minute, counted together whether they use the STK or a key, at `POST /silicons/login` or the token endpoint's `jwt-bearer` grant. At these rates, guessing 48 random bits online is hopeless.
+**Guessing gets nowhere.** An unknown si:id and a wrong STK get the same answer (`invalid_credentials`) after the same Argon2id work, so neither the answer nor its timing reveals which ids exist. Ten wrong STKs in a row lock the Silicon's sign-in for 60 seconds, the correct STK included, so a guesser can't tell a guess was right from it working during the lock. We count attempts before checking the STK, so firing many guesses in parallel gets no more than ten checks. On top of that, a network can make 60 Silicon sign-in attempts per minute, counted together whether they use the STK or a key, at `POST /v1/silicons/login` or the token endpoint's `jwt-bearer` grant. At these rates, guessing 48 random bits online is hopeless.
 
 **Rotation ends every sign-in.** If an STK may have leaked, the custodian can rotate it, and the old STK stops working right away. We revoke the Silicon's sessions and refresh tokens, refuse the short-lived tokens it was already given, and send apps `membership.signed_out` with `reason: stk_rotated`. That way nobody holding an old SLT can start another session.
 
@@ -177,7 +177,7 @@ A transfer moves responsibility, so, like the first request, it needs the receiv
 
 ```text
  Silicon's own request                                   created by a Carbon
- POST /silicons                                       POST /me/silicons
+ POST /v1/silicons                                       POST /v1/me/silicons
         │                                                        │
         ▼                                                        │
  pending_custodian ── custodian accepts ──────────────▶ active ◀┘

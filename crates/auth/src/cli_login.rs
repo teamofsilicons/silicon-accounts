@@ -1,5 +1,5 @@
-//! Headless code sign-in for the silicon-accounts CLI (Carbons): `POST /cli/login/start` sends a
-//! code to a verified email or phone of an existing active Carbon; `POST /cli/login/verify`
+//! Headless code sign-in for the silicon-accounts CLI (Carbons): `POST /v1/cli/login/start` sends a
+//! code to a verified email or phone of an existing active Carbon; `POST /v1/cli/login/verify`
 //! returns first-party tokens (aud = silicon-accounts). Only a verified address of an active Carbon
 //! signs in (core's `contacts::lookup`); the 10-tries lockout counts every code sent to the
 //! address (core's `otp::verify`).
@@ -45,7 +45,7 @@ fn account_not_found(destination: &str, settings: &accounts_core::Settings) -> A
     ))
 }
 
-/// `POST /cli/login/start` (public) → `{"challenge_id","destination","expires_at"}`.
+/// `POST /v1/cli/login/start` (public) → `{"challenge_id","destination","expires_at"}`.
 pub async fn start(
     State(state): State<AppState>,
     meta: ClientMeta,
@@ -144,7 +144,7 @@ pub struct VerifyBody {
     pub client_label: Option<String>,
 }
 
-/// `POST /cli/login/verify` (public) → token response (aud = silicon-accounts, origin cli_code).
+/// `POST /v1/cli/login/verify` (public) → token response (aud = silicon-accounts, origin cli_code).
 /// Errors: 422 `invalid_code` (`details.remaining_attempts`), 423 `verification_locked`,
 /// 410 `code_expired`, 409 `code_already_used`, 404 `challenge_not_found`, 404
 /// `account_not_found` (the address no longer signs in to that account).
@@ -155,7 +155,7 @@ pub async fn verify(
 ) -> ApiResult<Response> {
     let challenge_id = Uuid::parse_str(body.challenge_id.trim()).map_err(|_| {
         ApiError::invalid_request(format!(
-            "challenge_id '{}' is not the id /cli/login/start returned (a UUID).",
+            "challenge_id '{}' is not the id /v1/cli/login/start returned (a UUID).",
             body.challenge_id.chars().take(64).collect::<String>()
         ))
         .hint("Pass the challenge_id from the start response unchanged.")

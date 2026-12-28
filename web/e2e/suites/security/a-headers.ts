@@ -141,9 +141,9 @@ export const journey: Journey = {
     const nonceOf = (reply: Reply) => /'nonce-([^']+)'/.exec(header(reply, "content-security-policy"))?.[1] ?? "";
     results.check("the CSP nonce is new on every response (never reused)", !!nonceOf(first) && nonceOf(first) !== nonceOf(second), `${nonceOf(first).slice(0, 12)}… vs ${nonceOf(second).slice(0, 12)}…`);
 
-    // The account site's old /developer addresses: a 307 to the developer site (GET /meta developer_url), never elsewhere.
-    const meta = await call<{ developer_url?: string }>(`${env.site}/api/meta`);
-    results.check("GET /meta names the developer site (developer_url) of this stack", meta.status === 200 && meta.body.developer_url === env.developer, `${meta.status} developer_url=${meta.body.developer_url}`);
+    // The account site's old /developer addresses: a 307 to the developer site (GET /v1/meta developer_url), never elsewhere.
+    const meta = await call<{ developer_url?: string }>(`${env.site}/api/v1/meta`);
+    results.check("GET /v1/meta names the developer site (developer_url) of this stack", meta.status === 200 && meta.body.developer_url === env.developer, `${meta.status} developer_url=${meta.body.developer_url}`);
     const moved: Array<[string, string]> = [
       ["/developer", `${env.developer}/`],
       ["/developer/briefcase/proofs?x=1", `${env.developer}/apps/briefcase/proofs?x=1`],
@@ -253,8 +253,8 @@ export const journey: Journey = {
 
     // Per app: quill-docs gets origins of its own, orbit-games none at all; each embed follows its own app (the site
     // caches an app's origins for 30 seconds, so a change shows within that). Both are put back afterwards.
-    const patchOrigins = (app: string, origins: string[]) => call<{ signin_config?: { allowed_origins?: string[] } }>(`${env.site}/api/apps/${app}/signin-config`, { method: "PATCH", json: { allowed_origins: origins }, basic: appCredentials(app), ip, headers: { "idempotency-key": `sec-${tag()}${tag()}` } });
-    const originsOf = async (app: string) => (await call<{ signin_config?: { allowed_origins?: string[] } }>(`${env.site}/api/apps/${app}`, { basic: appCredentials(app), ip })).body.signin_config?.allowed_origins ?? [];
+    const patchOrigins = (app: string, origins: string[]) => call<{ signin_config?: { allowed_origins?: string[] } }>(`${env.site}/api/v1/apps/${app}/signin-config`, { method: "PATCH", json: { allowed_origins: origins }, basic: appCredentials(app), ip, headers: { "idempotency-key": `sec-${tag()}${tag()}` } });
+    const originsOf = async (app: string) => (await call<{ signin_config?: { allowed_origins?: string[] } }>(`${env.site}/api/v1/apps/${app}`, { basic: appCredentials(app), ip })).body.signin_config?.allowed_origins ?? [];
     const quillBefore = await originsOf("quill-docs");
     const orbitBefore = await originsOf("orbit-games");
     const quillOrigins = ["https://quill.example", "https://docs.quill.example:8443"];
@@ -286,7 +286,7 @@ export const journey: Journey = {
       for (const value of hostile) {
         const reply = await patchOrigins("quill-docs", [value]);
         if (reply.status !== 422) {
-          const published = reply.status === 200 ? (await call<{ allowed_origins?: string[] }>(`${env.site}/api/apps/quill-docs/public`)).body.allowed_origins : undefined;
+          const published = reply.status === 200 ? (await call<{ allowed_origins?: string[] }>(`${env.site}/api/v1/apps/quill-docs/public`)).body.allowed_origins : undefined;
           kept.push(`${JSON.stringify(value)} → ${brief(reply)}${published ? ` (published to the embed as ${JSON.stringify(published)})` : ""}`);
         }
       }
@@ -300,13 +300,13 @@ export const journey: Journey = {
 
     // 4. The API: JSON answers (success and every kind of error), through the site and straight from accounts-api.
     const apiCases: Array<[string, string, number]> = [
-      ["GET", "/meta", 200],
-      ["GET", "/me", 401],
-      ["GET", `/no-such-endpoint-${tag()}`, 404],
-      ["POST", "/meta", 405],
-      ["GET", "/ids/available?id=c:%3Cscript%3E", 200],
-      ["GET", "/accounts/by-id/%3Cscript%3Ealert(1)%3C%2Fscript%3E", 401],
-      ["GET", "/me/owned-apps", 401],
+      ["GET", "/v1/meta", 200],
+      ["GET", "/v1/me", 401],
+      ["GET", `/v1/no-such-endpoint-${tag()}`, 404],
+      ["POST", "/v1/meta", 405],
+      ["GET", "/v1/ids/available?id=c:%3Cscript%3E", 200],
+      ["GET", "/v1/accounts/by-id/%3Cscript%3Ealert(1)%3C%2Fscript%3E", 401],
+      ["GET", "/v1/me/owned-apps", 401],
     ];
     const apiFailures: string[] = [];
     for (const [where, url] of [["site", env.site], ["accounts-api", env.api]] as const) {
@@ -350,7 +350,7 @@ export const journey: Journey = {
     }
     results.check(`accounts-api's own HTML (the provider callback's error page, ${hostileCallbacks.length} hostile inputs, through the site and direct) is a 4xx with frame-ancestors 'none' + X-Frame-Options DENY, a CSP without inline script, base-uri 'none', nosniff, no-store and the referrer policy, and shows the input escaped`, callbackFailures.length === 0, callbackFailures.join(" | ") || `${hostileCallbacks.length * 2} pages`);
 
-    const preflight = await call(`${env.site}/api/me`, { method: "OPTIONS", origin: "https://evil.example", headers: { "access-control-request-method": "PATCH", "access-control-request-headers": "content-type" } });
+    const preflight = await call(`${env.site}/api/v1/me`, { method: "OPTIONS", origin: "https://evil.example", headers: { "access-control-request-method": "PATCH", "access-control-request-headers": "content-type" } });
     const devPreflight = await call(`${env.developer}/api/accounts/apps/briefcase/signin-config`, { method: "OPTIONS", origin: "https://evil.example", headers: { "access-control-request-method": "PATCH", "access-control-request-headers": "content-type" } });
     const corsOf = (reply: Reply) => [...reply.headers].filter(([name]) => name.startsWith("access-control")).map(([n, v]) => `${n}: ${v}`).join(", ") || "no access-control headers";
     results.check("a CORS preflight from another origin on a credentialed endpoint gets no CORS permission (the API through the site, and the developer site's BFF)", [preflight, devPreflight].every(reply => !header(reply, "access-control-allow-origin") && !header(reply, "access-control-allow-credentials") && !header(reply, "access-control-allow-methods")), `API ${preflight.status} ${corsOf(preflight)}; BFF ${devPreflight.status} ${corsOf(devPreflight)}`);
@@ -358,7 +358,7 @@ export const journey: Journey = {
     const publicCases: Array<[string, RegExp]> = [
       ["/.well-known/openid-configuration", /^application\/json/],
       ["/.well-known/jwks.json", /^application\/(jwk-set\+)?json/],
-      ["/apps/briefcase/public", /^application\/json/],
+      ["/v1/apps/briefcase/public", /^application\/json/],
       ["/sdk/v1.js", /javascript/],
     ];
     const publicFailures: string[] = [];
@@ -375,8 +375,8 @@ export const journey: Journey = {
     results.check("public resources (discovery, JWKS, an app's public config, the SDK) are readable from any origin (ACAO *) but never with credentials, and are nosniff", publicFailures.length === 0, publicFailures.join(" | ") || `${publicCases.length} resources`);
 
     const sane = `sec-${tag()}-${tag()}`;
-    const echoed = await call(`${env.api}/meta`, { headers: { "x-request-id": sane } });
-    const insane = await call(`${env.api}/meta`, { headers: { "x-request-id": `<script>${"x".repeat(200)}` } });
+    const echoed = await call(`${env.api}/v1/meta`, { headers: { "x-request-id": sane } });
+    const insane = await call(`${env.api}/v1/meta`, { headers: { "x-request-id": `<script>${"x".repeat(200)}` } });
     results.check("a sane client X-Request-Id is echoed; a hostile one is replaced, never echoed", header(echoed, "x-request-id") === sane && !/script|x{50}/.test(header(insane, "x-request-id")) && header(insane, "x-request-id").length > 0, `${header(echoed, "x-request-id")} / ${header(insane, "x-request-id")}`);
 
     // 5. In the browser: no CSP violation on the pages of either site, and no framing from another origin.

@@ -8,7 +8,7 @@
 //! `Cache-Control: no-store` (tokens, codes and personal data must never sit in a cache) and a
 //! `default-src 'none'` CSP.
 //!
-//! CORS: `Access-Control-Allow-Origin: *` (and preflights) only for `/apps/{app_id}/public`,
+//! CORS: `Access-Control-Allow-Origin: *` (and preflights) only for `/v1/apps/{app_id}/public`,
 //! `/.well-known/*`, and the Interface public-client token operations. The latter use
 //! bearer credentials in the request body, enforce registered browser origins and never allow
 //! cross-origin cookies. Cookie-bound flows and verified backend endpoints have no CORS access.
@@ -171,7 +171,7 @@ pub fn finish(response: &mut Response, settings: &Settings, path: &str, public_c
     } else if is_json(h) {
         h.entry(header::CONTENT_SECURITY_POLICY)
             .or_insert(HeaderValue::from_static(API_CSP));
-        if paths::is_api_path(path.as_str()) {
+        if paths::is_api_path(path) {
             h.entry(header::CACHE_CONTROL)
                 .or_insert(HeaderValue::from_static("no-store"));
         }

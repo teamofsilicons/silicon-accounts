@@ -22,14 +22,14 @@ async fn fixture(
     (account, cookie, app.app_id)
 }
 async fn begin(ctx: &TestContext, cookie: &str) -> Value {
-    let r=ctx.call(router(),Req::post("/interface-auth/flows").session(&ctx.state.settings,cookie).json(json!({"interface_id":"potato","redirect_uri":"https://potato.example/callback","state":"client-state","code_challenge":pkce::s256_challenge(VERIFIER),"code_challenge_method":"S256"}))).await;
+    let r=ctx.call(router(),Req::post("/v1/interface-auth/flows").session(&ctx.state.settings,cookie).json(json!({"interface_id":"potato","redirect_uri":"https://potato.example/callback","state":"client-state","code_challenge":pkce::s256_challenge(VERIFIER),"code_challenge_method":"S256"}))).await;
     assert_eq!(r.status, 200, "{}", r.json);
     r.json
 }
 async fn decide(ctx: &TestContext, cookie: &str, id: &str, approve: bool) -> Value {
     ctx.call(
         router(),
-        Req::post(&format!("/interface-auth/flows/{id}/decision"))
+        Req::post(&format!("/v1/interface-auth/flows/{id}/decision"))
             .session(&ctx.state.settings, cookie)
             .json(json!({"approve":approve})),
     )
@@ -46,15 +46,15 @@ fn code(value: &Value) -> String {
         .to_string()
 }
 fn exchange(code: &str, key: &str) -> Req {
-    Req::post("/interface-auth/token").header("idempotency-key",key).json(json!({"interface_id":"potato","grant_type":"authorization_code","code":code,"redirect_uri":"https://potato.example/callback","code_verifier":VERIFIER}))
+    Req::post("/v1/interface-auth/token").header("idempotency-key",key).json(json!({"interface_id":"potato","grant_type":"authorization_code","code":code,"redirect_uri":"https://potato.example/callback","code_verifier":VERIFIER}))
 }
 fn refresh(token: &str, key: &str) -> Req {
-    Req::post("/interface-auth/token")
+    Req::post("/v1/interface-auth/token")
         .header("idempotency-key", key)
         .json(json!({"interface_id":"potato","grant_type":"refresh_token","refresh_token":token}))
 }
 fn inspect(token: &str) -> Req {
-    Req::post("/interface-auth/introspect")
+    Req::post("/v1/interface-auth/introspect")
         .json(json!({"interface_id":"potato","refresh_token":token}))
 }
 
@@ -73,7 +73,7 @@ async fn pkce_consent_refresh_reuse_revokes_only_interface_families() {
     let denied = ctx
         .call(
             router(),
-            Req::post(&format!("/interface-auth/flows/{id}/decision"))
+            Req::post(&format!("/v1/interface-auth/flows/{id}/decision"))
                 .session(&ctx.state.settings, &other_cookie)
                 .json(json!({"approve":true})),
         )
@@ -149,7 +149,7 @@ async fn deny_and_confidential_client_secret_are_enforced() {
             .status,
         401
     );
-    let issued=ctx.call(router(),Req::post("/interface-auth/token").header("idempotency-key","with-secret").json(json!({"interface_id":"potato","grant_type":"authorization_code","client_secret":SECRET,"code":code,"redirect_uri":"https://potato.example/callback","code_verifier":VERIFIER}))).await;
+    let issued=ctx.call(router(),Req::post("/v1/interface-auth/token").header("idempotency-key","with-secret").json(json!({"interface_id":"potato","grant_type":"authorization_code","client_secret":SECRET,"code":code,"redirect_uri":"https://potato.example/callback","code_verifier":VERIFIER}))).await;
     assert_eq!(issued.status, 200, "{}", issued.json);
 }
 
@@ -159,7 +159,7 @@ async fn accounts_sign_in_renders_interface_branding_and_enforces_methods() {
     let (_, _, _) = fixture(&ctx, "unverified", true).await;
     sqlx::query("update interface_auth_clients set signin_config=$1 where interface_id='potato'")
         .bind(json!({"methods":{"email":true,"phone":false,"google":false,"apple":false},"copy":{"title":"Enter Potato"}})).execute(&ctx.state.db).await.unwrap();
-    let flow = ctx.call(router(), Req::post("/flows").header("origin",&ctx.state.settings.public_origin).json(json!({"app_id":"silicon-accounts","interface_id":"potato","redirect_uri":format!("{}/sign-in",ctx.state.settings.public_origin)}))).await;
+    let flow = ctx.call(router(), Req::post("/v1/flows").header("origin",&ctx.state.settings.public_origin).json(json!({"app_id":"silicon-accounts","interface_id":"potato","redirect_uri":format!("{}/sign-in",ctx.state.settings.public_origin)}))).await;
     assert_eq!(flow.status, 201, "{}", flow.json);
     assert_eq!(flow.json["flow"]["app"]["name"], "Potato");
     assert_eq!(flow.json["flow"]["app"]["first_party"], false);
@@ -174,7 +174,7 @@ async fn missing_required_contact_can_be_added_then_optional_fields_are_explicit
     sqlx::query("insert into app_signin_configs(app_id,config,updated_by) values($1,$2,$3) on conflict(app_id) do update set config=excluded.config")
         .bind(&app).bind(json!({"required_fields":["phone"],"optional_fields":["email","timezone"]})).bind(&account.uuid).execute(&ctx.state.db).await.unwrap();
     let request = || {
-        Req::post("/interface-auth/flows").session(&ctx.state.settings,&cookie).json(json!({"interface_id":"potato","redirect_uri":"https://potato.example/callback","state":"client-state","code_challenge":pkce::s256_challenge(VERIFIER),"code_challenge_method":"S256"}))
+        Req::post("/v1/interface-auth/flows").session(&ctx.state.settings,&cookie).json(json!({"interface_id":"potato","redirect_uri":"https://potato.example/callback","state":"client-state","code_challenge":pkce::s256_challenge(VERIFIER),"code_challenge_method":"S256"}))
     };
     let missing = ctx.call(router(), request()).await;
     assert_eq!(missing.status, 403, "{}", missing.json);
@@ -184,7 +184,7 @@ async fn missing_required_contact_can_be_added_then_optional_fields_are_explicit
     let add = ctx
         .call(
             accounts_account::router(),
-            Req::post("/me/phones")
+            Req::post("/v1/me/phones")
                 .session(&ctx.state.settings, &cookie)
                 .json(json!({"phone":phone})),
         )
@@ -197,7 +197,7 @@ async fn missing_required_contact_can_be_added_then_optional_fields_are_explicit
     let verify = ctx
         .call(
             accounts_account::router(),
-            Req::post("/me/phones/verify")
+            Req::post("/v1/me/phones/verify")
                 .session(&ctx.state.settings, &cookie)
                 .json(json!({"challenge_id":challenge,"code":verification_code})),
         )
@@ -214,7 +214,7 @@ async fn missing_required_contact_can_be_added_then_optional_fields_are_explicit
     let approved = ctx
         .call(
             router(),
-            Req::post(&format!("/interface-auth/flows/{id}/decision"))
+            Req::post(&format!("/v1/interface-auth/flows/{id}/decision"))
                 .session(&ctx.state.settings, &cookie)
                 .json(decide_body),
         )
@@ -245,7 +245,7 @@ async fn account_can_remove_its_interface_without_touching_other_signins() {
     let list = ctx
         .call(
             router(),
-            Req::get("/me/interface-sessions").session(&ctx.state.settings, &cookie),
+            Req::get("/v1/me/interface-sessions").session(&ctx.state.settings, &cookie),
         )
         .await;
     assert_eq!(list.json["sessions"].as_array().unwrap().len(), 1);
@@ -255,7 +255,7 @@ async fn account_can_remove_its_interface_without_touching_other_signins() {
     let not_owned = ctx
         .call(
             router(),
-            Req::delete(&format!("/me/interface-sessions/{id}"))
+            Req::delete(&format!("/v1/me/interface-sessions/{id}"))
                 .session(&ctx.state.settings, &stranger_cookie),
         )
         .await;
@@ -263,7 +263,7 @@ async fn account_can_remove_its_interface_without_touching_other_signins() {
     let removed = ctx
         .call(
             router(),
-            Req::delete("/me/interfaces/potato").session(&ctx.state.settings, &cookie),
+            Req::delete("/v1/me/interfaces/potato").session(&ctx.state.settings, &cookie),
         )
         .await;
     assert_eq!(removed.json["revoked_sessions"], 1);
@@ -306,7 +306,7 @@ async fn trusted_interface_still_obeys_organization_policy_on_issue_and_refresh(
     let denied = ctx
         .call(
             router(),
-            Req::post("/interface-auth/flows")
+            Req::post("/v1/interface-auth/flows")
                 .session(&ctx.state.settings, &cookie)
                 .json(body.clone()),
         )
@@ -321,7 +321,7 @@ async fn trusted_interface_still_obeys_organization_policy_on_issue_and_refresh(
     let allowed = ctx
         .call(
             router(),
-            Req::post("/interface-auth/flows")
+            Req::post("/v1/interface-auth/flows")
                 .session(&ctx.state.settings, &cookie)
                 .json(body),
         )
@@ -417,14 +417,14 @@ async fn verified_backend_uses_secret_and_bound_capability_without_exposing_acco
     let (account, _, app) = fixture(&ctx, "verified", true).await;
     let body = json!({"interface_id":"potato","interface_origin":"https://potato.example","redirect_uri":"https://potato.example/callback","state":"verified-state","code_challenge":pkce::s256_challenge(VERIFIER),"code_challenge_method":"S256"});
     let start = || {
-        Req::post("/verified-interface-auth/start")
+        Req::post("/v1/verified-interface-auth/start")
             .bearer(SECRET)
             .json(body.clone())
     };
     let wrong = ctx
         .call(
             router(),
-            Req::post("/verified-interface-auth/start")
+            Req::post("/v1/verified-interface-auth/start")
                 .bearer("wrong")
                 .json(body.clone()),
         )
@@ -446,7 +446,7 @@ async fn verified_backend_uses_secret_and_bound_capability_without_exposing_acco
     );
     let capability = started.json["capability"].as_str().unwrap();
     let action = |name: &str, payload: Value| {
-        Req::post("/verified-interface-auth/action").bearer(SECRET).json(json!({"interface_id":"potato","interface_origin":"https://potato.example","capability":capability,"action":name,"payload":payload}))
+        Req::post("/v1/verified-interface-auth/action").bearer(SECRET).json(json!({"interface_id":"potato","interface_origin":"https://potato.example","capability":capability,"action":name,"payload":payload}))
     };
     let mut conn = ctx.conn().await;
     let email = accounts_core::repo::contacts::primary_email(&mut conn, &account.uuid)
@@ -516,7 +516,7 @@ async fn verified_bridge_recovers_after_upstream_commits_before_cookie_receipt()
     let started = ctx
         .call(
             router(),
-            Req::post("/verified-interface-auth/start")
+            Req::post("/v1/verified-interface-auth/start")
                 .bearer(SECRET)
                 .json(start_body),
         )
@@ -524,7 +524,7 @@ async fn verified_bridge_recovers_after_upstream_commits_before_cookie_receipt()
     assert_eq!(started.status, 200, "{}", started.json);
     let capability = started.json["capability"].as_str().unwrap();
     let action = |name: &str, payload: Value| {
-        Req::post("/verified-interface-auth/action").bearer(SECRET).json(json!({"interface_id":"potato","interface_origin":"https://potato.example","capability":capability,"action":name,"payload":payload}))
+        Req::post("/v1/verified-interface-auth/action").bearer(SECRET).json(json!({"interface_id":"potato","interface_origin":"https://potato.example","capability":capability,"action":name,"payload":payload}))
     };
     let email = "new-person@example.test";
     assert_eq!(
@@ -552,7 +552,7 @@ async fn verified_bridge_recovers_after_upstream_commits_before_cookie_receipt()
     let upstream = ctx
         .call(
             router(),
-            Req::post(&format!("/flows/{id}/verify"))
+            Req::post(&format!("/v1/flows/{id}/verify"))
                 .header("origin", &ctx.state.settings.public_origin)
                 .header("cookie", &cookie)
                 .json(json!({"code":otp})),
@@ -570,7 +570,7 @@ async fn verified_bridge_recovers_after_upstream_commits_before_cookie_receipt()
     let upstream = ctx
         .call(
             router(),
-            Req::post(&format!("/flows/{id}/signup"))
+            Req::post(&format!("/v1/flows/{id}/signup"))
                 .header("origin", &ctx.state.settings.public_origin)
                 .header("cookie", &cookie)
                 .json(signup.clone()),
@@ -655,13 +655,13 @@ async fn hosted_interface_signin_lets_carbon_select_a_linked_work_account() {
     let selected = browser
         .post(
             &ctx,
-            &format!("/flows/{id}/select-account"),
+            &format!("/v1/flows/{id}/select-account"),
             json!({"account_uuid":work.uuid}),
         )
         .await;
     assert_eq!(selected.status, 200, "{}", selected.json);
     assert_eq!(selected.json["flow"]["step"], "complete");
-    let review=browser.post(&ctx,"/interface-auth/flows",json!({"interface_id":"potato","redirect_uri":"https://potato.example/callback","state":"work-state","code_challenge":pkce::s256_challenge(VERIFIER),"code_challenge_method":"S256"})).await;
+    let review=browser.post(&ctx,"/v1/interface-auth/flows",json!({"interface_id":"potato","redirect_uri":"https://potato.example/callback","state":"work-state","code_challenge":pkce::s256_challenge(VERIFIER),"code_challenge_method":"S256"})).await;
     assert_eq!(review.status, 200, "{}", review.json);
 }
 
@@ -707,7 +707,7 @@ async fn selecting_linked_account_keeps_interface_custom_signin_pages() {
     let selected = browser
         .post(
             &ctx,
-            &format!("/flows/{}/select-account", common::id_of(&flow)),
+            &format!("/v1/flows/{}/select-account", common::id_of(&flow)),
             json!({"account_uuid":work.uuid}),
         )
         .await;
@@ -751,7 +751,7 @@ async fn hosted_google_and_apple_handoff_keep_the_interface_identity_and_pkce_fl
         assert_eq!(flow["app"]["name"], "Potato");
         let id = common::id_of(&flow);
         let opened = browser
-            .post(&ctx, &format!("/flows/{id}/oauth/{provider}"), json!({}))
+            .post(&ctx, &format!("/v1/flows/{id}/oauth/{provider}"), json!({}))
             .await;
         assert_eq!(opened.status, 200, "{}", opened.json);
         let url = opened.json["authorize_url"].as_str().unwrap();
@@ -796,11 +796,11 @@ async fn hosted_google_and_apple_handoff_keep_the_interface_identity_and_pkce_fl
                 302
             );
         }
-        let claimed = browser.get(&ctx, &format!("/flows/{id}")).await;
+        let claimed = browser.get(&ctx, &format!("/v1/flows/{id}")).await;
         assert_eq!(claimed.status, 200, "{}", claimed.json);
         assert_eq!(claimed.json["flow"]["step"], "complete");
         assert_eq!(claimed.json["flow"]["signed_in_as"]["uuid"], account.uuid);
-        let review=browser.post(&ctx,"/interface-auth/flows",json!({"interface_id":"potato","redirect_uri":"https://potato.example/callback","state":"provider-state","code_challenge":pkce::s256_challenge(VERIFIER),"code_challenge_method":"S256"})).await;
+        let review=browser.post(&ctx,"/v1/interface-auth/flows",json!({"interface_id":"potato","redirect_uri":"https://potato.example/callback","state":"provider-state","code_challenge":pkce::s256_challenge(VERIFIER),"code_challenge_method":"S256"})).await;
         assert_eq!(review.status, 200, "{}", review.json);
     }
 }
@@ -809,7 +809,7 @@ async fn hosted_google_and_apple_handoff_keep_the_interface_identity_and_pkce_fl
 async fn expired_verified_bridge_erases_cookies_and_revokes_only_its_internal_session() {
     let ctx = TestContext::new().await;
     let (account, _, _) = fixture(&ctx, "verified", true).await;
-    let started=ctx.call(router(),Req::post("/verified-interface-auth/start").bearer(SECRET).json(json!({"interface_id":"potato","interface_origin":"https://potato.example","redirect_uri":"https://potato.example/callback","state":"cleanup-state","code_challenge":pkce::s256_challenge(VERIFIER),"code_challenge_method":"S256"}))).await;
+    let started=ctx.call(router(),Req::post("/v1/verified-interface-auth/start").bearer(SECRET).json(json!({"interface_id":"potato","interface_origin":"https://potato.example","redirect_uri":"https://potato.example/callback","state":"cleanup-state","code_challenge":pkce::s256_challenge(VERIFIER),"code_challenge_method":"S256"}))).await;
     assert_eq!(started.status, 200, "{}", started.json);
     let capability = started.json["capability"].as_str().unwrap();
     let token = ctx.browser_session(&account).await;
@@ -852,7 +852,7 @@ async fn custom_interface_pages_require_request_bound_proof_and_scope_isolation(
     let missing = ctx
         .call(
             router(),
-            Req::post("/interface-auth/flows")
+            Req::post("/v1/interface-auth/flows")
                 .session(&ctx.state.settings, &cookie)
                 .json(review_request()),
         )
@@ -869,14 +869,14 @@ async fn custom_interface_pages_require_request_bound_proof_and_scope_isolation(
     .await;
     let id = common::id_of(&firstparty);
     let contact = browser
-        .post(&ctx, &format!("/flows/{id}/continue"), json!({}))
+        .post(&ctx, &format!("/v1/flows/{id}/continue"), json!({}))
         .await;
     assert_eq!(contact.json["flow"]["step"], "details", "{}", contact.json);
     assert_eq!(contact.json["flow"]["details"]["title"], "Contact");
     let location = browser
         .post(
             &ctx,
-            &format!("/flows/{id}/details/continue"),
+            &format!("/v1/flows/{id}/details/continue"),
             json!({"share":[]}),
         )
         .await;
@@ -884,7 +884,7 @@ async fn custom_interface_pages_require_request_bound_proof_and_scope_isolation(
     let review = browser
         .post(
             &ctx,
-            &format!("/flows/{id}/details/continue"),
+            &format!("/v1/flows/{id}/details/continue"),
             json!({"share":["timezone"]}),
         )
         .await;
@@ -892,7 +892,7 @@ async fn custom_interface_pages_require_request_bound_proof_and_scope_isolation(
     let complete = browser
         .post(
             &ctx,
-            &format!("/flows/{id}/review"),
+            &format!("/v1/flows/{id}/review"),
             json!({"approve":true}),
         )
         .await;
@@ -908,7 +908,7 @@ async fn custom_interface_pages_require_request_bound_proof_and_scope_isolation(
     let cross_browser = ctx
         .call(
             router(),
-            Req::post("/interface-auth/flows")
+            Req::post("/v1/interface-auth/flows")
                 .session(&ctx.state.settings, &other_browser)
                 .json(body.clone()),
         )
@@ -919,7 +919,7 @@ async fn custom_interface_pages_require_request_bound_proof_and_scope_isolation(
     let cross_account = ctx
         .call(
             router(),
-            Req::post("/interface-auth/flows")
+            Req::post("/v1/interface-auth/flows")
                 .session(&ctx.state.settings, &other_cookie)
                 .json(body.clone()),
         )
@@ -930,7 +930,7 @@ async fn custom_interface_pages_require_request_bound_proof_and_scope_isolation(
         .await
         .unwrap();
     let changed = browser
-        .post(&ctx, "/interface-auth/flows", body.clone())
+        .post(&ctx, "/v1/interface-auth/flows", body.clone())
         .await;
     assert_eq!(changed.error_code(), Some("invalid_signin_proof"));
     sqlx::query("update interface_auth_clients set revision=1 where interface_id='potato'")
@@ -940,16 +940,16 @@ async fn custom_interface_pages_require_request_bound_proof_and_scope_isolation(
     let mut altered = body.clone();
     altered["state"] = json!("attacker-state");
     let refused = browser
-        .post(&ctx, "/interface-auth/flows", altered)
+        .post(&ctx, "/v1/interface-auth/flows", altered)
         .await;
     assert_eq!(refused.error_code(), Some("invalid_signin_proof"));
     let started = browser
-        .post(&ctx, "/interface-auth/flows", body.clone())
+        .post(&ctx, "/v1/interface-auth/flows", body.clone())
         .await;
     assert_eq!(started.status, 200, "{}", started.json);
     assert_eq!(
         browser
-            .post(&ctx, "/interface-auth/flows", body)
+            .post(&ctx, "/v1/interface-auth/flows", body)
             .await
             .json["flow_id"],
         started.json["flow_id"]
@@ -958,7 +958,7 @@ async fn custom_interface_pages_require_request_bound_proof_and_scope_isolation(
         .post(
             &ctx,
             &format!(
-                "/interface-auth/flows/{}/decision",
+                "/v1/interface-auth/flows/{}/decision",
                 started.json["flow_id"].as_str().unwrap()
             ),
             json!({"approve":true}),
@@ -1024,7 +1024,7 @@ async fn trusted_custom_pages_share_only_approved_details_then_skip_app_consent(
     let created = ctx
         .call(
             router(),
-            Req::post("/verified-interface-auth/start")
+            Req::post("/v1/verified-interface-auth/start")
                 .bearer(SECRET)
                 .json(start),
         )
@@ -1032,7 +1032,7 @@ async fn trusted_custom_pages_share_only_approved_details_then_skip_app_consent(
     assert_eq!(created.status, 200, "{}", created.json);
     let capability = created.json["capability"].as_str().unwrap();
     let action = |name: &str, payload: Value| {
-        Req::post("/verified-interface-auth/action").bearer(SECRET).json(json!({"interface_id":"potato","interface_origin":"https://potato.example","capability":capability,"action":name,"payload":payload}))
+        Req::post("/v1/verified-interface-auth/action").bearer(SECRET).json(json!({"interface_id":"potato","interface_origin":"https://potato.example","capability":capability,"action":name,"payload":payload}))
     };
     let mut conn = ctx.conn().await;
     let email = accounts_core::repo::contacts::primary_email(&mut conn, &account.uuid)
@@ -1088,13 +1088,13 @@ async fn trusted_custom_pages_share_only_approved_details_then_skip_app_consent(
 async fn verified_bridge_rejects_a_changed_interface_revision() {
     let ctx = TestContext::new().await;
     let (_, _, _) = fixture(&ctx, "verified", true).await;
-    let created=ctx.call(router(),Req::post("/verified-interface-auth/start").bearer(SECRET).json(json!({"interface_id":"potato","interface_origin":"https://potato.example","redirect_uri":"https://potato.example/callback","state":"state","code_challenge":pkce::s256_challenge(VERIFIER),"code_challenge_method":"S256"}))).await;
+    let created=ctx.call(router(),Req::post("/v1/verified-interface-auth/start").bearer(SECRET).json(json!({"interface_id":"potato","interface_origin":"https://potato.example","redirect_uri":"https://potato.example/callback","state":"state","code_challenge":pkce::s256_challenge(VERIFIER),"code_challenge_method":"S256"}))).await;
     let capability = created.json["capability"].as_str().unwrap();
     sqlx::query("update interface_auth_clients set revision=2 where interface_id='potato'")
         .execute(&ctx.state.db)
         .await
         .unwrap();
-    let result=ctx.call(router(),Req::post("/verified-interface-auth/action").bearer(SECRET).json(json!({"interface_id":"potato","interface_origin":"https://potato.example","capability":capability,"action":"get","payload":{}}))).await;
+    let result=ctx.call(router(),Req::post("/v1/verified-interface-auth/action").bearer(SECRET).json(json!({"interface_id":"potato","interface_origin":"https://potato.example","capability":capability,"action":"get","payload":{}}))).await;
     assert_eq!(result.error_code(), Some("invalid_capability"));
 }
 
@@ -1115,13 +1115,13 @@ async fn interface_signup_domain_and_remember_policies_apply_to_existing_and_con
     .await;
     let id = common::id_of(&flow);
     let continued = b
-        .post(&ctx, &format!("/flows/{id}/continue"), json!({}))
+        .post(&ctx, &format!("/v1/flows/{id}/continue"), json!({}))
         .await;
     assert_eq!(continued.error_code(), Some("continue_not_allowed"));
     let invalid = b
         .post(
             &ctx,
-            &format!("/flows/{id}/email"),
+            &format!("/v1/flows/{id}/email"),
             json!({"email":"new@outside.test"}),
         )
         .await;
@@ -1129,14 +1129,14 @@ async fn interface_signup_domain_and_remember_policies_apply_to_existing_and_con
     let sent = b
         .post(
             &ctx,
-            &format!("/flows/{id}/email"),
+            &format!("/v1/flows/{id}/email"),
             json!({"email":"new@allowed.test"}),
         )
         .await;
     assert_eq!(sent.status, 200, "{}", sent.json);
     let otp = common::last_code(&ctx, "new@allowed.test").await;
     let denied = b
-        .post(&ctx, &format!("/flows/{id}/verify"), json!({"code":otp}))
+        .post(&ctx, &format!("/v1/flows/{id}/verify"), json!({"code":otp}))
         .await;
     assert_eq!(
         denied.error_code(),
@@ -1157,14 +1157,14 @@ async fn interface_signup_domain_and_remember_policies_apply_to_existing_and_con
     let sent = b
         .post(
             &ctx,
-            &format!("/flows/{id}/phone"),
+            &format!("/v1/flows/{id}/phone"),
             json!({"phone":"+14155550140"}),
         )
         .await;
     assert_eq!(sent.status, 200, "{}", sent.json);
     let otp = common::last_code(&ctx, "+14155550140").await;
     let denied = b
-        .post(&ctx, &format!("/flows/{id}/verify"), json!({"code":otp}))
+        .post(&ctx, &format!("/v1/flows/{id}/verify"), json!({"code":otp}))
         .await;
     assert_eq!(
         denied.error_code(),
@@ -1197,7 +1197,7 @@ async fn interface_managed_providers_respect_domain_and_signup_restrictions() {
         .await;
         let id = common::id_of(&flow);
         let opened = browser
-            .post(&ctx, &format!("/flows/{id}/oauth/{provider}"), json!({}))
+            .post(&ctx, &format!("/v1/flows/{id}/oauth/{provider}"), json!({}))
             .await;
         let (provider_code, provider_state) = mock.authorize(
             opened.json["authorize_url"].as_str().unwrap(),
@@ -1243,7 +1243,7 @@ async fn interface_managed_providers_respect_domain_and_signup_restrictions() {
                 302
             );
         }
-        let outcome = browser.get(&ctx, &format!("/flows/{id}")).await;
+        let outcome = browser.get(&ctx, &format!("/v1/flows/{id}")).await;
         assert_eq!(
             outcome.json["flow"]["error"]["code"], expected,
             "{}",
@@ -1269,7 +1269,7 @@ async fn trusted_interface_can_add_unlisted_app_without_extra_consent() {
         .await;
     assert_eq!(issued.status, 200, "{}", issued.json);
     let token = issued.json["refresh_token"].as_str().unwrap();
-    let added=ctx.call(router(),Req::post("/interface-auth/token").header("idempotency-key","trusted-add").json(json!({"interface_id":"potato","grant_type":"refresh_token","refresh_token":token,"app_id":app}))).await;
+    let added=ctx.call(router(),Req::post("/v1/interface-auth/token").header("idempotency-key","trusted-add").json(json!({"interface_id":"potato","grant_type":"refresh_token","refresh_token":token,"app_id":app}))).await;
     assert_eq!(added.status, 200, "{}", added.json);
     assert_eq!(added.json["account"]["uuid"], account.uuid);
     assert!(added.json["apps"][&app]["access_token"].is_string());
@@ -1290,12 +1290,12 @@ async fn trusted_interface_cannot_add_an_app_management_app() {
         .await;
     assert_eq!(issued.status, 200, "{}", issued.json);
     let token = issued.json["refresh_token"].as_str().unwrap();
-    // Silicon Apps tokens act as the owner on /apps/*: as dangerous as Developer's.
+    // Silicon Apps tokens act as the owner on /v1/apps/*: as dangerous as Developer's.
     for app in ["silicon-apps", "developer", "silicon-accounts", "accounts"] {
         let added = ctx
             .call(
                 router(),
-                Req::post("/interface-auth/token")
+                Req::post("/v1/interface-auth/token")
                     .header("idempotency-key", &format!("trusted-add-{app}"))
                     .json(json!({"interface_id":"potato","grant_type":"refresh_token","refresh_token":token,"app_id":app})),
             )
@@ -1313,7 +1313,7 @@ async fn trusted_interface_cannot_add_an_app_management_app() {
     .execute(&ctx.state.db)
     .await
     .unwrap();
-    let started = ctx.call(router(),Req::post("/interface-auth/flows").session(&ctx.state.settings,&cookie).json(json!({"interface_id":"potato","redirect_uri":"https://potato.example/callback","state":"privileged","code_challenge":pkce::s256_challenge(VERIFIER),"code_challenge_method":"S256"}))).await;
+    let started = ctx.call(router(),Req::post("/v1/interface-auth/flows").session(&ctx.state.settings,&cookie).json(json!({"interface_id":"potato","redirect_uri":"https://potato.example/callback","state":"privileged","code_challenge":pkce::s256_challenge(VERIFIER),"code_challenge_method":"S256"}))).await;
     assert_eq!(started.status, 403, "{}", started.json);
     assert_eq!(
         started.json["error"]["code"],
@@ -1326,10 +1326,10 @@ async fn declining_interface_details_cannot_be_bypassed_by_verified_backend() {
     let ctx = TestContext::new().await;
     let (account, _, _) = fixture(&ctx, "verified", true).await;
     sqlx::query("update interface_auth_clients set signin_config=$1 where interface_id='potato'").bind(json!({"required_fields":["email"],"flow":{"steps":[{"id":"contact","fields":["email"]}],"review":true}})).execute(&ctx.state.db).await.unwrap();
-    let started=ctx.call(router(),Req::post("/verified-interface-auth/start").bearer(SECRET).json(json!({"interface_id":"potato","interface_origin":"https://potato.example","redirect_uri":"https://potato.example/callback","state":"denied","code_challenge":pkce::s256_challenge(VERIFIER),"code_challenge_method":"S256"}))).await;
+    let started=ctx.call(router(),Req::post("/v1/verified-interface-auth/start").bearer(SECRET).json(json!({"interface_id":"potato","interface_origin":"https://potato.example","redirect_uri":"https://potato.example/callback","state":"denied","code_challenge":pkce::s256_challenge(VERIFIER),"code_challenge_method":"S256"}))).await;
     let capability = started.json["capability"].as_str().unwrap();
     let action = |name: &str, payload: Value| {
-        Req::post("/verified-interface-auth/action").bearer(SECRET).json(json!({"interface_id":"potato","interface_origin":"https://potato.example","capability":capability,"action":name,"payload":payload}))
+        Req::post("/v1/verified-interface-auth/action").bearer(SECRET).json(json!({"interface_id":"potato","interface_origin":"https://potato.example","capability":capability,"action":name,"payload":payload}))
     };
     let mut conn = ctx.conn().await;
     let email = accounts_core::repo::contacts::primary_email(&mut conn, &account.uuid)
@@ -1402,7 +1402,7 @@ async fn a_refresh_does_not_rewrite_receipts_already_unavailable() {
 async fn ordinary_interface_can_register_a_new_carbon_without_signing_in_as_them() {
     let ctx = TestContext::new().await;
     let (_account, cookie, _) = fixture(&ctx, "unverified", true).await;
-    let start = "/interface-accounts/potato/registrations";
+    let start = "/v1/interface-accounts/potato/registrations";
     let body =
         json!({"email":"register@example.test","id":"c:registrant","display_name":"Registrant"});
     let request = |key: &str| {
@@ -1496,7 +1496,7 @@ async fn interface_profile_requires_its_own_live_grant_and_explicit_write_scope(
         .tokens_for(&account, &other, &[Scope::Profile])
         .await
         .access_token;
-    let route = "/interface-accounts/me";
+    let route = "/v1/interface-accounts/me";
     let get = |token: &str| Req::get(route).bearer(token);
     let patch = |token: &str, body: Value, key: &str| {
         Req::patch(route)
@@ -1537,7 +1537,7 @@ async fn interface_profile_requires_its_own_live_grant_and_explicit_write_scope(
     );
     let f = begin(&ctx, &cookie).await;
     let id = f["flow_id"].as_str().unwrap();
-    let approval=ctx.call(router(),Req::post(&format!("/interface-auth/flows/{id}/decision")).session(&ctx.state.settings,&cookie).json(json!({"approve":true,"optional_scopes":{(app):["account_profile.write","timezone"]}}))).await;
+    let approval=ctx.call(router(),Req::post(&format!("/v1/interface-auth/flows/{id}/decision")).session(&ctx.state.settings,&cookie).json(json!({"approve":true,"optional_scopes":{(app):["account_profile.write","timezone"]}}))).await;
     let granted = ctx
         .call(router(), exchange(&code(&approval.json), "write"))
         .await;
@@ -1566,7 +1566,7 @@ async fn interface_profile_requires_its_own_live_grant_and_explicit_write_scope(
         403
     );
     assert!(
-        !ctx.call(accounts_account::router(), Req::get("/me").bearer(token))
+        !ctx.call(accounts_account::router(), Req::get("/v1/me").bearer(token))
             .await
             .status
             .is_success()
@@ -1588,7 +1588,7 @@ async fn interface_manages_silicons_only_with_the_explicit_silicons_scope() {
     let app = accounts_core::PROFILE_APP_ID;
     ctx.exec("update interface_auth_clients set app_ids=array['silicon-account-management']")
         .await;
-    let route = "/interface-accounts/me/silicons";
+    let route = "/v1/interface-accounts/me/silicons";
     let silicons = accounts_silicons::router;
     let create = |token: &str, id: &str, key: &str| {
         Req::post(route)
@@ -1633,7 +1633,7 @@ async fn interface_manages_silicons_only_with_the_explicit_silicons_scope() {
     let approval = ctx
         .call(
             router(),
-            Req::post(&format!("/interface-auth/flows/{id}/decision"))
+            Req::post(&format!("/v1/interface-auth/flows/{id}/decision"))
                 .session(&ctx.state.settings, &cookie)
                 .json(json!({"approve":true,"optional_scopes":{(app):["silicons.manage"]}})),
         )
@@ -1687,7 +1687,7 @@ async fn interface_manages_silicons_only_with_the_explicit_silicons_scope() {
 
     // The same token is still refused where a first-party token is needed.
     assert!(
-        !ctx.call(silicons(), Req::get("/me/silicons").bearer(token))
+        !ctx.call(silicons(), Req::get("/v1/me/silicons").bearer(token))
             .await
             .status
             .is_success()
@@ -1776,7 +1776,7 @@ async fn selected_apps_limit_both_exchange_and_refresh() {
     let flow = begin(&ctx, &cookie).await;
     let id = flow["flow_id"].as_str().unwrap();
     let request = |ids: Value, scopes: Value| {
-        Req::post(&format!("/interface-auth/flows/{id}/decision"))
+        Req::post(&format!("/v1/interface-auth/flows/{id}/decision"))
             .session(&ctx.state.settings, &cookie)
             .json(json!({"approve":true,"approved_app_ids":ids,"optional_scopes":scopes}))
     };

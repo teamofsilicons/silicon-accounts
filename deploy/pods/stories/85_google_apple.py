@@ -38,9 +38,9 @@ def consent(t, provider, authorize_url, person, signer=None):
 
 def begin(t, b, provider):
     t.app("mint", signin_defaults={"redirect_uris": [REDIRECT], "methods": {"email": True, "google": True, "apple": True}})
-    flow = t.call("POST /flows", b, body={"app_id": "mint", "redirect_uri": REDIRECT, "state": "s1"}, probe=False)["flow"]
+    flow = t.call("POST /v1/flows", b, body={"app_id": "mint", "redirect_uri": REDIRECT, "state": "s1"}, probe=False)["flow"]
     t.check(provider in flow["methods"], f"{provider} is offered", flow["methods"])
-    return flow["id"], t.call("POST /flows/{id}/oauth/{provider}", b, id=flow["id"], provider=provider)["authorize_url"]
+    return flow["id"], t.call("POST /v1/flows/{id}/oauth/{provider}", b, id=flow["id"], provider=provider)["authorize_url"]
 
 
 def back(t, b, provider, answer, **more):
@@ -58,16 +58,16 @@ def signed_up(t, b, provider, name, **answer):
     flow, url = begin(t, b, provider)
     where = back(t, b, provider, {**consent(t, provider, url, person), **answer})
     t.check(where.endswith(f"/authorize/flow/{flow}"), "back at the sign-in page")
-    now = t.call("GET /flows/{id}", b, id=flow, probe=False)["flow"]
+    now = t.call("GET /v1/flows/{id}", b, id=flow, probe=False)["flow"]
     t.check(now["step"] == "signup", "somebody new signs up", now)
-    t.call("POST /flows/{id}/signup", b, id=flow, probe=False, body={
+    t.call("POST /v1/flows/{id}/signup", b, id=flow, probe=False, body={
         "display_name": name.title(), "id": f"c:{name}", "timezone": "Asia/Kolkata", "dob": "1990-01-02"})
-    me = t.call("GET /me", b, probe=False)
+    me = t.call("GET /v1/me", b, probe=False)
     t.check([e["email"] for e in me["emails"]] == [person["email"]], "the address needs no code", me["emails"])
     again = Browser()
     flow, url = begin(t, again, provider)
     back(t, again, provider, consent(t, provider, url, person))
-    now = t.call("GET /flows/{id}", again, id=flow, probe=False)["flow"]
+    now = t.call("GET /v1/flows/{id}", again, id=flow, probe=False)["flow"]
     t.check(now["signed_in_as"]["uuid"] == me["uuid"], "the second time it is a sign-in", now)
 
 
@@ -102,7 +102,7 @@ def refused(t):
                         ("with another signature", {})):
         flow, url = begin(t, b, "google")
         back(t, b, "google", consent(t, "google", url, {**person, **wrong}, None if wrong else Key("rsa")))
-        now = t.call("GET /flows/{id}", b, id=flow, probe=False)["flow"]
+        now = t.call("GET /v1/flows/{id}", b, id=flow, probe=False)["flow"]
         t.hidden(now["step"] == "choose_method" and now["error"] and not now.get("signed_in_as"), f"an answer {what} signs in")
 
 
@@ -110,18 +110,18 @@ def refused(t):
 def connect(t):
     lila, eve = t.carbon("lila"), t.carbon("eve")
     for provider in ("google", "apple"):
-        start = "POST /me/identities/{provider}"
+        start = "POST /v1/me/identities/{provider}"
         person = {"sub": f"{provider}-lila", "email": f"lila@{provider}.example.test"}
         url = t.call(start, lila, provider=provider, body={})["authorize_url"]
         back(t, eve, provider, consent(t, provider, url, person), expect=403)
-        t.hidden(t.call("GET /me/identities", lila)["items"] == [], "an answer from another browser")
+        t.hidden(t.call("GET /v1/me/identities", lila)["items"] == [], "an answer from another browser")
         url = t.call(start, lila, provider=provider, body={})["authorize_url"]
         where = back(t, lila, provider, consent(t, provider, url, person))
         t.check(where.startswith(SITE) and query(where).get("linked") == provider, "back at the account site", where.split("?")[0])
-        listed = t.call("GET /me/identities", lila)["items"]
+        listed = t.call("GET /v1/me/identities", lila)["items"]
         t.check([i["subject"] for i in listed] == [person["sub"]], "it is connected", listed)
         url = t.call(start, eve, provider=provider, body={})["authorize_url"]
         where = back(t, eve, provider, consent(t, provider, url, person))
         t.hidden("link_error" in query(where), "somebody else connects the same one")
-        t.call("DELETE /me/identities/{provider}/{subject}", lila, provider=provider, subject=person["sub"])
-        t.check(t.call("GET /me/identities", lila)["items"] == [], "it is off")
+        t.call("DELETE /v1/me/identities/{provider}/{subject}", lila, provider=provider, subject=person["sub"])
+        t.check(t.call("GET /v1/me/identities", lila)["items"] == [], "it is off")

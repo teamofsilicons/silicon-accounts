@@ -16,7 +16,7 @@
 //
 // Silicon Accounts is reached at ACCOUNTS_URL (server to server, default accounts-api at
 // http://127.0.0.1:8589; the public site, which proxies /*, works too); browser links use
-// ACCOUNTS_PUBLIC_URL, else /meta's public_url, else ACCOUNTS_URL.
+// ACCOUNTS_PUBLIC_URL, else /v1/meta's public_url, else ACCOUNTS_URL.
 
 import { createLocalJWKSet, decodeJwt, jwtVerify, type JSONWebKeySet, type JWTPayload } from 'jose';
 import { createPkcePair, randomNonce, randomState } from '../lib/pkce.ts';
@@ -114,7 +114,7 @@ export interface FakeAppServerOptions {
   publicUrl?: string;
   /** Silicon Accounts for server-to-server calls (default $ACCOUNTS_URL or http://127.0.0.1:8589). */
   accountsUrl?: string;
-  /** Silicon Accounts as the browser sees it (default $ACCOUNTS_PUBLIC_URL, else /meta public_url, else accountsUrl). */
+  /** Silicon Accounts as the browser sees it (default $ACCOUNTS_PUBLIC_URL, else /v1/meta public_url, else accountsUrl). */
   accountsPublicUrl?: string;
   /** Apps to host (default: testkit/fake-apps.json). */
   apps?: SiliconAppsApp[];
@@ -270,7 +270,7 @@ export async function start(options: FakeAppServerOptions = {}): Promise<FakeApp
 
   async function accountsPublicUrl(): Promise<string> {
     if (publicAccountsCache) return publicAccountsCache;
-    const meta = await callAccounts('/meta');
+    const meta = await callAccounts('/v1/meta');
     if (meta.ok && isRecord(meta.body) && typeof meta.body.public_url === 'string' && meta.body.public_url) {
       publicAccountsCache = meta.body.public_url.replace(/\/+$/, '');
       return publicAccountsCache;
@@ -488,7 +488,7 @@ export async function start(options: FakeAppServerOptions = {}): Promise<FakeApp
   async function refreshAccount(rt: AppRuntime, stored: StoredAccount, useToken?: string): Promise<AccountsResponse> {
     const token = useToken ?? stored.refresh_token;
     if (!token) return { status: 0, ok: false, body: null, ms: 0, error: 'No refresh token is stored for this account.' };
-    const res = await callAccounts('/oauth/token', { app: rt.app, form: { grant_type: 'refresh_token', refresh_token: token } });
+    const res = await callAccounts('/v1/oauth/token', { app: rt.app, form: { grant_type: 'refresh_token', refresh_token: token } });
     if (res.ok && isRecord(res.body) && typeof res.body.access_token === 'string') {
       const body = res.body as TokenBody;
       stored.previous_refresh_token = token;
@@ -625,7 +625,7 @@ export async function start(options: FakeAppServerOptions = {}): Promise<FakeApp
     if (verifier) form.code_verifier = tamper === 'verifier' ? createPkcePair().code_verifier : verifier;
     rt.lastCode = { code, redirect_uri: redirectUri, code_verifier: verifier };
     const credentials = tamper === 'secret' ? { app_id: rt.app.app_id, secret: `${rt.app.secret}-wrong` } : rt.app;
-    return callAccounts('/oauth/token', { app: credentials, form });
+    return callAccounts('/v1/oauth/token', { app: credentials, form });
   }
 
   async function completeSignIn(
@@ -846,9 +846,9 @@ export async function start(options: FakeAppServerOptions = {}): Promise<FakeApp
       ctx.sendJson(401, { error: { code: 'missing_proof', message: `${rt.app.name} needs "Authorization: Proof <proof_token>" on ${endpoint}.` } });
       return null;
     }
-    const res = await callAccounts('/proofs/verify', { app: rt.app, json: { proof_token: token } });
+    const res = await callAccounts('/v1/proofs/verify', { app: rt.app, json: { proof_token: token } });
     if (!res.ok || !isRecord(res.body)) {
-      ctx.sendJson(502, { error: { code: 'verify_failed', message: res.error ?? `POST /proofs/verify answered HTTP ${res.status}.`, status: res.status, response: res.body }, verify_ms: res.ms });
+      ctx.sendJson(502, { error: { code: 'verify_failed', message: res.error ?? `POST /v1/proofs/verify answered HTTP ${res.status}.`, status: res.status, response: res.body }, verify_ms: res.ms });
       return null;
     }
     const verification = res.body;
@@ -978,7 +978,7 @@ export async function start(options: FakeAppServerOptions = {}): Promise<FakeApp
     const stored = sessionAccount(rt, ctx);
     let revoke: AccountsResponse | null = null;
     if (stored) {
-      revoke = await callAccounts('/oauth/revoke', { app: rt.app, form: { token: stored.refresh_token ?? stored.access_token } });
+      revoke = await callAccounts('/v1/oauth/revoke', { app: rt.app, form: { token: stored.refresh_token ?? stored.access_token } });
       rt.accounts.delete(stored.uuid);
     }
     const sid = ctx.cookies()[SESSION_COOKIE];
@@ -996,7 +996,7 @@ export async function start(options: FakeAppServerOptions = {}): Promise<FakeApp
     const params = ctx.contentType() === 'application/x-www-form-urlencoded' ? Object.fromEntries(await ctx.form()) : await jsonObject(ctx);
     const slt = str(params.slt);
     if (!slt) throw apiError(422, 'missing_slt', 'Send {"slt":"slt_…"} — the short-lived token from `silicon-accounts login --app <app_id>`.');
-    const res = await callAccounts('/oauth/token', { app: rt.app, form: { grant_type: 'urn:silicon:params:oauth:grant-type:slt', slt } });
+    const res = await callAccounts('/v1/oauth/token', { app: rt.app, form: { grant_type: 'urn:silicon:params:oauth:grant-type:slt', slt } });
     if (!res.ok) {
       ctx.sendJson(res.status === 0 ? 502 : res.status, { ok: false, status: res.status, error: res.body ?? res.error });
       return;
@@ -1023,7 +1023,7 @@ export async function start(options: FakeAppServerOptions = {}): Promise<FakeApp
     const stored = target ? rt.accounts.get(target) : undefined;
     if (!stored) throw apiError(404, 'not_signed_in', `${rt.app.name} holds no tokens for account ${target ?? '(none)'}.`);
     await ensureFresh(rt, stored);
-    const res = await callAccounts('/userinfo', { bearer: stored.access_token });
+    const res = await callAccounts('/v1/userinfo', { bearer: stored.access_token });
     ctx.sendJson(res.status === 0 ? 502 : 200, { status: res.status, body: res.body ?? res.error, ms: res.ms });
   });
 
@@ -1034,7 +1034,7 @@ export async function start(options: FakeAppServerOptions = {}): Promise<FakeApp
     const rt = runtime(ctx.params.app);
     const body = ctx.contentType() === 'application/json' ? await jsonObject(ctx) : {};
     const url = str(body.url) ?? `${selfUrl}/${rt.app.app_id}/webhooks`;
-    const res = await callAccounts(`/apps/${encodeURIComponent(rt.app.app_id)}/webhook`, { method: 'PUT', app: rt.app, json: { url } });
+    const res = await callAccounts(`/v1/apps/${encodeURIComponent(rt.app.app_id)}/webhook`, { method: 'PUT', app: rt.app, json: { url } });
     if (!res.ok || !isRecord(res.body)) {
       ctx.sendJson(res.status === 0 ? 502 : res.ok ? 502 : res.status, { ok: false, status: res.status, error: res.body ?? res.error });
       return;
@@ -1042,7 +1042,7 @@ export async function start(options: FakeAppServerOptions = {}): Promise<FakeApp
     // Setting the URL keeps a stored secret (secret null); a fresh one comes from a rotation.
     let secret = typeof res.body.secret === 'string' ? res.body.secret : null;
     if (secret === null) {
-      const rotated = await callAccounts(`/apps/${encodeURIComponent(rt.app.app_id)}/webhook/rotate-secret`, { method: 'POST', app: rt.app, json: {} });
+      const rotated = await callAccounts(`/v1/apps/${encodeURIComponent(rt.app.app_id)}/webhook/rotate-secret`, { method: 'POST', app: rt.app, json: {} });
       if (!rotated.ok || !isRecord(rotated.body) || typeof rotated.body.secret !== 'string') {
         ctx.sendJson(rotated.status === 0 ? 502 : rotated.ok ? 502 : rotated.status, { ok: false, status: rotated.status, error: rotated.body ?? rotated.error });
         return;
@@ -1062,7 +1062,7 @@ export async function start(options: FakeAppServerOptions = {}): Promise<FakeApp
   router.post('/:app/_replay-last-code', async (ctx) => {
     const rt = runtime(ctx.params.app);
     if (!rt.lastCode) throw apiError(409, 'no_code_yet', `${rt.app.name} has not exchanged a code yet.`);
-    const res = await callAccounts('/oauth/token', {
+    const res = await callAccounts('/v1/oauth/token', {
       app: rt.app,
       form: { grant_type: 'authorization_code', code: rt.lastCode.code, redirect_uri: rt.lastCode.redirect_uri, ...(rt.lastCode.code_verifier ? { code_verifier: rt.lastCode.code_verifier } : {}) },
     });
@@ -1113,7 +1113,7 @@ export async function start(options: FakeAppServerOptions = {}): Promise<FakeApp
     const body = await jsonObject(ctx);
     const token = str(body.proof_token);
     if (!token) throw apiError(422, 'missing_proof_token', 'Send {"proof_token":"sap_…"}.');
-    const res = await callAccounts('/proofs/verify', { app: rt.app, json: { proof_token: token } });
+    const res = await callAccounts('/v1/proofs/verify', { app: rt.app, json: { proof_token: token } });
     ctx.sendJson(res.status === 0 ? 502 : 200, { status: res.status, verification: res.body ?? res.error, verify_ms: res.ms });
   });
 
@@ -1123,7 +1123,7 @@ export async function start(options: FakeAppServerOptions = {}): Promise<FakeApp
     const stored = rt.accounts.get(str(body.uuid) ?? '');
     if (!stored) throw apiError(404, 'not_signed_in', `${rt.app.name} holds no tokens for account ${str(body.uuid) ?? '(none)'}; sign in to ${rt.app.app_id} first.`);
     await ensureFresh(rt, stored);
-    const res = await callAccounts('/proofs/user-verification', {
+    const res = await callAccounts('/v1/proofs/user-verification', {
       app: rt.app,
       json: { subject_token: stored.access_token, receiving_app: str(body.receiving_app) ?? 'briefcase', ...(Array.isArray(body.scopes) ? { scopes: body.scopes } : {}), ...(typeof body.access_ttl_seconds === 'number' ? { access_ttl_seconds: body.access_ttl_seconds } : {}) },
       headers: { 'Idempotency-Key': str(body.idempotency_key) ?? uuid() },
@@ -1137,7 +1137,7 @@ export async function start(options: FakeAppServerOptions = {}): Promise<FakeApp
     const body = await jsonObject(ctx);
     const receiving = str(body.receiving_app) ?? rt.app.testkit?.proofs.app_verification_issuer_to[0];
     if (!receiving) throw apiError(422, 'no_receiving_app', `${rt.app.name} has no App verification receiver configured; send {"receiving_app":"remind"}.`);
-    const res = await callAccounts('/proofs/app-verification', {
+    const res = await callAccounts('/v1/proofs/app-verification', {
       app: rt.app,
       json: { receiving_app: receiving, ...(Array.isArray(body.scopes) ? { scopes: body.scopes } : {}), ...(typeof body.access_ttl_seconds === 'number' ? { access_ttl_seconds: body.access_ttl_seconds } : {}) },
       headers: { 'Idempotency-Key': str(body.idempotency_key) ?? uuid() },
@@ -1157,7 +1157,7 @@ export async function start(options: FakeAppServerOptions = {}): Promise<FakeApp
     }
     const receiving = str(body.receiving_app) ?? 'briefcase';
     await ensureFresh(rt, stored);
-    const issue = await callAccounts('/proofs/user-verification', {
+    const issue = await callAccounts('/v1/proofs/user-verification', {
       app: rt.app,
       json: {
         subject_token: stored.access_token,
@@ -1173,7 +1173,7 @@ export async function start(options: FakeAppServerOptions = {}): Promise<FakeApp
     }
     const proofToken = isRecord(issue.body) ? str(issue.body.proof_token) : undefined;
     if (!proofToken) {
-      ctx.sendJson(502, { ok: false, stage: 'issue', error: 'POST /proofs/user-verification returned no proof_token.', response: issue.body });
+      ctx.sendJson(502, { ok: false, stage: 'issue', error: 'POST /v1/proofs/user-verification returned no proof_token.', response: issue.body });
       return;
     }
     if (!runtimes.has(receiving)) {
@@ -1208,7 +1208,7 @@ export async function start(options: FakeAppServerOptions = {}): Promise<FakeApp
     const verifyTimes: Record<string, number | null> = {};
     await Promise.all(
       audiences.map(async (audience) => {
-        const issue = await callAccounts('/proofs/app-verification', {
+        const issue = await callAccounts('/v1/proofs/app-verification', {
           app: rt.app,
           json: {
             receiving_app: audience,

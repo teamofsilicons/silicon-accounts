@@ -233,7 +233,7 @@ pub struct JobCtx {
     pub options: ImportOptions,
     pub today: Date,
     pub iris_base_url: String,
-    /// `{BACKEND_URL}/photos/`: photos accounts uploaded here, which an import can't use.
+    /// `{BACKEND_URL}/v1/photos/`: photos accounts uploaded here, which an import can't use.
     pub photo_url_prefix: String,
     /// The same with the address photos are saved with (see `accounts_core::pfp`).
     pub saved_photo_url_prefix: String,

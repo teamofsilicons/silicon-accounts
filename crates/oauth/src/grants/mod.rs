@@ -7,7 +7,7 @@
 //! lock on the account row ([`grant_account`]), then an update lock on the membership row
 //! ([`lock_membership`]). The changes that end sign-ins lock the same rows before they revoke
 //! the token families they can see: STK rotation and account deletion lock the account, and
-//! "remove app access" (`DELETE /me/apps/{app_id}`) locks the membership. So either the grant
+//! "remove app access" (`DELETE /v1/me/apps/{app_id}`) locks the membership. So either the grant
 //! waits for such a change and then sees it (and refuses), or the change waits for the grant and
 //! then sees, and revokes, the family the grant issued. A sign-in never outlives a change that
 //! should have ended it.

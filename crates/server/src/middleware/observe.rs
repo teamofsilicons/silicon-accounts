@@ -3,7 +3,7 @@
 //! Each request runs inside a `request` span (method, route, request id), so every log line a
 //! handler writes carries the request id. When it finishes, one line is logged with the method,
 //! the route template, the status and the duration. Only route templates are logged
-//! (`/flows/{id}/verify`), never raw paths or query strings, which can carry ids and OAuth
+//! (`/v1/flows/{id}/verify`), never raw paths or query strings, which can carry ids and OAuth
 //! codes. Health probes log at debug level.
 //!
 //! The `X-Accounts-Telemetry` header and the `sa_telemetry` cookie that older clients and the
@@ -64,7 +64,7 @@ mod tests {
 
     #[test]
     fn labels_never_carry_raw_paths() {
-        assert_eq!(route_label(None, "/nope/abc"), "(no route)");
+        assert_eq!(route_label(None, "/v1/nope/abc"), "(no route)");
         assert_eq!(
             route_label(None, "/authorize/flow/xyz"),
             "(not an API path)"

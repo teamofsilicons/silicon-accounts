@@ -124,7 +124,7 @@ export const journey: Journey = {
       results.check("page 2 is \"A little about you\" (Step 2 of 2, Finish) in its own split layout: date of birth required, timezone optional", two?.title === "A little about you" && two.progress === "Step 2 of 2" && two.continueLabel === "Finish" && two.shownLayout === "split" && two.rows.map(item => `${item.field}:${item.mode}`).join(",") === "dob:required,timezone:optional", JSON.stringify(two ? { title: two.title, progress: two.progress, label: two.continueLabel, layout: two.shownLayout, rows: two.rows.map(item => `${item.field}:${item.mode}`) } : null));
       results.check("then the review lists what is shared: the profile, email, date of birth and the ticked timezone (not the phone)", JSON.stringify(walk.review?.shared) === JSON.stringify(["profile", "email", "dob", "timezone"]), JSON.stringify(walk.review));
       const account = await appAccount(hosted);
-      const member = await asApp<{ granted_scopes?: string[] }>(ctx, APP, `/apps/${APP}/users/${String(account?.uuid ?? "")}`);
+      const member = await asApp<{ granted_scopes?: string[] }>(ctx, APP, `/v1/apps/${APP}/users/${String(account?.uuid ?? "")}`);
       results.check("…and the app gets exactly that", ["email", "dob", "timezone"].every(scope => member.body.granted_scopes?.includes(scope)) && !member.body.granted_scopes?.includes("phone"), JSON.stringify(member.body.granted_scopes));
       await visitor.close();
 

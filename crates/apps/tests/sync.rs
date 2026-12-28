@@ -1,4 +1,4 @@
-//! The Silicon Apps stand-in: POST /internal/apps/sync and seed_fake_apps.
+//! The Silicon Apps stand-in: POST /v1/internal/apps/sync and seed_fake_apps.
 
 mod common;
 
@@ -17,7 +17,7 @@ async fn ctx_with_token() -> TestContext {
 }
 
 fn sync(body: Value) -> Req {
-    Req::post("/internal/apps/sync").bearer(TOKEN).json(body)
+    Req::post("/v1/internal/apps/sync").bearer(TOKEN).json(body)
 }
 
 const SECRET: &str = "sa_app_notes-x_0123456789abcdefghijklmnopqrstuv";
@@ -50,14 +50,14 @@ async fn sync_needs_the_internal_token() {
     let ctx = ctx_with_token().await;
     let r = call(
         &ctx,
-        Req::post("/internal/apps/sync").json(json!({"apps": [notes_app()]})),
+        Req::post("/v1/internal/apps/sync").json(json!({"apps": [notes_app()]})),
     )
     .await;
     assert_eq!(r.status, 401);
     assert_eq!(r.error_code(), Some("internal_token_required"));
     let r = call(
         &ctx,
-        Req::post("/internal/apps/sync")
+        Req::post("/v1/internal/apps/sync")
             .bearer("internal-token-for-tests-WRONG")
             .json(json!({"apps": []})),
     )
@@ -66,7 +66,7 @@ async fn sync_needs_the_internal_token() {
     assert_eq!(r.error_code(), Some("invalid_internal_token"));
     let r = call(
         &ctx,
-        Req::post("/internal/apps/sync")
+        Req::post("/v1/internal/apps/sync")
             .basic("notes-x", SECRET)
             .json(json!({"apps": []})),
     )
@@ -103,7 +103,7 @@ async fn sync_creates_apps_with_owners_secrets_and_webhooks() {
     );
 
     // The app works with its secret; BYO secret encrypted; webhook uses the given secret.
-    let d = call(&ctx, Req::get("/apps/notes-x").basic("notes-x", SECRET)).await;
+    let d = call(&ctx, Req::get("/v1/apps/notes-x").basic("notes-x", SECRET)).await;
     assert_eq!(d.status, 200, "{}", d.json);
     assert_eq!(d.json["source"], "silicon_apps");
     assert_eq!(d.json["created_at"], "2026-09-01T09:00:00.000Z");
@@ -138,11 +138,11 @@ async fn sync_creates_apps_with_owners_secrets_and_webhooks() {
     assert_eq!(r.json["apps"][0]["action"], "updated");
     assert_eq!(r.json["apps"][0]["changed"], json!(["name", "secret"]));
     assert_eq!(r.json["apps"][0]["config"], "kept");
-    let r = call(&ctx, Req::get("/apps/notes-x").basic("notes-x", SECRET)).await;
+    let r = call(&ctx, Req::get("/v1/apps/notes-x").basic("notes-x", SECRET)).await;
     assert_eq!(r.status, 401, "the old secret stopped working immediately");
     let r = call(
         &ctx,
-        Req::get("/apps/notes-x").basic("notes-x", "sa_app_notes-x_NEWSECRET0123456789abcdefgh"),
+        Req::get("/v1/apps/notes-x").basic("notes-x", "sa_app_notes-x_NEWSECRET0123456789abcdefgh"),
     )
     .await;
     assert_eq!(r.json["name"], "Notes X Pro");
@@ -161,7 +161,7 @@ async fn sync_creates_apps_with_owners_secrets_and_webhooks() {
     );
     let r = call(
         &ctx,
-        Req::get("/apps/notes-x").basic("notes-x", "sa_app_notes-x_NEWSECRET0123456789abcdefgh"),
+        Req::get("/v1/apps/notes-x").basic("notes-x", "sa_app_notes-x_NEWSECRET0123456789abcdefgh"),
     )
     .await;
     assert_eq!(r.error_code(), Some("app_disabled"));
@@ -356,7 +356,7 @@ async fn an_owner_who_changed_their_id_stays_the_owner() {
     assert_eq!(owner.as_deref(), Some(saket_uuid.as_str()));
     let r = call(
         &ctx,
-        Req::get("/apps/briefcase")
+        Req::get("/v1/apps/briefcase")
             .session(&ctx.state.settings, &ctx.browser_session(&squatter).await),
     )
     .await;
@@ -403,7 +403,7 @@ async fn seeding_the_testkit_fake_apps() {
         let secret = fake_app_secret(&app.app_id);
         let r = call(
             &ctx,
-            Req::get(&format!("/apps/{}", app.app_id)).basic(&app.app_id, &secret),
+            Req::get(&format!("/v1/apps/{}", app.app_id)).basic(&app.app_id, &secret),
         )
         .await;
         assert_eq!(r.status, 200, "{}: {}", app.app_id, r.json);
@@ -411,7 +411,7 @@ async fn seeding_the_testkit_fake_apps() {
     }
     let acme = call(
         &ctx,
-        Req::get("/apps/acme-notes").basic("acme-notes", &fake_app_secret("acme-notes")),
+        Req::get("/v1/apps/acme-notes").basic("acme-notes", &fake_app_secret("acme-notes")),
     )
     .await;
     assert_eq!(acme.json["signin_config"]["google"]["mode"], "byo");
@@ -422,7 +422,7 @@ async fn seeding_the_testkit_fake_apps() {
     assert_eq!(acme.json["signin_config"]["branding"]["layout"], "split");
     let orbit = call(
         &ctx,
-        Req::get("/apps/orbit-games").basic("orbit-games", &fake_app_secret("orbit-games")),
+        Req::get("/v1/apps/orbit-games").basic("orbit-games", &fake_app_secret("orbit-games")),
     )
     .await;
     assert_eq!(
@@ -440,7 +440,7 @@ async fn seeding_the_testkit_fake_apps() {
     );
     let space = call(
         &ctx,
-        Req::get("/apps/spacestation").basic("spacestation", &fake_app_secret("spacestation")),
+        Req::get("/v1/apps/spacestation").basic("spacestation", &fake_app_secret("spacestation")),
     )
     .await;
     assert_eq!(space.json["webhook"]["url"], Value::Null);
@@ -474,7 +474,7 @@ async fn seeding_the_testkit_fake_apps() {
     let briefcase_secret = fake_app_secret("briefcase");
     let r = call(
         &ctx,
-        Req::patch("/apps/briefcase/signin-config")
+        Req::patch("/v1/apps/briefcase/signin-config")
             .basic("briefcase", &briefcase_secret)
             .json(json!({"branding": {"radius": 3}})),
     )
@@ -490,7 +490,7 @@ async fn seeding_the_testkit_fake_apps() {
     );
     let r = call(
         &ctx,
-        Req::get("/apps/briefcase").basic("briefcase", &briefcase_secret),
+        Req::get("/v1/apps/briefcase").basic("briefcase", &briefcase_secret),
     )
     .await;
     assert_eq!(r.json["signin_config"]["branding"]["radius"], 3);
@@ -510,13 +510,13 @@ async fn seeding_the_testkit_fake_apps() {
     assert_eq!(d.config, "unchanged");
     let r = call(
         &ctx,
-        Req::get("/apps/briefcase").basic("briefcase", &briefcase_secret),
+        Req::get("/v1/apps/briefcase").basic("briefcase", &briefcase_secret),
     )
     .await;
     assert_eq!(r.json["signin_config"]["branding"]["radius"], 18);
     let h = call(
         &ctx,
-        Req::get("/apps/briefcase/signin-config/history").basic("briefcase", &briefcase_secret),
+        Req::get("/v1/apps/briefcase/signin-config/history").basic("briefcase", &briefcase_secret),
     )
     .await;
     assert_eq!(h.json["items"][0]["actor"], "system");
@@ -576,7 +576,7 @@ async fn sync_accepts_every_id_silicon_apps_creates() {
     // Its own credentials work on its routes.
     let r = call(
         &ctx,
-        Req::get("/apps/my_app")
+        Req::get("/v1/apps/my_app")
             .basic("my_app", "sa_app_my_app_0123456789abcdefghijklmnopqrstuv"),
     )
     .await;

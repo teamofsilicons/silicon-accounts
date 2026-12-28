@@ -44,7 +44,7 @@ pub fn to_oauth(path: &str, error: &ApiError) -> OAuthError {
     let request_id = request_id::current();
     let description = if status == StatusCode::SERVICE_UNAVAILABLE {
         // The API hint (retry with the same Idempotency-Key) doesn't apply to OAuth requests.
-        let redeemed = if path == "/oauth/token" {
+        let redeemed = if path == "/v1/oauth/token" {
             " An authorization code or refresh token redeemed before the timeout can't be redeemed again: if the retry answers invalid_grant, sign in again."
         } else {
             ""
@@ -83,27 +83,27 @@ mod tests {
         let too_large = ApiError::new(
             StatusCode::PAYLOAD_TOO_LARGE,
             "payload_too_large",
-            "The request body is 70000 bytes, but POST /oauth/token accepts at most 64 KB (65536 bytes).",
+            "The request body is 70000 bytes, but POST /v1/oauth/token accepts at most 64 KB (65536 bytes).",
         )
         .hint("Send a smaller body.");
-        let e = to_oauth("/oauth/token", &too_large);
+        let e = to_oauth("/v1/oauth/token", &too_large);
         assert_eq!(
             (e.status, e.error.as_ref()),
             (StatusCode::PAYLOAD_TOO_LARGE, "invalid_request")
         );
         assert_eq!(
             e.description,
-            "The request body is 70000 bytes, but POST /oauth/token accepts at most 64 KB (65536 bytes). Send a smaller body."
+            "The request body is 70000 bytes, but POST /v1/oauth/token accepts at most 64 KB (65536 bytes). Send a smaller body."
         );
 
         let timeout = ApiError::unavailable(
             "request_timeout",
-            "Silicon Accounts did not finish POST /oauth/token within 30 seconds.",
+            "Silicon Accounts did not finish POST /v1/oauth/token within 30 seconds.",
         );
-        let e = to_oauth("/oauth/token", &timeout);
+        let e = to_oauth("/v1/oauth/token", &timeout);
         assert_eq!(e.error, "temporarily_unavailable");
         assert!(e.description.contains("invalid_grant"), "{}", e.description);
-        let e = to_oauth("/oauth/revoke", &timeout);
+        let e = to_oauth("/v1/oauth/revoke", &timeout);
         assert!(
             !e.description.contains("invalid_grant"),
             "{}",
@@ -111,7 +111,7 @@ mod tests {
         );
 
         let e = to_oauth(
-            "/oauth/introspect",
+            "/v1/oauth/introspect",
             &ApiError::internal("boom: secret detail"),
         );
         assert_eq!((e.status.as_u16(), e.error.as_ref()), (500, "server_error"));
@@ -122,6 +122,6 @@ mod tests {
             "unauthenticated",
             "No credentials.",
         );
-        assert_eq!(to_oauth("/oauth/token", &unauth).error, "invalid_client");
+        assert_eq!(to_oauth("/v1/oauth/token", &unauth).error, "invalid_client");
     }
 }

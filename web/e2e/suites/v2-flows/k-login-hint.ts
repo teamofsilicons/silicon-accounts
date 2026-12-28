@@ -66,14 +66,14 @@ export const journey: Journey = {
     }
 
     // The flow API itself: accepted, not echoed, not stored.
-    const created = await api<{ flow?: Record<string, unknown> & { id?: string } }>(ctx, "/flows", {
+    const created = await api<{ flow?: Record<string, unknown> & { id?: string } }>(ctx, "/v1/flows", {
       method: "POST",
       headers: { origin: env.site },
       json: { app_id: "briefcase", redirect_uri: href.searchParams.get("redirect_uri"), response_type: "code", state: `v2f-${Date.now()}`, login_hint: known },
     });
     const createdId = created.body.flow?.id ?? "";
     const createdRow = createdId ? await sql(env, `select coalesce(provider_state::text, '') from signin_flows where id = '${createdId}'`) : [];
-    results.check("POST /flows with login_hint: 201, and neither the answer nor the stored flow has it", created.status === 201 && !JSON.stringify(created.body).includes(known) && !("login_hint" in (created.body.flow ?? {})) && !(createdRow[0]?.[0] ?? "").includes(known), `${created.status} ${JSON.stringify(created.body).slice(0, 160)}`);
+    results.check("POST /v1/flows with login_hint: 201, and neither the answer nor the stored flow has it", created.status === 201 && !JSON.stringify(created.body).includes(known) && !("login_hint" in (created.body.flow ?? {})) && !(createdRow[0]?.[0] ?? "").includes(known), `${created.status} ${JSON.stringify(created.body).slice(0, 160)}`);
 
     // The account site's own sign-in.
     await page.goto(`${env.site}/sign-in?login_hint=${encodeURIComponent(known)}`);

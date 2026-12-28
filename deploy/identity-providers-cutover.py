@@ -75,7 +75,7 @@ def get(url):
 def new_behaviour():
     # The three new public documents (404 on the old API), on the API and through the account site's proxy.
     for base in ('http://127.0.0.1:8589', 'http://127.0.0.1:8590'):
-        status, body = get(base + '/federation/providers')
+        status, body = get(base + '/v1/federation/providers')
         assert status == 200, (base, 'providers', status, body[:300])
         ids = {provider['id'] for provider in json.loads(body)['items']}
         assert {'github', 'gitlab', 'entra', 'okta', 'google', 'aws'} <= ids, (base, sorted(ids))
@@ -85,7 +85,7 @@ def new_behaviour():
         assert status == 200 and json.loads(body)['issuer'].startswith('https://'), (base, 'RFC 8414', status,
                                                                                     body[:300])
         # What was there before still is.
-        for path in ('/.well-known/openid-configuration', '/.well-known/jwks.json', '/capabilities'):
+        for path in ('/.well-known/openid-configuration', '/.well-known/jwks.json', '/v1/capabilities'):
             status, body = get(base + path)
             assert status == 200, (base, path, status, body[:300])
     for page in DOCS_PAGES:
@@ -93,7 +93,7 @@ def new_behaviour():
         assert status == 200, (page, status, body[:300])
 
 
-HEALTH = ('http://127.0.0.1:8589/readyz', 'http://127.0.0.1:8590/meta', 'http://127.0.0.1:8590/',
+HEALTH = ('http://127.0.0.1:8589/readyz', 'http://127.0.0.1:8590/v1/meta', 'http://127.0.0.1:8590/',
           'http://127.0.0.1:8600/auth/session')
 UNITS = ('accounts-api', 'accounts-developer')
 PREFLIGHT_PORT = 18600

@@ -548,7 +548,7 @@ on `[role="dialog"]` in `styles/tokens.css` and the `[role="dialog"] strong` rul
 
 Anil: "we'll add the recovery feature". The delete page tells people they have 30 days to change their mind (sign in
 before the last day and the account comes back as it was), so the account site will show it as a fact, without a
-"needs the API" label. Today DELETE /me is immediate and final, so this waits on the API and on UNDERSTANDING.md
+"needs the API" label. Today DELETE /v1/me is immediate and final, so this waits on the API and on UNDERSTANDING.md
 saying so (api-gaps.md #11). Until then the real page must not promise recovery. Open for the API: whether apps are
 told on the day of deletion or after the 30 days, and whether emails, Google or Apple links and the CarbonID stay held
 for the 30 days (the design assumes they do). Designs: /__delete (D to H).
@@ -628,7 +628,7 @@ Create Account; "Not You?" kept. After deleting an account: /goodbye, "Your acco
 ## 2026-11-14: A deleted account is archived for 10 days, then deleted
 
 Saket: "make it so that it's archived, send them an mail, and after 10 days if they dont log back in it would
-automatically be deleted". DELETE /me now archives the Carbon: signed out everywhere, its primary email told, its
+automatically be deleted". DELETE /v1/me now archives the Carbon: signed out everywhere, its primary email told, its
 CarbonID, emails, Google or Apple links and app memberships kept, and no app told yet. Signing in with a code sent to
 one of its emails or phones within 10 days restores it; a Google or Apple sign-in is refused with a hint to use a code.
 After 10 days the API deletes it as before (apps get account.deleted, the CarbonID is released at the end of that recovery period, updated 2026-11-18). This
@@ -776,6 +776,6 @@ Show one compact, borderless Permissions list with selectable rows first and loc
 ## Addresses · 2026-12-26
 
 - Every Silicon app has a page address and a backend address, set as `SILICON_<APP>_URL` and `SILICON_<APP>_BACKEND_URL`.
-  This site calls its API through its own `/api` and never sends cookies to the backend's address. Why: the pages are
+  This site calls its API through its own `/api/v1` and never sends cookies to the backend's address. Why: the pages are
   on Vercel and the services on our server, and cookies stay on one host.
 - One file holds the addresses (`lib/endpoints.ts`), read at run time. No second names for old addresses or settings.

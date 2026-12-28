@@ -82,36 +82,36 @@ await fake.sltLogin('briefcase', (await cliJson(home, ['login', '--app', 'briefc
 }
 
 section('a Carbon\'s own views');
-compare('whoami ↔ GET /me', await raw('/me'), await cliJson(home, ['whoami']));
-compare('email list ↔ GET /me/emails (items)', ((await raw('/me/emails')) as any).items, (await cliJson(home, ['email', 'list']))?.emails);
-compare('phone list ↔ GET /me/phones (items)', ((await raw('/me/phones')) as any).items, (await cliJson(home, ['phone', 'list']))?.phones);
-compare('identities list ↔ GET /me/identities (items)', ((await raw('/me/identities')) as any).items, (await cliJson(home, ['identities', 'list']))?.identities);
-compare('apps list ↔ GET /me/apps', await raw('/me/apps'), await cliJson(home, ['apps', 'list']));
-compare('sessions list ↔ GET /me/sessions', await raw('/me/sessions'), await cliJson(home, ['sessions', 'list']));
-compare('history ↔ GET /me/history', await raw('/me/history', { limit: 50 }), await cliJson(home, ['history']));
-compare('proofs list ↔ GET /me/proofs', await raw('/me/proofs'), await cliJson(home, ['proofs', 'list']));
-compare('silicon list ↔ GET /me/silicons', await raw('/me/silicons'), await cliJson(home, ['silicon', 'list']));
-compare('silicon show ↔ GET /me/silicons/{uuid}', await raw(`/me/silicons/${sUuid}`), await cliJson(home, ['silicon', 'show', sUuid]));
-compare('lookup ↔ GET /accounts/{uuid}', await raw(`/accounts/${sUuid}`), await cliJson(home, ['lookup', sUuid]));
-compare('id available ↔ GET /ids/available', await raw('/ids/available', { id: 'c:saket' }), await cliJson(home, ['id', 'available', 'c:saket']));
-compare('app list ↔ GET /me/owned-apps', await raw('/me/owned-apps'), await cliJson(home, ['app', 'list']));
+compare('whoami ↔ GET /v1/me', await raw('/v1/me'), await cliJson(home, ['whoami']));
+compare('email list ↔ GET /v1/me/emails (items)', ((await raw('/v1/me/emails')) as any).items, (await cliJson(home, ['email', 'list']))?.emails);
+compare('phone list ↔ GET /v1/me/phones (items)', ((await raw('/v1/me/phones')) as any).items, (await cliJson(home, ['phone', 'list']))?.phones);
+compare('identities list ↔ GET /v1/me/identities (items)', ((await raw('/v1/me/identities')) as any).items, (await cliJson(home, ['identities', 'list']))?.identities);
+compare('apps list ↔ GET /v1/me/apps', await raw('/v1/me/apps'), await cliJson(home, ['apps', 'list']));
+compare('sessions list ↔ GET /v1/me/sessions', await raw('/v1/me/sessions'), await cliJson(home, ['sessions', 'list']));
+compare('history ↔ GET /v1/me/history', await raw('/v1/me/history', { limit: 50 }), await cliJson(home, ['history']));
+compare('proofs list ↔ GET /v1/me/proofs', await raw('/v1/me/proofs'), await cliJson(home, ['proofs', 'list']));
+compare('silicon list ↔ GET /v1/me/silicons', await raw('/v1/me/silicons'), await cliJson(home, ['silicon', 'list']));
+compare('silicon show ↔ GET /v1/me/silicons/{uuid}', await raw(`/v1/me/silicons/${sUuid}`), await cliJson(home, ['silicon', 'show', sUuid]));
+compare('lookup ↔ GET /v1/accounts/{uuid}', await raw(`/v1/accounts/${sUuid}`), await cliJson(home, ['lookup', sUuid]));
+compare('id available ↔ GET /v1/ids/available', await raw('/v1/ids/available', { id: 'c:saket' }), await cliJson(home, ['id', 'available', 'c:saket']));
+compare('app list ↔ GET /v1/me/owned-apps', await raw('/v1/me/owned-apps'), await cliJson(home, ['app', 'list']));
 {
   const homeO = newHome('contract-other');
   await cliLoginEmail(homeO, other.email!);
   const so = JSON.parse(readFileSync(join(homeO, '.accounts', 'session.json'), 'utf8')) as { access_token: string };
-  const rawO = (await new HttpClient({ baseUrl: accounts.url, headers: { ...accounts.headers, Authorization: `Bearer ${so.access_token}` } }).get('/me/custodian-requests')).body;
-  compare('custodian requests ↔ GET /me/custodian-requests', rawO, await cliJson(homeO, ['custodian', 'requests']));
+  const rawO = (await new HttpClient({ baseUrl: accounts.url, headers: { ...accounts.headers, Authorization: `Bearer ${so.access_token}` } }).get('/v1/me/custodian-requests')).body;
+  compare('custodian requests ↔ GET /v1/me/custodian-requests', rawO, await cliJson(homeO, ['custodian', 'requests']));
 }
 {
-  const d: any = (await accounts.http.post('/device/authorize', { json: { client_label: 'contract' } })).body;
-  compare('device show ↔ GET /device/{code}', await raw(`/device/${d.user_code}`), await cliJson(home, ['device', 'show', d.user_code]));
+  const d: any = (await accounts.http.post('/v1/device/authorize', { json: { client_label: 'contract' } })).body;
+  compare('device show ↔ GET /v1/device/{code}', await raw(`/v1/device/${d.user_code}`), await cliJson(home, ['device', 'show', d.user_code]));
 }
 {
   const homeS = newHome('contract-self');
   const self = await cliJson(homeS, ['silicon', 'create', '--id', `si:contract-self-${rid()}`, '--custodian', carbon.me.id]);
   const rawCreate = (await accounts.siliconSelfCreate({ id: `si:contract-raw-${rid()}`, display_name: 'Raw', custodian: carbon.me.id })).body;
-  compare('silicon create (self) ↔ POST /silicons', rawCreate, self, ['request_file']);
-  compare('silicon request status ↔ GET /silicons/requests/{id}', (await accounts.siliconRequestStatus(self.request.id, self.request_token)).body, await cliJson(homeS, ['silicon', 'request', 'status', self.request.id]));
+  compare('silicon create (self) ↔ POST /v1/silicons', rawCreate, self, ['request_file']);
+  compare('silicon request status ↔ GET /v1/silicons/requests/{id}', (await accounts.siliconRequestStatus(self.request.id, self.request_token)).body, await cliJson(homeS, ['silicon', 'request', 'status', self.request.id]));
 }
 
 section('app mode');
@@ -119,27 +119,27 @@ const env = { ACCOUNTS_APP_ID: 'briefcase', ACCOUNTS_APP_SECRET: fakeApp('briefc
 const app = accounts.app('briefcase');
 const appRaw = async (path: string, query?: Record<string, string | number>) => (await app.request('GET', path, query ? { query } : {})).body;
 const homeA = newHome('contract-app');
-compare('app show ↔ GET /apps/{id}', await appRaw('/apps/briefcase'), await cliJson(homeA, ['app', 'show'], env), ['acting_as']);
-compare('app config get ↔ GET /apps/{id} signin_config', ((await appRaw('/apps/briefcase')) as any).signin_config, (await cliJson(homeA, ['app', 'config', 'get'], env))?.signin_config);
-compare('app config history ↔ GET …/signin-config/history', await appRaw('/apps/briefcase/signin-config/history'), await cliJson(homeA, ['app', 'config', 'history'], env));
-compare('app users ↔ GET …/users', await appRaw('/apps/briefcase/users', { q: carbon.me.uuid }), await cliJson(homeA, ['app', 'users', '--q', carbon.me.uuid], env));
-compare('app user ↔ GET …/users/{uuid}', await appRaw(`/apps/briefcase/users/${carbon.me.uuid}`), await cliJson(homeA, ['app', 'user', carbon.me.uuid], env));
+compare('app show ↔ GET /v1/apps/{id}', await appRaw('/v1/apps/briefcase'), await cliJson(homeA, ['app', 'show'], env), ['acting_as']);
+compare('app config get ↔ GET /v1/apps/{id} signin_config', ((await appRaw('/v1/apps/briefcase')) as any).signin_config, (await cliJson(homeA, ['app', 'config', 'get'], env))?.signin_config);
+compare('app config history ↔ GET …/signin-config/history', await appRaw('/v1/apps/briefcase/signin-config/history'), await cliJson(homeA, ['app', 'config', 'history'], env));
+compare('app users ↔ GET …/users', await appRaw('/v1/apps/briefcase/users', { q: carbon.me.uuid }), await cliJson(homeA, ['app', 'users', '--q', carbon.me.uuid], env));
+compare('app user ↔ GET …/users/{uuid}', await appRaw(`/v1/apps/briefcase/users/${carbon.me.uuid}`), await cliJson(homeA, ['app', 'user', carbon.me.uuid], env));
 const dmEnv = { ACCOUNTS_APP_ID: 'dm', ACCOUNTS_APP_SECRET: fakeApp('dm').secret };
-compare('app proof list ↔ GET …/proofs', (await accounts.app('dm').request('GET', '/apps/dm/proofs')).body, await cliJson(homeA, ['app', 'proof', 'list'], dmEnv));
+compare('app proof list ↔ GET …/proofs', (await accounts.app('dm').request('GET', '/v1/apps/dm/proofs')).body, await cliJson(homeA, ['app', 'proof', 'list'], dmEnv));
 {
   // Compare settled deliveries: the worker sends the ping right away, and a delivery read while
   // pending (next_attempt_at, no attempts) and again once delivered would differ by timing alone.
-  const ping: any = (await app.request('POST', '/apps/briefcase/webhook/test')).body;
+  const ping: any = (await app.request('POST', '/v1/apps/briefcase/webhook/test')).body;
   for (let i = 0; i < 100; i++) {
-    const d: any = await appRaw(`/apps/briefcase/webhook/deliveries/${ping.delivery_id}`);
+    const d: any = await appRaw(`/v1/apps/briefcase/webhook/deliveries/${ping.delivery_id}`);
     if (d?.status && d.status !== 'pending') break;
     await sleep(100);
   }
 }
-compare('app webhook deliveries ↔ GET …/webhook/deliveries', await appRaw('/apps/briefcase/webhook/deliveries', { limit: 3 }), await cliJson(homeA, ['app', 'webhook', 'deliveries', '--limit', '3'], env));
+compare('app webhook deliveries ↔ GET …/webhook/deliveries', await appRaw('/v1/apps/briefcase/webhook/deliveries', { limit: 3 }), await cliJson(homeA, ['app', 'webhook', 'deliveries', '--limit', '3'], env));
 {
-  const one: any = await appRaw('/apps/briefcase/webhook/deliveries', { limit: 1 });
-  const detail: any = await appRaw(`/apps/briefcase/webhook/deliveries/${one.items[0].id}`);
+  const one: any = await appRaw('/v1/apps/briefcase/webhook/deliveries', { limit: 1 });
+  const detail: any = await appRaw(`/v1/apps/briefcase/webhook/deliveries/${one.items[0].id}`);
   const printed = await cliJson(homeA, ['app', 'webhook', 'delivery', one.items[0].id], env);
   const { attempts, payload, attempt_count, ...flat } = detail;
   compare('app webhook delivery ↔ GET …/deliveries/{id} (delivery)', { ...flat, attempts: attempt_count }, printed?.delivery);
@@ -152,9 +152,9 @@ compare('app webhook deliveries ↔ GET …/webhook/deliveries', await appRaw('/
   const homeL = newHome('contract-lc');
   const job = (await lcApp.startImportJson([{ email: randomEmail('contract-import'), display_name: 'Contract Import' }], { dry_run: true })).body.job;
   await lcApp.waitForImport(job.id);
-  compare('app import list ↔ GET …/imports', (await lcApp.request('GET', '/apps/legacy-crm/imports')).body, await cliJson(homeL, ['app', 'import', 'list'], lc));
-  compare('app import status ↔ GET …/imports/{job} (job)', ((await lcApp.request('GET', `/apps/legacy-crm/imports/${job.id}`)).body as any).job, await cliJson(homeL, ['app', 'import', 'status', job.id], lc));
-  compare('app import rows ↔ GET …/imports/{job}/rows', (await lcApp.request('GET', `/apps/legacy-crm/imports/${job.id}/rows`)).body, await cliJson(homeL, ['app', 'import', 'rows', job.id], lc));
+  compare('app import list ↔ GET …/imports', (await lcApp.request('GET', '/v1/apps/legacy-crm/imports')).body, await cliJson(homeL, ['app', 'import', 'list'], lc));
+  compare('app import status ↔ GET …/imports/{job} (job)', ((await lcApp.request('GET', `/v1/apps/legacy-crm/imports/${job.id}`)).body as any).job, await cliJson(homeL, ['app', 'import', 'status', job.id], lc));
+  compare('app import rows ↔ GET …/imports/{job}/rows', (await lcApp.request('GET', `/v1/apps/legacy-crm/imports/${job.id}/rows`)).body, await cliJson(homeL, ['app', 'import', 'rows', job.id], lc));
 }
 {
   const browser = await newBrowser();
@@ -166,10 +166,10 @@ compare('app webhook deliveries ↔ GET …/webhook/deliveries', await appRaw('/
   if (typeof exchanged?.refresh_token !== 'string') throw new Error(`silicon-accounts app token exchange printed no refresh_token: ${JSON.stringify(exchanged)}`);
   const rawRefresh = await app.refresh(exchanged.refresh_token);
   const printed = await cliJson(homeA, ['app', 'token', 'refresh', rawRefresh.refresh_token], env);
-  compare('app token refresh ↔ POST /oauth/token', rawRefresh, printed);
+  compare('app token refresh ↔ POST /v1/oauth/token', rawRefresh, printed);
   const token = String(printed?.access_token);
-  compare('app token introspect ↔ POST /oauth/introspect', await app.introspect(token), await cliJson(homeA, ['app', 'token', 'introspect', token], env));
-  compare('app userinfo ↔ GET /userinfo', (await app.userinfo(token)).body, await cliJson(homeA, ['app', 'userinfo', token], env));
+  compare('app token introspect ↔ POST /v1/oauth/introspect', await app.introspect(token), await cliJson(homeA, ['app', 'token', 'introspect', token], env));
+  compare('app userinfo ↔ GET /v1/userinfo', (await app.userinfo(token)).body, await cliJson(homeA, ['app', 'userinfo', token], env));
 }
 
 done();

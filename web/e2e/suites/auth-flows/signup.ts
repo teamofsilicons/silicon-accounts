@@ -14,7 +14,7 @@ const titleCase = (word: string) => word.charAt(0).toUpperCase() + word.slice(1)
 async function atSignup(b: Browserish, appId: string, email: string, options: { timezone?: string; headers?: Record<string, string> } = {}): Promise<{ flow: FlowView; reply: Reply<{ flow: FlowView }> }> {
   const s = await startSignIn(b, appId, { timezone: options.timezone });
   const sent = await sendCode(b, s.flow.id, { email });
-  const reply = await b.call<{ flow: FlowView }>("POST", `/flows/${s.flow.id}/verify`, { json: { code: sent.code ?? "" }, headers: options.headers });
+  const reply = await b.call<{ flow: FlowView }>("POST", `/v1/flows/${s.flow.id}/verify`, { json: { code: sent.code ?? "" }, headers: options.headers });
   return { flow: reply.body?.flow, reply };
 }
 
@@ -51,7 +51,7 @@ const prefill: Journey = {
     const taken = `c:taken-${t}`;
     const second = await atSignup(new Browserish(env, ctx.ip), "briefcase", `taken.${t}@elsewhere.test`);
     results.check("the same local part again → the id is numbered (taken-…-2)", second.flow?.signup?.id === `${taken}-2`, String(second.flow?.signup?.id));
-    const available = (id: string) => new Browserish(env, ctx.ip).get<{ available: boolean; reason: string | null; message: string; suggestions: string[] }>(`/ids/available?id=${encodeURIComponent(id)}`);
+    const available = (id: string) => new Browserish(env, ctx.ip).get<{ available: boolean; reason: string | null; message: string; suggestions: string[] }>(`/v1/ids/available?id=${encodeURIComponent(id)}`);
     const takenReply = await available(taken.toUpperCase());
     results.check("ids/available: a taken id in capitals → available false, reason taken (ids are case-insensitive)", takenReply.status === 200 && takenReply.body.available === false && takenReply.body.reason === "taken", JSON.stringify(takenReply.body));
     results.check("…with up to 3 free suggestions near it", Array.isArray(takenReply.body.suggestions) && takenReply.body.suggestions.length >= 1 && takenReply.body.suggestions.length <= 3 && takenReply.body.suggestions.every(id => id.startsWith(`c:taken-${t}`)), JSON.stringify(takenReply.body.suggestions));
@@ -92,7 +92,7 @@ const prefill: Journey = {
     results.check("refused submissions leave the flow at signup with the session live", still.body.flow?.step === "signup" && !!still.body.flow.signup, brief(still));
     const custom = await v.act(id, "signup", { display_name: "  Custom Carbon  ", id: `C:Custom-${t.toUpperCase()}`, timezone: "america/new_york", dob: "1990-05-17", pfp_url: null });
     results.check("a custom sign-up is accepted (trimmed name, id lowercased, timezone canonical) → briefcase's details page", custom.status === 200 && custom.body.flow.step === "details", brief(custom));
-    const me = await v.get<Record<string, unknown>>("/me");
+    const me = await v.get<Record<string, unknown>>("/v1/me");
     results.check("the account is exactly what was submitted", me.body.display_name === "Custom Carbon" && me.body.id === `c:custom-${t}` && me.body.timezone === "America/New_York" && me.body.dob === "1990-05-17", JSON.stringify(me.body).slice(0, 300));
     results.check("pfp_url null → our Iris default for the new uuid", me.body.pfp_url === `${env.iris}/pfp/carbon?id=${String(me.body.uuid)}`, String(me.body.pfp_url));
     const used = await v.act(id, "signup", {});

@@ -13,7 +13,7 @@ account site calls it from the browser, the `silicon-accounts` tool calls the co
 
 One sign-in, from start to end:
 
-1. An app sends the browser to `/authorize` on the account site. The page calls `POST /flows` (`src/flow/create.rs`),
+1. An app sends the browser to `/authorize` on the account site. The page calls `POST /v1/flows` (`src/flow/create.rs`),
    which checks the app and its return address, stores a flow for 60 minutes and ties it to this browser with a cookie.
 2. The person proves who they are: an email or phone code (`src/flow/handlers.rs`), a passkey (`src/flow/passkey.rs`), or
    Google or Apple (`src/providers/`). Somebody new fills in the sign-up page (`src/flow/signup.rs`).
@@ -77,40 +77,40 @@ let tasks = accounts_auth::spawn_background(state.clone());        // sweep of e
 
 | route | auth | does |
 |---|---|---|
-| `POST /flows` | public, same Origin | validates the authorize request (`intent=signin\|signup`, `method=google\|apple\|email\|phone`; `login_hint` is ignored entirely), creates the flow (60 min), sets `sa_flow`, `201 {"flow": FlowView}` |
-| `GET /flows/{id}` | flow | the flow; also **claims** a Google/Apple outcome (sets `sa_session` / `sa_signup`, see below) |
-| `POST /flows/{id}/continue` | flow + session | continue as the browser's Carbon |
-| `POST /flows/{id}/select-account` | flow | `{"account_uuid"}`: choose one of the linked accounts (Personal or Work) at the `select_account` step |
-| `POST /flows/{id}/switch` | flow | forget the chosen account → `choose_method` (the browser's account is not offered again). At the `signup` step ("Not you?") that sign-up ends: its session expires (no later flow resumes it), its photo upload is dropped and `sa_signup` is cleared when it names that sign-up (a newer sign-up of the same browser keeps its cookie). A signed-in browser stays signed in |
-| `POST /flows/{id}/email` · `/phone` | flow | send a 6-digit sign-in code (`{"email"}` · `{"phone","country"?}`) → `verify_code` |
-| `POST /flows/{id}/resend` | flow | new code to the same destination (sign-in code, or the code adding a missing detail) |
-| `POST /flows/{id}/verify` | flow | `{"code"}` → signs in / sign-up / finishing an import |
-| `POST /flows/{id}/passkey/options` · `/passkey` | flow | passkey request options; then `{"credential"}` → signs the passkey's account in (never signs up; `src/flow/passkey.rs`) |
-| `POST /flows/{id}/oauth/{google\|apple}` | flow | `{"authorize_url"}` |
+| `POST /v1/flows` | public, same Origin | validates the authorize request (`intent=signin\|signup`, `method=google\|apple\|email\|phone`; `login_hint` is ignored entirely), creates the flow (60 min), sets `sa_flow`, `201 {"flow": FlowView}` |
+| `GET /v1/flows/{id}` | flow | the flow; also **claims** a Google/Apple outcome (sets `sa_session` / `sa_signup`, see below) |
+| `POST /v1/flows/{id}/continue` | flow + session | continue as the browser's Carbon |
+| `POST /v1/flows/{id}/select-account` | flow | `{"account_uuid"}`: choose one of the linked accounts (Personal or Work) at the `select_account` step |
+| `POST /v1/flows/{id}/switch` | flow | forget the chosen account → `choose_method` (the browser's account is not offered again). At the `signup` step ("Not you?") that sign-up ends: its session expires (no later flow resumes it), its photo upload is dropped and `sa_signup` is cleared when it names that sign-up (a newer sign-up of the same browser keeps its cookie). A signed-in browser stays signed in |
+| `POST /v1/flows/{id}/email` · `/phone` | flow | send a 6-digit sign-in code (`{"email"}` · `{"phone","country"?}`) → `verify_code` |
+| `POST /v1/flows/{id}/resend` | flow | new code to the same destination (sign-in code, or the code adding a missing detail) |
+| `POST /v1/flows/{id}/verify` | flow | `{"code"}` → signs in / sign-up / finishing an import |
+| `POST /v1/flows/{id}/passkey/options` · `/passkey` | flow | passkey request options; then `{"credential"}` → signs the passkey's account in (never signs up; `src/flow/passkey.rs`) |
+| `POST /v1/flows/{id}/oauth/{google\|apple}` | flow | `{"authorize_url"}` |
 | `GET\|POST /oauth/callback/{google\|apple}` | the starting browser | provider answer → 302 `{PUBLIC_URL}/authorize/flow/{id}`; a cookieless form_post → 303 `GET …?ticket=` (see below); a connection (next row) → 302 back to its `return_to` |
-| `POST /me/identities/{google\|apple}` | session (Carbon, browser cookie + Origin) | connect Google/Apple to the signed-in Carbon (the account site's "Connect Google"): optional `{"return_to":"/sign-in-methods"}` (a path or URL on the site; default `/sign-in-methods`) → 201 `{"authorize_url","flow_id","provider","expires_at"}` + `sa_flow`. The browser navigates to `authorize_url`; the callback connects the provider account to this Carbon and adds its verified email **without a code** (UNDERSTANDING.md), then redirects to `return_to?linked={provider}&email_added=true\|false`, or `return_to?link_error={code}&provider={provider}&flow={flow_id}` (`GET /flows/{flow_id}` → step `complete` with `error{code,message,hint}`). Refusals change nothing: `identity_in_use` (connected to another account), `email_in_use`, `email_limit_reached`, `email_not_verified`, `provider_email_invalid`, `session_changed` (the browser is no longer signed in as that Carbon), `provider_cancelled` / `provider_error` / `provider_token_invalid`. Errors at the start: 400 `browser_session_required` (an access token, not the site's cookie), 403 `method_not_enabled` (no managed Google/Apple credentials), 404 `unknown_provider`, 422 `return_to`, 429 after 30 per hour |
-| `POST /flows/{id}/signup/photo` | flow + `sa_signup` | the photo picked on the sign-up page, before the account exists: raw image, same rules as `POST /me/photo` (≤ 2 MB, PNG/JPEG/WebP/GIF, 20 per sign-up per hour) → 201 `{"pfp_url","photo":{…}}`; replaces the sign-up's earlier upload and becomes `signup.pfp_url` |
-| `POST /flows/{id}/signup` | flow + `sa_signup` | create the Carbon (or finish the imported one) |
-| `POST /flows/{id}/details/add` | flow + session | `{"email"}` or `{"phone","country"?}`: a 6-digit code to add a **missing** email/phone of the page on screen (required or optional; purpose `requirement`). Already on the account (another tab): nothing is sent, the page shows it. 409 `detail_not_on_page` / `email_in_use` / `phone_in_use`, 403 `email_domain_not_allowed`, 429 as every code send, and after 20 add attempts per account (30 per network) in 10 minutes, counted also when the answer is 409 and shared with the account site's adds (`contact_add:*` buckets) |
-| `POST /flows/{id}/details/verify` | flow + session | `{"code"}` → the email/phone is added verified (primary when none is verified); the page stays and shows it (an optional one starts ticked). 409 `no_code_sent`, code errors as `/verify` |
-| `POST /flows/{id}/details/continue` | flow + session | `{"share": ["timezone"]}` = the optional details of this page the Carbon ticked (required ones may be listed). Records the answers → next page, `review`, or complete (the code). 422 `share[i]` (not an optional detail of this page, or a missing email/phone), 409 `requirements_missing` (`details.missing`), 409 `flow_changed` (the app's flow changed: GET shows the new page) |
-| `POST /flows/{id}/details/back` | flow + session | the previous page (from `review`: the last details page); answers kept. 409 `no_previous_page` |
-| `POST /flows/{id}/review` | flow + session | `{"approve": true}` on the review page → code; `{"approve": false}` on any details page or the review page → `error=access_denied`. 409 `requirements_missing` (a required detail went missing: back on its page) |
-| `GET /session`, `POST /session/signout` | session | the browser session; sign-out clears `sa_session` + `sa_signup` (204). Without a live session: 401, and stale cookies are cleared only for the site's own pages (Origin passes the CSRF guard): a cross-site form POST carries no SameSite=Lax cookie, but its browser would apply a clearing Set-Cookie (logout CSRF) |
-| `GET /session/accounts`, `POST /session/accounts/switch` | session (browser cookie) | the accounts signed in on this browser and their linked accounts; `{"account_uuid"}` makes another one active |
-| `GET /device/{user_code}`, `POST …/approve`, `POST …/deny` | session (Carbon) | approve or refuse a sign-in on another device: the CLI's, or the command-line tool of an app that turned on `device_flow` (approving answers 204). For an app's tool the answer names the app and what it will see, and approving checks its rules: 403 `email_domain_not_allowed`, 409 `requirements_missing` |
-| `POST /cli/login/start`, `POST /cli/login/verify` | public | headless code sign-in → token response (aud = `silicon-accounts`) |
+| `POST /v1/me/identities/{google\|apple}` | session (Carbon, browser cookie + Origin) | connect Google/Apple to the signed-in Carbon (the account site's "Connect Google"): optional `{"return_to":"/sign-in-methods"}` (a path or URL on the site; default `/sign-in-methods`) → 201 `{"authorize_url","flow_id","provider","expires_at"}` + `sa_flow`. The browser navigates to `authorize_url`; the callback connects the provider account to this Carbon and adds its verified email **without a code** (UNDERSTANDING.md), then redirects to `return_to?linked={provider}&email_added=true\|false`, or `return_to?link_error={code}&provider={provider}&flow={flow_id}` (`GET /v1/flows/{flow_id}` → step `complete` with `error{code,message,hint}`). Refusals change nothing: `identity_in_use` (connected to another account), `email_in_use`, `email_limit_reached`, `email_not_verified`, `provider_email_invalid`, `session_changed` (the browser is no longer signed in as that Carbon), `provider_cancelled` / `provider_error` / `provider_token_invalid`. Errors at the start: 400 `browser_session_required` (an access token, not the site's cookie), 403 `method_not_enabled` (no managed Google/Apple credentials), 404 `unknown_provider`, 422 `return_to`, 429 after 30 per hour |
+| `POST /v1/flows/{id}/signup/photo` | flow + `sa_signup` | the photo picked on the sign-up page, before the account exists: raw image, same rules as `POST /v1/me/photo` (≤ 2 MB, PNG/JPEG/WebP/GIF, 20 per sign-up per hour) → 201 `{"pfp_url","photo":{…}}`; replaces the sign-up's earlier upload and becomes `signup.pfp_url` |
+| `POST /v1/flows/{id}/signup` | flow + `sa_signup` | create the Carbon (or finish the imported one) |
+| `POST /v1/flows/{id}/details/add` | flow + session | `{"email"}` or `{"phone","country"?}`: a 6-digit code to add a **missing** email/phone of the page on screen (required or optional; purpose `requirement`). Already on the account (another tab): nothing is sent, the page shows it. 409 `detail_not_on_page` / `email_in_use` / `phone_in_use`, 403 `email_domain_not_allowed`, 429 as every code send, and after 20 add attempts per account (30 per network) in 10 minutes, counted also when the answer is 409 and shared with the account site's adds (`contact_add:*` buckets) |
+| `POST /v1/flows/{id}/details/verify` | flow + session | `{"code"}` → the email/phone is added verified (primary when none is verified); the page stays and shows it (an optional one starts ticked). 409 `no_code_sent`, code errors as `/verify` |
+| `POST /v1/flows/{id}/details/continue` | flow + session | `{"share": ["timezone"]}` = the optional details of this page the Carbon ticked (required ones may be listed). Records the answers → next page, `review`, or complete (the code). 422 `share[i]` (not an optional detail of this page, or a missing email/phone), 409 `requirements_missing` (`details.missing`), 409 `flow_changed` (the app's flow changed: GET shows the new page) |
+| `POST /v1/flows/{id}/details/back` | flow + session | the previous page (from `review`: the last details page); answers kept. 409 `no_previous_page` |
+| `POST /v1/flows/{id}/review` | flow + session | `{"approve": true}` on the review page → code; `{"approve": false}` on any details page or the review page → `error=access_denied`. 409 `requirements_missing` (a required detail went missing: back on its page) |
+| `GET /v1/session`, `POST /v1/session/signout` | session | the browser session; sign-out clears `sa_session` + `sa_signup` (204). Without a live session: 401, and stale cookies are cleared only for the site's own pages (Origin passes the CSRF guard): a cross-site form POST carries no SameSite=Lax cookie, but its browser would apply a clearing Set-Cookie (logout CSRF) |
+| `GET /v1/session/accounts`, `POST /v1/session/accounts/switch` | session (browser cookie) | the accounts signed in on this browser and their linked accounts; `{"account_uuid"}` makes another one active |
+| `GET /v1/device/{user_code}`, `POST …/approve`, `POST …/deny` | session (Carbon) | approve or refuse a sign-in on another device: the CLI's, or the command-line tool of an app that turned on `device_flow` (approving answers 204). For an app's tool the answer names the app and what it will see, and approving checks its rules: 403 `email_domain_not_allowed`, 409 `requirements_missing` |
+| `POST /v1/cli/login/start`, `POST /v1/cli/login/verify` | public | headless code sign-in → token response (aud = `silicon-accounts`) |
 
 For Interfaces (sites and tools that sign an account in to several apps at once; `src/interfaces.rs`):
 
 | route | auth | does |
 |---|---|---|
-| `GET /interface-auth/{id}/info` | public | the Interface's name and branding |
-| `POST /interface-auth/flows`, `POST …/flows/{flow}/decision` | session (browser) | the account site's approval page: what each app gets, then approve or deny |
-| `POST /interface-auth/token`, `/revoke`, `/introspect` | the Interface | its tokens, also from its registered browser origins (CORS `*`) |
-| `POST /verified-interface-auth/start`, `/action` | the Interface's secret, never a browser | a verified Interface that shows the sign-in pages itself |
-| `POST /interface-accounts/{interface_id}/registrations`, `…/{id}/complete` | the Interface | create a new Carbon after proving an email or phone |
-| `GET /me/interface-sessions`, `DELETE …/{session}`, `DELETE /me/interfaces/{id}` | session | see and end an account's Interface sign-ins |
+| `GET /v1/interface-auth/{id}/info` | public | the Interface's name and branding |
+| `POST /v1/interface-auth/flows`, `POST …/flows/{flow}/decision` | session (browser) | the account site's approval page: what each app gets, then approve or deny |
+| `POST /v1/interface-auth/token`, `/revoke`, `/introspect` | the Interface | its tokens, also from its registered browser origins (CORS `*`) |
+| `POST /v1/verified-interface-auth/start`, `/action` | the Interface's secret, never a browser | a verified Interface that shows the sign-in pages itself |
+| `POST /v1/interface-accounts/{interface_id}/registrations`, `…/{id}/complete` | the Interface | create a new Carbon after proving an email or phone |
+| `GET /v1/me/interface-sessions`, `DELETE …/{session}`, `DELETE /v1/me/interfaces/{id}` | session | see and end an account's Interface sign-ins |
 
 Every flow POST passes the CSRF Origin guard (`origin_not_allowed`); every flow endpoint needs
 the binding cookie (`flow_not_bound`), and so does the provider callback (see Google and Apple).
@@ -151,7 +151,7 @@ prompt=none that can't sign in silently ─────────────�
   Carbon didn't see keeps its previous grant.
 - A page stays until the Carbon continues (also once its missing detail was added elsewhere: it
   shows `missing: false`). When the app changes its flow mid-sign-in and the page is gone, actions on
-  it answer 409 `flow_changed` and `GET /flows/{id}` (by the browser signed in as the flow's
+  it answer 409 `flow_changed` and `GET /v1/flows/{id}` (by the browser signed in as the flow's
   account) moves the flow to its next page.
 - **prompt**: `login` ignores the browser session; `consent` forces the screen; `select_account` shows
   the chooser (it is always shown when the browser is signed in — flows never auto-continue);
@@ -165,7 +165,7 @@ prompt=none that can't sign in silently ─────────────�
   require fresh authentication, and `prompt=none` never silently picks between linked accounts.
 - **Sign-up prefill**: display name (provider name → email local part → `Carbon 1234`), id
   (`repo::accounts::suggest_id` from the email local part then the name), timezone (IP header →
-  browser `timezone` sent to `POST /flows` → UTC), dob (exactly 18 years before the Carbon's own today, counted in the prefilled timezone: just after midnight in Kolkata it is still yesterday in UTC), photo (our default Carbon
+  browser `timezone` sent to `POST /v1/flows` → UTC), dob (exactly 18 years before the Carbon's own today, counted in the prefilled timezone: just after midnight in Kolkata it is still yesterday in UTC), photo (our default Carbon
   photo from Iris, as UNDERSTANDING.md says; a Google picture is offered separately as
   `signup.provider_pfp_url` and stored only when sent back as `pfp_url`; a photo uploaded with
   `POST …/signup/photo` replaces the default as the prefill). The only photo of this service a
@@ -290,7 +290,7 @@ otherwise let through) ·
   stolen answer could be used for login CSRF.
 - **Why the callback sets no cookies**: the verified outcome is recorded on the flow
   (`provider_state.pending`); the next request carrying the binding cookie, normally the sign-in page's
-  `GET /flows/{id}`, creates the browser session or the sign-up session.
+  `GET /v1/flows/{id}`, creates the browser session or the sign-up session.
 - A provider answer refused by the app's rules (domains, Workspace domain, unverified email) for an
   identity already linked to an account is recorded in that account's sign-in history (`failed`,
   audit `signin.refused`).

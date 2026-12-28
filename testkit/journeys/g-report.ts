@@ -1,5 +1,5 @@
 // `silicon-accounts report` → mock Postmark receives one email per recipient, to exactly the three
-// addresses UNDERSTANDING.md names. (POST /reports allows 5 per hour per network.)
+// addresses UNDERSTANDING.md names. (POST /v1/reports allows 5 per hour per network.)
 import { check, cli, done, messaging, newHome, rid, section, show, sleep } from './_common.ts';
 
 const RECIPIENTS = ['bugs@teamofsilicons.com', 'saketdev12@gmail.com', 'shubhastro2@gmail.com'];

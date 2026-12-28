@@ -58,9 +58,9 @@ export const journey: Journey = {
 
     // 2. Nobody else sees it.
     const stranger = await signUpCarbon(env, "stranger");
-    const theirs = await asCarbon<Json>(env, stranger, "GET", "/me/custodian-requests");
+    const theirs = await asCarbon<Json>(env, stranger, "GET", "/v1/me/custodian-requests");
     results.check("another Carbon does not see the request", theirs.status === 200 && !((obj(theirs.body).items ?? []) as Json[]).some(item => item.id === requestId));
-    const grab = await asCarbon<Json>(env, stranger, "POST", `/me/custodian-requests/${requestId}/accept`, {});
+    const grab = await asCarbon<Json>(env, stranger, "POST", `/v1/me/custodian-requests/${requestId}/accept`, {});
     results.check("…and can't accept it (404 custodian_request_not_found)", grab.status === 404 && str(obj(obj(grab.body).error).code) === "custodian_request_not_found", `${grab.status} ${short(grab.body)}`);
 
     // 3. The Carbon signs up later with that address: the request is waiting on /silicons.
@@ -68,7 +68,7 @@ export const journey: Journey = {
     const page = await context.newPage();
     results.watch(page, "scli-later");
     await signInOnSite(env, page, email);
-    const me = await (await page.request.get(`${env.site}/api/me`)).json() as Json;
+    const me = await (await page.request.get(`${env.site}/api/v1/me`)).json() as Json;
     results.check("the address signed up as a new Carbon", me.kind === "carbon" && ((me.emails ?? []) as Json[]).some(entry => entry.email === email), short({ id: me.id }));
     await page.goto(`${env.site}/silicons`);
     const card = requestCard(page, sid, "initial");
@@ -91,7 +91,7 @@ export const journey: Journey = {
     results.check("the request records who answered it (the Carbon behind the address)", decidedRow[0]?.[0] === "accepted" && decidedRow[0]?.[1] === me.uuid && decidedRow[0]?.[2] === me.uuid, short(decidedRow));
     const accepted = await waitSink(env, key, "silicon.custodian.accepted", event => dataOf(event).request_id === requestId);
     results.check("its webhook got silicon.custodian.accepted naming the new Carbon", obj(dataOf(accepted).custodian).id === me.id, short(accepted?.payload, 200));
-    const history = await page.request.get(`${env.site}/api/me/history?kind=custodian`);
+    const history = await page.request.get(`${env.site}/api/v1/me/history?kind=custodian`);
     const titles = (((await history.json()) as Json).items as Json[] | undefined ?? []).map(item => str(item.title));
     results.check("the new Carbon's history: became the custodian", titles.includes(`Became the custodian of ${sid}`), short(titles));
     await page.goto(`${env.site}/silicons`);

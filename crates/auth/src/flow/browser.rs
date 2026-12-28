@@ -104,7 +104,7 @@ pub async fn require_flow_account(
             ),
         )
         .hint(format!(
-            "Call POST /flows/{}/switch and sign in again.",
+            "Call POST /v1/flows/{}/switch and sign in again.",
             flow.id
         )));
     };
@@ -118,7 +118,7 @@ pub async fn require_flow_account(
             ),
         )
         .hint(format!(
-            "Call POST /flows/{}/switch to choose the account again.",
+            "Call POST /v1/flows/{}/switch to choose the account again.",
             flow.id
         )));
     }

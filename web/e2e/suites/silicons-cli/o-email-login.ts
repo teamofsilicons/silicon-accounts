@@ -97,7 +97,7 @@ export const journey: Journey = {
     results.check("--silicon with a c:id: exit 2, a Carbon signs in with a code", carbonAsSilicon.code === 2 && /not a Silicon id/.test(str(cliError(carbonAsSilicon).message)), said(carbonAsSilicon));
 
     // 6. The Carbon's history (as the account site shows it).
-    const entries = async (kind: string) => (obj((await asCarbon<Json>(env, carbon, "GET", `/me/history?kind=${kind}&limit=100`)).body).items ?? []) as Json[];
+    const entries = async (kind: string) => (obj((await asCarbon<Json>(env, carbon, "GET", `/v1/me/history?kind=${kind}&limit=100`)).body).items ?? []) as Json[];
     const security = await entries("security");
     const created = security.filter(item => item.title === "New CLI sign-in");
     results.check("each headless sign-in that got through is a 'New CLI sign-in' (its label · with an email code): three of them", created.length === 3 && created.every(item => / · with an email code$/.test(str(item.detail))), short(created.map(item => item.detail)));

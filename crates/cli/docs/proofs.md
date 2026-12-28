@@ -39,7 +39,7 @@ the others, and a proof leaked by one app can't be replayed at another.
 
 Owners can also make, see and revoke App verification proofs through their session: the app's App verification
 page on developers.teamofsilicons.com calls the same endpoint
-(`POST /apps/{app_id}/proofs/app-verification` with `{"receiving_app": "remind"}`). A request
+(`POST /v1/apps/{app_id}/proofs/app-verification` with `{"receiving_app": "remind"}`). A request
 that lists several apps (`audiences`) is refused with `app_verification_single_app`.
 
 ## Verify (app B)

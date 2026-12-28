@@ -1,4 +1,4 @@
-//! `POST /proofs/user-verification`: issuance, every refusal, idempotency.
+//! `POST /v1/proofs/user-verification`: issuance, every refusal, idempotency.
 
 use accounts_core::models::Scope;
 use accounts_core::test_support::Req;
@@ -426,13 +426,13 @@ async fn refuses_bad_receiving_apps() {
 async fn app_credentials_are_required_and_checked() {
     let w = World::new().await;
     let r = w
-        .call(Req::post("/proofs/user-verification").json(w.user_verification_body()))
+        .call(Req::post("/v1/proofs/user-verification").json(w.user_verification_body()))
         .await;
     assert_eq!(r.status, 401);
     assert_eq!(r.error_code(), Some("app_credentials_required"));
     let r = w
         .call(
-            Req::post("/proofs/user-verification")
+            Req::post("/v1/proofs/user-verification")
                 .basic(&w.dm.app_id, "sa_app_wrong")
                 .json(w.user_verification_body()),
         )
@@ -443,7 +443,7 @@ async fn app_credentials_are_required_and_checked() {
     let fp = w.ctx.first_party_tokens(&w.carbon).await;
     let r = w
         .call(
-            Req::post("/proofs/user-verification")
+            Req::post("/v1/proofs/user-verification")
                 .bearer(&fp.access_token)
                 .json(w.user_verification_body()),
         )
@@ -462,7 +462,7 @@ async fn app_credentials_are_required_and_checked() {
     // Wrong content type.
     let r = w
         .call(
-            Req::post("/proofs/user-verification")
+            Req::post("/v1/proofs/user-verification")
                 .basic(&w.briefcase.app_id, &w.briefcase_secret)
                 .form(&[("subject_token", "x"), ("receiving_app", "dm")]),
         )
@@ -475,7 +475,7 @@ async fn app_credentials_are_required_and_checked() {
 async fn issuance_is_idempotent() {
     let w = World::new().await;
     let send = |key: &str, body: serde_json::Value| {
-        Req::post("/proofs/user-verification")
+        Req::post("/v1/proofs/user-verification")
             .basic(&w.dm.app_id, &w.dm_secret)
             .header("idempotency-key", key)
             .json(body)
@@ -516,7 +516,7 @@ async fn issuance_is_idempotent() {
     // Keys are scoped per app and endpoint: another app may use the same key string.
     let r = w
         .call(
-            Req::post("/proofs/app-verification")
+            Req::post("/v1/proofs/app-verification")
                 .basic(&w.other.app_id, &w.other_secret)
                 .header("idempotency-key", "k-1")
                 .json(json!({"receiving_app": w.briefcase.app_id})),

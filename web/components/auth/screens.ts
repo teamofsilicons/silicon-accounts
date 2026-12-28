@@ -57,49 +57,49 @@ const advance = (id: string, action: SampleAction) => {
 
 /** A mock of the flow API good enough to click through: each action answers with the sample of the next step. */
 export const flowRoutes: MockRoute[] = [
-  ["GET /flows/:id", ({ params }) => {
+  ["GET /v1/flows/:id", ({ params }) => {
     const id = params.id ?? "";
     flowState.delete(id);
     const { app, scenario } = parse(id);
     return flowJson(sampleFlow(app, scenario));
   }],
-  ["POST /flows", ({ body }) => {
+  ["POST /v1/flows", ({ body }) => {
     const input = (body ?? {}) as Record<string, unknown>;
     const appId = String(input.app_id ?? input.client_id ?? "");
     if (appId === "nope") return apiError(400, "unknown_app", "No app with app_id 'nope' exists in Silicon Accounts.", "Check the app_id in the sign-in link; apps are created in Silicon Apps.");
     if (String(input.redirect_uri ?? "").includes("evil")) {
-      return apiError(400, "redirect_uri_not_registered", `redirect_uri 'https://evil.example/steal' is not registered for the app '${appId}': it must equal one of the app's registered redirect_uris exactly (http://localhost and http://127.0.0.1 match on any port when registered with that host).`, `Register it in the app's sign-in setup (on developers.teamofsilicons.com, or PATCH /apps/${appId}/signin-config with redirect_uris), or use a registered URI.`, { app_id: appId });
+      return apiError(400, "redirect_uri_not_registered", `redirect_uri 'https://evil.example/steal' is not registered for the app '${appId}': it must equal one of the app's registered redirect_uris exactly (http://localhost and http://127.0.0.1 match on any port when registered with that host).`, `Register it in the app's sign-in setup (on developers.teamofsilicons.com, or PATCH /v1/apps/${appId}/signin-config with redirect_uris), or use a registered URI.`, { app_id: appId });
     }
     const method = typeof input.method === "string" ? input.method : null;
     const scenario: Scenario = method === "google" ? "opening_google" : method === "apple" ? "opening_apple" : method === "email" ? "email_direct" : input.intent === "signup" ? "signup_intent" : "choose_method";
     return { status: 201, json: { flow: sampleFlow(appOf(appId || "silicon-accounts"), scenario) } };
   }],
-  ["POST /flows/:id/email", ({ params }) => advance(params.id ?? "", "email")],
-  ["POST /flows/:id/phone", ({ params }) => advance(params.id ?? "", "phone")],
-  ["POST /flows/:id/resend", ({ params }) => {
+  ["POST /v1/flows/:id/email", ({ params }) => advance(params.id ?? "", "email")],
+  ["POST /v1/flows/:id/phone", ({ params }) => advance(params.id ?? "", "phone")],
+  ["POST /v1/flows/:id/resend", ({ params }) => {
     const { app, scenario } = current(params.id ?? "");
     return flowJson({ ...sampleFlow(app, scenario), id: params.id ?? "" });
   }],
-  ["POST /flows/:id/verify", ({ params, body }) => {
+  ["POST /v1/flows/:id/verify", ({ params, body }) => {
     const code = String((body as Record<string, unknown> | null)?.code ?? "");
     if (code === "123456") return advance(params.id ?? "", "verify");
     return apiError(422, "invalid_code", "That code is wrong; 9 more tries for s***@gmail.com before a 60 second cooldown.", "Check the latest code you received and type it again.", { remaining_attempts: 9 });
   }],
-  ["POST /flows/:id/continue", ({ params }) => advance(params.id ?? "", "continue")],
-  ["POST /flows/:id/switch", ({ params }) => advance(params.id ?? "", "switch")],
-  ["POST /flows/:id/signup", ({ params }) => advance(params.id ?? "", "signup")],
-  ["POST /flows/:id/signup/photo", () => ({ status: 201, json: { pfp_url: portrait("New Photo", 150), photo: { id: "photo-sample", content_type: "image/png", bytes: 1024, width: 8, height: 8 } } })],
-  ["POST /flows/:id/details/add", ({ params }) => advance(params.id ?? "", "details_add")],
-  ["POST /flows/:id/details/verify", ({ params, body }) => {
+  ["POST /v1/flows/:id/continue", ({ params }) => advance(params.id ?? "", "continue")],
+  ["POST /v1/flows/:id/switch", ({ params }) => advance(params.id ?? "", "switch")],
+  ["POST /v1/flows/:id/signup", ({ params }) => advance(params.id ?? "", "signup")],
+  ["POST /v1/flows/:id/signup/photo", () => ({ status: 201, json: { pfp_url: portrait("New Photo", 150), photo: { id: "photo-sample", content_type: "image/png", bytes: 1024, width: 8, height: 8 } } })],
+  ["POST /v1/flows/:id/details/add", ({ params }) => advance(params.id ?? "", "details_add")],
+  ["POST /v1/flows/:id/details/verify", ({ params, body }) => {
     const code = String((body as Record<string, unknown> | null)?.code ?? "");
     if (code === "123456") return advance(params.id ?? "", "details_verify");
     return apiError(422, "invalid_code", "That code is wrong; 9 more tries for +1********0142 before a 60 second cooldown.", "Check the latest code you received and type it again.", { remaining_attempts: 9 });
   }],
-  ["POST /flows/:id/details/continue", ({ params }) => advance(params.id ?? "", "details_continue")],
-  ["POST /flows/:id/details/back", ({ params }) => advance(params.id ?? "", "details_back")],
-  ["POST /flows/:id/review", ({ params, body }) => advance(params.id ?? "", (body as { approve?: boolean } | null)?.approve ? "approve" : "decline")],
+  ["POST /v1/flows/:id/details/continue", ({ params }) => advance(params.id ?? "", "details_continue")],
+  ["POST /v1/flows/:id/details/back", ({ params }) => advance(params.id ?? "", "details_back")],
+  ["POST /v1/flows/:id/review", ({ params, body }) => advance(params.id ?? "", (body as { approve?: boolean } | null)?.approve ? "approve" : "decline")],
   // A real provider would take the browser away; the samples point at an address nothing answers.
-  ["POST /flows/:id/oauth/:provider", ({ params }) => ({ json: { authorize_url: `https://provider.example/${params.provider}/authorize?sample=1` } })],
+  ["POST /v1/flows/:id/oauth/:provider", ({ params }) => ({ json: { authorize_url: `https://provider.example/${params.provider}/authorize?sample=1` } })],
   // Completed samples "redirect" here; 204 keeps the page in place for the screenshot.
   [`GET ${SAMPLE_CALLBACK}`, () => ({ status: 204 })],
 ];
@@ -108,13 +108,13 @@ const minutesFromNow = (count: number) => new Date(Date.now() + count * 60_000).
 
 /** WDJB-MJHT is waiting; EXPD-0000 expired; USED-0000 was used. */
 export const deviceRoutes: MockRoute[] = [
-  ["GET /device/:code", ({ params }) => {
+  ["GET /v1/device/:code", ({ params }) => {
     const code = params.code ?? "";
     const status = code.startsWith("EXPD") ? "expired" : code.startsWith("USED") ? "consumed" : "pending";
     return { json: { user_code: code, client_label: "silicon-accounts CLI on saket-mbp", device_os: "macos", device_timezone: "Asia/Kolkata", created_at: minutesFromNow(-1), expires_at: minutesFromNow(status === "expired" ? -2 : 9), status } };
   }],
-  ["POST /device/:code/approve", () => ({ status: 204 })],
-  ["POST /device/:code/deny", () => ({ status: 204 })],
+  ["POST /v1/device/:code/approve", () => ({ status: 204 })],
+  ["POST /v1/device/:code/deny", () => ({ status: 204 })],
 ];
 
 /** A soft abstract picture (an SVG data URI, so screenshot runs need no network). */
@@ -129,7 +129,7 @@ export const READY = 'main[data-fonts="ready"]';
  */
 const routesFor = (scenario: Scenario): MockRoute[] =>
   scenario.startsWith("opening")
-    ? [...flowRoutes, ["POST /flows/:id/oauth/:provider", ({ params }) => ({ delay: 60_000, json: { authorize_url: `https://provider.example/${params.provider}/authorize?sample=1` } })]]
+    ? [...flowRoutes, ["POST /v1/flows/:id/oauth/:provider", ({ params }) => ({ delay: 60_000, json: { authorize_url: `https://provider.example/${params.provider}/authorize?sample=1` } })]]
     : flowRoutes;
 
 const stepScreens: ScreenSpec[] = BRANDINGS.flatMap(({ key, appId }) =>
@@ -209,7 +209,7 @@ const interactionScreens: ScreenSpec[] = [
     name: "auth-branding-image",
     path: flowPath("briefcase", "choose_method"),
     as: "signed-out",
-    routes: [...flowRoutes, ["GET /flows/:id", () => {
+    routes: [...flowRoutes, ["GET /v1/flows/:id", () => {
       const app = appOf("briefcase");
       return flowJson(sampleFlow({ ...app, branding: { ...app.branding, background_style: "image", background_image_url: BACKGROUND_SAMPLE, show_app_name: false, logo_height: 44 } }, "choose_method"));
     }]],
@@ -225,7 +225,7 @@ const problemScreens: ScreenSpec[] = [
     name: "auth-problem-expired",
     path: flowPath("acme-notes", "choose_method"),
     as: "signed-out",
-    routes: [...flowRoutes, ["GET /flows/:id", () => apiError(410, "flow_expired", "Sign-in flow 'acme-notes~choose_method' expired at 2026-10-06T10:41:00.000Z; flows last 60 minutes.", "Start the sign-in again from the app. A verified email or phone stays ready for sign-up for 48 hours, so no new code is needed for that.")]],
+    routes: [...flowRoutes, ["GET /v1/flows/:id", () => apiError(410, "flow_expired", "Sign-in flow 'acme-notes~choose_method' expired at 2026-10-06T10:41:00.000Z; flows last 60 minutes.", "Start the sign-in again from the app. A verified email or phone stays ready for sign-up for 48 hours, so no new code is needed for that.")]],
     waitFor: "[data-problem]",
     prepare: async page => {
       // The browser remembers the /authorize query of flows it started: "Start again" reuses it.
@@ -278,7 +278,7 @@ const interfacePath = (id: string) => "/interface-authorize?" + new URLSearchPar
   interface_id: id, redirect_uri: `https://${id}.example/callback`, state: "s1",
   code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", code_challenge_method: "S256",
 });
-const interfaceFlow: MockRoute = ["POST /interface-auth/flows", () => ({ json: {
+const interfaceFlow: MockRoute = ["POST /v1/interface-auth/flows", () => ({ json: {
   flow_id: "if_1",
   interface: { interface_id: "potato", name: "Potato", logo_url: null, branding: {} },
   apps: [
@@ -290,7 +290,7 @@ const interfaceFlow: MockRoute = ["POST /interface-auth/flows", () => ({ json: {
 const profileReview: ScreenSpec = {
   name: "auth-interface-profile", path: interfacePath("beetle"),
   waitFor: 'h1:has-text("Continue to Beetle")',
-  routes: [["POST /interface-auth/flows", () => ({ json: {
+  routes: [["POST /v1/interface-auth/flows", () => ({ json: {
     flow_id: "if_profile", interface: { interface_id: "beetle", name: "Beetle", logo_url: null, branding: {} },
     apps: [
       { app_id: "silicon-account-management", name: "Silicon Accounts profile", logo_url: null, description: "Shows who you are in Beetle.",

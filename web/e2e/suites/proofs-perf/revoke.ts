@@ -1,5 +1,5 @@
 /**
- * Revocation by the issuing app (POST /proofs/revoke by id, proof token or refresh token; DELETE on its proofs page
+ * Revocation by the issuing app (POST /v1/proofs/revoke by id, proof token or refresh token; DELETE on its proofs page
  * API) and by the account on the account site (/proofs, in a real browser): the receiving app's next verify is
  * exactly invalid, the issuing app can't refresh it, the listings and the history say who revoked it, and nobody else
  * can revoke it.
@@ -31,7 +31,7 @@ import {
 export const journeys: Journey[] = [
   {
     name: "proofs-perf-revoke-by-app",
-    title: "the issuing app revokes by proof_id, proof_token or proof_refresh_token and on DELETE /apps/dm/proofs/{id}: exactly invalid at once, refresh → 410 proof_revoked (revoked_by_app), repeat is a no-op; the receiving app can't revoke; bad references are refused without echoing tokens",
+    title: "the issuing app revokes by proof_id, proof_token or proof_refresh_token and on DELETE /v1/apps/dm/proofs/{id}: exactly invalid at once, refresh → 410 proof_revoked (revoked_by_app), repeat is a no-op; the receiving app can't revoke; bad references are refused without echoing tokens",
     async run(ctx) {
       const { env, results } = ctx;
       const carbon = await signInToApp(ctx, "dm");
@@ -55,8 +55,8 @@ export const journeys: Journey[] = [
       }
       const listed = await appListing(ctx, "dm", byId.proof_id);
       results.check("dm's listing: revoked, revoke_reason revoked_by_app, revoked_at set", listed?.status === "revoked" && listed.revoke_reason === "revoked_by_app" && !!listed.revoked_at, short(listed));
-      const mine = (await carbon.session.call<{ items: MyProofItem[] }>("GET", "/me/proofs?limit=200")).body.items?.find(item => item.proof_id === byToken.proof_id);
-      results.check("the Carbon's /me/proofs says DM revoked it", mine?.status === "revoked" && mine.revoke_reason === "revoked_by_app", short(mine));
+      const mine = (await carbon.session.call<{ items: MyProofItem[] }>("GET", "/v1/me/proofs?limit=200")).body.items?.find(item => item.proof_id === byToken.proof_id);
+      results.check("the Carbon's /v1/me/proofs says DM revoked it", mine?.status === "revoked" && mine.revoke_reason === "revoked_by_app", short(mine));
       const audit = await row(env, `select actor_kind, actor_id, details->>'via', account_uuid from audit_log where action = 'proof.revoked' and target_id = '${byRefresh.proof_id}'`);
       results.check("the revocation is audited: actor app dm, via proof_refresh_token, the Carbon's uuid", audit?.[0] === "app" && audit[1] === "dm" && audit[2] === "proof_refresh_token" && audit[3] === carbon.uuid, short(audit));
 
@@ -67,15 +67,15 @@ export const journeys: Journey[] = [
       results.check("revoking it again → 204, revoked_at unchanged, no second audit entry", again.status === 204 && before?.[0] === after?.[0] && after?.[1] === "1", `${again.status} ${short(before)} → ${short(after)}`);
 
       // The issuing app's proofs page API.
-      const page = await asApp<ApiErrorBody | null>(ctx, "dm", "DELETE", `/apps/dm/proofs/${byPage.proof_id}`);
-      results.check("DELETE /apps/dm/proofs/{id} with dm's credentials → 204 and the proof is exactly invalid", page.status === 204 && isExactlyInvalid((await verifyAs(ctx, "briefcase", byPage.proof_token)).body), `${page.status} ${short(page.body)}`);
+      const page = await asApp<ApiErrorBody | null>(ctx, "dm", "DELETE", `/v1/apps/dm/proofs/${byPage.proof_id}`);
+      results.check("DELETE /v1/apps/dm/proofs/{id} with dm's credentials → 204 and the proof is exactly invalid", page.status === 204 && isExactlyInvalid((await verifyAs(ctx, "briefcase", byPage.proof_token)).body), `${page.status} ${short(page.body)}`);
 
       // Nobody but the issuing app.
       const receiverById = await revokeAs(ctx, "briefcase", { proof_id: survivor.proof_id });
       results.check("Briefcase revoking dm's proof by id → 404 proof_not_found (another app's proof ids look unknown)", receiverById.status === 404 && errorCode(receiverById.body) === "proof_not_found", `${receiverById.status} ${short(receiverById.body)}`);
       const receiverByToken = await revokeAs(ctx, "briefcase", { proof_token: survivor.proof_token });
       results.check("Briefcase revoking dm's proof by its token → 403 not_issuing_app", receiverByToken.status === 403 && errorCode(receiverByToken.body) === "not_issuing_app", `${receiverByToken.status} ${short(receiverByToken.body)}`);
-      const otherPage = await asApp<ApiErrorBody | null>(ctx, "briefcase", "DELETE", `/apps/dm/proofs/${survivor.proof_id}`);
+      const otherPage = await asApp<ApiErrorBody | null>(ctx, "briefcase", "DELETE", `/v1/apps/dm/proofs/${survivor.proof_id}`);
       results.check("Briefcase on dm's proofs page API → refused (403/404)", otherPage.status === 403 || otherPage.status === 404, `${otherPage.status} ${short(otherPage.body)}`);
       const noAuth = await revokeAs(ctx, "dm", { proof_id: survivor.proof_id }, { secret: null });
       results.check("no app credentials → 401", noAuth.status === 401, `${noAuth.status} ${short(noAuth.body)}`);
@@ -111,8 +111,8 @@ export const journeys: Journey[] = [
       const gone = (await issueUserVerification(ctx, "dm", subject, { receiving_app: "briefcase", scopes: [`pp.revoke.${mark}`] })).body;
       const app_verification = (await issueAppVerificationFor(ctx, "commit", "remind")).body;
 
-      const listed = (await carbon.session.call<{ items: MyProofItem[] }>("GET", "/me/proofs?limit=200")).body.items ?? [];
-      results.check("GET /me/proofs lists both User verification proofs about the Carbon and no App verification proof", listed.some(item => item.proof_id === keep.proof_id) && listed.some(item => item.proof_id === gone.proof_id) && !listed.some(item => item.proof_id === app_verification.proof_id) && listed.length === 2, listed.map(item => `${item.proof_id}:${item.status}`).join(", "));
+      const listed = (await carbon.session.call<{ items: MyProofItem[] }>("GET", "/v1/me/proofs?limit=200")).body.items ?? [];
+      results.check("GET /v1/me/proofs lists both User verification proofs about the Carbon and no App verification proof", listed.some(item => item.proof_id === keep.proof_id) && listed.some(item => item.proof_id === gone.proof_id) && !listed.some(item => item.proof_id === app_verification.proof_id) && listed.length === 2, listed.map(item => `${item.proof_id}:${item.status}`).join(", "));
 
       const context = await newContext(browser);
       await carbon.session.into(context);
@@ -152,23 +152,23 @@ export const journeys: Journey[] = [
       const endedText = (await ended.innerText()).replace(/\s+/g, " ");
       results.check("the Ended list shows the row: \"You stopped it\", no Stop button", /You stopped it/.test(endedText) && (await ended.getByRole("button").count()) === 0, endedText.slice(0, 240));
       await shot(env, page, "proofs-perf-revoke-02-ended", true);
-      const history = (await carbon.session.call<{ items: Array<{ id: string; title: string }> }>("GET", "/me/history?kind=proof&limit=50")).body.items ?? [];
+      const history = (await carbon.session.call<{ items: Array<{ id: string; title: string }> }>("GET", "/v1/me/history?kind=proof&limit=50")).body.items ?? [];
       results.check("the Carbon's history has the revocation", history.some(item => item.id === `proof:${gone.proof_id}:revoked`), history.map(item => item.id).join(", ").slice(0, 300));
 
       // Nobody else, and nothing that is not a user verification proof about the account.
       const stranger = await signInToApp(ctx, "briefcase");
-      const theirs = (await stranger.session.call<{ items: MyProofItem[] }>("GET", "/me/proofs?limit=200")).body.items ?? [];
-      results.check("another Carbon's /me/proofs does not show these proofs", !theirs.some(item => item.proof_id === keep.proof_id), `${theirs.length} item(s)`);
-      const steal = await stranger.session.call<ApiErrorBody>("DELETE", `/me/proofs/${keep.proof_id}`);
+      const theirs = (await stranger.session.call<{ items: MyProofItem[] }>("GET", "/v1/me/proofs?limit=200")).body.items ?? [];
+      results.check("another Carbon's /v1/me/proofs does not show these proofs", !theirs.some(item => item.proof_id === keep.proof_id), `${theirs.length} item(s)`);
+      const steal = await stranger.session.call<ApiErrorBody>("DELETE", `/v1/me/proofs/${keep.proof_id}`);
       results.check("another Carbon revoking it → 404 proof_not_found, and it still verifies", steal.status === 404 && errorCode(steal.body) === "proof_not_found" && (await verifyAs(ctx, "briefcase", keep.proof_token)).body.valid === true, `${steal.status} ${short(steal.body)}`);
-      const ataAsMine = await carbon.session.call<ApiErrorBody>("DELETE", `/me/proofs/${app_verification.proof_id}`);
-      results.check("an app verification proof id at /me/proofs → 404 (App verification proofs are no account's), and it still verifies", ataAsMine.status === 404 && (await verifyAs(ctx, "remind", app_verification.proof_token)).body.valid === true, `${ataAsMine.status} ${short(ataAsMine.body)}`);
-      const crossSite = await carbon.session.call<ApiErrorBody>("DELETE", `/me/proofs/${keep.proof_id}`, undefined, { origin: "http://evil.example" });
+      const ataAsMine = await carbon.session.call<ApiErrorBody>("DELETE", `/v1/me/proofs/${app_verification.proof_id}`);
+      results.check("an app verification proof id at /v1/me/proofs → 404 (App verification proofs are no account's), and it still verifies", ataAsMine.status === 404 && (await verifyAs(ctx, "remind", app_verification.proof_token)).body.valid === true, `${ataAsMine.status} ${short(ataAsMine.body)}`);
+      const crossSite = await carbon.session.call<ApiErrorBody>("DELETE", `/v1/me/proofs/${keep.proof_id}`, undefined, { origin: "http://evil.example" });
       results.check("a revoke with the session cookie from a foreign Origin → 403, and the proof still verifies", crossSite.status === 403 && (await verifyAs(ctx, "briefcase", keep.proof_token)).body.valid === true, `${crossSite.status} ${short(crossSite.body)}`);
-      const unauthenticated = await new SiteSession(env).call<ApiErrorBody>("DELETE", `/me/proofs/${keep.proof_id}`);
+      const unauthenticated = await new SiteSession(env).call<ApiErrorBody>("DELETE", `/v1/me/proofs/${keep.proof_id}`);
       results.check("without a session → 401", unauthenticated.status === 401, `${unauthenticated.status} ${short(unauthenticated.body)}`);
-      const viaApi = await carbon.session.call<ApiErrorBody | null>("DELETE", `/me/proofs/${keep.proof_id}`);
-      results.check("the Carbon revokes the other one through the API (DELETE /me/proofs/{id}) → 204, exactly invalid", viaApi.status === 204 && isExactlyInvalid((await verifyAs(ctx, "briefcase", keep.proof_token)).body), `${viaApi.status} ${short(viaApi.body)}`);
+      const viaApi = await carbon.session.call<ApiErrorBody | null>("DELETE", `/v1/me/proofs/${keep.proof_id}`);
+      results.check("the Carbon revokes the other one through the API (DELETE /v1/me/proofs/{id}) → 204, exactly invalid", viaApi.status === 204 && isExactlyInvalid((await verifyAs(ctx, "briefcase", keep.proof_token)).body), `${viaApi.status} ${short(viaApi.body)}`);
       const [[revokedCount] = []] = await sql(env, `select count(*) from proof_families where account_uuid = '${carbon.uuid}' and revoke_reason = 'revoked_by_account'`);
       results.check("exactly the two proofs the Carbon revoked are stored as revoked_by_account", revokedCount === "2", String(revokedCount));
       results.check("nothing /proofs loaded left the machine", outside().length === 0, outside().join(", ") || "none");

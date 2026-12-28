@@ -23,7 +23,7 @@ const RESPONSE_HOURS: i64 = 48;
 
 pub(crate) fn router() -> Router<AppState> {
     Router::new().route(
-        "/apps/{app_id}/account-verification-request",
+        "/v1/apps/{app_id}/account-verification-request",
         get(status).post(submit),
     )
 }
@@ -185,7 +185,7 @@ async fn submit(
     let scope = idempotency::scope(
         &format!("account:{}", who.uuid()),
         "POST",
-        &format!("/apps/{app_id}/account-verification-request"),
+        &format!("/v1/apps/{app_id}/account-verification-request"),
     );
     let response=idempotency::run(&state,key.as_deref(),&scope,&input,false,||async {
         let mut tx=state.db.begin().await?;

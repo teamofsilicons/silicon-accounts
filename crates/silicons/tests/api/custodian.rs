@@ -1,4 +1,4 @@
-//! The custodian's side: `/me/silicons…` (create, list, show, update, id, webhook, STK,
+//! The custodian's side: `/v1/me/silicons…` (create, list, show, update, id, webhook, STK,
 //! delete). Transfers are in `transfer.rs`.
 
 use accounts_core::models::{AccountStatus, Scope};
@@ -15,7 +15,7 @@ async fn a_carbon_creates_an_active_silicon_and_is_its_custodian() {
     let id = silicon_id("made");
     let r = call(
         &ctx,
-        Req::post("/me/silicons").bearer(&t).json(json!({
+        Req::post("/v1/me/silicons").bearer(&t).json(json!({
             "id": id, "display_name": "Made",
         })),
     )
@@ -76,7 +76,7 @@ async fn create_validates_and_is_idempotent() {
     let t = token(&ctx, &saket).await;
     let r = call(
         &ctx,
-        Req::post("/me/silicons")
+        Req::post("/v1/me/silicons")
             .bearer(&t)
             .json(json!({"id": "x", "display_name": "X"})),
     )
@@ -84,7 +84,7 @@ async fn create_validates_and_is_idempotent() {
     assert_eq!(r.error_code(), Some("invalid_id"));
     let r = call(
         &ctx,
-        Req::post("/me/silicons")
+        Req::post("/v1/me/silicons")
             .bearer(&t)
             .json(json!({"id": silicon_id("v"), "display_name": "", "stk": "stk-12"})),
     )
@@ -95,7 +95,7 @@ async fn create_validates_and_is_idempotent() {
 
     let body = json!({"id": silicon_id("idem"), "display_name": "Idem"});
     let req = || {
-        Req::post("/me/silicons")
+        Req::post("/v1/me/silicons")
             .bearer(&t)
             .header("idempotency-key", "create-1")
             .json(body.clone())
@@ -117,7 +117,7 @@ async fn create_validates_and_is_idempotent() {
     );
     let taken = call(
         &ctx,
-        Req::post("/me/silicons").bearer(&t).json(body.clone()),
+        Req::post("/v1/me/silicons").bearer(&t).json(body.clone()),
     )
     .await;
     assert_eq!(taken.status, 409);
@@ -128,7 +128,7 @@ async fn create_validates_and_is_idempotent() {
     let st = token(&ctx, &silicon).await;
     let r = call(
         &ctx,
-        Req::post("/me/silicons")
+        Req::post("/v1/me/silicons")
             .bearer(&st)
             .json(json!({"id": silicon_id("s"), "display_name": "S"})),
     )
@@ -151,7 +151,7 @@ async fn list_and_show_only_my_silicons() {
     // A self-created Silicon naming me is not mine until I accept.
     self_created(&ctx, saket.handle.as_deref().expect("id"), json!({})).await;
 
-    let page1 = call(&ctx, Req::get("/me/silicons?limit=2").bearer(&t)).await;
+    let page1 = call(&ctx, Req::get("/v1/me/silicons?limit=2").bearer(&t)).await;
     assert_eq!(page1.status, 200, "{}", page1.json);
     assert_eq!(page1.json["items"].as_array().map(Vec::len), Some(2));
     assert_eq!(page1.json["items"][0]["uuid"], mine[0].uuid, "oldest first");
@@ -160,19 +160,19 @@ async fn list_and_show_only_my_silicons() {
     let cursor = page1.json["next_cursor"].as_str().expect("cursor");
     let page2 = call(
         &ctx,
-        Req::get(&format!("/me/silicons?limit=2&cursor={cursor}")).bearer(&t),
+        Req::get(&format!("/v1/me/silicons?limit=2&cursor={cursor}")).bearer(&t),
     )
     .await;
     assert_eq!(page2.json["items"].as_array().map(Vec::len), Some(1));
     assert_eq!(page2.json["items"][0]["uuid"], mine[2].uuid);
     assert_eq!(page2.json["next_cursor"], Value::Null);
-    let bad = call(&ctx, Req::get("/me/silicons?cursor=nope").bearer(&t)).await;
+    let bad = call(&ctx, Req::get("/v1/me/silicons?cursor=nope").bearer(&t)).await;
     assert_eq!(bad.error_code(), Some("invalid_cursor"));
 
     // By uuid or by si:id.
     let r = call(
         &ctx,
-        Req::get(&format!("/me/silicons/{}", mine[1].uuid)).bearer(&t),
+        Req::get(&format!("/v1/me/silicons/{}", mine[1].uuid)).bearer(&t),
     )
     .await;
     assert_eq!(r.status, 200);
@@ -180,7 +180,7 @@ async fn list_and_show_only_my_silicons() {
     let r = call(
         &ctx,
         Req::get(&format!(
-            "/me/silicons/{}",
+            "/v1/me/silicons/{}",
             mine[1].handle.as_deref().expect("id").to_uppercase()
         ))
         .bearer(&t),
@@ -192,12 +192,12 @@ async fn list_and_show_only_my_silicons() {
     // Someone else's Silicon looks exactly like one that doesn't exist.
     let r = call(
         &ctx,
-        Req::get(&format!("/me/silicons/{}", theirs.uuid)).bearer(&t),
+        Req::get(&format!("/v1/me/silicons/{}", theirs.uuid)).bearer(&t),
     )
     .await;
     assert_eq!(r.status, 404);
     assert_eq!(r.error_code(), Some("silicon_not_found"));
-    let r = call(&ctx, Req::get("/me/silicons/zzzzzz").bearer(&t)).await;
+    let r = call(&ctx, Req::get("/v1/me/silicons/zzzzzz").bearer(&t)).await;
     assert_eq!(r.error_code(), Some("silicon_not_found"));
 }
 
@@ -227,7 +227,7 @@ async fn update_tells_member_apps_and_the_silicon() {
 
     let r = call(
         &ctx,
-        Req::patch(&format!("/me/silicons/{}", silicon.uuid))
+        Req::patch(&format!("/v1/me/silicons/{}", silicon.uuid))
             .bearer(&t)
             .json(json!({"timezone": "asia/tokyo"})),
     )
@@ -248,7 +248,7 @@ async fn update_tells_member_apps_and_the_silicon() {
     // Display name + photo: everyone sees those.
     let r = call(
         &ctx,
-        Req::patch(&format!("/me/silicons/{}", silicon.uuid))
+        Req::patch(&format!("/v1/me/silicons/{}", silicon.uuid))
             .bearer(&t)
             .json(json!({"display_name": "Renamed", "pfp_url": "https://cdn.example.com/s.png"})),
     )
@@ -259,7 +259,7 @@ async fn update_tells_member_apps_and_the_silicon() {
     // null resets the photo to the Iris default.
     let r = call(
         &ctx,
-        Req::patch(&format!("/me/silicons/{}", silicon.uuid))
+        Req::patch(&format!("/v1/me/silicons/{}", silicon.uuid))
             .bearer(&t)
             .json(json!({"pfp_url": null})),
     )
@@ -275,7 +275,7 @@ async fn update_tells_member_apps_and_the_silicon() {
     let before = app_events(&ctx, &profile_only.app_id).await.len();
     let r = call(
         &ctx,
-        Req::patch(&format!("/me/silicons/{}", silicon.uuid))
+        Req::patch(&format!("/v1/me/silicons/{}", silicon.uuid))
             .bearer(&t)
             .json(json!({"display_name": "Renamed"})),
     )
@@ -286,7 +286,7 @@ async fn update_tells_member_apps_and_the_silicon() {
     // The unchanged dob and id may be sent back (whole-profile round trips).
     let r = call(
         &ctx,
-        Req::patch(&format!("/me/silicons/{}", silicon.uuid))
+        Req::patch(&format!("/v1/me/silicons/{}", silicon.uuid))
             .bearer(&t)
             .json(json!({"dob": accounts_core::timefmt::format_date(silicon.dob), "id": silicon.handle})),
     )
@@ -296,7 +296,7 @@ async fn update_tells_member_apps_and_the_silicon() {
     // Refused: dob, id, bad values.
     let r = call(
         &ctx,
-        Req::patch(&format!("/me/silicons/{}", silicon.uuid))
+        Req::patch(&format!("/v1/me/silicons/{}", silicon.uuid))
             .bearer(&t)
             .json(json!({"dob": "2000-01-01"})),
     )
@@ -305,7 +305,7 @@ async fn update_tells_member_apps_and_the_silicon() {
     assert_eq!(r.error_code(), Some("dob_immutable"));
     let r = call(
         &ctx,
-        Req::patch(&format!("/me/silicons/{}", silicon.uuid))
+        Req::patch(&format!("/v1/me/silicons/{}", silicon.uuid))
             .bearer(&t)
             .json(json!({"id": "si:other", "timezone": "Nowhere/Land"})),
     )
@@ -317,7 +317,7 @@ async fn update_tells_member_apps_and_the_silicon() {
     let other = ctx.carbon().await;
     let r = call(
         &ctx,
-        Req::patch(&format!("/me/silicons/{}", silicon.uuid))
+        Req::patch(&format!("/v1/me/silicons/{}", silicon.uuid))
             .bearer(&token(&ctx, &other).await)
             .json(json!({"display_name": "Mine now"})),
     )
@@ -341,7 +341,7 @@ async fn id_change_reserves_the_old_id_and_notifies() {
     let new_id = silicon_id("fresh");
     let r = call(
         &ctx,
-        Req::post(&format!("/me/silicons/{}/id", silicon.uuid))
+        Req::post(&format!("/v1/me/silicons/{}/id", silicon.uuid))
             .bearer(&t)
             .json(json!({"id": new_id.trim_start_matches("si:")})),
     )
@@ -364,7 +364,7 @@ async fn id_change_reserves_the_old_id_and_notifies() {
     let st = token(&ctx, &someone).await;
     let r = call(
         &ctx,
-        Req::post("/me/silicons")
+        Req::post("/v1/me/silicons")
             .bearer(&st)
             .json(json!({"id": old, "display_name": "Thief"})),
     )
@@ -372,7 +372,7 @@ async fn id_change_reserves_the_old_id_and_notifies() {
     assert_eq!(r.error_code(), Some("id_reserved"));
     let r = call(
         &ctx,
-        Req::post(&format!("/me/silicons/{}/id", silicon.uuid))
+        Req::post(&format!("/v1/me/silicons/{}/id", silicon.uuid))
             .bearer(&t)
             .json(json!({"id": old})),
     )
@@ -383,7 +383,7 @@ async fn id_change_reserves_the_old_id_and_notifies() {
     // Errors.
     let r = call(
         &ctx,
-        Req::post(&format!("/me/silicons/{}/id", silicon.uuid))
+        Req::post(&format!("/v1/me/silicons/{}/id", silicon.uuid))
             .bearer(&t)
             .json(json!({"id": "c:carbon-id"})),
     )
@@ -392,7 +392,7 @@ async fn id_change_reserves_the_old_id_and_notifies() {
     let (taken, _) = ctx.silicon(&saket.uuid).await;
     let r = call(
         &ctx,
-        Req::post(&format!("/me/silicons/{}/id", silicon.uuid))
+        Req::post(&format!("/v1/me/silicons/{}/id", silicon.uuid))
             .bearer(&t)
             .json(json!({"id": taken.handle})),
     )
@@ -426,7 +426,7 @@ async fn stk_rotation_kills_the_old_stk_and_every_session() {
 
     let r = call(
         &ctx,
-        Req::post(&format!("/me/silicons/{}/stk", silicon.uuid))
+        Req::post(&format!("/v1/me/silicons/{}/stk", silicon.uuid))
             .bearer(&t)
             .json(json!({"stk": "0123456789abcdef0123"})),
     )
@@ -475,7 +475,7 @@ async fn stk_rotation_kills_the_old_stk_and_every_session() {
 
     // Generated rotation + idempotent retry returns the same STK once.
     let req = || {
-        Req::post(&format!("/me/silicons/{}/stk", silicon.uuid))
+        Req::post(&format!("/v1/me/silicons/{}/stk", silicon.uuid))
             .bearer(&t)
             .header("idempotency-key", "rotate-1")
             .json(json!({}))
@@ -494,7 +494,7 @@ async fn stk_rotation_kills_the_old_stk_and_every_session() {
     // Validation and custody.
     let r = call(
         &ctx,
-        Req::post(&format!("/me/silicons/{}/stk", silicon.uuid))
+        Req::post(&format!("/v1/me/silicons/{}/stk", silicon.uuid))
             .bearer(&t)
             .json(json!({"stk": "short"})),
     )
@@ -504,7 +504,7 @@ async fn stk_rotation_kills_the_old_stk_and_every_session() {
     let other = ctx.carbon().await;
     let r = call(
         &ctx,
-        Req::post(&format!("/me/silicons/{}/stk", silicon.uuid))
+        Req::post(&format!("/v1/me/silicons/{}/stk", silicon.uuid))
             .bearer(&token(&ctx, &other).await)
             .json(json!({})),
     )
@@ -528,7 +528,7 @@ async fn delete_needs_the_exact_id_and_tells_apps() {
     let other = ctx.carbon().await;
     let tr = call(
         &ctx,
-        Req::post(&format!("/me/silicons/{}/transfer", silicon.uuid))
+        Req::post(&format!("/v1/me/silicons/{}/transfer", silicon.uuid))
             .bearer(&t)
             .json(json!({"to": other.handle})),
     )
@@ -537,7 +537,7 @@ async fn delete_needs_the_exact_id_and_tells_apps() {
 
     let r = call(
         &ctx,
-        Req::delete(&format!("/me/silicons/{}", silicon.uuid))
+        Req::delete(&format!("/v1/me/silicons/{}", silicon.uuid))
             .bearer(&t)
             .json(json!({"confirm": "si:something-else"})),
     )
@@ -546,7 +546,7 @@ async fn delete_needs_the_exact_id_and_tells_apps() {
     assert_eq!(r.error_code(), Some("confirmation_mismatch"));
     let r = call(
         &ctx,
-        Req::delete(&format!("/me/silicons/{}", silicon.uuid)).bearer(&t),
+        Req::delete(&format!("/v1/me/silicons/{}", silicon.uuid)).bearer(&t),
     )
     .await;
     assert_eq!(r.status, 422);
@@ -554,7 +554,7 @@ async fn delete_needs_the_exact_id_and_tells_apps() {
 
     let r = call(
         &ctx,
-        Req::delete(&format!("/me/silicons/{}", silicon.uuid))
+        Req::delete(&format!("/v1/me/silicons/{}", silicon.uuid))
             .bearer(&t)
             .json(json!({"confirm": id.trim_start_matches("si:").to_uppercase()})),
     )
@@ -577,7 +577,7 @@ async fn delete_needs_the_exact_id_and_tells_apps() {
     // Its id stays reserved for 10 days.
     let r = call(
         &ctx,
-        Req::post("/me/silicons")
+        Req::post("/v1/me/silicons")
             .bearer(&t)
             .json(json!({"id": id, "display_name": "Again"})),
     )
@@ -585,7 +585,7 @@ async fn delete_needs_the_exact_id_and_tells_apps() {
     assert_eq!(r.error_code(), Some("id_reserved"));
     let r = call(
         &ctx,
-        Req::get(&format!("/me/silicons/{}", silicon.uuid)).bearer(&t),
+        Req::get(&format!("/v1/me/silicons/{}", silicon.uuid)).bearer(&t),
     )
     .await;
     assert_eq!(r.error_code(), Some("silicon_not_found"));
@@ -597,10 +597,10 @@ async fn created_and_rotated_stks_are_replayed_but_never_stored_in_clear() {
     let saket = ctx.carbon().await;
     let t = token(&ctx, &saket).await;
 
-    // POST /me/silicons: a generated STK and a webhook secret.
+    // POST /v1/me/silicons: a generated STK and a webhook secret.
     let body = json!({"id": silicon_id("sealed"), "display_name": "Sealed"});
     let create = || {
-        Req::post("/me/silicons")
+        Req::post("/v1/me/silicons")
             .bearer(&t)
             .header("idempotency-key", "create-sealed")
             .json(body.clone())
@@ -618,13 +618,13 @@ async fn created_and_rotated_stks_are_replayed_but_never_stored_in_clear() {
     assert_eq!(again.status, 201);
     assert_eq!(again.json, first.json);
 
-    // POST /me/silicons/{uuid}/stk: the rotated STK.
+    // POST /v1/me/silicons/{uuid}/stk: the rotated STK.
     let uuid = first.json["silicon"]["uuid"]
         .as_str()
         .expect("uuid")
         .to_string();
     let rotate = || {
-        Req::post(&format!("/me/silicons/{uuid}/stk"))
+        Req::post(&format!("/v1/me/silicons/{uuid}/stk"))
             .bearer(&t)
             .header("idempotency-key", "rotate-sealed")
             .json(json!({}))
@@ -658,7 +658,7 @@ async fn deleting_a_silicon_deletes_its_uploaded_photos() {
     let saket = ctx.carbon().await;
     let t = token(&ctx, &saket).await;
     let (silicon, _) = ctx.silicon(&saket.uuid).await;
-    // An uploaded photo of the Silicon (POST /me/photo, account crate) and one of the
+    // An uploaded photo of the Silicon (POST /v1/me/photo, account crate) and one of the
     // custodian's own.
     let photo = uuid::Uuid::now_v7();
     let custodian_photo = uuid::Uuid::now_v7();
@@ -674,14 +674,14 @@ async fn deleting_a_silicon_deletes_its_uploaded_photos() {
     }
     sqlx::query("update accounts set pfp_url = $2 where uuid = $1")
         .bind(&silicon.uuid)
-        .bind(ctx.state.settings.backend(&format!("/photos/{photo}")))
+        .bind(ctx.state.settings.backend(&format!("/v1/photos/{photo}")))
         .execute(&ctx.state.db)
         .await
         .expect("pfp");
 
     let r = call(
         &ctx,
-        Req::delete(&format!("/me/silicons/{}", silicon.uuid))
+        Req::delete(&format!("/v1/me/silicons/{}", silicon.uuid))
             .bearer(&t)
             .json(json!({"confirm": silicon.handle})),
     )
@@ -718,7 +718,7 @@ async fn deleting_a_silicon_deletes_its_uploaded_photos() {
 }
 
 /// A custodian's renames count toward the Silicon's 24-hour limit (core's `change_id`), the
-/// same limit `POST /me/id` applies.
+/// same limit `POST /v1/me/id` applies.
 #[tokio::test]
 async fn a_custodian_renames_a_silicon_at_most_five_times_a_day() {
     let ctx = TestContext::new().await;
@@ -727,7 +727,7 @@ async fn a_custodian_renames_a_silicon_at_most_five_times_a_day() {
     let (silicon, _) = ctx.silicon(&saket.uuid).await;
     let base = format!("ren{}", accounts_core::test_support::rand_suffix());
     let rename = |n: String| {
-        Req::post(&format!("/me/silicons/{}/id", silicon.uuid))
+        Req::post(&format!("/v1/me/silicons/{}/id", silicon.uuid))
             .bearer(&t)
             .json(json!({ "id": format!("si:{base}-{n}") }))
     };
@@ -774,7 +774,7 @@ async fn silicon_photos_must_be_the_custodians_or_its_own_uploads() {
 
     // Create: the custodian's own upload works, another account's doesn't.
     let create = |pfp: String| {
-        Req::post("/me/silicons").bearer(&t).json(json!({
+        Req::post("/v1/me/silicons").bearer(&t).json(json!({
             "id": silicon_id("pic"), "display_name": "Pic", "pfp_url": pfp,
         }))
     };
@@ -799,7 +799,7 @@ async fn silicon_photos_must_be_the_custodians_or_its_own_uploads() {
     // Update: the Silicon's own upload works too; a stranger's never.
     let own = upload(uuid.clone()).await;
     let patch = |pfp: String| {
-        Req::patch(&format!("/me/silicons/{uuid}"))
+        Req::patch(&format!("/v1/me/silicons/{uuid}"))
             .bearer(&t)
             .json(json!({ "pfp_url": pfp }))
     };
@@ -848,7 +848,7 @@ async fn key_and_trust_lists_show_live_ones_before_revoked_ones() {
     for (list, live) in [("keys", "k0"), ("federations", "f0")] {
         let r = call(
             &ctx,
-            Req::get(&format!("/silicons/{}/{list}", silicon.uuid)).bearer(&t),
+            Req::get(&format!("/v1/silicons/{}/{list}", silicon.uuid)).bearer(&t),
         )
         .await;
         assert_eq!(r.status, 200, "{}", r.json);

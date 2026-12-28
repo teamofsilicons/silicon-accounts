@@ -89,13 +89,13 @@ export function coloursOf(pixels: Uint8ClampedArray): string[] | null {
 }
 
 /**
- * Where to read a picture from. Uploaded photos (`{backend}/photos/…`) carry no CORS headers, so their pixels are read
+ * Where to read a picture from. Uploaded photos (`{backend}/v1/photos/…`) carry no CORS headers, so their pixels are read
  * through this site instead (apiPath).
  */
 function readable(src: string): string {
   try {
     const url = new URL(src, window.location.href);
-    if (url.pathname.startsWith("/photos/")) return apiPath(url.pathname) + url.search;
+    if (url.pathname.startsWith("/v1/photos/")) return apiPath(url.pathname) + url.search;
   } catch {
     // Not a URL (a data: URL parses; anything else is used as given).
   }

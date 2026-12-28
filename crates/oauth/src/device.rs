@@ -1,7 +1,7 @@
-//! `POST /device/authorize` (RFC 8628 sections 3.1 and 3.2): starts a device sign-in. The tool shows
+//! `POST /v1/device/authorize` (RFC 8628 sections 3.1 and 3.2): starts a device sign-in. The tool shows
 //! `user_code` and `verification_uri`, the Carbon approves on the account site (`/device`, served
-//! by the auth crate's `/device/{user_code}` endpoints), and the tool polls
-//! `POST /oauth/token` with `grant_type=urn:ietf:params:oauth:grant-type:device_code`.
+//! by the auth crate's `/v1/device/{user_code}` endpoints), and the tool polls
+//! `POST /v1/oauth/token` with `grant_type=urn:ietf:params:oauth:grant-type:device_code`.
 //!
 //! Two kinds of client:
 //! - the silicon-accounts CLI: no `client_id` (or `client_id=silicon-accounts`); first-party tokens;
@@ -72,7 +72,7 @@ struct DeviceAuthorizationBody {
     expires_at: OffsetDateTime,
 }
 
-/// `POST /device/authorize`.
+/// `POST /v1/device/authorize`.
 pub(crate) async fn authorize(
     State(state): State<AppState>,
     meta: ClientMeta,
@@ -98,7 +98,7 @@ pub(crate) async fn authorize(
     } else {
         parse_form_or_json(&headers, &bytes).map_err(|m| {
             ApiError::invalid_request(format!(
-                "POST /device/authorize could not read its body: {m}."
+                "POST /v1/device/authorize could not read its body: {m}."
             ))
             .hint("Send JSON like {\"client_label\":\"silicon-accounts CLI on my-laptop\"}, or the same fields as a form; every field is optional.")
         })?
@@ -235,7 +235,7 @@ async fn resolve_client(
                 app.app_id
             ),
         )
-        .hint("Its owner turns it on with PATCH /apps/{app_id}/signin-config {\"device_flow\": true} (or the Accounts tab in the developer portal). Until then the app signs accounts in through /authorize."));
+        .hint("Its owner turns it on with PATCH /v1/apps/{app_id}/signin-config {\"device_flow\": true} (or the Accounts tab in the developer portal). Until then the app signs accounts in through /authorize."));
     }
     let scopes = requested_scopes(&config, opt(params.scope.as_deref()))?;
     Ok(DeviceClient::App(Box::new(app), scopes))

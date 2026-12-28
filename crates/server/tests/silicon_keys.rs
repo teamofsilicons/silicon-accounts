@@ -1,5 +1,5 @@
 //! Silicon key credentials: register Ed25519 keys, sign in with a signed assertion instead of
-//! the STK (`POST /silicons/login` and the jwt-bearer grant), and every refusal: replay,
+//! the STK (`POST /v1/silicons/login` and the jwt-bearer grant), and every refusal: replay,
 //! expiry, wrong key, revoked key.
 
 use accounts_core::test_support::{Req, Resp, TestContext, call};
@@ -35,7 +35,7 @@ fn now() -> i64 {
 
 fn claims(ctx: &TestContext, silicon: &str, jti: &str) -> Value {
     json!({
-        "iss": silicon, "sub": silicon, "aud": ctx.state.settings.backend("/oauth/token"),
+        "iss": silicon, "sub": silicon, "aud": ctx.state.settings.backend("/v1/oauth/token"),
         "iat": now(), "exp": now() + 120, "jti": jti,
     })
 }
@@ -43,7 +43,7 @@ fn claims(ctx: &TestContext, silicon: &str, jti: &str) -> Value {
 async fn login(ctx: &TestContext, assertion: &str) -> Resp {
     send(
         ctx,
-        Req::post("/silicons/login").json(json!({"assertion": assertion})),
+        Req::post("/v1/silicons/login").json(json!({"assertion": assertion})),
     )
     .await
 }
@@ -62,7 +62,7 @@ async fn a_silicon_signs_in_with_its_key_instead_of_its_stk() {
     // The Silicon adds one key; its custodian adds another (an OpenSSH line works too).
     let r = send(
         &ctx,
-        Req::post(&format!("/silicons/{handle}/keys"))
+        Req::post(&format!("/v1/silicons/{handle}/keys"))
             .bearer(&silicon_token)
             .json(json!({"public_key": public(&laptop), "name": "laptop"})),
     )
@@ -87,7 +87,7 @@ async fn a_silicon_signs_in_with_its_key_instead_of_its_stk() {
     );
     let r = send(
         &ctx,
-        Req::post(&format!("/silicons/{}/keys", silicon.uuid))
+        Req::post(&format!("/v1/silicons/{}/keys", silicon.uuid))
             .bearer(&custodian_token)
             .json(json!({"public_key": line, "name": "build server"})),
     )
@@ -97,7 +97,7 @@ async fn a_silicon_signs_in_with_its_key_instead_of_its_stk() {
     assert_eq!(r.json["created_by"], custodian.uuid.as_str());
     let r = send(
         &ctx,
-        Req::post(&format!("/silicons/{handle}/keys"))
+        Req::post(&format!("/v1/silicons/{handle}/keys"))
             .bearer(&silicon_token)
             .json(json!({"public_key": public(&laptop)})),
     )
@@ -106,7 +106,7 @@ async fn a_silicon_signs_in_with_its_key_instead_of_its_stk() {
     assert_eq!(r.error_code(), Some("key_exists"));
     let r = send(
         &ctx,
-        Req::get(&format!("/silicons/{handle}/keys")).bearer(&custodian_token),
+        Req::get(&format!("/v1/silicons/{handle}/keys")).bearer(&custodian_token),
     )
     .await;
     assert_eq!(
@@ -125,7 +125,7 @@ async fn a_silicon_signs_in_with_its_key_instead_of_its_stk() {
     let r = login(&ctx, &a).await;
     assert_eq!(r.status, 200, "{}", r.json);
     let token = r.json["access_token"].as_str().expect("token").to_string();
-    let me = send(&ctx, Req::get("/me").bearer(&token)).await;
+    let me = send(&ctx, Req::get("/v1/me").bearer(&token)).await;
     assert_eq!(me.json["uuid"], silicon.uuid.as_str());
     let method: String = sqlx::query_scalar(
         "select method from signin_history where account_uuid = $1 and outcome = 'success' order by id desc limit 1",
@@ -154,7 +154,7 @@ async fn a_silicon_signs_in_with_its_key_instead_of_its_stk() {
     );
     let r = send(
         &ctx,
-        Req::post("/oauth/token").form(&[
+        Req::post("/v1/oauth/token").form(&[
             ("grant_type", "urn:ietf:params:oauth:grant-type:jwt-bearer"),
             ("assertion", &a),
             ("client_id", "silicon-accounts"),
@@ -171,7 +171,7 @@ async fn a_silicon_signs_in_with_its_key_instead_of_its_stk() {
     );
     let r = send(
         &ctx,
-        Req::post("/oauth/token")
+        Req::post("/v1/oauth/token")
             .basic(&app.app_id, &secret)
             .form(&[
                 ("grant_type", "urn:ietf:params:oauth:grant-type:jwt-bearer"),
@@ -204,7 +204,7 @@ async fn a_silicon_signs_in_with_its_key_instead_of_its_stk() {
     assert_eq!(r.status, 401);
     assert_eq!(r.error_code(), Some("invalid_assertion"));
     let mut wrong_aud = claims(&ctx, &handle, "jti-6");
-    wrong_aud["aud"] = json!("https://elsewhere.example/oauth/token");
+    wrong_aud["aud"] = json!("https://elsewhere.example/v1/oauth/token");
     let r = login(
         &ctx,
         &assertion(&laptop, json!({"alg": "EdDSA"}), wrong_aud),
@@ -213,7 +213,7 @@ async fn a_silicon_signs_in_with_its_key_instead_of_its_stk() {
     assert_eq!(r.error_code(), Some("invalid_assertion"));
     let r = send(
         &ctx,
-        Req::post("/silicons/login")
+        Req::post("/v1/silicons/login")
             .json(json!({"assertion": "x.y.z", "id": handle, "stk": "stk-0123456789ab"})),
     )
     .await;
@@ -222,11 +222,11 @@ async fn a_silicon_signs_in_with_its_key_instead_of_its_stk() {
     // Revoking the laptop key stops it and ends the sign-in it started.
     let r = send(
         &ctx,
-        Req::delete(&format!("/silicons/{handle}/keys/{laptop_id}")).bearer(&custodian_token),
+        Req::delete(&format!("/v1/silicons/{handle}/keys/{laptop_id}")).bearer(&custodian_token),
     )
     .await;
     assert_eq!(r.status, 204, "{}", r.json);
-    let me = send(&ctx, Req::get("/me").bearer(&token)).await;
+    let me = send(&ctx, Req::get("/v1/me").bearer(&token)).await;
     assert_eq!(me.status, 401, "the key's sign-in ended: {}", me.json);
     let r = login(
         &ctx,
@@ -240,7 +240,7 @@ async fn a_silicon_signs_in_with_its_key_instead_of_its_stk() {
     assert_eq!(r.error_code(), Some("invalid_assertion"));
     let r = send(
         &ctx,
-        Req::get(&format!("/silicons/{handle}/keys")).bearer(&silicon_token),
+        Req::get(&format!("/v1/silicons/{handle}/keys")).bearer(&silicon_token),
     )
     .await;
     let revoked = r.json["items"]
@@ -258,14 +258,14 @@ async fn a_silicon_signs_in_with_its_key_instead_of_its_stk() {
     let st = ctx.first_party_tokens(&stranger).await.access_token;
     let r = send(
         &ctx,
-        Req::get(&format!("/silicons/{handle}/keys")).bearer(&st),
+        Req::get(&format!("/v1/silicons/{handle}/keys")).bearer(&st),
     )
     .await;
     assert_eq!(r.status, 404);
     assert_eq!(r.error_code(), Some("silicon_not_found"));
     let r = send(
         &ctx,
-        Req::post(&format!("/silicons/{handle}/keys"))
+        Req::post(&format!("/v1/silicons/{handle}/keys"))
             .bearer(&silicon_token)
             .json(json!({"public_key": "ssh-rsa AAAAB3NzaC1yc2E"})),
     )
@@ -274,7 +274,7 @@ async fn a_silicon_signs_in_with_its_key_instead_of_its_stk() {
     assert!(r.json["error"]["details"]["fields"]["public_key"].is_string());
 }
 
-/// `grant_type=jwt-bearer` takes the same credential as `POST /silicons/login`, so it counts
+/// `grant_type=jwt-bearer` takes the same credential as `POST /v1/silicons/login`, so it counts
 /// against the same 60 attempts per minute per address, in the same bucket.
 #[tokio::test]
 async fn the_jwt_bearer_grant_shares_the_silicon_sign_in_limit() {
@@ -286,7 +286,7 @@ async fn the_jwt_bearer_grant_shares_the_silicon_sign_in_limit() {
     let laptop = key(1);
     let r = send(
         &ctx,
-        Req::post(&format!("/silicons/{handle}/keys"))
+        Req::post(&format!("/v1/silicons/{handle}/keys"))
             .bearer(&silicon_token)
             .json(json!({"public_key": public(&laptop), "name": "laptop"})),
     )
@@ -294,7 +294,7 @@ async fn the_jwt_bearer_grant_shares_the_silicon_sign_in_limit() {
     assert_eq!(r.status, 201, "{}", r.json);
     let grant = |jti: &str| {
         let a = assertion(&laptop, json!({"alg": "EdDSA"}), claims(&ctx, &handle, jti));
-        Req::post("/oauth/token").form(&[
+        Req::post("/v1/oauth/token").form(&[
             ("grant_type", "urn:ietf:params:oauth:grant-type:jwt-bearer"),
             ("assertion", &a),
             ("client_id", "silicon-accounts"),
@@ -326,7 +326,7 @@ async fn the_jwt_bearer_grant_shares_the_silicon_sign_in_limit() {
         .expect("Retry-After");
     assert!((1..=60).contains(&retry_after), "{retry_after}");
 
-    // One bucket for both endpoints: the grant's attempts count at POST /silicons/login.
+    // One bucket for both endpoints: the grant's attempts count at POST /v1/silicons/login.
     let r = login(
         &ctx,
         &assertion(

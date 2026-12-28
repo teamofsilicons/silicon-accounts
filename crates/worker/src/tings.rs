@@ -79,7 +79,7 @@ pub async fn ensure_catalog(state: &AppState) -> ApiResult<()> {
         let response = state
             .http
             .post(format!(
-                "{}/apps/{}/types",
+                "{}/v1/apps/{}/types",
                 state.settings.ting_url.trim_end_matches('/'),
                 ting::APP
             ))
@@ -136,7 +136,7 @@ pub async fn deliver(state: &AppState, row: &Delivery) -> ApiResult<()> {
     let response = state
         .http
         .post(format!(
-            "{}/tings",
+            "{}/v1/tings",
             state.settings.ting_url.trim_end_matches('/')
         ))
         .bearer_auth(token)

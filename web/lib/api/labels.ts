@@ -24,7 +24,7 @@ export function proofRevokeReason(reason: ProofRevokeReason | null | undefined):
   return PROOF_REVOKE_REASONS[reason] ?? "it was revoked";
 }
 
-/** Session origins (`GET /me/sessions`). */
+/** Session origins (`GET /v1/me/sessions`). */
 export const SESSION_ORIGINS: Record<string, string> = {
   browser: "Browser",
   device: "CLI sign-in approved in a browser",

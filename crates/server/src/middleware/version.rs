@@ -38,7 +38,7 @@ pub fn unsupported(requested: &str) -> ApiError {
         ),
     )
     .hint(format!(
-        "Send Accounts-Version: {CURRENT}, or leave the header out to get the current version. GET /capabilities lists the versions."
+        "Send Accounts-Version: {CURRENT}, or leave the header out to get the current version. GET /v1/capabilities lists the versions."
     ))
     .detail("requested", shown)
     .detail("supported", SUPPORTED.to_vec())

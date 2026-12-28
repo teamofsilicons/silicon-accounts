@@ -22,8 +22,8 @@ export const journey: Journey = {
       results.check("…built into its own directory (.next-<base> in its checkout)", build.endsWith(`/.next-${env.base}`) && (existsSync(join(build, "standalone", "server.js")) || existsSync(join(build, "dev")) || existsSync(join(build, "BUILD_ID"))), build || "no developer.dist record");
     }
 
-    // accounts-api knows it (the `developer` app's redirect rule, GET /meta developer_url).
-    const meta = await json<{ public_url?: string; developer_url?: string }>(`${env.api}/meta`);
+    // accounts-api knows it (the `developer` app's redirect rule, GET /v1/meta developer_url).
+    const meta = await json<{ public_url?: string; developer_url?: string }>(`${env.api}/v1/meta`);
     results.check("this stack's accounts-api names this developer site (developer_url)", meta.body.developer_url === env.developer, String(meta.body.developer_url));
 
     // Its BFF reaches this stack's accounts-api: the public meta read goes through without a session.

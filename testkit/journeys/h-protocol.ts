@@ -2,7 +2,7 @@
 // (quill-docs), prompt=none/login, refused redirect URIs, PKCE, code reuse, refresh rotation and
 // reuse detection, OTP send limit and verify lockout, the CSRF Origin guard, audience confusion,
 // the embed origins in an app's public config (and, behind the Next.js site, the embed page's
-// frame-ancestors), SDK/discovery CORS, the docs link in /meta.
+// frame-ancestors), SDK/discovery CORS, the docs link in /v1/meta.
 import { accounts, check, codeFrom, codeStep, done, driveFlow, fakeAppsUrl, HttpClient, messaging, newBrowser, randomEmail, section, signUpCarbon, startAppSignIn } from './_common.ts';
 
 section('quill-docs: scope openid → an id_token the fake app verifies (EdDSA, iss, aud, nonce)');
@@ -64,8 +64,8 @@ section('codes: the 11th send → 429; the 10th wrong code locks (423 after)');
   const browser = await newBrowser();
   const s = await startAppSignIn('briefcase', browser);
   const email = randomEmail('limits');
-  let last: any = await browser.http.post(`/flows/${s.flow.id}/email`, { json: { email } });
-  for (let i = 2; i <= 11 && last.status === 200; i++) last = await browser.http.post(`/flows/${s.flow.id}/resend`);
+  let last: any = await browser.http.post(`/v1/flows/${s.flow.id}/email`, { json: { email } });
+  for (let i = 2; i <= 11 && last.status === 200; i++) last = await browser.http.post(`/v1/flows/${s.flow.id}/resend`);
   check(last.status === 429 && last.body?.error?.code === 'rate_limited' && !!last.headers.get('retry-after'), `11th send → 429 rate_limited, Retry-After ${last.headers.get('retry-after')}`, last.body);
   const b2 = await newBrowser();
   const s2 = await startAppSignIn('briefcase', b2);
@@ -80,11 +80,11 @@ section('codes: the 11th send → 429; the 10th wrong code locks (423 after)');
 section('CSRF: cookie-authenticated mutations need the site\'s Origin');
 {
   const c = await signUpCarbon({ accounts, messaging });
-  const evil: any = await c.browser.http.request('PATCH', '/me', { json: { display_name: 'X' }, origin: 'https://evil.example' });
+  const evil: any = await c.browser.http.request('PATCH', '/v1/me', { json: { display_name: 'X' }, origin: 'https://evil.example' });
   check(evil.status === 403 && evil.body?.error?.code === 'origin_not_allowed', 'foreign Origin → 403 origin_not_allowed', evil.body);
-  const none: any = await c.browser.http.request('PATCH', '/me', { json: { display_name: 'X' }, origin: null });
+  const none: any = await c.browser.http.request('PATCH', '/v1/me', { json: { display_name: 'X' }, origin: null });
   check(none.status === 403 && none.body?.error?.code === 'origin_not_allowed', 'no Origin → 403 origin_not_allowed', none.body);
-  check((await c.browser.http.request('PATCH', '/me', { json: { display_name: 'Fine' } })).status === 200, 'the site\'s own Origin → 200');
+  check((await c.browser.http.request('PATCH', '/v1/me', { json: { display_name: 'Fine' } })).status === 200, 'the site\'s own Origin → 200');
 }
 
 section('an app\'s access token is not an account-site token');
@@ -94,19 +94,19 @@ section('an app\'s access token is not an account-site token');
   let flow = await codeStep(browser, s.flow, { email: randomEmail('aud') });
   flow = await driveFlow(browser, flow, { messaging });
   const t = await accounts.app('briefcase').exchangeCode(codeFrom(flow), s.az.redirect_uri, s.az.code_verifier);
-  const r: any = await new HttpClient({ baseUrl: accounts.url, headers: { Authorization: `Bearer ${t.access_token}` } }).get('/me');
-  check(r.status === 401 && r.body?.error?.code === 'token_wrong_audience', `app token on /me → ${r.status} ${r.body?.error?.code}`, r.body);
+  const r: any = await new HttpClient({ baseUrl: accounts.url, headers: { Authorization: `Bearer ${t.access_token}` } }).get('/v1/me');
+  check(r.status === 401 && r.body?.error?.code === 'token_wrong_audience', `app token on /v1/me → ${r.status} ${r.body?.error?.code}`, r.body);
 }
 
 section('embed origins (public config), SDK + discovery CORS');
 {
   // The site builds the embed page's frame-ancestors from the app's public config.
   const allowed = new URL(fakeAppsUrl).origin;
-  const pub = await fetch(`${accounts.url}/apps/orbit-games/public`, { headers: { Origin: 'https://anywhere.example' } });
+  const pub = await fetch(`${accounts.url}/v1/apps/orbit-games/public`, { headers: { Origin: 'https://anywhere.example' } });
   const pubBody: any = await pub.json();
-  check(pub.headers.get('access-control-allow-origin') === '*', 'GET /apps/{id}/public is CORS *');
+  check(pub.headers.get('access-control-allow-origin') === '*', 'GET /v1/apps/{id}/public is CORS *');
   check(pub.status === 200 && Array.isArray(pubBody.allowed_origins) && pubBody.allowed_origins.includes(allowed), `orbit-games public config lists its embed origins ${JSON.stringify(pubBody.allowed_origins)} (fake apps ${allowed})`, pubBody);
-  const unknown = await fetch(`${accounts.url}/apps/no-such-app/public`);
+  const unknown = await fetch(`${accounts.url}/v1/apps/no-such-app/public`);
   check(unknown.status === 404 && unknown.headers.get('access-control-allow-origin') === '*', `unknown app → ${unknown.status}, still readable cross-origin`);
   if (process.env.JOURNEYS_FRONT === 'next') {
     // Behind the Next.js site, the site serves the embed page and the SDK itself.
@@ -121,14 +121,14 @@ section('embed origins (public config), SDK + discovery CORS');
   const disc = await accounts.discovery();
   check(disc.issuer === (await accounts.publicUrl()) && String(disc.authorization_endpoint).endsWith('/authorize'), `discovery issuer ${disc.issuer}`);
   check((await accounts.jwks()).keys[0]?.alg === 'EdDSA', 'JWKS: one Ed25519 key');
-  const me = await fetch(`${accounts.url}/me`, { headers: { Origin: 'https://anywhere.example' } });
-  check(!me.headers.get('access-control-allow-origin'), '/me sends no CORS headers');
+  const me = await fetch(`${accounts.url}/v1/me`, { headers: { Origin: 'https://anywhere.example' } });
+  check(!me.headers.get('access-control-allow-origin'), '/v1/me sends no CORS headers');
 }
 
 section('meta: the docs link');
 {
   const meta: any = await accounts.meta(true);
-  check(typeof meta.docs_url === 'string' && /^https?:\/\//.test(meta.docs_url), `GET /meta docs_url ${meta.docs_url}`, meta);
+  check(typeof meta.docs_url === 'string' && /^https?:\/\//.test(meta.docs_url), `GET /v1/meta docs_url ${meta.docs_url}`, meta);
 }
 
 done();

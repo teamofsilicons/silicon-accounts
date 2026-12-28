@@ -1,4 +1,4 @@
-//! `GET /silicons/requests/{id}` (Bearer sarq_…): the Silicon waits for its custodian.
+//! `GET /v1/silicons/requests/{id}` (Bearer sarq_…): the Silicon waits for its custodian.
 
 use std::time::Duration;
 
@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use crate::common::*;
 
 fn status_req(id: &str, token: &str) -> Req {
-    Req::get(&format!("/silicons/requests/{id}")).bearer(token)
+    Req::get(&format!("/v1/silicons/requests/{id}")).bearer(token)
 }
 
 #[tokio::test]
@@ -96,7 +96,7 @@ async fn the_request_token_is_required_and_checked() {
     let id = created["request"]["id"].as_str().expect("id");
     let other = self_created(&ctx, saket.handle.as_deref().expect("id"), json!({})).await;
 
-    let r = call(&ctx, Req::get(&format!("/silicons/requests/{id}"))).await;
+    let r = call(&ctx, Req::get(&format!("/v1/silicons/requests/{id}"))).await;
     assert_eq!(r.status, 401);
     assert_eq!(r.error_code(), Some("request_token_required"));
 

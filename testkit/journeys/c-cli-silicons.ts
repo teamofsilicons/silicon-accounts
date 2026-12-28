@@ -26,7 +26,7 @@ const carbon = await signUpCarbon({ accounts, messaging });
 const carbonId = carbon.me.id;
 const homeC = newHome('carbon');
 
-section('device flow: `silicon-accounts login` approved with /device/{code}/approve');
+section('device flow: `silicon-accounts login` approved with /v1/device/{code}/approve');
 {
   const proc = await cliSpawn(homeC, ['login', '--no-browser', '--json']);
   let userCode: string | null = null;
@@ -35,9 +35,9 @@ section('device flow: `silicon-accounts login` approved with /device/{code}/appr
     userCode = /"user_code"\s*:\s*"([A-Z0-9-]+)"/.exec(proc.stderrSoFar() + proc.stdoutSoFar())?.[1] ?? null;
   }
   check(!!userCode, `the CLI printed a device code (${userCode})`, proc.stderrSoFar());
-  const pending: any = await carbon.browser.http.get(`/device/${userCode}`);
-  check(pending.status === 200 && pending.body?.status === 'pending', 'GET /device/{code} → pending', pending.body);
-  const approve = await carbon.browser.http.post(`/device/${userCode}/approve`);
+  const pending: any = await carbon.browser.http.get(`/v1/device/${userCode}`);
+  check(pending.status === 200 && pending.body?.status === 'pending', 'GET /v1/device/{code} → pending', pending.body);
+  const approve = await carbon.browser.http.post(`/v1/device/${userCode}/approve`);
   check(approve.status === 204, `approve → ${approve.status}`, approve.body);
   const r = await proc.done;
   check(r.code === 0 && r.json?.authenticated === true && r.json?.uuid === carbon.me.uuid, `the CLI is signed in as the Carbon (${r.ms} ms)`, show(r));
@@ -79,7 +79,7 @@ section('self-create --custodian c:<carbon> --wait, accepted through the API whi
     request = (await carbon.account.custodianRequests()).items.find((it: any) => it.silicon?.id === `si:${selfHandle}`);
   }
   check(request?.kind === 'initial', 'the request appears for the named custodian', request);
-  const acc = await carbon.browser.http.post(`/me/custodian-requests/${request?.id}/accept`);
+  const acc = await carbon.browser.http.post(`/v1/me/custodian-requests/${request?.id}/accept`);
   check(acc.status === 204, `accept → ${acc.status}`, acc.body);
   const r = await proc.done;
   check(r.code === 0 && r.json?.final_status === 'accepted' && r.json?.request?.status === 'accepted' && r.json?.silicon?.status === 'active', `--wait returned after the accept (${r.ms} ms) and reports it`, show(r));

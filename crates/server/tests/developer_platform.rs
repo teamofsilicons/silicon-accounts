@@ -21,17 +21,17 @@ async fn developer_tokens_read_the_carbon_and_manage_their_apps_only() {
         .tokens_for(&owner, accounts_core::DEVELOPER_APP_ID, &[Scope::Profile])
         .await
         .access_token;
-    let base = format!("/apps/{}", app.app_id);
+    let base = format!("/v1/apps/{}", app.app_id);
 
     // Identity reads.
-    let r = send(&ctx, Req::get("/me").bearer(&dev)).await;
+    let r = send(&ctx, Req::get("/v1/me").bearer(&dev)).await;
     assert_eq!(r.status, 200, "{}", r.json);
     assert_eq!(r.json["uuid"], owner.uuid);
-    let r = send(&ctx, Req::get("/session").bearer(&dev)).await;
+    let r = send(&ctx, Req::get("/v1/session").bearer(&dev)).await;
     assert_eq!(r.status, 200, "{}", r.json);
     assert_eq!(r.json["account"]["uuid"], owner.uuid);
     assert_eq!(r.json["session"]["kind"], "token");
-    let r = send(&ctx, Req::get("/me/owned-apps").bearer(&dev)).await;
+    let r = send(&ctx, Req::get("/v1/me/owned-apps").bearer(&dev)).await;
     assert_eq!(r.status, 200, "{}", r.json);
     assert!(
         r.json["items"]
@@ -40,7 +40,7 @@ async fn developer_tokens_read_the_carbon_and_manage_their_apps_only() {
         "{}",
         r.json
     );
-    let r = send(&ctx, Req::get("/meta").bearer(&dev)).await;
+    let r = send(&ctx, Req::get("/v1/meta").bearer(&dev)).await;
     assert_eq!(r.status, 200);
     assert_eq!(r.json["developer_url"], "http://localhost:8600");
 
@@ -75,7 +75,7 @@ async fn developer_tokens_read_the_carbon_and_manage_their_apps_only() {
     // Another Carbon's app stays closed.
     let r = send(
         &ctx,
-        Req::get(&format!("/apps/{}", remind.app_id)).bearer(&dev),
+        Req::get(&format!("/v1/apps/{}", remind.app_id)).bearer(&dev),
     )
     .await;
     assert_eq!(r.status, 403);
@@ -83,19 +83,19 @@ async fn developer_tokens_read_the_carbon_and_manage_their_apps_only() {
 
     // Everything about the account itself is refused with a precise 401.
     let refused: Vec<Req> = vec![
-        Req::patch("/me").json(json!({"display_name": "Hijacked"})),
-        Req::post("/me/id").json(json!({"id": "c:hijacked"})),
-        Req::get("/me/emails"),
-        Req::post("/me/emails").json(json!({"email": "x@example.test"})),
-        Req::get("/me/apps"),
-        Req::get("/me/proofs"),
-        Req::get("/me/sessions"),
-        Req::get("/me/history"),
-        Req::get("/me/silicons"),
-        Req::post("/me/silicons").json(json!({"id": "si:sneaky", "display_name": "Sneaky"})),
-        Req::post("/me/short-lived-tokens").json(json!({"app_id": remind.app_id})),
-        Req::post("/session/signout"),
-        Req::delete("/me").json(json!({"confirm": owner.id()})),
+        Req::patch("/v1/me").json(json!({"display_name": "Hijacked"})),
+        Req::post("/v1/me/id").json(json!({"id": "c:hijacked"})),
+        Req::get("/v1/me/emails"),
+        Req::post("/v1/me/emails").json(json!({"email": "x@example.test"})),
+        Req::get("/v1/me/apps"),
+        Req::get("/v1/me/proofs"),
+        Req::get("/v1/me/sessions"),
+        Req::get("/v1/me/history"),
+        Req::get("/v1/me/silicons"),
+        Req::post("/v1/me/silicons").json(json!({"id": "si:sneaky", "display_name": "Sneaky"})),
+        Req::post("/v1/me/short-lived-tokens").json(json!({"app_id": remind.app_id})),
+        Req::post("/v1/session/signout"),
+        Req::delete("/v1/me").json(json!({"confirm": owner.id()})),
     ];
     for req in refused {
         let r = send(&ctx, req.bearer(&dev)).await;
@@ -110,7 +110,7 @@ async fn developer_tokens_read_the_carbon_and_manage_their_apps_only() {
         );
     }
     // Nothing changed.
-    let r = send(&ctx, Req::get("/me").bearer(&dev)).await;
+    let r = send(&ctx, Req::get("/v1/me").bearer(&dev)).await;
     assert_eq!(
         r.json["display_name"],
         Value::String(owner.display_name.clone())

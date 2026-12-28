@@ -51,12 +51,12 @@ impl AccountsClient {
         AppClient::with_credentials(self, app_id.into(), app_secret.into())
     }
 
-    /// `GET /meta`: service name, version, environment and configured providers.
+    /// `GET /v1/meta`: service name, version, environment and configured providers.
     pub async fn meta(&self) -> Result<Meta> {
         self.get(self.endpoint(&["meta"]), Auth::None).await
     }
 
-    /// `GET /ids/available`: whether a `c:` or `si:` id can be taken. Invalid ids are
+    /// `GET /v1/ids/available`: whether a `c:` or `si:` id can be taken. Invalid ids are
     /// reported as unavailable with reason `invalid` and a precise message.
     pub async fn id_available(&self, id: &str) -> Result<IdAvailability> {
         let url = self.endpoint_with_query(
@@ -66,7 +66,7 @@ impl AccountsClient {
         self.get(url, Auth::None).await
     }
 
-    /// `GET /apps/{app_id}/public`: an app's public sign-in configuration.
+    /// `GET /v1/apps/{app_id}/public`: an app's public sign-in configuration.
     pub async fn app_public(&self, app_id: &str) -> Result<AppPublic> {
         self.get(self.endpoint(&["apps", app_id, "public"]), Auth::None)
             .await
@@ -84,7 +84,7 @@ impl AccountsClient {
         Ok(jwks)
     }
 
-    /// `GET /federation/providers`: the identity providers whose tokens can sign a
+    /// `GET /v1/federation/providers`: the identity providers whose tokens can sign a
     /// Silicon in and that the service knows by name (GitHub Actions, GitLab CI, Microsoft
     /// Entra, Okta, Google Cloud, AWS), each with its issuer, the claims a trust must pin and
     /// how its workloads get a token. Any other https OIDC issuer can be trusted too.
@@ -96,7 +96,7 @@ impl AccountsClient {
         .await
     }
 
-    /// `POST /silicons/login`: a Silicon signs in with its si:id and STK and receives
+    /// `POST /v1/silicons/login`: a Silicon signs in with its si:id and STK and receives
     /// first-party tokens (`aud = silicon-accounts`).
     ///
     /// Errors: `invalid_credentials` (401, same for unknown id and wrong STK),
@@ -130,7 +130,7 @@ impl AccountsClient {
         .await
     }
 
-    /// `POST /silicons/login` with an assertion signed by one of the Silicon's registered
+    /// `POST /v1/silicons/login` with an assertion signed by one of the Silicon's registered
     /// keys instead of its STK: first-party tokens, like [`AccountsClient::silicon_login`].
     /// `silicon` is its si:id (or uuid); `kid` is the key's id when known (else every key of
     /// the Silicon is tried). The assertion's audience is this Accounts' issuer, so no other
@@ -167,7 +167,7 @@ impl AccountsClient {
         .await
     }
 
-    /// `POST /oauth/token` with a token exchange (RFC 8693): signs the Silicon `silicon`
+    /// `POST /v1/oauth/token` with a token exchange (RFC 8693): signs the Silicon `silicon`
     /// (its si:id or uuid) in with an outside OIDC token it is trusted for, such as a GitHub
     /// Actions or GitLab CI job's token (see [`crate::federation`]). The answer is a
     /// first-party token response whose sign-in ends when the outside token expires (at least
@@ -205,7 +205,7 @@ impl AccountsClient {
         self.execute(request).await?.json()
     }
 
-    /// `POST /silicons`: a Silicon creates its own account and names its custodian.
+    /// `POST /v1/silicons`: a Silicon creates its own account and names its custodian.
     /// The account stays `pending_custodian` until the custodian accepts (14 days).
     /// Store `stk` and `webhook_secret` from the response now: they are shown once.
     /// Pass an idempotency key so a retry never creates a second request.
@@ -241,7 +241,7 @@ impl AccountsClient {
         .await
     }
 
-    /// `GET /silicons/requests/{id}`: the status of a self-created Silicon's custodian
+    /// `GET /v1/silicons/requests/{id}`: the status of a self-created Silicon's custodian
     /// request, authenticated with the `sarq_…` request token.
     pub async fn silicon_request_status(
         &self,
@@ -255,7 +255,7 @@ impl AccountsClient {
         .await
     }
 
-    /// `POST /device/authorize`: starts a Carbon CLI sign-in. Show `user_code` and
+    /// `POST /v1/device/authorize`: starts a Carbon CLI sign-in. Show `user_code` and
     /// `verification_uri`, then poll with [`AccountsClient::device_poll`] or
     /// [`AccountsClient::wait_for_device_tokens`].
     pub async fn device_authorize(
@@ -302,7 +302,7 @@ impl AccountsClient {
         self.device_poll_as(FIRST_PARTY_APP_ID, device_code).await
     }
 
-    /// `POST /device/authorize` for your app's own command-line tool (the app turned on
+    /// `POST /v1/device/authorize` for your app's own command-line tool (the app turned on
     /// `device_flow` in its sign-in setup): no secret, just the `app_id`. `scope` asks for
     /// details the app requests (space-separated, e.g. `"email timezone"`); its required
     /// details are always included. Show `user_code` and `verification_uri`, then poll with
@@ -413,7 +413,7 @@ impl AccountsClient {
         }
     }
 
-    /// `POST /cli/login/start`: sends a 6-digit code to an existing Carbon's email or
+    /// `POST /v1/cli/login/start`: sends a 6-digit code to an existing Carbon's email or
     /// phone. Unknown destinations fail with `account_not_found` (sign up on the site).
     pub async fn cli_login_start(&self, contact: &Contact) -> Result<CliLoginChallenge> {
         if contact.value().trim().is_empty() {
@@ -432,7 +432,7 @@ impl AccountsClient {
         .await
     }
 
-    /// `POST /cli/login/verify`: finishes a code sign-in and returns first-party tokens.
+    /// `POST /v1/cli/login/verify`: finishes a code sign-in and returns first-party tokens.
     /// Errors: `invalid_code` (422, `details.remaining_attempts`), `code_expired` (410),
     /// `verification_locked` (423, `details.retry_after_seconds`).
     pub async fn cli_login_verify(
@@ -540,8 +540,8 @@ impl AccountsClient {
     /// Exchanges an authorization code of the developer platform's public client
     /// ([`DEVELOPER_APP_ID`]): no secret, so PKCE with S256 is required — pass the
     /// `code_verifier` whose S256 challenge went to `/authorize`. The tokens it returns
-    /// (`aud = developer`) read the signed-in Carbon (`GET /me`, `GET /session`) and
-    /// manage the apps they own (`GET /me/owned-apps`, `/apps/{app_id}/…`, e.g. through
+    /// (`aud = developer`) read the signed-in Carbon (`GET /v1/me`, `GET /v1/session`) and
+    /// manage the apps they own (`GET /v1/me/owned-apps`, `/v1/apps/{app_id}/…`, e.g. through
     /// [`crate::AccountSession::app`]); every other route answers 401 `token_wrong_audience`.
     pub async fn exchange_developer_code(
         &self,
@@ -570,7 +570,7 @@ impl AccountsClient {
         self.execute(request).await?.json()
     }
 
-    /// `POST /reports`: reports a bug to the Silicon Accounts maintainers, optionally
+    /// `POST /v1/reports`: reports a bug to the Silicon Accounts maintainers, optionally
     /// with the link to a PR that fixes it. Signed-in reports carry the account (pass the
     /// access token); anonymous ones are allowed.
     pub async fn report(

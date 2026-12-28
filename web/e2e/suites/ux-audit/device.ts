@@ -1,7 +1,7 @@
 /**
  * ux-audit: /device, where a Carbon approves a terminal's sign-in (`silicon-accounts login`), in light and dark at 1440 and
  * 390 px: entering a code, reviewing a request, approved, denied, an unknown code and an expired one. Requests are made
- * the way the CLI makes them (POST /device/authorize); the Carbon is new.
+ * the way the CLI makes them (POST /v1/device/authorize); the Carbon is new.
  */
 import type { Journey } from "../../context";
 import { api, sql } from "../../lib";
@@ -26,7 +26,7 @@ export const journeys: Journey[] = [
       const expected = [/status of 404 .*\/device\//];
       results.watch(page, "device", expected);
       collectConsole(page, expected);
-      const authorize = (label: string) => api<DeviceAuthorization>(ctx, "/device/authorize", { method: "POST", json: { client_label: label } });
+      const authorize = (label: string) => api<DeviceAuthorization>(ctx, "/v1/device/authorize", { method: "POST", json: { client_label: label } });
 
       await page.goto(`${env.site}/device`);
       const field = page.getByRole("textbox", { name: "Code from your terminal" });

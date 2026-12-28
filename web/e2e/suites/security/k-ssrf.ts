@@ -89,11 +89,11 @@ export const journeys: Journey[] = [
         });
         const readyMs = await waitReady(`${url}/readyz`, server);
         results.metric("production accounts-api ready after", readyMs);
-        const meta = await call<{ environment?: string }>(`${url}/meta`);
+        const meta = await call<{ environment?: string }>(`${url}/v1/meta`);
         results.check("the production server is up (environment production, ACCOUNTS_WEBHOOK_ALLOW_PRIVATE left at its production default)", meta.body.environment === "production", JSON.stringify(meta.body).slice(0, 120));
 
         // 1. Setting an app's webhook.
-        const setHook = (target: string, app = "briefcase") => call<{ url?: string; secret?: string }>(`${url}/apps/${app}/webhook`, { method: "PUT", json: { url: target }, basic: appCredentials(app), headers: { "idempotency-key": `sec-${tag()}${tag()}` } });
+        const setHook = (target: string, app = "briefcase") => call<{ url?: string; secret?: string }>(`${url}/v1/apps/${app}/webhook`, { method: "PUT", json: { url: target }, basic: appCredentials(app), headers: { "idempotency-key": `sec-${tag()}${tag()}` } });
         const refused: Array<[string, string]> = [
           ["http to this machine's fake app", `${env.apps}/briefcase/webhooks`],
           ["plain http to a public host", "http://hooks.example.com/silicon-accounts"],
@@ -131,7 +131,7 @@ export const journeys: Journey[] = [
         results.check(`an app's webhook refuses ${refused.length} URLs when set (422 with details.fields.url): http, localhost/.localhost/.internal names, loopback/private/link-local/reserved IPs in every spelling (short, decimal, hex, octal, IPv4-mapped, NAT64), IPv6 ULA/link-local, credentials, fragments, other schemes`, accepted.length === 0, accepted.join(" | ") || refused.map(([label]) => label).join(", "));
 
         // 2. Self-created Silicons (a public endpoint: anyone may try to make the service call a URL).
-        const selfCreate = (target: string) => call(`${url}/silicons`, { json: { id: `si:ssrf-${tag()}${tag()}`.slice(0, 33), display_name: "SSRF", custodian: "c:saket", webhook_url: target }, headers: { "idempotency-key": `sec-${tag()}${tag()}` } });
+        const selfCreate = (target: string) => call(`${url}/v1/silicons`, { json: { id: `si:ssrf-${tag()}${tag()}`.slice(0, 33), display_name: "SSRF", custodian: "c:saket", webhook_url: target }, headers: { "idempotency-key": `sec-${tag()}${tag()}` } });
         const siliconTargets = [`${env.apps}/briefcase/webhooks`, "https://169.254.169.254/latest/meta-data/", "https://[::ffff:10.0.0.1]/hook", "https://localhost/hook"];
         const siliconAccepted: string[] = [];
         for (const target of siliconTargets) {
@@ -139,7 +139,7 @@ export const journeys: Journey[] = [
           const fields = fieldsOf(reply);
           if (reply.status !== 422 || !(fields.webhook_url ?? fields.url)) siliconAccepted.push(`${target}: ${brief(reply)}`);
         }
-        results.check(`a self-created Silicon's webhook (public POST /silicons) refuses ${siliconTargets.length} private targets (422 on webhook_url)`, siliconAccepted.length === 0, siliconAccepted.join(" | ") || "all refused");
+        results.check(`a self-created Silicon's webhook (public POST /v1/silicons) refuses ${siliconTargets.length} private targets (422 on webhook_url)`, siliconAccepted.length === 0, siliconAccepted.join(" | ") || "all refused");
 
         // 3. A Silicon's webhook set by its custodian (at creation, later) and by the Silicon itself. A Carbon signs up on
         //    the production server (its code comes through the mock Postmark; cookies are __Host-, Origin is the public URL).
@@ -154,9 +154,9 @@ export const journeys: Journey[] = [
         remember(ctx, "refresh token", botLogin.body.refresh_token);
         const idem = () => ({ "idempotency-key": `sec-${tag()}${tag()}` });
         const siliconPaths: Array<[string, (target: string) => Promise<Reply>, string]> = [
-          ["the custodian creating it", target => call(`${url}/me/silicons`, { json: { id: `si:ssrf-${tag()}${tag()}`.slice(0, 33), display_name: "SSRF", webhook_url: target }, jar: custodian.jar, origin: publicUrl, ip: prod.ip, headers: idem() }), "webhook_url"],
-          ["the custodian setting it later", target => call(`${url}/me/silicons/${bot.uuid}/webhook`, { method: "PUT", json: { url: target }, jar: custodian.jar, origin: publicUrl, ip: prod.ip, headers: idem() }), "url"],
-          ["the Silicon itself", target => call(`${url}/me/webhook`, { method: "PUT", json: { url: target }, bearer: botLogin.body.access_token, ip: prod.ip, headers: idem() }), "url"],
+          ["the custodian creating it", target => call(`${url}/v1/me/silicons`, { json: { id: `si:ssrf-${tag()}${tag()}`.slice(0, 33), display_name: "SSRF", webhook_url: target }, jar: custodian.jar, origin: publicUrl, ip: prod.ip, headers: idem() }), "webhook_url"],
+          ["the custodian setting it later", target => call(`${url}/v1/me/silicons/${bot.uuid}/webhook`, { method: "PUT", json: { url: target }, jar: custodian.jar, origin: publicUrl, ip: prod.ip, headers: idem() }), "url"],
+          ["the Silicon itself", target => call(`${url}/v1/me/webhook`, { method: "PUT", json: { url: target }, bearer: botLogin.body.access_token, ip: prod.ip, headers: idem() }), "url"],
         ];
         const privateTargets = [`${env.apps}/briefcase/webhooks`, "https://169.254.169.254/latest/meta-data/", "https://[::ffff:127.0.0.1]/hook", "https://localhost/hook", "https://10.1.2.3/hook", "https://metadata.google.internal/computeMetadata/", "https://0x7f000001/hook"];
         const siliconHookAccepted: string[] = [];
@@ -166,7 +166,7 @@ export const journeys: Journey[] = [
             if (reply.status !== 422 || !fieldsOf(reply)[field]) siliconHookAccepted.push(`${label}, ${target}: ${brief(reply)}`);
           }
         }
-        const ownPublic = await call<{ webhook_url?: string; webhook_secret?: string }>(`${url}/me/webhook`, { method: "PUT", json: { url: "https://hooks.example.com/silicon" }, bearer: botLogin.body.access_token, ip: prod.ip, headers: idem() });
+        const ownPublic = await call<{ webhook_url?: string; webhook_secret?: string }>(`${url}/v1/me/webhook`, { method: "PUT", json: { url: "https://hooks.example.com/silicon" }, bearer: botLogin.body.access_token, ip: prod.ip, headers: idem() });
         remember(ctx, "webhook secret", ownPublic.body.webhook_secret);
         results.check(`a Silicon's webhook refuses ${privateTargets.length} private targets on all ${siliconPaths.length} ways to set it (its custodian creating it or setting it later, the Silicon itself: 422 on the URL field), and the Silicon may set a public https URL (200, whsec_ secret)`, custodian.uuid.length > 0 && siliconHookAccepted.length === 0 && ownPublic.status === 200 && (ownPublic.body.webhook_secret ?? "").startsWith("whsec_"), siliconHookAccepted.join(" | ") || `${privateTargets.length * siliconPaths.length} refused; public: ${brief(ownPublic)}`);
 
@@ -185,11 +185,11 @@ export const journeys: Journey[] = [
         results.check("control: a public https webhook URL is accepted (200, a whsec_ secret)", publicHook.status === 200 && (publicHook.body.secret ?? "").startsWith("whsec_"), brief(publicHook));
 
         // 5. Delivery time. The worker of the production server must never contact a private address.
-        const deliveries = async (app: string) => ((await call<{ items?: Delivery[] }>(`${url}/apps/${app}/webhook/deliveries?limit=50`, { basic: appCredentials(app) })).body.items ?? []);
+        const deliveries = async (app: string) => ((await call<{ items?: Delivery[] }>(`${url}/v1/apps/${app}/webhook/deliveries?limit=50`, { basic: appCredentials(app) })).body.items ?? []);
         const fakeAppEvents = async (app: string) => (await call(`${env.apps}/${app}/_events?include_rejected=1`)).text;
 
         // (a) dm's webhook was stored (seeded) as http://127.0.0.1:<fake apps>/dm/webhooks before this server's guard.
-        const dmTest = await call<{ event_id?: string }>(`${url}/apps/dm/webhook/test`, { method: "POST", basic: appCredentials("dm") });
+        const dmTest = await call<{ event_id?: string }>(`${url}/v1/apps/dm/webhook/test`, { method: "POST", basic: appCredentials("dm") });
         const dmEvent = dmTest.body.event_id ?? "";
         const dmDelivery = dmEvent ? await waitAttempted(() => deliveries("dm"), dmEvent) : null;
         const dmSeen = dmEvent && (await fakeAppEvents("dm")).includes(dmEvent);
@@ -202,7 +202,7 @@ export const journeys: Journey[] = [
         if (loopbackName) {
           // The public URL set above replaced it: set the loopback name again and send a ping to it.
           await setHook(loopbackName);
-          const ping = await call<{ event_id?: string }>(`${url}/apps/briefcase/webhook/test`, { method: "POST", basic: appCredentials("briefcase") });
+          const ping = await call<{ event_id?: string }>(`${url}/v1/apps/briefcase/webhook/test`, { method: "POST", basic: appCredentials("briefcase") });
           const delivery = ping.body.event_id ? await waitAttempted(() => deliveries("briefcase"), ping.body.event_id) : null;
           results.check("…but a webhook host name that resolves only to loopback is never contacted at delivery (the DNS-time guard), and the recorded error names no address", !!delivery && !delivery.delivered_at && /no public address/.test(delivery.last_error ?? "") && !/127\.0\.0\.1|::1/.test(delivery.last_error ?? ""), `ping ${ping.status}; delivery ${describe(delivery)}`);
         }
@@ -241,13 +241,13 @@ export const journeys: Journey[] = [
       let siliconBearer = "";
       try {
         // 1. An app's webhook, one redirect status after another.
-        const appDeliveries = async () => ((await call<{ items?: Delivery[] }>(`${env.site}/api/apps/${app}/webhook/deliveries?limit=50`, { basic: creds, ip: ctx.ip })).body.items ?? []);
+        const appDeliveries = async () => ((await call<{ items?: Delivery[] }>(`${env.site}/api/v1/apps/${app}/webhook/deliveries?limit=50`, { basic: creds, ip: ctx.ip })).body.items ?? []);
         const outcomes: string[] = [];
         const followed: string[] = [];
         for (const status of statuses) {
-          const set = await call<{ secret?: string }>(`${env.site}/api/apps/${app}/webhook`, { method: "PUT", json: { url: `${hop.url}/hop/${status}` }, basic: creds, ip: ctx.ip, headers: { "idempotency-key": `sec-${tag()}${tag()}` } });
+          const set = await call<{ secret?: string }>(`${env.site}/api/v1/apps/${app}/webhook`, { method: "PUT", json: { url: `${hop.url}/hop/${status}` }, basic: creds, ip: ctx.ip, headers: { "idempotency-key": `sec-${tag()}${tag()}` } });
           remember(ctx, "webhook secret", set.body.secret);
-          const ping = await call<{ event_id?: string }>(`${env.site}/api/apps/${app}/webhook/test`, { method: "POST", basic: creds, ip: ctx.ip });
+          const ping = await call<{ event_id?: string }>(`${env.site}/api/v1/apps/${app}/webhook/test`, { method: "POST", basic: creds, ip: ctx.ip });
           const delivery = ping.body.event_id ? await waitAttempted(appDeliveries, ping.body.event_id) : null;
           const hopHits = hop.hits.filter(hit => hit.path.startsWith(`/hop/${status}`)).length;
           outcomes.push(`${status}: set ${set.status}, ping ${ping.status}, hop hit ${hopHits}×, ${describe(delivery)}`);
@@ -268,19 +268,19 @@ export const journeys: Journey[] = [
         remember(ctx, "refresh token", login.body.refresh_token);
         const bearer = login.body.access_token;
         siliconBearer = bearer;
-        const setOwn = await call<{ webhook_secret?: string }>(`${env.site}/api/me/webhook`, { method: "PUT", json: { url: `${hop.url}/hop/307` }, bearer, ip: ctx.ip, headers: { "idempotency-key": `sec-${tag()}${tag()}` } });
+        const setOwn = await call<{ webhook_secret?: string }>(`${env.site}/api/v1/me/webhook`, { method: "PUT", json: { url: `${hop.url}/hop/307` }, bearer, ip: ctx.ip, headers: { "idempotency-key": `sec-${tag()}${tag()}` } });
         remember(ctx, "webhook secret", setOwn.body.webhook_secret);
         const before = hop.hits.filter(hit => hit.path.startsWith("/hop/307")).length;
-        const ownPing = await call<{ event_id?: string }>(`${env.site}/api/me/webhook/test`, { method: "POST", bearer, ip: ctx.ip });
-        const ownDeliveries = async () => ((await call<{ items?: Delivery[] }>(`${env.site}/api/me/webhook/deliveries?limit=50`, { bearer, ip: ctx.ip })).body.items ?? []);
+        const ownPing = await call<{ event_id?: string }>(`${env.site}/api/v1/me/webhook/test`, { method: "POST", bearer, ip: ctx.ip });
+        const ownDeliveries = async () => ((await call<{ items?: Delivery[] }>(`${env.site}/api/v1/me/webhook/deliveries?limit=50`, { bearer, ip: ctx.ip })).body.items ?? []);
         const ownDelivery = ownPing.body.event_id ? await waitAttempted(ownDeliveries, ownPing.body.event_id) : null;
         const reached = hop.hits.filter(hit => hit.path.startsWith("/hop/307")).length - before;
         const signed = hop.hits.filter(hit => hit.path.startsWith("/hop/307")).slice(before).some(hit => typeof hit.headers["x-accounts-signature"] === "string");
         results.check("a Silicon's own webhook answering 307 towards an internal address: the signed delivery reaches the webhook, is not followed, is recorded as failed with \"redirects are not followed\", and the internal address is never contacted", setOwn.status === 200 && ownPing.status === 202 && reached > 0 && signed && !!ownDelivery && !ownDelivery.delivered_at && /not followed/i.test(ownDelivery.last_error ?? "") && internalHits() === 0, `set ${brief(setOwn)}; ping ${brief(ownPing)}; webhook reached ${reached}× (signed: ${signed}); ${describe(ownDelivery)}; /internal ${internalHits()}`);
       } finally {
         // No webhook of this journey may keep pointing at the spare port (its retries would reach whatever listens there).
-        await call(`${env.site}/api/apps/${app}/webhook`, { method: "DELETE", basic: creds, ip: ctx.ip }).catch(() => undefined);
-        if (siliconBearer) await call(`${env.site}/api/me/webhook`, { method: "DELETE", bearer: siliconBearer, ip: ctx.ip }).catch(() => undefined);
+        await call(`${env.site}/api/v1/apps/${app}/webhook`, { method: "DELETE", basic: creds, ip: ctx.ip }).catch(() => undefined);
+        if (siliconBearer) await call(`${env.site}/api/v1/me/webhook`, { method: "DELETE", bearer: siliconBearer, ip: ctx.ip }).catch(() => undefined);
         await hop.close();
       }
     },

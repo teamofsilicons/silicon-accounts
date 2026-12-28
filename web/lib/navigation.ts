@@ -8,7 +8,7 @@
  * `includes`, so the sidebar marks the right section there, and reached from the palette (MORE_DESTINATIONS) and links.
  *
  * Building apps is not part of the account site. The developer site and its docs (developers.teamofsilicons.com,
- * `developer_url` in GET /meta) are ELSEWHERE: quiet links at the sidebar's foot and in the command palette, never a
+ * `developer_url` in GET /v1/meta) are ELSEWHERE: quiet links at the sidebar's foot and in the command palette, never a
  * section. /developer[/*] here redirects there (proxy.ts).
  */
 import type { LucideIcon } from "lucide-react";
@@ -16,7 +16,7 @@ import { ADDRESSES, cleanUrl } from "./endpoints";
 import { BookOpen, Braces, Database, History, House, IdCard, LayoutGrid, Shield, ShieldCheck, Sparkles } from "lucide-react";
 
 /**
- * The developer site's address from GET /meta `developer_url`, when it is a usable http(s) address; else the
+ * The developer site's address from GET /v1/meta `developer_url`, when it is a usable http(s) address; else the
  * production one. Trailing slashes are dropped, so paths can be appended.
  */
 export function developerSiteUrl(value: unknown): string {

@@ -57,7 +57,7 @@ export const journey: Journey = {
     await shot(env, page, "ds-b-01-signed-out");
     results.check("Sign out lands on the sign-in card: signed out of the developer site, the Silicon Accounts sign-in untouched", page.url() === `${env.developer}/sign-in?signed_out=1` && /You are signed out of the developer site\. Your Silicon Accounts sign-in is untouched\./.test(notice), `${page.url()} — ${notice}`);
     results.check("…the session cookie is gone", !(await readDevSession(context, env)).cookie?.value);
-    const oldAccess = await bearer(ctx, before.at, "/me");
+    const oldAccess = await bearer(ctx, before.at, "/v1/me");
     results.check("…its access token is dead at accounts-api (401)", oldAccess.status === 401 && ["token_revoked", "invalid_token"].includes(errorCode(oldAccess.body) ?? ""), `${oldAccess.status} ${errorCode(oldAccess.body)}`);
     const oldRefresh = await tokenCall<{ error?: string }>(ctx, { grant_type: "refresh_token", refresh_token: before.rt, client_id: "developer" });
     results.check("…and so is its refresh token (invalid_grant)", oldRefresh.status === 400 && oldRefresh.body.error === "invalid_grant", `${oldRefresh.status} ${JSON.stringify(oldRefresh.body).slice(0, 160)}`);
@@ -67,8 +67,8 @@ export const journey: Journey = {
     await context.addCookies([{ name: SESSION_COOKIE, value: beforeCookie, domain: developerHost, path: "/", httpOnly: true, secure: false, sameSite: "Lax", expires: Math.floor(Date.now() / 1000) + 3600 }]);
     const replayed = await developerApi(env, page, "/me");
     results.check("…a copy of the old cookie put back is refused (401) and cleared", replayed.status === 401 && !(await readDevSession(context, env)).cookie?.value, `${replayed.status} ${errorCode(replayed.body)}`);
-    const accountSite = await page.request.get(`${env.site}/api/session`);
-    results.check("…while the browser stays signed in to the account site (GET /session 200)", accountSite.status() === 200, String(accountSite.status()));
+    const accountSite = await page.request.get(`${env.site}/api/v1/session`);
+    results.check("…while the browser stays signed in to the account site (GET /v1/session 200)", accountSite.status() === 200, String(accountSite.status()));
 
     // 4. The callback refuses what this browser did not start, with fixed words (never the address's own).
     await page.goto(`${env.developer}/auth/callback?code=sac_forged&state=forged-${tag()}`);

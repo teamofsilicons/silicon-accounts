@@ -107,13 +107,13 @@ export const journeys: Journey[] = [
       // dm's listing of what it issued.
       const listed = await appListing(ctx, "dm", proofId);
       results.check("dm's proof listing has it: user_verification, receiving_app briefcase (one app, no list), the Carbon, active, 600 s tokens", listed?.kind === "user_verification" && listed.receiving_app === "briefcase" && !("audiences" in listed) && listed.user?.uuid === uuid && listed.status === "active" && listed.access_ttl_seconds === 600 && listed.revoked_at === null, short(listed));
-      const foreign = await asApp(ctx, "briefcase", "GET", "/apps/dm/proofs");
+      const foreign = await asApp(ctx, "briefcase", "GET", "/v1/apps/dm/proofs");
       results.check("Briefcase cannot list dm's proofs (it is neither dm nor dm's owner)", foreign.status === 401 || foreign.status === 403 || foreign.status === 404, `${foreign.status} ${errorCode(foreign.body)}`);
 
-      // The account's own view: GET /me/proofs and the /proofs page.
-      const mine = (await (await page.request.get(`${env.site}/api/me/proofs?limit=200`)).json()) as { items: MyProofItem[] };
+      // The account's own view: GET /v1/me/proofs and the /proofs page.
+      const mine = (await (await page.request.get(`${env.site}/api/v1/me/proofs?limit=200`)).json()) as { items: MyProofItem[] };
       const item = mine.items.find(entry => entry.proof_id === proofId);
-      results.check("GET /me/proofs lists it as active: DM acting at Briefcase with files.write", item?.status === "active" && item.issuing_app.app_id === "dm" && item.receiving_app.app_id === "briefcase" && JSON.stringify(item.scopes) === '["files.write"]', short(item));
+      results.check("GET /v1/me/proofs lists it as active: DM acting at Briefcase with files.write", item?.status === "active" && item.issuing_app.app_id === "dm" && item.receiving_app.app_id === "briefcase" && JSON.stringify(item.scopes) === '["files.write"]', short(item));
       await page.goto(`${env.site}/proofs`);
       const card = page.getByRole("region", { name: "Active", exact: true }).getByRole("listitem").filter({ hasText: "DM in Briefcase" });
       await card.first().waitFor({ timeout: 30_000 });
@@ -125,7 +125,7 @@ export const journeys: Journey[] = [
       // History: the issue is in the audit log under the account, and in the account's history.
       const [audited] = await sql(env, `select count(*) from audit_log where action = 'proof.issued' and target_id = '${proofId}' and account_uuid = '${uuid}' and app_id = 'dm'`);
       results.check("the issue is in the audit log (proof.issued, app dm, the Carbon's uuid)", audited?.[0] === "1", String(audited));
-      const history = (await (await page.request.get(`${env.site}/api/me/history?kind=proof&limit=50`)).json()) as { items?: unknown[] };
+      const history = (await (await page.request.get(`${env.site}/api/v1/me/history?kind=proof&limit=50`)).json()) as { items?: unknown[] };
       results.check("the Carbon's history (kind=proof) shows the proof", JSON.stringify(history.items ?? []).includes(proofId), short(history.items?.[0]));
       results.check("nothing the pages of this journey loaded (dm, the hosted pages, /proofs) left the machine", outside().length === 0, outside().join(", ") || "none");
       await context.close();
@@ -203,7 +203,7 @@ export const journeys: Journey[] = [
       results.check("receiving_app is trimmed and lower-cased (\"  BriefCase \" → briefcase)", upper.status === 201 && upper.body.receiving_app === "briefcase", `${upper.status} ${short(upper.body.receiving_app ?? upper.body.error)}`);
       const empty = await issueUserVerification(ctx, "dm", subject, { receiving_app: "" });
       results.check("an empty receiving_app → 422 on receiving_app", empty.status === 422 && !!(empty.body.error?.details?.fields as Record<string, string> | undefined)?.receiving_app, `${empty.status} ${short(empty.body.error)}`);
-      const list = await asApp<IssuedProof>(ctx, "dm", "POST", "/proofs/user-verification", { subject_token: subject, receiving_app: ["briefcase", "waveform"] });
+      const list = await asApp<IssuedProof>(ctx, "dm", "POST", "/v1/proofs/user-verification", { subject_token: subject, receiving_app: ["briefcase", "waveform"] });
       results.check("receiving_app as a list of apps → 422 (an User verification proof is for one app)", list.status === 422, `${list.status} ${short(list.body.error)}`);
       // A disabled receiving app (as Silicon Apps would set it): refused, then accepted again once it is back.
       await sql(env, "update apps set status = 'disabled' where app_id = 'waveform'");
@@ -236,13 +236,13 @@ export const journeys: Journey[] = [
       results.check("a blank subject_token → 422 on subject_token", blank.status === 422 && !!(blank.body.error?.details?.fields as Record<string, string> | undefined)?.subject_token, `${blank.status} ${short(blank.body.error)}`);
 
       // The body and the caller.
-      const unknownField = await asApp<IssuedProof>(ctx, "dm", "POST", "/proofs/user-verification", { subject_token: subject, receiving_app: "briefcase", user: "c:someone-else" });
+      const unknownField = await asApp<IssuedProof>(ctx, "dm", "POST", "/v1/proofs/user-verification", { subject_token: subject, receiving_app: "briefcase", user: "c:someone-else" });
       results.check("an unknown body field (a user to act for) → 422: the subject token alone names the account", unknownField.status === 422, `${unknownField.status} ${short(unknownField.body.error)}`);
-      const noAuth = await asApp<IssuedProof>(ctx, "dm", "POST", "/proofs/user-verification", { subject_token: subject, receiving_app: "briefcase" }, { secret: null });
+      const noAuth = await asApp<IssuedProof>(ctx, "dm", "POST", "/v1/proofs/user-verification", { subject_token: subject, receiving_app: "briefcase" }, { secret: null });
       results.check("no app credentials → 401 app_credentials_required", noAuth.status === 401 && errorCode(noAuth.body) === "app_credentials_required", `${noAuth.status} ${short(noAuth.body.error)}`);
-      const wrongSecret = await asApp<IssuedProof>(ctx, "dm", "POST", "/proofs/user-verification", { subject_token: subject, receiving_app: "briefcase" }, { secret: "sa_app_dm_wrong" });
+      const wrongSecret = await asApp<IssuedProof>(ctx, "dm", "POST", "/v1/proofs/user-verification", { subject_token: subject, receiving_app: "briefcase" }, { secret: "sa_app_dm_wrong" });
       results.check("a wrong app secret → 401, and the message does not repeat it", wrongSecret.status === 401 && !JSON.stringify(wrongSecret.body).includes("sa_app_dm_wrong"), `${wrongSecret.status} ${short(wrongSecret.body.error)}`);
-      const bearer = await json<IssuedProof>(`${env.site}/api/proofs/user-verification`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${subject}`, "x-forwarded-for": ctx.ip }, body: JSON.stringify({ subject_token: subject, receiving_app: "briefcase" }) });
+      const bearer = await json<IssuedProof>(`${env.site}/api/v1/proofs/user-verification`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${subject}`, "x-forwarded-for": ctx.ip }, body: JSON.stringify({ subject_token: subject, receiving_app: "briefcase" }) });
       results.check("the Carbon's own access token as the caller (Bearer) → 401: only apps issue proofs", bearer.status === 401, `${bearer.status} ${short((bearer.body as { error?: unknown }).error)}`);
       const issuedByBriefcase = await issueUserVerification(ctx, "briefcase", briefcaseToken, { receiving_app: "dm" });
       results.check("any app the Carbon signed into may issue for it: Briefcase → dm works with Briefcase's own token", issuedByBriefcase.status === 201 && issuedByBriefcase.body.user?.membership_id === `briefcase:${dm.uuid}`, `${issuedByBriefcase.status} ${short(issuedByBriefcase.body.user ?? issuedByBriefcase.body.error)}`);

@@ -39,13 +39,13 @@ export const journey: Journey = {
     const { env, results } = ctx;
     const receiver = await Receiver.start();
     const signedBy = (request: Received | null | undefined, secret: string) => !!request && verifySignature(secret, request.headers["x-accounts-timestamp"], request.raw, request.headers["x-accounts-signature"]);
-    const ping = async () => must("test ping", await appCall<{ event_id: string; delivery_id: string }>(env, APP, "POST", `/apps/${APP}/webhook/test`), 202).body;
+    const ping = async () => must("test ping", await appCall<{ event_id: string; delivery_id: string }>(env, APP, "POST", `/v1/apps/${APP}/webhook/test`), 202).body;
     const arrival = (eventId: string, path?: string) => receiver.waitFor(request => request.headers["x-accounts-event-id"] === eventId && (!path || request.path === path));
-    const rotate = async (key?: string) => appCall<{ secret: string }>(env, APP, "POST", `/apps/${APP}/webhook/rotate-secret`, key ? { idempotencyKey: key } : {});
+    const rotate = async (key?: string) => appCall<{ secret: string }>(env, APP, "POST", `/v1/apps/${APP}/webhook/rotate-secret`, key ? { idempotencyKey: key } : {});
     let removedPending: { event_id: string; delivery_id: string } | null = null;
     try {
       const pathA = `/wave-a-${uid()}`;
-      const set1 = must("point waveform's webhook at the receiver", await appCall<{ secret: string | null }>(env, APP, "PUT", `/apps/${APP}/webhook`, { json: { url: receiver.url(pathA) } }), 200).body;
+      const set1 = must("point waveform's webhook at the receiver", await appCall<{ secret: string | null }>(env, APP, "PUT", `/v1/apps/${APP}/webhook`, { json: { url: receiver.url(pathA) } }), 200).body;
       // Setting the URL keeps a stored secret (secret null; the fake app connected waveform's webhook before), so
       // rotate to know the one in use when none came back.
       const s1 = set1.secret ?? must("rotate to a known secret", await rotate(), 200).body.secret;
@@ -82,14 +82,14 @@ export const journey: Journey = {
       results.check("a delivery that failed before a rotation is retried signed with the new secret (current, not the one of its first attempt)", signedBy(before, s4) && retried.length === 2 && signedBy(retried[1], s5) && !signedBy(retried[1], s4), `${retried.length} attempts`);
 
       // ---- setting the URL again: the secret stays, and pending retries follow the URL --------------------------------
-      const again = must("set the same URL again", await appCall<{ url: string; secret: string | null }>(env, APP, "PUT", `/apps/${APP}/webhook`, { json: { url: receiver.url(pathA) } }), 200).body;
+      const again = must("set the same URL again", await appCall<{ url: string; secret: string | null }>(env, APP, "PUT", `/v1/apps/${APP}/webhook`, { json: { url: receiver.url(pathA) } }), 200).body;
       const p6 = await ping();
       results.check("setting the same URL again keeps the secret (secret null; pings still signed with it)", again.secret === null && signedBy(await arrival(p6.event_id), s5), short(again));
       receiver.answer({ status: 503 }, 1, request => request.body?.type === "ping" && request.path === pathA);
       const p7 = await ping();
       await waitAttempts(env, p7.delivery_id, 1);
       const pathB = `/wave-b-${uid()}`;
-      const moved = must("move to a new URL", await appCall<{ url: string; secret: string | null }>(env, APP, "PUT", `/apps/${APP}/webhook`, { json: { url: receiver.url(pathB) } }), 200).body;
+      const moved = must("move to a new URL", await appCall<{ url: string; secret: string | null }>(env, APP, "PUT", `/v1/apps/${APP}/webhook`, { json: { url: receiver.url(pathB) } }), 200).body;
       await retryNow(env, p7.delivery_id);
       const atB = await arrival(p7.event_id, pathB);
       results.check("a pending retry goes to the new URL, signed with the secret it kept", moved.secret === null && !!atB && signedBy(atB, s5), atB ? atB.path : "nothing at the new URL");
@@ -101,16 +101,16 @@ export const journey: Journey = {
       const p8 = await ping();
       removedPending = p8;
       await waitAttempts(env, p8.delivery_id, 1);
-      must("remove the webhook", await appCall(env, APP, "DELETE", `/apps/${APP}/webhook`), 204);
+      must("remove the webhook", await appCall(env, APP, "DELETE", `/v1/apps/${APP}/webhook`), 204);
       const p8gone = await getDelivery(env, APP, p8.delivery_id);
       results.check("removing the webhook fails the pending delivery at once, saying why (replayable later)", p8gone.status === "failed" && /removed its webhook URL/.test(p8gone.last_error ?? ""), short({ status: p8gone.status, last_error: p8gone.last_error }));
-      const details = must("app details", await appCall<{ webhook?: unknown }>(env, APP, "GET", `/apps/${APP}`), 200).body;
+      const details = must("app details", await appCall<{ webhook?: unknown }>(env, APP, "GET", `/v1/apps/${APP}`), 200).body;
       checkEq(results, "the app's details: no URL, no secret", details.webhook, { url: null, secret_set: false });
       const noHook = {
-        ping: await appCall<{ error?: { code?: string } }>(env, APP, "POST", `/apps/${APP}/webhook/test`),
+        ping: await appCall<{ error?: { code?: string } }>(env, APP, "POST", `/v1/apps/${APP}/webhook/test`),
         rotate: await rotate(),
-        replay: await appCall<{ error?: { code?: string } }>(env, APP, "POST", `/apps/${APP}/webhook/replay`, { json: { delivery_ids: [p8.delivery_id] } }),
-        removeAgain: await appCall(env, APP, "DELETE", `/apps/${APP}/webhook`),
+        replay: await appCall<{ error?: { code?: string } }>(env, APP, "POST", `/v1/apps/${APP}/webhook/replay`, { json: { delivery_ids: [p8.delivery_id] } }),
+        removeAgain: await appCall(env, APP, "DELETE", `/v1/apps/${APP}/webhook`),
       };
       checkEq(results, "without a webhook: ping, rotate and replay answer 409 webhook_not_set; removing again is a 204 no-op", { ping: [noHook.ping.status, noHook.ping.body.error?.code], rotate: [noHook.rotate.status, (noHook.rotate.body as unknown as { error?: { code?: string } }).error?.code], replay: [noHook.replay.status, noHook.replay.body.error?.code], removeAgain: noHook.removeAgain.status }, { ping: [409, "webhook_not_set"], rotate: [409, "webhook_not_set"], replay: [409, "webhook_not_set"], removeAgain: 204 });
 
@@ -118,11 +118,11 @@ export const journey: Journey = {
       const invalid = ["ftp://example.com/hooks", "not a url", "http://user:secret@example.com/hooks", "", "javascript:alert(1)"];
       const verdicts: string[] = [];
       for (const url of invalid) {
-        const answer = await appCall<{ error?: { code?: string; details?: { fields?: Record<string, string> } } }>(env, APP, "PUT", `/apps/${APP}/webhook`, { json: { url } });
+        const answer = await appCall<{ error?: { code?: string; details?: { fields?: Record<string, string> } } }>(env, APP, "PUT", `/v1/apps/${APP}/webhook`, { json: { url } });
         verdicts.push(`${JSON.stringify(url)} → ${answer.status} ${answer.body.error?.code} ${answer.body.error?.details?.fields?.url ?? ""}`);
       }
       results.check("invalid webhook URLs are refused with 422 and a reason on field url (scheme, credentials, garbage)", verdicts.every(verdict => / → 422 validation_failed \S/.test(verdict)), verdicts.join(" | "));
-      checkEq(results, "…and none of them was stored", must("app details", await appCall<{ webhook?: unknown }>(env, APP, "GET", `/apps/${APP}`), 200).body.webhook, { url: null, secret_set: false });
+      checkEq(results, "…and none of them was stored", must("app details", await appCall<{ webhook?: unknown }>(env, APP, "GET", `/v1/apps/${APP}`), 200).body.webhook, { url: null, secret_set: false });
     } finally {
       await receiver.close();
       // The fake app server gets waveform's webhook back (a new secret it knows).
@@ -130,10 +130,10 @@ export const journey: Journey = {
     }
 
     // ---- the failed delivery replays to the URL set afterwards, signed with its secret -------------------------------------
-    const listed = (await appCall<{ items: Array<{ id: string; event_id: string; status: string }> }>(env, APP, "GET", `/apps/${APP}/webhook/deliveries?status=failed&limit=50`)).body.items;
+    const listed = (await appCall<{ items: Array<{ id: string; event_id: string; status: string }> }>(env, APP, "GET", `/v1/apps/${APP}/webhook/deliveries?status=failed&limit=50`)).body.items;
     const failed = listed.find(item => item.id === removedPending?.delivery_id);
     if (!failed) throw new Error("the delivery failed by the removal is not listed under ?status=failed");
-    const replayed = must("replay it", await appCall<{ replayed: string[]; url: string }>(env, APP, "POST", `/apps/${APP}/webhook/replay`, { json: { delivery_ids: [failed.id] }, idempotencyKey: randomUUID() }), 200).body;
+    const replayed = must("replay it", await appCall<{ replayed: string[]; url: string }>(env, APP, "POST", `/v1/apps/${APP}/webhook/replay`, { json: { delivery_ids: [failed.id] }, idempotencyKey: randomUUID() }), 200).body;
     results.check("after a URL is set again, the delivery failed by the removal replays there", replayed.replayed.includes(failed.id) && replayed.url === inboxUrl(env, APP), short(replayed));
     results.check("…and the fake app verifies its signature (the current secret) and gets the same event_id", !!(await waitEvent(env, APP, { event_id: failed.event_id })));
 

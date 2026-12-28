@@ -46,7 +46,7 @@ fn router() -> Router<AppState> {
             get(|a: AppAuth| async move { Json(json!({"app_id": a.app.app_id})) }),
         )
         .route(
-            "/apps/{app_id}/thing",
+            "/v1/apps/{app_id}/thing",
             get(|a: AppOrOwner| async move {
                 Json(json!({"app_id": a.app.app_id, "actor": a.history_actor()}))
             }),
@@ -248,7 +248,7 @@ async fn app_credentials_and_owners() {
     let r = ctx.call(router(), Req::get("/app")).await;
     assert_eq!(r.error_code(), Some("app_credentials_required"));
 
-    let path = format!("/apps/{}/thing", app.app_id);
+    let path = format!("/v1/apps/{}/thing", app.app_id);
     let r = ctx
         .call(router(), Req::get(&path).basic(&app.app_id, &secret))
         .await;
@@ -279,7 +279,7 @@ async fn app_credentials_and_owners() {
     let r = ctx
         .call(
             router(),
-            Req::get("/apps/missing-app/thing").bearer(&owner_token),
+            Req::get("/v1/apps/missing-app/thing").bearer(&owner_token),
         )
         .await;
     assert_eq!(

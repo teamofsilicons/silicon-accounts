@@ -38,7 +38,7 @@ pub(crate) async fn exchange(
 ) -> Result<TokenResponse, OAuthError> {
     let device_code = opt(params.device_code.as_deref()).ok_or_else(|| {
         OAuthError::invalid_request(format!(
-            "device_code is required for grant_type={DEVICE_CODE_GRANT_TYPE}: send the device_code that POST /device/authorize returned."
+            "device_code is required for grant_type={DEVICE_CODE_GRANT_TYPE}: send the device_code that POST /v1/device/authorize returned."
         ))
     })?;
     if !device_code.starts_with(prefix::DEVICE_CODE) {

@@ -53,8 +53,8 @@ export const journey: Journey = {
     const png = solidPng(64, 64, [200, 80, 40]);
     const key = randomUUID();
     let since = Date.now();
-    const upload = must("upload a photo", await carbon.visitor.call<{ pfp_url: string }>("POST", "/me/photo", { bytes: png, contentType: "image/png", idempotencyKey: key }), 201);
-    const retried = await carbon.visitor.call<{ pfp_url: string }>("POST", "/me/photo", { bytes: png, contentType: "image/png", idempotencyKey: key });
+    const upload = must("upload a photo", await carbon.visitor.call<{ pfp_url: string }>("POST", "/v1/me/photo", { bytes: png, contentType: "image/png", idempotencyKey: key }), 201);
+    const retried = await carbon.visitor.call<{ pfp_url: string }>("POST", "/v1/me/photo", { bytes: png, contentType: "image/png", idempotencyKey: key });
     results.check("a retried upload (same Idempotency-Key) answers the same photo, marked Idempotent-Replayed", retried.status === 201 && retried.body.pfp_url === upload.body.pfp_url && retried.headers.get("idempotent-replayed") === "true", `${retried.status} ${retried.headers.get("idempotent-replayed")} ${short(retried.body.pfp_url)}`);
     const uploaded = await storedEvents(env, { account: carbon.uuid, afterMs: since - 1 });
     checkEq(results, "upload: account.updated to briefcase and remind, once each (the retry sends nothing more)", uploaded.map(where).sort(), ["account.updated→briefcase", "account.updated→remind"]);
@@ -67,7 +67,7 @@ export const journey: Journey = {
     results.check("the URL the apps were given serves exactly the uploaded PNG", served.status === 200 && served.type === "image/png" && served.bytes.equals(png), `${served.status} ${served.type} ${served.bytes.length} bytes`);
 
     since = Date.now();
-    must("remove the photo", await carbon.visitor.call("DELETE", "/me/photo"), 200);
+    must("remove the photo", await carbon.visitor.call("DELETE", "/v1/me/photo"), 200);
     const removed = await storedEvents(env, { account: carbon.uuid, afterMs: since - 1 });
     checkEq(results, "remove: account.updated to briefcase and remind", removed.map(where).sort(), ["account.updated→briefcase", "account.updated→remind"]);
     const defaultCarbon = `${env.iris}/pfp/carbon?id=${carbon.uuid}`;
@@ -88,7 +88,7 @@ export const journey: Journey = {
     await siliconIntoApp(env, token, "briefcase");
     const siliconPng = solidPng(48, 48, [20, 120, 200]);
     since = Date.now();
-    const siliconUpload = must("the custodian uploads the Silicon's photo", await keeper.visitor.call<{ pfp_url: string; silicon: { pfp_url: string } }>("POST", `/me/silicons/${silicon.uuid}/photo`, { bytes: siliconPng, contentType: "image/png", idempotencyKey: randomUUID() }), 201).body;
+    const siliconUpload = must("the custodian uploads the Silicon's photo", await keeper.visitor.call<{ pfp_url: string; silicon: { pfp_url: string } }>("POST", `/v1/me/silicons/${silicon.uuid}/photo`, { bytes: siliconPng, contentType: "image/png", idempotencyKey: randomUUID() }), 201).body;
     const siliconRows = await storedEvents(env, { account: silicon.uuid, afterMs: since - 1 });
     checkEq(results, "Silicon photo (by the custodian): account.updated to briefcase and silicon.updated to the Silicon's own webhook", siliconRows.map(where).sort(), ["account.updated→briefcase", "silicon.updated→self"]);
     const appRow = siliconRows.find(row => row.target_kind === "app");
@@ -103,7 +103,7 @@ export const journey: Journey = {
     results.check("…and that URL serves the Silicon's PNG", siliconServed.status === 200 && siliconServed.bytes.equals(siliconPng), `${siliconServed.status} ${siliconServed.bytes.length} bytes`);
 
     since = Date.now();
-    must("the Silicon removes its own photo", await bearerCall(env, token, "DELETE", "/me/photo"), 200);
+    must("the Silicon removes its own photo", await bearerCall(env, token, "DELETE", "/v1/me/photo"), 200);
     const selfRows = await storedEvents(env, { account: silicon.uuid, afterMs: since - 1 });
     checkEq(results, "Silicon photo removed (by the Silicon): account.updated to briefcase and silicon.updated to its own webhook", selfRows.map(where).sort(), ["account.updated→briefcase", "silicon.updated→self"]);
     const defaultSilicon = `${env.iris}/pfp/silicon?id=${silicon.uuid}`;

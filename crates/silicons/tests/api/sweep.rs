@@ -25,7 +25,7 @@ async fn the_sweep_expires_overdue_requests_and_releases_their_silicons() {
     let other = ctx.carbon().await;
     let tr = call(
         &ctx,
-        Req::post(&format!("/me/silicons/{}/transfer", silicon.uuid))
+        Req::post(&format!("/v1/me/silicons/{}/transfer", silicon.uuid))
             .bearer(&t)
             .json(json!({"to": other.handle})),
     )
@@ -183,7 +183,7 @@ async fn silicons_named_by_a_deleted_carbon_are_released_by_the_deletion() {
     let r = call(
         &ctx,
         Req::get(&format!(
-            "/silicons/requests/{}",
+            "/v1/silicons/requests/{}",
             polled["request"]["id"].as_str().expect("id")
         ))
         .bearer(polled["request_token"].as_str().expect("token")),

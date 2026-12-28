@@ -1,4 +1,4 @@
-//! `POST /me/short-lived-tokens`.
+//! `POST /v1/me/short-lived-tokens`.
 
 use accounts_core::models::Scope;
 use accounts_core::repo::tokens;
@@ -10,7 +10,7 @@ use crate::common::*;
 async fn slt(ctx: &TestContext, bearer: &str, app_id: &str) -> accounts_core::test_support::Resp {
     call(
         ctx,
-        Req::post("/me/short-lived-tokens")
+        Req::post("/v1/me/short-lived-tokens")
             .bearer(bearer)
             .json(json!({"app_id": app_id})),
     )
@@ -195,7 +195,7 @@ async fn app_and_auth_errors() {
 
     let r = call(
         &ctx,
-        Req::post("/me/short-lived-tokens").json(json!({"app_id": "remind"})),
+        Req::post("/v1/me/short-lived-tokens").json(json!({"app_id": "remind"})),
     )
     .await;
     assert_eq!(r.status, 401);
@@ -220,7 +220,7 @@ async fn the_account_site_session_cookie_works_too() {
     let (app, _) = ctx.app("site").await;
     let r = call(
         &ctx,
-        Req::post("/me/short-lived-tokens")
+        Req::post("/v1/me/short-lived-tokens")
             .session(&ctx.state.settings, &cookie)
             .json(json!({"app_id": app.app_id})),
     )
@@ -229,7 +229,7 @@ async fn the_account_site_session_cookie_works_too() {
     // Without the site's Origin the cookie is refused (CSRF guard).
     let r = call(
         &ctx,
-        Req::post("/me/short-lived-tokens")
+        Req::post("/v1/me/short-lived-tokens")
             .session(&ctx.state.settings, &cookie)
             .header("origin", "https://evil.example")
             .json(json!({"app_id": app.app_id})),

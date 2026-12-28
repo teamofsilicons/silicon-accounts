@@ -404,17 +404,17 @@ pub struct Settings {
     pub interfaces_backend_url: String,
     /// Ting API origin for Silicon account delivery.
     pub ting_url: String,
-    /// ACCOUNTS_DOCS_URL: where the published docs live (`GET /meta` `docs_url`).
+    /// ACCOUNTS_DOCS_URL: where the published docs live (`GET /v1/meta` `docs_url`).
     pub docs_url: String,
     /// SILICON_DEVELOPERS_URL without a trailing slash: the developer platform
-    /// (`GET /meta` `developer_url`). The first-party app `developer` may only redirect to
+    /// (`GET /v1/meta` `developer_url`). The first-party app `developer` may only redirect to
     /// `{developer_url}/auth/callback`.
     pub developer_url: String,
     /// Origin (`scheme://host[:port]`) of `developer_url`.
     pub developer_origin: String,
-    /// ACCOUNTS_INTERNAL_TOKEN (service token for `/internal/*`).
+    /// ACCOUNTS_INTERNAL_TOKEN (service token for `/v1/internal/*`).
     pub internal_token: Option<SecretString>,
-    /// Dedicated service credential for `/internal/interfaces/*` only.
+    /// Dedicated service credential for `/v1/internal/interfaces/*` only.
     pub interfaces_internal_token: Option<SecretString>,
     /// ACCOUNTS_REPORT_RECIPIENTS.
     pub report_recipients: Vec<String>,
@@ -1274,7 +1274,7 @@ impl Settings {
         }
     }
 
-    /// Absolute URL on this service, e.g. `settings.backend("/oauth/token")`.
+    /// Absolute URL on this service, e.g. `settings.backend("/v1/oauth/token")`.
     pub fn backend(&self, path: &str) -> String {
         format!("{}/{}", self.backend_url, path.trim_start_matches('/'))
     }
@@ -1554,8 +1554,8 @@ mod tests {
         assert_eq!(s.developer_url, "https://developers.teamofsilicons.com");
         assert_eq!(s.issuer(), "https://accounts.teamofsilicons.com");
         assert_eq!(
-            s.backend("/oauth/token"),
-            "https://backend.accounts.teamofsilicons.com/oauth/token"
+            s.backend("/v1/oauth/token"),
+            "https://backend.accounts.teamofsilicons.com/v1/oauth/token"
         );
         assert_eq!(
             s.page("/device"),
@@ -1648,7 +1648,7 @@ mod tests {
         assert_eq!(s.issuer(), "https://accounts.acme.test");
         assert_eq!(
             s.backend("me"),
-            "https://backend.accounts.acme.test/me"
+            "https://backend.accounts.acme.test/v1/me"
         );
         for (address, host) in [
             (&s.developer_url, "developers"),

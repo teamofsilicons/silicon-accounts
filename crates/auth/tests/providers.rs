@@ -26,7 +26,7 @@ fn identity(tag: &str) -> Value {
 async fn oauth_start(ctx: &TestContext, b: &mut Browser, flow_id: &str, provider: &str) -> Resp {
     b.post(
         ctx,
-        &format!("/flows/{flow_id}/oauth/{provider}"),
+        &format!("/v1/flows/{flow_id}/oauth/{provider}"),
         json!({}),
     )
     .await
@@ -168,7 +168,7 @@ async fn google_new_identity_signs_up_with_its_name_and_picture() {
     assert_eq!(r.headers["cache-control"], "no-store");
 
     // The bound browser claims the outcome.
-    let r = b.get(&ctx, &format!("/flows/{id}")).await;
+    let r = b.get(&ctx, &format!("/v1/flows/{id}")).await;
     assert_eq!(r.status, 200, "{}", r.json);
     let s = &r.json["flow"]["signup"];
     assert_eq!(r.json["flow"]["step"], "signup");
@@ -188,7 +188,7 @@ async fn google_new_identity_signs_up_with_its_name_and_picture() {
     assert!(b.cookie("sa_signup").is_some());
 
     let r = b
-        .post(&ctx, &format!("/flows/{id}/signup"), json!({}))
+        .post(&ctx, &format!("/v1/flows/{id}/signup"), json!({}))
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
     assert_eq!(r.json["flow"]["step"], "details");
@@ -270,7 +270,7 @@ async fn known_identities_and_verified_emails_sign_in_existing_accounts() {
             &google_callback(&ctx, &mut b, &code, &state).await,
             &id,
         );
-        let r = b.get(&ctx, &format!("/flows/{id}")).await;
+        let r = b.get(&ctx, &format!("/v1/flows/{id}")).await;
         assert_eq!(r.status, 200, "{}", r.json);
         assert_eq!(
             r.json["flow"]["signed_in_as"]["uuid"],
@@ -340,12 +340,12 @@ async fn apple_form_post_uses_the_es256_secret_and_the_first_login_name() {
         "the ES256 client secret was accepted"
     );
 
-    let r = b.get(&ctx, &format!("/flows/{id}")).await;
+    let r = b.get(&ctx, &format!("/v1/flows/{id}")).await;
     let s = &r.json["flow"]["signup"];
     assert_eq!(s["display_name"], "Katherine Johnson");
     assert_eq!(s["provider"], "apple");
     let r = b
-        .post(&ctx, &format!("/flows/{id}/signup"), json!({}))
+        .post(&ctx, &format!("/v1/flows/{id}/signup"), json!({}))
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
     let uuid = r.json["flow"]["signed_in_as"]["uuid"]
@@ -408,7 +408,7 @@ async fn bring_your_own_credentials_are_used_for_their_app() {
         &google_callback(&ctx, &mut b, &code, &state).await,
         &id,
     );
-    let r = b.get(&ctx, &format!("/flows/{id}")).await;
+    let r = b.get(&ctx, &format!("/v1/flows/{id}")).await;
     assert_eq!(r.json["flow"]["step"], "signup", "{}", r.json);
     assert_eq!(
         mock.token_requests().last().expect("request")["client_id"],
@@ -432,7 +432,7 @@ async fn bring_your_own_credentials_are_used_for_their_app() {
         &apple_callback(&ctx, &mut b, &mock, &[("code", &code), ("state", &state)]).await,
         &id,
     );
-    let r = b.get(&ctx, &format!("/flows/{id}")).await;
+    let r = b.get(&ctx, &format!("/v1/flows/{id}")).await;
     assert_eq!(r.json["flow"]["step"], "signup", "{}", r.json);
     assert_eq!(
         mock.token_requests().last().expect("request")["client_id"],
@@ -482,7 +482,7 @@ async fn google_leg(ctx: &TestContext, app_id: &str) -> (Browser, String, String
 }
 
 async fn flow_error(ctx: &TestContext, b: &mut Browser, id: &str) -> Value {
-    let r = b.get(ctx, &format!("/flows/{id}")).await;
+    let r = b.get(ctx, &format!("/v1/flows/{id}")).await;
     assert_eq!(r.json["flow"]["step"], "choose_method", "{}", r.json);
     r.json["flow"]["error"].clone()
 }
@@ -555,7 +555,7 @@ async fn provider_failures_are_carried_on_the_flow() {
         .to_string();
     let (code, state) = mock.authorize(&url, identity("retry-"));
     google_callback(&ctx, &mut b, &code, &state).await;
-    let r = b.get(&ctx, &format!("/flows/{id}")).await;
+    let r = b.get(&ctx, &format!("/v1/flows/{id}")).await;
     assert_eq!(r.json["flow"]["step"], "signup");
     assert_eq!(r.json["flow"]["error"], Value::Null);
 }
@@ -614,7 +614,7 @@ async fn forged_or_foreign_states_are_refused_without_touching_the_flow() {
         &google_callback(&ctx, &mut b, &code, &state).await,
         &id,
     );
-    let r = b.get(&ctx, &format!("/flows/{id}")).await;
+    let r = b.get(&ctx, &format!("/v1/flows/{id}")).await;
     assert_eq!(r.json["flow"]["step"], "signup");
 }
 
@@ -641,7 +641,7 @@ async fn a_stolen_provider_answer_cannot_sign_in_another_browser() {
     let r = google_callback(&ctx, &mut victim, &code, &state).await;
     assert_answer_refused(&r);
     assert!(victim.cookies.is_empty());
-    let r = victim.get(&ctx, &format!("/flows/{id}")).await;
+    let r = victim.get(&ctx, &format!("/v1/flows/{id}")).await;
     assert_eq!(r.status, 403);
     assert_eq!(r.error_code(), Some("flow_not_bound"));
     assert!(
@@ -680,13 +680,13 @@ async fn a_forwarded_google_link_cannot_sign_in_its_sender() {
     assert!(victims_browser.cookies.is_empty());
 
     // The attacker's browser gets nothing: no session, no sign-up, no identity link.
-    let r = attacker.get(&ctx, &format!("/flows/{id}")).await;
+    let r = attacker.get(&ctx, &format!("/v1/flows/{id}")).await;
     assert_eq!(r.status, 200, "{}", r.json);
     assert_eq!(r.json["flow"]["step"], "choose_method");
     assert_eq!(r.json["flow"]["signed_in_as"], Value::Null);
     assert_eq!(r.json["flow"]["error"]["code"], "provider_answer_elsewhere");
     assert!(attacker.cookie("sa_session").is_none() && attacker.cookie("sa_signup").is_none());
-    let r = attacker.get(&ctx, "/session").await;
+    let r = attacker.get(&ctx, "/v1/session").await;
     assert_eq!(r.status, 401);
     assert!(
         mock.token_requests().is_empty(),
@@ -740,7 +740,7 @@ async fn a_forwarded_apple_link_cannot_sign_in_its_sender() {
     assert_eq!(r.error_code(), Some("invalid_state"));
     let r = apple_post(&ctx, &mock, &[("code", &code), ("state", &state)]).await;
     assert_eq!(r.status, 400);
-    let r = attacker.get(&ctx, &format!("/flows/{id}")).await;
+    let r = attacker.get(&ctx, &format!("/v1/flows/{id}")).await;
     assert_eq!(r.json["flow"]["step"], "choose_method");
     assert_eq!(r.json["flow"]["error"]["code"], "provider_answer_elsewhere");
     assert!(attacker.cookie("sa_session").is_none() && attacker.cookie("sa_signup").is_none());
@@ -781,7 +781,7 @@ async fn parked_form_post_answers_need_their_ticket_once() {
     // The right browser with the right ticket continues, once.
     let r = b.call(&ctx, Req::get(&path)).await;
     assert_redirect_to_flow(&ctx, &r, &id);
-    let r = b.get(&ctx, &format!("/flows/{id}")).await;
+    let r = b.get(&ctx, &format!("/v1/flows/{id}")).await;
     assert_eq!(r.json["flow"]["step"], "signup", "{}", r.json);
     let r = b
         .call(&ctx, Req::get(&path).header("accept", "application/json"))
@@ -819,7 +819,7 @@ async fn a_same_site_form_post_with_its_cookies_is_taken_directly() {
         )
         .await;
     assert_redirect_to_flow(&ctx, &r, &id);
-    let r = b.get(&ctx, &format!("/flows/{id}")).await;
+    let r = b.get(&ctx, &format!("/v1/flows/{id}")).await;
     assert_eq!(r.json["flow"]["step"], "signup", "{}", r.json);
 }
 
@@ -833,12 +833,12 @@ async fn the_provider_picture_is_offered_not_imposed() {
     who["picture"] = json!(picture);
     let (code, state) = mock.authorize(&url, who);
     google_callback(&ctx, &mut b, &code, &state).await;
-    let r = b.get(&ctx, &format!("/flows/{id}")).await;
+    let r = b.get(&ctx, &format!("/v1/flows/{id}")).await;
     assert_eq!(r.json["flow"]["signup"]["provider_pfp_url"], picture);
     let r = b
         .post(
             &ctx,
-            &format!("/flows/{id}/signup"),
+            &format!("/v1/flows/{id}/signup"),
             json!({"pfp_url": picture}),
         )
         .await;
@@ -864,9 +864,9 @@ async fn refused_provider_answers_show_in_the_accounts_sign_in_history() {
     let (mut b, id, url) = google_leg(&ctx, &open.app_id).await;
     let (code, state) = mock.authorize(&url, who.clone());
     google_callback(&ctx, &mut b, &code, &state).await;
-    b.get(&ctx, &format!("/flows/{id}")).await;
+    b.get(&ctx, &format!("/v1/flows/{id}")).await;
     let r = b
-        .post(&ctx, &format!("/flows/{id}/signup"), json!({}))
+        .post(&ctx, &format!("/v1/flows/{id}/signup"), json!({}))
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
     let uuid = r.json["flow"]["signed_in_as"]["uuid"]
@@ -967,7 +967,7 @@ async fn an_unproven_imported_email_never_links_a_google_identity() {
         json!({"sub": "g-stranger-1", "email": stranger, "email_verified": true}),
     );
     google_callback(&ctx, &mut b, &code, &state).await;
-    let r = b.get(&ctx, &format!("/flows/{id}")).await;
+    let r = b.get(&ctx, &format!("/v1/flows/{id}")).await;
     assert_eq!(
         r.json["flow"]["step"], "signup",
         "a new sign-up, not the account that listed the address: {}",
@@ -1033,7 +1033,7 @@ async fn app_rules_apply_to_provider_identities() {
     let (mut b, id, url) = google_leg(&ctx, &campus.app_id).await;
     let (code, state) = mock.authorize(&url, json!({"sub": "g-campus-3", "email": "grace@university.test", "email_verified": true, "hd": "university.test"}));
     google_callback(&ctx, &mut b, &code, &state).await;
-    let r = b.get(&ctx, &format!("/flows/{id}")).await;
+    let r = b.get(&ctx, &format!("/v1/flows/{id}")).await;
     assert_eq!(r.json["flow"]["step"], "signup", "{}", r.json);
 
     let (mut b, id, url) = google_leg(&ctx, &closed.app_id).await;
@@ -1095,7 +1095,7 @@ async fn google_never_reaches_an_import_someone_else_finished() {
     let r = email_and_verify(&ctx, &mut a, &id, &attacker).await;
     assert_eq!(r.json["flow"]["signup"]["finishing_import"], true);
     let r = a
-        .post(&ctx, &format!("/flows/{id}/signup"), json!({}))
+        .post(&ctx, &format!("/v1/flows/{id}/signup"), json!({}))
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
     // ...and the victim's later Google sign-in with their own address is a sign-up of their own.
@@ -1105,7 +1105,7 @@ async fn google_never_reaches_an_import_someone_else_finished() {
         json!({"sub": "g-victim-1", "email": victim, "email_verified": true, "name": "Victim"}),
     );
     google_callback(&ctx, &mut v, &code, &state).await;
-    let r = v.get(&ctx, &format!("/flows/{id}")).await;
+    let r = v.get(&ctx, &format!("/v1/flows/{id}")).await;
     assert_eq!(r.json["flow"]["step"], "signup", "{}", r.json);
     assert_eq!(r.json["flow"]["signup"]["finishing_import"], false);
     assert_eq!(r.json["flow"]["signed_in_as"], Value::Null);
@@ -1158,7 +1158,7 @@ async fn a_kept_alive_connection_the_provider_dropped_is_retried_on_a_new_one() 
             google_callback(&ctx, &mut b, &code, &state).await
         };
         assert_redirect_to_flow(&ctx, &r, &id);
-        let r = b.get(&ctx, &format!("/flows/{id}")).await;
+        let r = b.get(&ctx, &format!("/v1/flows/{id}")).await;
         assert_eq!(
             r.json["flow"]["step"],
             "signup",
@@ -1239,7 +1239,7 @@ async fn local_frontend_provider_handoff_keeps_binding_and_single_use() {
             let r = local
                 .post(
                     &ctx,
-                    "/flows",
+                    "/v1/flows",
                     json!({
                         "app_id": "silicon-accounts",
                         "redirect_uri": "http://localhost:9100/sign-in",
@@ -1286,7 +1286,7 @@ async fn local_frontend_provider_handoff_keeps_binding_and_single_use() {
                     format!("http://localhost:9100/authorize/flow/{id}")
                 );
             }
-            let r = local.get(&ctx, &format!("/flows/{id}")).await;
+            let r = local.get(&ctx, &format!("/v1/flows/{id}")).await;
             if wrong_browser {
                 assert_eq!(r.json["flow"]["error"]["code"], "provider_answer_elsewhere");
             } else {
@@ -1311,7 +1311,7 @@ async fn local_frontend_unlisted_port_is_rejected() {
     let r = b
         .post(
             &ctx,
-            "/flows",
+            "/v1/flows",
             json!({
                 "app_id": "silicon-accounts", "redirect_uri": "http://localhost:9101/sign-in"
             }),
@@ -1322,7 +1322,7 @@ async fn local_frontend_unlisted_port_is_rejected() {
     let r = b
         .post(
             &ctx,
-            "/flows",
+            "/v1/flows",
             json!({
                 "app_id": "silicon-accounts", "redirect_uri": "http://localhost:9101/sign-in"
             }),

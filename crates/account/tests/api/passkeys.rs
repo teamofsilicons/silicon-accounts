@@ -1,4 +1,4 @@
-//! `GET/POST /me/passkeys`, `POST /me/passkeys/options`, `PATCH/DELETE /me/passkeys/{id}`.
+//! `GET/POST /v1/me/passkeys`, `POST /v1/me/passkeys/options`, `PATCH/DELETE /v1/me/passkeys/{id}`.
 
 use accounts_core::test_support::{Req, TestContext};
 use accounts_core::webauthn::RelyingParty;
@@ -16,7 +16,7 @@ fn soft(ctx: &TestContext) -> SoftPasskey {
 async fn add(ctx: &TestContext, cookie: &str, key: &SoftPasskey, name: Option<&str>) -> Value {
     let r = call(
         ctx,
-        Req::post("/me/passkeys/options").session(&ctx.state.settings, cookie),
+        Req::post("/v1/me/passkeys/options").session(&ctx.state.settings, cookie),
     )
     .await;
     assert_status(&r, 200);
@@ -26,7 +26,7 @@ async fn add(ctx: &TestContext, cookie: &str, key: &SoftPasskey, name: Option<&s
     }
     let r = call(
         ctx,
-        Req::post("/me/passkeys")
+        Req::post("/v1/me/passkeys")
             .session(&ctx.state.settings, cookie)
             .json(body),
     )
@@ -45,7 +45,7 @@ async fn adds_lists_renames_and_removes() {
     // The options name the account and ask for a discoverable credential.
     let r = call(
         &ctx,
-        Req::post("/me/passkeys/options").session(&ctx.state.settings, &cookie),
+        Req::post("/v1/me/passkeys/options").session(&ctx.state.settings, &cookie),
     )
     .await;
     assert_status(&r, 200);
@@ -64,7 +64,7 @@ async fn adds_lists_renames_and_removes() {
     assert_eq!(second["name"], "Passkey");
     let r = call(
         &ctx,
-        Req::post("/me/passkeys/options").session(&ctx.state.settings, &cookie),
+        Req::post("/v1/me/passkeys/options").session(&ctx.state.settings, &cookie),
     )
     .await;
     assert_eq!(
@@ -73,17 +73,17 @@ async fn adds_lists_renames_and_removes() {
     );
 
     let tok = token(&ctx, &carbon).await;
-    let r = call(&ctx, Req::get("/me/passkeys").bearer(&tok)).await;
+    let r = call(&ctx, Req::get("/v1/me/passkeys").bearer(&tok)).await;
     assert_status(&r, 200);
     assert_eq!(r.json["items"].as_array().map(Vec::len), Some(2));
     assert_eq!(r.json["items"][0]["id"], id.as_str());
-    // GET /me carries them too.
-    let r = call(&ctx, Req::get("/me").bearer(&tok)).await;
+    // GET /v1/me carries them too.
+    let r = call(&ctx, Req::get("/v1/me").bearer(&tok)).await;
     assert_eq!(r.json["passkeys"].as_array().map(Vec::len), Some(2));
 
     let r = call(
         &ctx,
-        Req::patch(&format!("/me/passkeys/{id}"))
+        Req::patch(&format!("/v1/me/passkeys/{id}"))
             .bearer(&tok)
             .json(json!({ "name": "MacBook" })),
     )
@@ -92,7 +92,7 @@ async fn adds_lists_renames_and_removes() {
     assert_eq!(r.json["name"], "MacBook");
     let r = call(
         &ctx,
-        Req::patch(&format!("/me/passkeys/{id}"))
+        Req::patch(&format!("/v1/me/passkeys/{id}"))
             .bearer(&tok)
             .json(json!({ "name": "x".repeat(65) })),
     )
@@ -101,13 +101,13 @@ async fn adds_lists_renames_and_removes() {
 
     let r = call(
         &ctx,
-        Req::delete(&format!("/me/passkeys/{id}")).bearer(&tok),
+        Req::delete(&format!("/v1/me/passkeys/{id}")).bearer(&tok),
     )
     .await;
     assert_status(&r, 204);
     let r = call(
         &ctx,
-        Req::delete(&format!("/me/passkeys/{id}")).bearer(&tok),
+        Req::delete(&format!("/v1/me/passkeys/{id}")).bearer(&tok),
     )
     .await;
     assert_error(&r, 404, "passkey_not_found");
@@ -138,7 +138,7 @@ async fn needs_a_recent_browser_sign_in() {
 
     // An access token can't add one: the ceremony is in the browser.
     let tok = token(&ctx, &carbon).await;
-    let r = call(&ctx, Req::post("/me/passkeys/options").bearer(&tok)).await;
+    let r = call(&ctx, Req::post("/v1/me/passkeys/options").bearer(&tok)).await;
     assert_error(&r, 400, "browser_session_required");
 
     // A session signed in an hour ago must sign in again.
@@ -150,7 +150,7 @@ async fn needs_a_recent_browser_sign_in() {
     .await;
     let r = call(
         &ctx,
-        Req::post("/me/passkeys/options").session(&ctx.state.settings, &cookie),
+        Req::post("/v1/me/passkeys/options").session(&ctx.state.settings, &cookie),
     )
     .await;
     assert_error(&r, 403, "reauthentication_required");
@@ -166,7 +166,7 @@ async fn refuses_a_bad_or_late_credential() {
     let key = soft(&ctx);
     let r = call(
         &ctx,
-        Req::post("/me/passkeys")
+        Req::post("/v1/me/passkeys")
             .session(&ctx.state.settings, &cookie)
             .json(json!({ "credential": key.register(&json!({ "challenge": "AAAA" })) })),
     )
@@ -176,14 +176,14 @@ async fn refuses_a_bad_or_late_credential() {
     // A credential made on another origin.
     let r = call(
         &ctx,
-        Req::post("/me/passkeys/options").session(&ctx.state.settings, &cookie),
+        Req::post("/v1/me/passkeys/options").session(&ctx.state.settings, &cookie),
     )
     .await;
     let rp = RelyingParty::from_settings(&ctx.state.settings);
     let phish = SoftPasskey::new(&rp.id, "https://evil.example");
     let r = call(
         &ctx,
-        Req::post("/me/passkeys")
+        Req::post("/v1/me/passkeys")
             .session(&ctx.state.settings, &cookie)
             .json(json!({ "credential": phish.register(&r.json) })),
     )
@@ -193,7 +193,7 @@ async fn refuses_a_bad_or_late_credential() {
     // A registration is used once: the refused attempt used it up.
     let r = call(
         &ctx,
-        Req::post("/me/passkeys")
+        Req::post("/v1/me/passkeys")
             .session(&ctx.state.settings, &cookie)
             .json(json!({ "credential": key.register(&json!({ "challenge": "AAAA" })) })),
     )
@@ -206,12 +206,12 @@ async fn refuses_a_bad_or_late_credential() {
     let other_cookie = ctx.browser_session(&other).await;
     let r = call(
         &ctx,
-        Req::post("/me/passkeys/options").session(&ctx.state.settings, &other_cookie),
+        Req::post("/v1/me/passkeys/options").session(&ctx.state.settings, &other_cookie),
     )
     .await;
     let r = call(
         &ctx,
-        Req::post("/me/passkeys")
+        Req::post("/v1/me/passkeys")
             .session(&ctx.state.settings, &other_cookie)
             .json(json!({ "credential": key.register(&r.json) })),
     )
@@ -237,7 +237,7 @@ async fn keeps_a_way_in() {
     let tok = token(&ctx, &carbon).await;
     let r = call(
         &ctx,
-        Req::delete(&format!("/me/passkeys/{id}")).bearer(&tok),
+        Req::delete(&format!("/v1/me/passkeys/{id}")).bearer(&tok),
     )
     .await;
     assert_error(&r, 409, "last_sign_in_method");
@@ -249,6 +249,6 @@ async fn silicons_have_none() {
     let carbon = ctx.carbon().await;
     let (silicon, _) = ctx.silicon(&carbon.uuid).await;
     let tok = token(&ctx, &silicon).await;
-    let r = call(&ctx, Req::get("/me/passkeys").bearer(&tok)).await;
+    let r = call(&ctx, Req::get("/v1/me/passkeys").bearer(&tok)).await;
     assert_error(&r, 403, "carbon_only");
 }

@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Creating a Silicon you are custodian of (POST /me/silicons), as a three-step wizard on Silicon UI's Stepper (Anil,
+ * Creating a Silicon you are custodian of (POST /v1/me/silicons), as a three-step wizard on Silicon UI's Stepper (Anil,
  * 2026-11-07, a prototype): its name and si:id (checked as you type, suggested from the name until you edit it; its status
  * is the Input's own description or error), its timezone (this browser's to start with, picked on Sky bands), then its STK: made for it, or
  * your own. Continue checks the step it leaves; Create Silicon sends them all, and a refusal goes back to

@@ -1,4 +1,4 @@
-//! `GET /ids/available`, `GET /accounts/{uuid}`, `GET /accounts/by-id/{id}`.
+//! `GET /v1/ids/available`, `GET /v1/accounts/{uuid}`, `GET /v1/accounts/by-id/{id}`.
 
 use accounts_core::ids::AccountId;
 use accounts_core::models::AccountKind;
@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use crate::common::*;
 
 fn available(id: &str) -> Req {
-    Req::get(&format!("/ids/available?id={}", id.replace(':', "%3A")))
+    Req::get(&format!("/v1/ids/available?id={}", id.replace(':', "%3A")))
 }
 
 #[tokio::test]
@@ -83,7 +83,7 @@ async fn id_availability_reports_each_reason() {
         r.json
     );
 
-    let r = call(&ctx, Req::get("/ids/available")).await;
+    let r = call(&ctx, Req::get("/v1/ids/available")).await;
     assert_error(&r, 400, "invalid_query");
 
     // An old id is reserved for its previous owner, who sees it as reclaimable.
@@ -131,7 +131,7 @@ async fn a_custodian_checks_ids_for_its_silicon() {
     let tok = token(&ctx, &custodian).await;
     let for_silicon = |id: &str, target: &str| {
         Req::get(&format!(
-            "/ids/available?id={}&for={}",
+            "/v1/ids/available?id={}&for={}",
             id.replace(':', "%3A"),
             target.replace(':', "%3A")
         ))
@@ -182,7 +182,7 @@ async fn a_custodian_checks_ids_for_its_silicon() {
     let r = call(
         &ctx,
         Req::get(&format!(
-            "/ids/available?id={}&for=",
+            "/v1/ids/available?id={}&for=",
             old_id.replace(':', "%3A")
         )),
     )
@@ -213,7 +213,7 @@ async fn lookup_by_uuid_with_app_or_session() {
     let carbon = ctx.carbon().await;
     let (silicon, _) = ctx.silicon(&carbon.uuid).await;
     let (app, secret) = ctx.app("lookup").await;
-    let path = format!("/accounts/{}", carbon.uuid);
+    let path = format!("/v1/accounts/{}", carbon.uuid);
 
     // An app gets the public identity only: never a display name or photo (see
     // `app_lookups_never_hand_back_what_the_account_took_back`).
@@ -232,7 +232,7 @@ async fn lookup_by_uuid_with_app_or_session() {
 
     let r = call(
         &ctx,
-        Req::get(&format!("/accounts/{}", silicon.uuid)).basic(&app.app_id, &secret),
+        Req::get(&format!("/v1/accounts/{}", silicon.uuid)).basic(&app.app_id, &secret),
     )
     .await;
     assert_status(&r, 200);
@@ -251,7 +251,7 @@ async fn lookup_by_uuid_with_app_or_session() {
     let pending = pending_silicon(&ctx).await;
     let r = call(
         &ctx,
-        Req::get(&format!("/accounts/{}", pending.uuid)).basic(&app.app_id, &secret),
+        Req::get(&format!("/v1/accounts/{}", pending.uuid)).basic(&app.app_id, &secret),
     )
     .await;
     assert_eq!(r.json["status"], "pending_custodian");
@@ -279,7 +279,7 @@ async fn lookup_by_uuid_with_app_or_session() {
     assert_eq!(r.json["display_name"], carbon.display_name);
     let r = call(
         &ctx,
-        Req::get(&format!("/accounts/{}", silicon.uuid)).session(&ctx.state.settings, &cookie),
+        Req::get(&format!("/v1/accounts/{}", silicon.uuid)).session(&ctx.state.settings, &cookie),
     )
     .await;
     assert_eq!(r.json["display_name"], silicon.display_name);
@@ -288,7 +288,7 @@ async fn lookup_by_uuid_with_app_or_session() {
     assert_eq!(r.json["custodian"]["pfp_url"], carbon.pfp_url);
     let r = call(
         &ctx,
-        Req::get(&format!("/accounts/{}", pending.uuid)).session(&ctx.state.settings, &cookie),
+        Req::get(&format!("/v1/accounts/{}", pending.uuid)).session(&ctx.state.settings, &cookie),
     )
     .await;
     assert_eq!(r.json["custodian"], Value::Null);
@@ -312,24 +312,24 @@ async fn lookup_by_uuid_with_app_or_session() {
 
     let r = call(
         &ctx,
-        Req::get("/accounts/zzzzzzzz").basic(&app.app_id, &secret),
+        Req::get("/v1/accounts/zzzzzzzz").basic(&app.app_id, &secret),
     )
     .await;
     assert_error(&r, 404, "account_not_found");
     let r = call(
         &ctx,
-        Req::get("/accounts/c:saket").basic(&app.app_id, &secret),
+        Req::get("/v1/accounts/c:saket").basic(&app.app_id, &secret),
     )
     .await;
     assert_error(&r, 400, "invalid_uuid");
     assert!(
         r.json["error"]["hint"]
             .as_str()
-            .is_some_and(|h| h.contains("/accounts/by-id/c:saket"))
+            .is_some_and(|h| h.contains("/v1/accounts/by-id/c:saket"))
     );
     let r = call(
         &ctx,
-        Req::get("/accounts/no*pe").basic(&app.app_id, &secret),
+        Req::get("/v1/accounts/no*pe").basic(&app.app_id, &secret),
     )
     .await;
     assert_error(&r, 400, "invalid_uuid");
@@ -342,7 +342,7 @@ async fn lookup_by_uuid_with_app_or_session() {
     drop(conn);
     let r = call(
         &ctx,
-        Req::get(&format!("/accounts/{}", gone.uuid)).basic(&app.app_id, &secret),
+        Req::get(&format!("/v1/accounts/{}", gone.uuid)).basic(&app.app_id, &secret),
     )
     .await;
     assert_error(&r, 404, "account_deleted");
@@ -361,9 +361,9 @@ async fn lookup_by_current_id_only() {
     let (app, secret) = ctx.app("byid").await;
 
     for path in [
-        format!("/accounts/by-id/c:{handle}"),
-        format!("/accounts/by-id/c%3A{handle}"),
-        format!("/accounts/by-id/C:{}", handle.to_uppercase()),
+        format!("/v1/accounts/by-id/c:{handle}"),
+        format!("/v1/accounts/by-id/c%3A{handle}"),
+        format!("/v1/accounts/by-id/C:{}", handle.to_uppercase()),
     ] {
         let r = call(&ctx, Req::get(&path).basic(&app.app_id, &secret)).await;
         assert_status(&r, 200);
@@ -372,13 +372,13 @@ async fn lookup_by_current_id_only() {
 
     let r = call(
         &ctx,
-        Req::get("/accounts/by-id/c:nobody-has-this").basic(&app.app_id, &secret),
+        Req::get("/v1/accounts/by-id/c:nobody-has-this").basic(&app.app_id, &secret),
     )
     .await;
     assert_error(&r, 404, "account_not_found");
     let r = call(
         &ctx,
-        Req::get(&format!("/accounts/by-id/{handle}")).basic(&app.app_id, &secret),
+        Req::get(&format!("/v1/accounts/by-id/{handle}")).basic(&app.app_id, &secret),
     )
     .await;
     assert_error(&r, 400, "invalid_id");
@@ -393,7 +393,7 @@ async fn lookup_by_current_id_only() {
     drop(conn);
     let r = call(
         &ctx,
-        Req::get(&format!("/accounts/by-id/c:{handle}")).basic(&app.app_id, &secret),
+        Req::get(&format!("/v1/accounts/by-id/c:{handle}")).basic(&app.app_id, &secret),
     )
     .await;
     assert_error(&r, 404, "account_not_found");
@@ -406,7 +406,7 @@ async fn lookup_by_current_id_only() {
     );
     let r = call(
         &ctx,
-        Req::get(&format!("/accounts/by-id/{new_id}")).basic(&app.app_id, &secret),
+        Req::get(&format!("/v1/accounts/by-id/{new_id}")).basic(&app.app_id, &secret),
     )
     .await;
     assert_eq!(r.json["uuid"], carbon.uuid);
@@ -420,7 +420,7 @@ async fn trusted_directory_reads_only_names_and_photos_of_registered_active_acco
     let pending = pending_silicon(&ctx).await;
     let (directory, secret) = ctx.app("directory").await;
     let (ordinary, ordinary_secret) = ctx.app("ordinary").await;
-    let path = format!("/accounts/{}", carbon.uuid);
+    let path = format!("/v1/accounts/{}", carbon.uuid);
     // Even a correctly authenticated app needs the operator's explicit grant.
     let r = call(&ctx, Req::get(&path).basic(&directory.app_id, &secret)).await;
     assert!(r.json.get("pfp_url").is_none());
@@ -429,8 +429,8 @@ async fn trusted_directory_reads_only_names_and_photos_of_registered_active_acco
         .push(directory.app_id.clone());
     for account in [&carbon, &silicon] {
         for path in [
-            format!("/accounts/{}", account.uuid),
-            format!("/accounts/by-id/{}", account.handle.as_ref().unwrap()),
+            format!("/v1/accounts/{}", account.uuid),
+            format!("/v1/accounts/by-id/{}", account.handle.as_ref().unwrap()),
         ] {
             let r = call(&ctx, Req::get(&path).basic(&directory.app_id, &secret)).await;
             assert_status(&r, 200);
@@ -493,7 +493,7 @@ async fn trusted_directory_reads_only_names_and_photos_of_registered_active_acco
     assert!(r.json.get("display_name").is_none() && r.json.get("pfp_url").is_none());
     let r = call(
         &ctx,
-        Req::get(&format!("/accounts/{}", pending.uuid)).basic(&directory.app_id, &secret),
+        Req::get(&format!("/v1/accounts/{}", pending.uuid)).basic(&directory.app_id, &secret),
     )
     .await;
     assert!(r.json.get("display_name").is_none() && r.json.get("pfp_url").is_none());
@@ -520,7 +520,7 @@ async fn trusted_directory_reads_only_names_and_photos_of_registered_active_acco
         .unwrap();
     let r = call(
         &ctx,
-        Req::get(&format!("/accounts/{}", silicon.uuid)).basic(&directory.app_id, &secret),
+        Req::get(&format!("/v1/accounts/{}", silicon.uuid)).basic(&directory.app_id, &secret),
     )
     .await;
     assert_error(&r, 404, "account_deleted");
@@ -545,8 +545,8 @@ async fn app_lookups_never_hand_back_what_the_account_took_back() {
     )
     .await;
     let cookie = ctx.browser_session(&carbon).await;
-    let by_uuid = format!("/accounts/{}", carbon.uuid);
-    let by_id = |id: &str| format!("/accounts/by-id/{id}");
+    let by_uuid = format!("/v1/accounts/{}", carbon.uuid);
+    let by_id = |id: &str| format!("/v1/accounts/by-id/{id}");
     let fields = |v: &Value| {
         let mut keys: Vec<String> = v.as_object().expect("object").keys().cloned().collect();
         keys.sort();
@@ -566,14 +566,14 @@ async fn app_lookups_never_hand_back_what_the_account_took_back() {
 
     let r = call(
         &ctx,
-        Req::delete(&format!("/me/apps/{}", pixel.app_id)).session(&ctx.state.settings, &cookie),
+        Req::delete(&format!("/v1/me/apps/{}", pixel.app_id)).session(&ctx.state.settings, &cookie),
     )
     .await;
     assert_status(&r, 204);
     let renamed = format!("Mira Renamed {}", rand_suffix());
     let r = call(
         &ctx,
-        Req::patch("/me")
+        Req::patch("/v1/me")
             .session(&ctx.state.settings, &cookie)
             .json(json!({ "display_name": renamed })),
     )
@@ -582,7 +582,7 @@ async fn app_lookups_never_hand_back_what_the_account_took_back() {
     let new_handle = format!("mira-{}", rand_suffix());
     let r = call(
         &ctx,
-        Req::post("/me/id")
+        Req::post("/v1/me/id")
             .session(&ctx.state.settings, &cookie)
             .json(json!({ "id": new_handle })),
     )
@@ -616,8 +616,8 @@ async fn lookups_are_rate_limited_per_caller() {
     let carbon = ctx.carbon().await;
     let other = ctx.carbon().await;
     let (app, secret) = ctx.app("walker").await;
-    let by_uuid = format!("/accounts/{}", other.uuid);
-    let by_id = format!("/accounts/by-id/{}", other.handle.clone().expect("id"));
+    let by_uuid = format!("/v1/accounts/{}", other.uuid);
+    let by_id = format!("/v1/accounts/by-id/{}", other.handle.clone().expect("id"));
     let tok = token(&ctx, &carbon).await;
 
     // Each lookup counts for its caller.
@@ -667,7 +667,7 @@ async fn lookups_are_rate_limited_per_caller() {
     }
     let r = call(
         &ctx,
-        Req::get(&format!("/accounts/{}", carbon.uuid)).bearer(&token(&ctx, &other).await),
+        Req::get(&format!("/v1/accounts/{}", carbon.uuid)).bearer(&token(&ctx, &other).await),
     )
     .await;
     assert_status(&r, 200);
@@ -682,7 +682,7 @@ async fn a_trusted_directory_app_lists_the_silicons_of_its_own_users() {
     let stranger = ctx.carbon().await;
     let (other, _) = ctx.silicon(&stranger.uuid).await;
     let (directory, secret) = ctx.app("directory").await;
-    let path = format!("/accounts/{}/silicons", carbon.uuid);
+    let path = format!("/v1/accounts/{}/silicons", carbon.uuid);
     let list = |path: &str| Req::get(path).basic(&directory.app_id, &secret);
 
     // App credentials only, and only with the operator's grant.
@@ -710,7 +710,7 @@ async fn a_trusted_directory_app_lists_the_silicons_of_its_own_users() {
     let items = r.json["items"].as_array().expect("items");
     assert_eq!(items.len(), 2, "{}", r.json);
     for (item, silicon) in items.iter().zip([&first, &second]) {
-        let lookup = call(&ctx, list(&format!("/accounts/{}", silicon.uuid))).await;
+        let lookup = call(&ctx, list(&format!("/v1/accounts/{}", silicon.uuid))).await;
         assert_eq!(
             item, &lookup.json,
             "an item is the app's lookup of that Silicon"

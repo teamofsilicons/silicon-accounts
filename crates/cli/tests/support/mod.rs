@@ -51,7 +51,7 @@ pub struct MockState {
     /// Whether the mock app accepts the signed-in account as an owner/author.
     pub app_owner_session: bool,
     pub public_client: bool,
-    /// The app's webhook URL (`PUT /apps/briefcase/webhook` sets it).
+    /// The app's webhook URL (`PUT /v1/apps/briefcase/webhook` sets it).
     pub app_webhook_url: Option<String>,
 }
 
@@ -153,7 +153,7 @@ fn subscription(delivery: &str, updates: Value) -> Value {
         "id": "sub-1", "app_id": APP_ID, "delivery": delivery, "status": "active",
         "url": null, "secret_set": delivery == "webhook", "updates": updates,
         "event_types": ["account.id_changed", "ping"],
-        "stream_url": if delivery == "stream" { json!("http://127.0.0.1/events/stream") } else { Value::Null },
+        "stream_url": if delivery == "stream" { json!("http://127.0.0.1/v1/events/stream") } else { Value::Null },
         "created_at": "2026-10-09T00:00:00.000Z", "updated_at": "2026-10-09T00:00:00.000Z"
     })
 }
@@ -314,7 +314,7 @@ async fn handle(State(state): State<Arc<Mutex<MockState>>>, request: Request) ->
     let json_body: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
 
     let (status, value): (u16, Value) = match (method.as_str(), path.as_str()) {
-        ("GET", "/meta") => (
+        ("GET", "/v1/meta") => (
             200,
             json!({"name": "Silicon Accounts", "public_url": "https://accounts.test"}),
         ),
@@ -323,10 +323,10 @@ async fn handle(State(state): State<Arc<Mutex<MockState>>>, request: Request) ->
             200,
             json!({ "issuer": ISSUER,
                     "authorization_endpoint": format!("{ISSUER}/authorize"),
-                    "token_endpoint": "https://backend.accounts.test/oauth/token",
+                    "token_endpoint": "https://backend.accounts.test/v1/oauth/token",
                     "jwks_uri": "https://backend.accounts.test/.well-known/jwks.json" }),
         ),
-        ("POST", "/silicons/login") if json_body.get("assertion").is_some() => {
+        ("POST", "/v1/silicons/login") if json_body.get("assertion").is_some() => {
             let parts: Vec<&str> = json_body["assertion"]
                 .as_str()
                 .unwrap_or("")
@@ -353,22 +353,22 @@ async fn handle(State(state): State<Arc<Mutex<MockState>>>, request: Request) ->
                 )
             }
         }
-        ("POST", "/silicons/si:scout/keys") if carbon_bearer || silicon_bearer => (
+        ("POST", "/v1/silicons/si:scout/keys") if carbon_bearer || silicon_bearer => (
             201,
             json!({"id": "key-1", "name": json_body["name"].as_str().unwrap_or("key"), "algorithm": "EdDSA",
                 "public_key": json_body["public_key"], "fingerprint": "SHA256:abc", "created_by": "a8K",
                 "created_at": "2026-10-09T00:00:00.000Z", "last_used_at": null, "revoked_at": null}),
         ),
-        ("GET", "/silicons/si:scout/keys") if carbon_bearer || silicon_bearer => (
+        ("GET", "/v1/silicons/si:scout/keys") if carbon_bearer || silicon_bearer => (
             200,
             json!({"items": [{"id": "key-1", "name": "laptop", "algorithm": "EdDSA", "public_key": "x",
                 "fingerprint": "SHA256:abc", "created_by": "a8K", "created_at": "2026-10-09T00:00:00.000Z",
                 "last_used_at": null, "revoked_at": null}], "next_cursor": null}),
         ),
-        ("DELETE", "/silicons/si:scout/keys/key-1") if carbon_bearer || silicon_bearer => {
+        ("DELETE", "/v1/silicons/si:scout/keys/key-1") if carbon_bearer || silicon_bearer => {
             (204, Value::Null)
         }
-        ("POST", "/silicons/login") => {
+        ("POST", "/v1/silicons/login") => {
             if json_body["id"] == SILICON_ID && json_body["stk"] == st.stk.as_str() {
                 (200, silicon_tokens(&st))
             } else {
@@ -380,9 +380,9 @@ async fn handle(State(state): State<Arc<Mutex<MockState>>>, request: Request) ->
                 )
             }
         }
-        ("GET", "/me") if silicon_bearer => (200, silicon_me()),
-        ("GET", "/me") if carbon_bearer => (200, carbon_me()),
-        ("GET", "/me") => error(
+        ("GET", "/v1/me") if silicon_bearer => (200, silicon_me()),
+        ("GET", "/v1/me") if carbon_bearer => (200, carbon_me()),
+        ("GET", "/v1/me") => error(
             401,
             "unauthenticated",
             "The access token is missing, expired or revoked.",
@@ -394,7 +394,7 @@ async fn handle(State(state): State<Arc<Mutex<MockState>>>, request: Request) ->
         {
             (200, json!({ "count": 1, "value": "eyJ.ci.ok" }))
         }
-        ("POST", "/silicons/si:scout/federations") if carbon_bearer || silicon_bearer => {
+        ("POST", "/v1/silicons/si:scout/federations") if carbon_bearer || silicon_bearer => {
             let issuer = json_body["issuer"].as_str().unwrap_or("").to_string();
             let provider = if issuer.contains("login.microsoftonline.com")
                 || issuer.contains("sts.windows.net")
@@ -419,7 +419,7 @@ async fn handle(State(state): State<Arc<Mutex<MockState>>>, request: Request) ->
                     "created_at": "2026-10-09T00:00:00.000Z", "last_used_at": null, "revoked_at": null}),
             )
         }
-        ("GET", "/federation/providers") => (
+        ("GET", "/v1/federation/providers") => (
             200,
             json!({"items": [{"id": "entra", "name": "Microsoft Entra",
                 "issuer": "https://login.microsoftonline.com/<tenant id>/v2.0",
@@ -430,7 +430,7 @@ async fn handle(State(state): State<Arc<Mutex<MockState>>>, request: Request) ->
                 "docs": "http://docs.test/start/agent-identity-providers#microsoft-entra"}],
                 "any_oidc_issuer": {"algorithms": ["RS256"]}}),
         ),
-        ("POST", "/me/identity-tokens") if silicon_bearer => (
+        ("POST", "/v1/me/identity-tokens") if silicon_bearer => (
             201,
             json!({ "identity_token": if json_body["subject_format"] == "spiffe" { "eyJ.svid.sig" } else { "eyJ.identity.sig" },
                     "token_type": "urn:ietf:params:oauth:token-type:id_token",
@@ -440,17 +440,17 @@ async fn handle(State(state): State<Arc<Mutex<MockState>>>, request: Request) ->
                     "jti": "j-1", "kid": "rsa-kid", "issued_at": "2026-10-09T00:00:00.000Z",
                     "expires_at": "2026-10-09T00:05:00.000Z", "expires_in": json_body["ttl_seconds"] }),
         ),
-        ("POST", "/me/short-lived-tokens") if silicon_bearer || carbon_bearer => (
+        ("POST", "/v1/me/short-lived-tokens") if silicon_bearer || carbon_bearer => (
             201,
             json!({ "slt": "slt_test_token", "app_id": json_body["app_id"], "expires_at": "2099-01-01T00:02:00.000Z" }),
         ),
-        ("POST", "/device/authorize") => (
+        ("POST", "/v1/device/authorize") => (
             200,
             json!({ "device_code": "sad_device", "user_code": "WDJB-MJHT",
                     "verification_uri": "http://127.0.0.1/device", "verification_uri_complete": "http://127.0.0.1/device?code=WDJB-MJHT",
                     "expires_in": 600, "interval": 1 }),
         ),
-        ("POST", "/cli/login/start") => {
+        ("POST", "/v1/cli/login/start") => {
             if json_body["email"] == CARBON_EMAIL {
                 (
                     200,
@@ -465,7 +465,7 @@ async fn handle(State(state): State<Arc<Mutex<MockState>>>, request: Request) ->
                 )
             }
         }
-        ("POST", "/cli/login/verify") => {
+        ("POST", "/v1/cli/login/verify") => {
             if json_body["challenge_id"] == "ch-1" && json_body["code"] == "123456" {
                 (200, carbon_tokens(&st))
             } else {
@@ -479,7 +479,7 @@ async fn handle(State(state): State<Arc<Mutex<MockState>>>, request: Request) ->
                 (status, value)
             }
         }
-        ("POST", "/oauth/token") => {
+        ("POST", "/v1/oauth/token") => {
             let f = form(&body);
             match f.get("grant_type").map(String::as_str) {
                 Some("refresh_token") if f.get("refresh_token") == Some(&st.refresh_token) => {
@@ -531,16 +531,16 @@ async fn handle(State(state): State<Arc<Mutex<MockState>>>, request: Request) ->
                 _ => (400, json!({ "error": "unsupported_grant_type" })),
             }
         }
-        ("POST", "/oauth/revoke") => (200, json!({})),
-        ("GET", "/me/linked-accounts") if carbon_bearer => (
+        ("POST", "/v1/oauth/revoke") => (200, json!({})),
+        ("GET", "/v1/me/linked-accounts") if carbon_bearer => (
             200,
             json!({ "accounts": [{ "uuid": SILICON_UUID, "id": SILICON_ID }] }),
         ),
-        ("POST", "/me/linked-accounts/switch") if carbon_bearer => (
+        ("POST", "/v1/me/linked-accounts/switch") if carbon_bearer => (
             200,
             json!({ "tokens": silicon_tokens(&st), "account": silicon_me() }),
         ),
-        ("GET", "/ids/available") => {
+        ("GET", "/v1/ids/available") => {
             let q = form(&query);
             let id = q.get("id").cloned().unwrap_or_default();
             if let Some(silicon) = q.get("for") {
@@ -581,7 +581,7 @@ async fn handle(State(state): State<Arc<Mutex<MockState>>>, request: Request) ->
                 )
             }
         }
-        ("POST", "/silicons") => (
+        ("POST", "/v1/silicons") => (
             201,
             json!({
                 "silicon": new_silicon("pending_custodian"),
@@ -591,7 +591,7 @@ async fn handle(State(state): State<Arc<Mutex<MockState>>>, request: Request) ->
                 "webhook_secret": null
             }),
         ),
-        ("PUT", "/silicons/requests/req-1/ting-session")
+        ("PUT", "/v1/silicons/requests/req-1/ting-session")
             if auth.as_deref() == Some("Bearer sarq_poll") =>
         {
             (
@@ -599,11 +599,11 @@ async fn handle(State(state): State<Arc<Mutex<MockState>>>, request: Request) ->
                 json!({"request_id":"req-1","session_id":json_body["session_id"],"channel":"ting"}),
             )
         }
-        ("POST", "/me/notifications/ting") if silicon_bearer => (
+        ("POST", "/v1/me/notifications/ting") if silicon_bearer => (
             200,
             json!({"enabled":true,"channel":"ting","app_id":"silicon-accounts","account_uuid":SILICON_UUID,"subscription_id":"sub-1"}),
         ),
-        ("GET", "/silicons/requests/req-1") if auth.as_deref() == Some("Bearer sarq_poll") => {
+        ("GET", "/v1/silicons/requests/req-1") if auth.as_deref() == Some("Bearer sarq_poll") => {
             st.request_polls += 1;
             let status = if st.request_polls >= st.accept_on_poll {
                 "accepted"
@@ -617,12 +617,12 @@ async fn handle(State(state): State<Arc<Mutex<MockState>>>, request: Request) ->
                         "silicon": { "uuid": SILICON_UUID, "id": SILICON_ID, "status": if status == "accepted" { "active" } else { "pending_custodian" } } }),
             )
         }
-        ("POST", "/me/silicons") if carbon_bearer => (
+        ("POST", "/v1/me/silicons") if carbon_bearer => (
             201,
             json!({ "silicon": new_silicon("active"), "stk": STK, "webhook_secret": null }),
         ),
         // Like the service: a new secret only when the app has none; saving again keeps it.
-        ("PUT", "/apps/briefcase/webhook") if app_auth => {
+        ("PUT", "/v1/apps/briefcase/webhook") if app_auth => {
             let first = st.app_webhook_url.is_none();
             st.app_webhook_url = json_body["url"].as_str().map(str::to_owned);
             (
@@ -634,11 +634,11 @@ async fn handle(State(state): State<Arc<Mutex<MockState>>>, request: Request) ->
                 }),
             )
         }
-        ("GET", "/apps/briefcase/subscriptions") if app_auth => (
+        ("GET", "/v1/apps/briefcase/subscriptions") if app_auth => (
             200,
             json!({"items": [subscription("webhook", Value::Null)], "next_cursor": null}),
         ),
-        ("POST", "/apps/briefcase/subscriptions") if app_auth => {
+        ("POST", "/v1/apps/briefcase/subscriptions") if app_auth => {
             let delivery = json_body["delivery"].as_str().unwrap_or("").to_string();
             let mut s = subscription(
                 &delivery,
@@ -659,10 +659,10 @@ async fn handle(State(state): State<Arc<Mutex<MockState>>>, request: Request) ->
             }
             (201, s)
         }
-        ("GET", "/apps/briefcase/subscriptions/sub-1") if app_auth => {
+        ("GET", "/v1/apps/briefcase/subscriptions/sub-1") if app_auth => {
             (200, subscription("stream", Value::Null))
         }
-        ("PATCH", "/apps/briefcase/subscriptions/sub-1") if app_auth => {
+        ("PATCH", "/v1/apps/briefcase/subscriptions/sub-1") if app_auth => {
             let mut s = subscription("stream", Value::Null);
             if let Some(u) = json_body.get("updates") {
                 s["updates"] = u.clone();
@@ -672,47 +672,47 @@ async fn handle(State(state): State<Arc<Mutex<MockState>>>, request: Request) ->
             }
             (200, s)
         }
-        ("DELETE", "/apps/briefcase/subscriptions/sub-1") if app_auth => (204, Value::Null),
-        ("POST", "/apps/briefcase/subscriptions/sub-1/test") if app_auth => (
+        ("DELETE", "/v1/apps/briefcase/subscriptions/sub-1") if app_auth => (204, Value::Null),
+        ("POST", "/v1/apps/briefcase/subscriptions/sub-1/test") if app_auth => (
             202,
             json!({"subscription_id": "sub-1", "event_id": "ev-ping", "delivery_id": null, "type": "ping"}),
         ),
-        ("GET", "/apps/briefcase")
+        ("GET", "/v1/apps/briefcase")
             if app_auth || (st.app_owner_session && (silicon_bearer || carbon_bearer)) =>
         {
             (200, app_details(&st))
         }
-        ("GET", "/apps/briefcase") if silicon_bearer || carbon_bearer => error(
+        ("GET", "/v1/apps/briefcase") if silicon_bearer || carbon_bearer => error(
             403,
             "not_app_owner",
             "This account is not an owner or accepted author.",
             "Use an authorized account.",
         ),
-        ("GET", "/apps/briefcase") => error(
+        ("GET", "/v1/apps/briefcase") => error(
             401,
             "invalid_client",
             "The app credentials were rejected.",
             "Check the app id and secret.",
         ),
-        ("POST", "/apps/briefcase/imports") if app_auth => {
+        ("POST", "/v1/apps/briefcase/imports") if app_auth => {
             (202, json!({ "job": import_job("queued", 0) }))
         }
-        ("GET", "/apps/briefcase/imports/job-1") if app_auth => {
+        ("GET", "/v1/apps/briefcase/imports/job-1") if app_auth => {
             (200, json!({ "job": import_job("completed", 3) }))
         }
-        ("GET", "/apps/briefcase/imports/job-1/rows") if app_auth => (
+        ("GET", "/v1/apps/briefcase/imports/job-1/rows") if app_auth => (
             200,
             json!({ "items": [{ "row_number": 3, "outcome": "error", "account_uuid": null, "id": null,
                 "messages": [{ "level": "error", "code": "missing_identifier", "message": "Row 3 has no valid email or phone.", "field": null }],
                 "input": { "name": "Nobody" } }], "next_cursor": null }),
         ),
-        ("POST", "/proofs/app-verification") if app_auth => {
+        ("POST", "/v1/proofs/app-verification") if app_auth => {
             if json_body.get("audiences").is_some() {
                 error(
                     422,
                     "app_verification_single_app",
                     "An app verification is for exactly one app; ask for one proof per app.",
-                    "Send {\"receiving_app\": \"remind\"} to POST /proofs/app-verification instead of \"audiences\".",
+                    "Send {\"receiving_app\": \"remind\"} to POST /v1/proofs/app-verification instead of \"audiences\".",
                 )
             } else {
                 (
@@ -724,7 +724,7 @@ async fn handle(State(state): State<Arc<Mutex<MockState>>>, request: Request) ->
                 )
             }
         }
-        ("POST", "/proofs/verify") if app_auth => {
+        ("POST", "/v1/proofs/verify") if app_auth => {
             if json_body["proof_token"] == "sap_valid" {
                 (
                     200,
@@ -736,13 +736,13 @@ async fn handle(State(state): State<Arc<Mutex<MockState>>>, request: Request) ->
                 (200, json!({ "valid": false, "expires_at": null }))
             }
         }
-        ("POST", "/proofs/verify") => error(
+        ("POST", "/v1/proofs/verify") => error(
             401,
             "invalid_client",
             "The app credentials were rejected.",
             "Check the app id and secret.",
         ),
-        ("POST", "/reports") => {
+        ("POST", "/v1/reports") => {
             if json_body["message"]
                 .as_str()
                 .unwrap_or_default()
@@ -764,46 +764,46 @@ async fn handle(State(state): State<Arc<Mutex<MockState>>>, request: Request) ->
             }
         }
         // A Silicon's own webhook deliveries, and its custodian's view of them.
-        ("GET", "/me/webhook/deliveries") if silicon_bearer => (
+        ("GET", "/v1/me/webhook/deliveries") if silicon_bearer => (
             200,
             json!({ "items": [delivery("d-1", "failed")], "next_cursor": null }),
         ),
-        ("GET", "/me/silicons/si:scout/apps") if carbon_bearer => (
+        ("GET", "/v1/me/silicons/si:scout/apps") if carbon_bearer => (
             200,
             json!({"items": [{"app": {"app_id": "briefcase", "name": "Briefcase"}, "membership_id": "briefcase:b9Z",
                 "status": "active", "source": "slt", "granted_scopes": ["profile"]}], "next_cursor": null}),
         ),
-        ("DELETE", "/me/silicons/si:scout/apps/briefcase") if carbon_bearer => {
+        ("DELETE", "/v1/me/silicons/si:scout/apps/briefcase") if carbon_bearer => {
             (204, Value::Null)
         }
-        ("GET", "/me/silicons/si:scout/signins") if carbon_bearer => (
+        ("GET", "/v1/me/silicons/si:scout/signins") if carbon_bearer => (
             200,
             json!({"items": [{"at": "2026-10-09T00:00:00.000Z", "app": {"app_id": "briefcase", "name": "Briefcase"},
                 "method": "slt", "outcome": "success", "ip": "203.0.113.9", "user_agent": "scout/1.0"}], "next_cursor": "c-9"}),
         ),
-        ("PUT", "/me/silicons/si:scout/allowed-apps") if carbon_bearer => {
+        ("PUT", "/v1/me/silicons/si:scout/allowed-apps") if carbon_bearer => {
             (200, json!({"allowed_apps": json_body["allowed_apps"]}))
         }
-        ("GET", "/me/silicons/si:scout/allowed-apps") if carbon_bearer => {
+        ("GET", "/v1/me/silicons/si:scout/allowed-apps") if carbon_bearer => {
             (200, json!({"allowed_apps": ["briefcase"]}))
         }
-        ("GET", "/me/silicons/b9Z/webhook/deliveries") if carbon_bearer => (
+        ("GET", "/v1/me/silicons/b9Z/webhook/deliveries") if carbon_bearer => (
             200,
             json!({ "items": [delivery("d-1", "failed")], "next_cursor": "c-2" }),
         ),
-        ("GET", "/me/webhook/deliveries/d-1") if silicon_bearer => (200, delivery_detail()),
-        ("GET", "/me/silicons/b9Z/webhook/deliveries/d-1") if carbon_bearer => {
+        ("GET", "/v1/me/webhook/deliveries/d-1") if silicon_bearer => (200, delivery_detail()),
+        ("GET", "/v1/me/silicons/b9Z/webhook/deliveries/d-1") if carbon_bearer => {
             (200, delivery_detail())
         }
-        ("POST", "/me/webhook/replay") if silicon_bearer => (200, replay_result(&json_body)),
-        ("POST", "/me/silicons/b9Z/webhook/replay") if carbon_bearer => {
+        ("POST", "/v1/me/webhook/replay") if silicon_bearer => (200, replay_result(&json_body)),
+        ("POST", "/v1/me/silicons/b9Z/webhook/replay") if carbon_bearer => {
             (200, replay_result(&json_body))
         }
-        ("GET", "/me/silicons") if carbon_bearer => (
+        ("GET", "/v1/me/silicons") if carbon_bearer => (
             200,
             json!({ "items": [{ "silicon": new_silicon("active"), "pending_transfer": null }], "next_cursor": null }),
         ),
-        ("GET", "/apps/briefcase/imports/job-failed") if app_auth => {
+        ("GET", "/v1/apps/briefcase/imports/job-failed") if app_auth => {
             let mut job = import_job("failed", 1);
             job["id"] = json!("job-failed");
             job["error"] = json!(
@@ -811,13 +811,13 @@ async fn handle(State(state): State<Arc<Mutex<MockState>>>, request: Request) ->
             );
             (200, json!({ "job": job }))
         }
-        ("GET", "/apps/briefcase/imports/job-dry") if app_auth => {
+        ("GET", "/v1/apps/briefcase/imports/job-dry") if app_auth => {
             let mut job = import_job("completed", 3);
             job["id"] = json!("job-dry");
             job["dry_run"] = json!(true);
             (200, json!({ "job": job }))
         }
-        ("PATCH", "/apps/briefcase/signin-config")
+        ("PATCH", "/v1/apps/briefcase/signin-config")
             if app_auth || (st.app_owner_session && (silicon_bearer || carbon_bearer)) =>
         {
             if let Some(value) = json_body.get("public_client").and_then(Value::as_bool)
@@ -835,27 +835,27 @@ async fn handle(State(state): State<Arc<Mutex<MockState>>>, request: Request) ->
             }
             (200, app_details(&st))
         }
-        ("PATCH", "/apps/briefcase/signin-config") if silicon_bearer || carbon_bearer => error(
+        ("PATCH", "/v1/apps/briefcase/signin-config") if silicon_bearer || carbon_bearer => error(
             403,
             "not_app_owner",
             "This account is not an owner or accepted author.",
             "Use an authorized account.",
         ),
-        ("GET", "/apps/briefcase/signin-config/history") if app_auth => (
+        ("GET", "/v1/apps/briefcase/signin-config/history") if app_auth => (
             200,
             json!({ "items": [{ "version": st.config_version, "actor": CARBON_UUID,
                 "actor_account": { "uuid": CARBON_UUID, "kind": "carbon", "id": CARBON_ID, "display_name": "Saket", "pfp_url": "", "status": "active" },
                 "changes": [{ "path": "redirect_uris", "before": [], "after": st.redirect_uris }],
                 "at": "2026-10-06T12:00:00.000Z" }], "next_cursor": null }),
         ),
-        ("POST", "/telemetry/events") => {
+        ("POST", "/v1/telemetry/events") => {
             st.telemetry_batches
                 .push(serde_json::from_str(&body).unwrap_or(Value::Null));
             (202, json!({}))
         }
         // Like the service: a revoked or unknown access token is refused on every account route.
         (_, p)
-            if p.starts_with("/me")
+            if p.starts_with("/v1/me")
                 && auth.as_deref().is_some_and(|a| a.starts_with("Bearer "))
                 && !silicon_bearer
                 && !carbon_bearer =>

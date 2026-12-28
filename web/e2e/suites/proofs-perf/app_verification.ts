@@ -125,10 +125,10 @@ export const journeys: Journey[] = [
         results.check(`${app} (not the receiver${app === "commit" ? "; the issuer" : ""}) verifying Commit's proof for remind → exactly invalid`, v.status === 200 && isExactlyInvalid(v.body), `${v.status} ${JSON.stringify(v.body)}`);
       }
 
-      // 4. The App verification page's endpoint (POST /apps/{app_id}/proofs/app-verification): Commit's own proofs, one app at a time.
-      const page = await issueAppVerificationFor(ctx, "commit", "remind", {}, { path: "/apps/commit/proofs/app-verification" });
+      // 4. The App verification page's endpoint (POST /v1/apps/{app_id}/proofs/app-verification): Commit's own proofs, one app at a time.
+      const page = await issueAppVerificationFor(ctx, "commit", "remind", {}, { path: "/v1/apps/commit/proofs/app-verification" });
       results.check("the App verification page endpoint makes Commit a proof for remind with Commit's credentials (201, naming only remind, valid at remind)", page.status === 201 && page.body.kind === "app_verification" && namesOnly(page.body, "remind") && (await verifyAs(ctx, "remind", page.body.proof_token)).body.valid === true, `${page.status} ${short(page.body.error ?? page.body.receiving_app)}`);
-      const stranger = await issueAppVerificationFor(ctx, "commit", "remind", {}, { path: "/apps/commit/proofs/app-verification", as: "briefcase" });
+      const stranger = await issueAppVerificationFor(ctx, "commit", "remind", {}, { path: "/v1/apps/commit/proofs/app-verification", as: "briefcase" });
       results.check("Briefcase can't use Commit's App verification page → 403", stranger.status === 403, `${stranger.status} ${short(stranger.body.error)}`);
 
       // 5. The listing.
@@ -171,9 +171,9 @@ export const journeys: Journey[] = [
       results.check("waveform's own proof is untouched and still verifies (each app's proof lives and ends on its own)", untouched.body.valid === true && untouched.body.proof_id === toWaveform.proof_id, short(untouched.body));
       const after = await refreshAs(ctx, "commit", refreshed.body.proof_refresh_token);
       results.check("Commit can't refresh the revoked one any more → 410 proof_revoked (revoked_by_app)", after.status === 410 && errorCode(after.body) === "proof_revoked" && after.body.error?.details?.reason === "revoked_by_app", `${after.status} ${short(after.body.error)}`);
-      const deleted = await asApp<ApiErrorBody | null>(ctx, "commit", "DELETE", `/apps/commit/proofs/${toWaveform.proof_id}`);
+      const deleted = await asApp<ApiErrorBody | null>(ctx, "commit", "DELETE", `/v1/apps/commit/proofs/${toWaveform.proof_id}`);
       const gone = await verifyAs(ctx, "waveform", toWaveform.proof_token);
-      results.check("the App verification page's revoke (DELETE /apps/commit/proofs/{id}) ends waveform's proof: 204, then exactly invalid", deleted.status === 204 && isExactlyInvalid(gone.body), `${deleted.status} ${short(deleted.body)}; ${JSON.stringify(gone.body)}`);
+      results.check("the App verification page's revoke (DELETE /v1/apps/commit/proofs/{id}) ends waveform's proof: 204, then exactly invalid", deleted.status === 204 && isExactlyInvalid(gone.body), `${deleted.status} ${short(deleted.body)}; ${JSON.stringify(gone.body)}`);
       const [[audited] = []] = await sql(env, `select count(*) from audit_log where target_id = '${toRemind.proof_id}' and action in ('proof.issued', 'proof.refreshed', 'proof.revoked') and account_uuid is null`);
       results.check("issued, refreshed and revoked are audited for the app, tied to no account", audited === "3", String(audited));
       const [[issuedDetails] = []] = await sql(env, `select details->>'receiving_app' from audit_log where target_id = '${toWaveform.proof_id}' and action = 'proof.issued'`);
@@ -182,7 +182,7 @@ export const journeys: Journey[] = [
   },
   {
     name: "proofs-perf-app_verification-single-app",
-    title: "an App verification proof for several apps at once is refused in every shape (audiences with two apps, one app, none, a string, beside receiving_app) with 422 app_verification_single_app naming the one-proof-per-app way and the endpoint called, on POST /proofs/app-verification and on the App verification page's endpoint, making nothing and leaving the Idempotency-Key unused; receiving_app is required and is one app; the receiving-app rules (itself, Silicon Accounts, the developer platform, unknown, malformed, disabled)",
+    title: "an App verification proof for several apps at once is refused in every shape (audiences with two apps, one app, none, a string, beside receiving_app) with 422 app_verification_single_app naming the one-proof-per-app way and the endpoint called, on POST /v1/proofs/app-verification and on the App verification page's endpoint, making nothing and leaving the Idempotency-Key unused; receiving_app is required and is one app; the receiving-app rules (itself, Silicon Accounts, the developer platform, unknown, malformed, disabled)",
     async run(ctx) {
       const { env, results } = ctx;
       const made = async (scope: string) => (await sql(env, `select count(*) from proof_families where issuing_app = 'commit' and '${scope}' = any(scopes)`))[0]?.[0];
@@ -196,8 +196,8 @@ export const journeys: Journey[] = [
         ["audiences beside receiving_app", { audiences: ["waveform"], receiving_app: "remind" }, ["waveform"]],
       ];
       for (const [where, path] of [
-        ["POST /proofs/app-verification", "/proofs/app-verification"],
-        ["the App verification page's POST /apps/commit/proofs/app-verification", "/apps/commit/proofs/app-verification"],
+        ["POST /v1/proofs/app-verification", "/v1/proofs/app-verification"],
+        ["the App verification page's POST /v1/apps/commit/proofs/app-verification", "/v1/apps/commit/proofs/app-verification"],
       ] as const) {
         for (const [shape, body, apps] of shapes) {
           const scope = `pp.single.${tag()}`;

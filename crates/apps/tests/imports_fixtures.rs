@@ -44,7 +44,7 @@ async fn import_fixture(ctx: &TestContext, file: &str) -> (Value, Vec<Value>) {
             })
             .unwrap_or_default();
         raw(
-            Req::post(&format!("/apps/{APP}/imports?{}", query.join("&"))).basic(APP, &secret),
+            Req::post(&format!("/v1/apps/{APP}/imports?{}", query.join("&"))).basic(APP, &secret),
             "text/csv",
             bytes,
         )
@@ -55,7 +55,7 @@ async fn import_fixture(ctx: &TestContext, file: &str) -> (Value, Vec<Value>) {
                 options[k] = v.clone();
             }
         }
-        Req::post(&format!("/apps/{APP}/imports"))
+        Req::post(&format!("/v1/apps/{APP}/imports"))
             .basic(APP, &secret)
             .json(json!({"rows": doc["rows"], "options": options}))
     };
@@ -65,7 +65,7 @@ async fn import_fixture(ctx: &TestContext, file: &str) -> (Value, Vec<Value>) {
     assert_eq!(run_jobs(ctx).await, 1);
     let r = call(
         ctx,
-        Req::get(&format!("/apps/{APP}/imports/{id}")).basic(APP, &secret),
+        Req::get(&format!("/v1/apps/{APP}/imports/{id}")).basic(APP, &secret),
     )
     .await;
     let job = r.json["job"].clone();

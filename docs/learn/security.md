@@ -23,7 +23,7 @@ This page explains those rules and the protections behind them, so you can decid
 You can see two of these protections from a terminal. A cookie-authenticated change without the account site's `Origin` is refused, even with a valid session:
 
 ```sh
-curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/me/custodian-requests/$REQUEST_ID/accept" -b "sa_session=$COOKIE"
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/me/custodian-requests/$REQUEST_ID/accept" -b "sa_session=$COOKIE"
 ```
 
 ```json
@@ -39,7 +39,7 @@ curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/me/custodian-requests/$REQUEST_ID
 And every API response carries headers that keep it out of caches, frames and content sniffing:
 
 ```sh
-curl -s -D - -o /dev/null "$SILICON_ACCOUNTS_BACKEND_URL/me" -H "Authorization: Bearer $TOKEN"
+curl -s -D - -o /dev/null "$SILICON_ACCOUNTS_BACKEND_URL/v1/me" -H "Authorization: Bearer $TOKEN"
 ```
 
 ```text
@@ -80,7 +80,7 @@ Every token we generate is a prefix plus 32 random bytes from the operating syst
 Why we do it this way:
 
 - **Hashes, not tokens.** We look a token up by its HMAC, so a copy of the database (a backup, a leaked dump) holds nothing that signs anyone in. The HMAC key lives outside the database.
-- **The STK is hashed slowly.** A generated STK has 48 bits of randomness. That's plenty against online guessing (10 wrong tries lock sign-in for a minute, and one address gets 60 sign-in attempts a minute across `POST /silicons/login` and the `jwt-bearer` grant, counted before anything is checked), but not against a fast offline hash. Argon2id (19 MiB, 2 passes) makes every guess expensive. A sign-in for an si:id that doesn't exist spends the same Argon2 work, so response time doesn't reveal which ids exist.
+- **The STK is hashed slowly.** A generated STK has 48 bits of randomness. That's plenty against online guessing (10 wrong tries lock sign-in for a minute, and one address gets 60 sign-in attempts a minute across `POST /v1/silicons/login` and the `jwt-bearer` grant, counted before anything is checked), but not against a fast offline hash. Argon2id (19 MiB, 2 passes) makes every guess expensive. A sign-in for an si:id that doesn't exist spends the same Argon2 work, so response time doesn't reveal which ids exist.
 - **Encryption only where a secret must be read back.** Webhook secrets sign every delivery, and your Google/Apple credentials are sent to the providers, so we encrypt them (AES-256-GCM, with a versioned keyring that allows key rotation) instead of hashing them. Nothing returns them after the response that created them.
 - **Shown once.** STKs, webhook secrets, request tokens and proof tokens appear in exactly one response. If a request carrying an `Idempotency-Key` is retried, we keep the stored response encrypted for 10 minutes and replay it; it never sits in the database in clear.
 - **App credentials** are checked against their HMAC on every request. Nothing is kept in memory, so a replaced secret or a disabled app stops working with the next request.
@@ -103,7 +103,7 @@ Apps never see these cookies and never need them, because they run on another or
 
 `SameSite=Lax` still lets another site navigate a signed-in browser to us. So we check the `Origin` header on cookie-authenticated requests that change data: POST, PUT, PATCH and DELETE. The origin must match the public site or a configured extra origin, or the request gets `403 origin_not_allowed`.
 
-The browser sets this header itself, so a page can't swap in another site's origin. Creating a hosted sign-in flow with `POST /flows` goes through the same check.
+The browser sets this header itself, so a page can't swap in another site's origin. Creating a hosted sign-in flow with `POST /v1/flows` goes through the same check.
 
 Bearer tokens aren't cookies: a browser never attaches them by itself, so the check doesn't apply to them. That's why scripts, Silicons and servers should always use Bearer tokens.
 
@@ -127,8 +127,8 @@ Our answers are shaped so they don't reveal more than the caller already knows:
 - Silicon sign-in answers `invalid_credentials` the same way for an unknown si:id and a wrong STK, in the same time.
 - CLI code sign-in only says that no active Carbon signs in with that address.
 - Adding an email or phone counts the attempt before checking whether another account has it, so `email_in_use` can't be used to test addresses at scale.
-- `POST /oauth/revoke` answers 200 for any token, and introspection answers `{"active": false}` for any token that isn't the caller's.
-- `POST /proofs/verify` answers exactly `{"valid": false, "expires_at": null}` for every invalid case.
+- `POST /v1/oauth/revoke` answers 200 for any token, and introspection answers `{"active": false}` for any token that isn't the caller's.
+- `POST /v1/proofs/verify` answers exactly `{"valid": false, "expires_at": null}` for every invalid case.
 - A custodian asking about another Carbon's Silicon gets `silicon_not_found`, never "not yours".
 - Lookups by uuid are limited to 600 per minute per caller. Account UUIDs are random 128-bit UUIDv4 values; the lookup limit still bounds directory scraping and resource use. Possession of a UUID grants no access.
 
@@ -137,7 +137,7 @@ Our answers are shaped so they don't reveal more than the caller already knows:
 - **Audience.** An access token carries the app it was issued to (`aud`). An app's token is refused on account endpoints (`token_wrong_audience`) and at another app's introspection. To act for an account at another app, an app gets a User verification proof, which the account can see and revoke. The developer platform's tokens (`aud = developer`) are narrower still: they only read the signed-in Carbon and manage the apps that Carbon owns, so a leaked one can't change an account's emails, Silicons or the apps it signed into. They never reach a browser. The developer platform's server holds them in a sealed, httpOnly cookie, and the Carbon can sign it out from their account's sessions at any time.
 - **Rotation with reuse detection.** Refresh tokens, proof refresh tokens and authorization codes are single use. We treat a used one coming back as theft: we revoke the whole sign-in (or proof) and tell the app (`membership.signed_out`, reason `refresh_token_reuse` or `authorization_code_reuse`).
 - **Cascades.** Rotating a Silicon's STK ends every sign-in of it, short-lived tokens already issued included. Removing a Silicon's CI trust ends every sign-in it started: the CI sign-ins, and the app sign-ins made from their short-lived tokens. Removing an app's access revokes its tokens and the User verification proofs it issued about the account. Deleting an account revokes everything. Proof verification checks the sign-in behind a User verification proof live, so nothing waits for a sweep or a webhook.
-- **Short access tokens.** A locally verified access token can't know it was revoked, so it only lives 30 minutes, and never past the end of its sign-in. When you must know right away, call `POST /oauth/introspect`.
+- **Short access tokens.** A locally verified access token can't know it was revoked, so it only lives 30 minutes, and never past the end of its sign-in. When you must know right away, call `POST /v1/oauth/introspect`.
 - **Nothing outlives what it came from.** An app sign-in made from a short-lived token that a Silicon's CI sign-in minted ends no later than that CI sign-in, however often it is refreshed. A job of minutes can't leave a sign-in of 900 days behind.
 
 ## Headers, CSP and CORS
@@ -232,7 +232,7 @@ trust domain is revoked.
 ## What is never logged
 
 - Tokens, codes, STKs, secrets and `Authorization` headers are never written to logs or audit records. Types that carry them print redacted (`Secret(sar_…)`), in the service and in the Rust client.
-- Request logs record the **route template** (`/flows/{id}/verify`), method, status and duration. They leave out the raw path and query string, which can contain ids and OAuth codes.
+- Request logs record the **route template** (`/v1/flows/{id}/verify`), method, status and duration. They leave out the raw path and query string, which can contain ids and OAuth codes.
 - 5xx answers never describe internals; they carry a request id for you to quote instead.
 - History rows another actor wrote into an account's history (a custodian, an app, the service) hide the IP address and mask email addresses and phone numbers.
 - Database URLs are printed with the password masked.
@@ -281,11 +281,11 @@ sent to your email or phone also signs you in, so keep those protected too.
   environment when it starts. The RSA key for identity tokens is in the database, encrypted with
   AES-256-GCM under the service's keyring, which is kept the same way as the Ed25519 key. There is
   no rotation of the RSA key yet.
-- **Health.** `GET /meta` and `GET /capabilities` say what is running, and `/healthz` and
+- **Health.** `GET /v1/meta` and `GET /v1/capabilities` say what is running, and `/healthz` and
   `/readyz` whether it's well. They answer on `https://backend.accounts.teamofsilicons.com`, not
   on the website ([service endpoints](../reference/api/service.md)). Silicon Apps answers
   `GET https://backend.apps.teamofsilicons.com/health`.
-- **Support.** `silicon-accounts report "…"` (or `POST /reports`) for Silicon Accounts, and
+- **Support.** `silicon-accounts report "…"` (or `POST /v1/reports`) for Silicon Accounts, and
   `silicon-apps report "…"` for Silicon Apps. For a security problem,
   `/.well-known/security.txt` (on `accounts.teamofsilicons.com` and
   `developers.teamofsilicons.com`) lists `lords@teamofsilicons.com` and a private security
@@ -302,7 +302,7 @@ sent to your email or phone also signs you in, so keep those protected too.
 - Verify webhook signatures over the raw body with the current secret, dedupe on `event_id`, and answer 2xx quickly.
 - When access must stop at once (a sign-out, removed access), use introspection or webhooks, not local token checks alone.
 
-Found a security problem? Report it with `silicon-accounts report "…"` (or `POST /reports`), or use the contacts in `/.well-known/security.txt`. Security reports reach the Team (the people who run Silicon Accounts and Silicon Apps) by email only.
+Found a security problem? Report it with `silicon-accounts report "…"` (or `POST /v1/reports`), or use the contacts in `/.well-known/security.txt`. Security reports reach the Team (the people who run Silicon Accounts and Silicon Apps) by email only.
 
 ## Related
 

@@ -6,38 +6,16 @@ use std::time::Duration;
 use axum::http::Method;
 
 /// Path prefixes the service owns. Everything else is unknown here: pages are on the account site.
-pub const API_PREFIXES: &[&str] = &[
-    "/.well-known",
+pub const API_PREFIXES: [&str; 6] = [
+    "/v1",
     "/health",
+    "/.well-known",
     "/healthz",
     "/readyz",
     "/openapi.json",
-    "/meta",
-    "/reports",
-    "/dev",
-    "/capabilities",
-    "/events",
-    "/federation",
-    "/accounts",
-    "/apps",
-    "/me",
-    "/ids",
-    "/flows",
-    "/oauth",
-    "/userinfo",
-    "/session",
-    "/device",
-    "/cli",
-    "/silicons",
-    "/proofs",
-    "/interface-accounts",
-    "/interface-auth",
-    "/verified-interface-auth",
-    "/internal",
-    "/work-invitations",
 ];
 
-/// True for API paths, `/.well-known/…`, `/health`, `/healthz`, `/readyz`,
+/// True for `/v1`, `/v1/…`, `/.well-known/…`, `/healthz`, `/readyz`,
 /// `/openapi.json`.
 pub fn is_api_path(path: &str) -> bool {
     API_PREFIXES.iter().any(|prefix| {
@@ -57,7 +35,7 @@ pub fn one_address(path: &str) -> Option<String> {
             clean.push(c);
         }
     }
-    if clean.ends_with('/') && (clean.starts_with("/.well-known/")) {
+    if clean.ends_with('/') && (clean.starts_with("/v1/") || clean.starts_with("/.well-known/")) {
         clean.pop();
     }
     (clean != path).then_some(clean)
@@ -70,7 +48,12 @@ pub fn is_health_path(path: &str) -> bool {
 
 /// Public discovery documents outside `/.well-known`: the OpenAPI document (both paths), the
 /// capabilities and the identity providers known by name.
-pub const DISCOVERY_PATHS: [&str; 3] = ["/openapi.json", "/capabilities", "/federation/providers"];
+pub const DISCOVERY_PATHS: [&str; 4] = [
+    "/openapi.json",
+    "/v1/openapi.json",
+    "/v1/capabilities",
+    "/v1/federation/providers",
+];
 
 /// Resources any origin may read (`Access-Control-Allow-Origin: *`): an app's public sign-in
 /// config, Interface public-client token operations and discovery documents.
@@ -86,8 +69,8 @@ pub fn is_public_cors_path(path: &str) -> bool {
 /// Cross-origin profile operations authenticate only with a delegated app bearer.
 pub fn interface_profile_methods(path: &str) -> Option<&'static str> {
     match path {
-        "/interface-accounts/me" => Some("GET, HEAD, PATCH, OPTIONS"),
-        "/interface-accounts/me/id" | "/interface-accounts/me/photo" => Some("POST, OPTIONS"),
+        "/v1/interface-accounts/me" => Some("GET, HEAD, PATCH, OPTIONS"),
+        "/v1/interface-accounts/me/id" | "/v1/interface-accounts/me/photo" => Some("POST, OPTIONS"),
         _ => None,
     }
 }
@@ -95,11 +78,11 @@ pub fn interface_profile_methods(path: &str) -> Option<&'static str> {
 pub fn is_interface_public_token_path(path: &str) -> bool {
     matches!(
         path,
-        "/interface-auth/token" | "/interface-auth/revoke" | "/interface-auth/introspect"
+        "/v1/interface-auth/token" | "/v1/interface-auth/revoke" | "/v1/interface-auth/introspect"
     )
 }
 
-/// `/apps/{app_id}/public`.
+/// `/v1/apps/{app_id}/public`.
 fn is_app_public_config(path: &str) -> bool {
     app_route(path).is_some_and(|(_, tail)| tail == "public")
 }
@@ -107,7 +90,11 @@ fn is_app_public_config(path: &str) -> bool {
 /// The OAuth endpoints that answer errors as RFC 6749 bodies
 /// (`{"error":"invalid_request","error_description":"…"}`), because generic OAuth/OIDC
 /// libraries read `error` as a string: token, revocation and introspection.
-pub const OAUTH_RFC6749_PATHS: [&str; 3] = ["/oauth/token", "/oauth/revoke", "/oauth/introspect"];
+pub const OAUTH_RFC6749_PATHS: [&str; 3] = [
+    "/v1/oauth/token",
+    "/v1/oauth/revoke",
+    "/v1/oauth/introspect",
+];
 
 /// True for [`OAUTH_RFC6749_PATHS`]; errors the middleware makes there use the RFC 6749 shape.
 pub fn is_oauth_rfc6749_path(path: &str) -> bool {
@@ -119,15 +106,15 @@ pub fn is_oauth_rfc6749_path(path: &str) -> bool {
 pub enum RouteClass {
     /// Everything else: 64 KB, 30 s.
     Default,
-    /// The photo uploads (`POST /me/photo`, `POST /me/silicons/{uuid}/photo`,
-    /// `POST /flows/{id}/signup/photo`): 2 MB, 60 s.
+    /// The photo uploads (`POST /v1/me/photo`, `POST /v1/me/silicons/{uuid}/photo`,
+    /// `POST /v1/flows/{id}/signup/photo`): 2 MB, 60 s.
     PhotoUpload,
-    /// `POST /apps/{app_id}/imports`: 50 MB of rows (+64 KB for the JSON envelope, so the
+    /// `POST /v1/apps/{app_id}/imports`: 50 MB of rows (+64 KB for the JSON envelope, so the
     /// import handler can answer with its own precise row/byte errors), 5 min.
     Import,
-    /// `POST /internal/apps/sync` (Silicon Apps stand-in; apps carry inline logos): 5 MB, 60 s.
+    /// `POST /v1/internal/apps/sync` (Silicon Apps stand-in; apps carry inline logos): 5 MB, 60 s.
     InternalSync,
-    /// `PATCH /apps/{app_id}/signin-config`: 512 KB, 30 s. Branding may carry two inline
+    /// `PATCH /v1/apps/{app_id}/signin-config`: 512 KB, 30 s. Branding may carry two inline
     /// `data:image` logos of up to 128 KB each (core's rule), which the 64 KB default can't hold.
     SigninConfig,
 }
@@ -162,9 +149,9 @@ impl Timeouts {
     };
 }
 
-/// Splits `/apps/{x}/{tail}` into `(x, tail)`.
+/// Splits `/v1/apps/{x}/{tail}` into `(x, tail)`.
 fn app_route(path: &str) -> Option<(&str, &str)> {
-    one_segment_route(path, "/apps/")
+    one_segment_route(path, "/v1/apps/")
 }
 
 /// Splits `{prefix}{x}/{tail}` into `(x, tail)` for a non-empty single segment `x`.
@@ -174,11 +161,11 @@ fn one_segment_route<'a>(path: &'a str, prefix: &str) -> Option<(&'a str, &'a st
     (!id.is_empty()).then_some((id, tail))
 }
 
-/// True for the photo upload routes other than `/me/photo`: a custodian's
-/// `/me/silicons/{uuid}/photo` and the sign-up page's `/flows/{id}/signup/photo`.
+/// True for the photo upload routes other than `/v1/me/photo`: a custodian's
+/// `/v1/me/silicons/{uuid}/photo` and the sign-up page's `/v1/flows/{id}/signup/photo`.
 fn is_scoped_photo_upload(path: &str) -> bool {
-    one_segment_route(path, "/me/silicons/").is_some_and(|(_, tail)| tail == "photo")
-        || one_segment_route(path, "/flows/").is_some_and(|(_, tail)| tail == "signup/photo")
+    one_segment_route(path, "/v1/me/silicons/").is_some_and(|(_, tail)| tail == "photo")
+        || one_segment_route(path, "/v1/flows/").is_some_and(|(_, tail)| tail == "signup/photo")
 }
 
 impl RouteClass {
@@ -195,9 +182,9 @@ impl RouteClass {
             return RouteClass::Default;
         }
         match path {
-            "/me/photo" | "/interface-accounts/me/photo" => RouteClass::PhotoUpload,
+            "/v1/me/photo" | "/v1/interface-accounts/me/photo" => RouteClass::PhotoUpload,
             _ if is_scoped_photo_upload(path) => RouteClass::PhotoUpload,
-            "/internal/apps/sync" => RouteClass::InternalSync,
+            "/v1/internal/apps/sync" => RouteClass::InternalSync,
             _ if app_route(path).is_some_and(|(_, tail)| tail == "imports") => RouteClass::Import,
             _ => RouteClass::Default,
         }
@@ -261,9 +248,9 @@ mod tests {
     #[test]
     fn api_paths() {
         for p in [
-            "/meta",
+            "/v1",
+            "/v1/meta",
             "/.well-known/jwks.json",
-            "/health",
             "/healthz",
             "/readyz",
             "/openapi.json",
@@ -274,6 +261,7 @@ mod tests {
             "/",
             "/v1x",
             "/authorize",
+            "/device",
             "/assets/app.js",
             "/healthzz",
             "/sdkx",
@@ -284,41 +272,46 @@ mod tests {
 
     #[test]
     fn public_cors_paths() {
-        assert!(is_public_cors_path("/apps/briefcase/public"));
+        assert!(is_public_cors_path("/v1/apps/briefcase/public"));
         assert!(!is_public_cors_path("/sdk/v1.js"));
         assert!(is_public_cors_path("/.well-known/openid-configuration"));
         assert!(is_public_cors_path("/.well-known/agent.json"));
         assert!(is_public_cors_path("/openapi.json"));
-        assert!(is_public_cors_path("/capabilities"));
-        assert!(is_public_cors_path("/federation/providers"));
+        assert!(is_public_cors_path("/v1/openapi.json"));
+        assert!(is_public_cors_path("/v1/capabilities"));
+        assert!(is_public_cors_path("/v1/federation/providers"));
         assert!(is_public_cors_path("/.well-known/spiffe-bundle.json"));
         assert!(is_public_cors_path(
             "/.well-known/oauth-authorization-server"
         ));
-        assert!(is_public_cors_path("/interface-auth/token"));
-        assert!(is_public_cors_path("/interface-auth/revoke"));
-        assert!(is_public_cors_path("/interface-auth/introspect"));
-        assert!(!is_public_cors_path("/verified-interface-auth/start"));
-        assert!(!is_public_cors_path("/interface-auth/flows"));
-        assert!(!is_public_cors_path("/events/stream"));
-        assert!(!is_public_cors_path("/apps/briefcase"));
-        assert!(!is_public_cors_path("/apps//public"));
-        assert!(!is_public_cors_path("/apps/briefcase/public/x"));
-        assert!(!is_public_cors_path("/me"));
-        assert!(!is_public_cors_path("/embed/buttons"));
+        assert!(is_public_cors_path("/v1/interface-auth/token"));
+        assert!(is_public_cors_path("/v1/interface-auth/revoke"));
+        assert!(is_public_cors_path("/v1/interface-auth/introspect"));
+        assert!(!is_public_cors_path("/v1/verified-interface-auth/start"));
+        assert!(!is_public_cors_path("/v1/interface-auth/flows"));
+        assert!(!is_public_cors_path("/v1/events/stream"));
+        assert!(!is_public_cors_path("/v1/apps/briefcase"));
+        assert!(!is_public_cors_path("/v1/apps//public"));
+        assert!(!is_public_cors_path("/v1/apps/briefcase/public/x"));
+        assert!(!is_public_cors_path("/v1/me"));
+        assert!(!is_public_cors_path("/embed/v1/buttons"));
     }
 
     #[test]
     fn oauth_rfc6749_paths() {
-        for p in ["/oauth/token", "/oauth/revoke", "/oauth/introspect"] {
+        for p in [
+            "/v1/oauth/token",
+            "/v1/oauth/revoke",
+            "/v1/oauth/introspect",
+        ] {
             assert!(is_oauth_rfc6749_path(p), "{p}");
         }
         for p in [
-            "/oauth/token/",
-            "/oauth/callback/google",
-            "/userinfo",
-            "/device/authorize",
-            "/oauth",
+            "/v1/oauth/token/",
+            "/v1/oauth/callback/google",
+            "/v1/userinfo",
+            "/v1/device/authorize",
+            "/v1/oauth",
         ] {
             assert!(!is_oauth_rfc6749_path(p), "{p}");
         }
@@ -327,17 +320,17 @@ mod tests {
     #[test]
     fn route_classes_and_limits() {
         assert_eq!(
-            RouteClass::of(&Method::POST, "/me/photo"),
+            RouteClass::of(&Method::POST, "/v1/me/photo"),
             RouteClass::PhotoUpload
         );
         assert_eq!(
-            RouteClass::of(&Method::DELETE, "/me/photo"),
+            RouteClass::of(&Method::DELETE, "/v1/me/photo"),
             RouteClass::Default
         );
         for p in [
-            "/me/silicons/a8K/photo",
-            "/me/silicons/si:scout/photo",
-            "/flows/0199aaaa-0000-7000-8000-000000000000/signup/photo",
+            "/v1/me/silicons/a8K/photo",
+            "/v1/me/silicons/si:scout/photo",
+            "/v1/flows/0199aaaa-0000-7000-8000-000000000000/signup/photo",
         ] {
             assert_eq!(
                 RouteClass::of(&Method::POST, p),
@@ -350,27 +343,27 @@ mod tests {
             );
         }
         for p in [
-            "/me/silicons//photo",
-            "/me/silicons/a8K/photo/x",
-            "/flows/x/signup",
-            "/flows/x/photo",
+            "/v1/me/silicons//photo",
+            "/v1/me/silicons/a8K/photo/x",
+            "/v1/flows/x/signup",
+            "/v1/flows/x/photo",
         ] {
             assert_eq!(RouteClass::of(&Method::POST, p), RouteClass::Default, "{p}");
         }
         assert_eq!(
-            RouteClass::of(&Method::POST, "/apps/legacy-crm/imports"),
+            RouteClass::of(&Method::POST, "/v1/apps/legacy-crm/imports"),
             RouteClass::Import
         );
         assert_eq!(
-            RouteClass::of(&Method::POST, "/apps/legacy-crm/imports/x"),
+            RouteClass::of(&Method::POST, "/v1/apps/legacy-crm/imports/x"),
             RouteClass::Default
         );
         assert_eq!(
-            RouteClass::of(&Method::GET, "/apps/x/imports"),
+            RouteClass::of(&Method::GET, "/v1/apps/x/imports"),
             RouteClass::Default
         );
         assert_eq!(
-            RouteClass::of(&Method::POST, "/internal/apps/sync"),
+            RouteClass::of(&Method::POST, "/v1/internal/apps/sync"),
             RouteClass::InternalSync
         );
         assert_eq!(RouteClass::Default.body_limit(), 65_536);
@@ -387,10 +380,13 @@ mod tests {
             assert_eq!(class.stated_limit(), class.body_limit(), "{class:?}");
         }
         assert_eq!(
-            RouteClass::of(&Method::PATCH, "/apps/briefcase/signin-config"),
+            RouteClass::of(&Method::PATCH, "/v1/apps/briefcase/signin-config"),
             RouteClass::SigninConfig
         );
-        assert_eq!(RouteClass::of(&Method::PATCH, "/me"), RouteClass::Default);
+        assert_eq!(
+            RouteClass::of(&Method::PATCH, "/v1/me"),
+            RouteClass::Default
+        );
         assert_eq!(RouteClass::SigninConfig.limit_label(), "512 KB");
         assert_eq!(RouteClass::InternalSync.limit_label(), "5 MB");
         assert_eq!(human_bytes(65_536), "64 KB");

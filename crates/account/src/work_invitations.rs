@@ -19,17 +19,17 @@ use uuid::Uuid;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route(
-            "/internal/organizations/{org}/invitations",
+            "/v1/internal/organizations/{org}/invitations",
             post(register),
         )
         .route(
-            "/internal/organizations/{org}/invitations/{id}/{action}",
+            "/v1/internal/organizations/{org}/invitations/{id}/{action}",
             post(invite_action),
         )
-        .route("/internal/organizations/{org}/mail", post(mail))
-        .route("/work-invitations/{ticket}", get(show))
-        .route("/work-invitations/{ticket}/email-code", post(send_code))
-        .route("/work-invitations/{ticket}/verify", post(verify))
+        .route("/v1/internal/organizations/{org}/mail", post(mail))
+        .route("/v1/work-invitations/{ticket}", get(show))
+        .route("/v1/work-invitations/{ticket}/email-code", post(send_code))
+        .route("/v1/work-invitations/{ticket}/verify", post(verify))
 }
 #[derive(sqlx::FromRow)]
 struct Invitation {
@@ -134,7 +134,7 @@ async fn invite_action(
                 let stable_key=string(&notification,"key")?.to_owned();
                 notification["for"]=json!(target);notification["key"]=json!(format!("{stable_key}:invite:{id}"));
                 let base=&state.settings.ting_url;
-                let response=state.http.post(format!("{}/tings",base.trim_end_matches('/'))).bearer_auth(string(&body,"proof_token")?).json(&notification).send().await.map_err(|_|ApiError::unavailable("ting_unavailable","Ting could not be reached; retry the same notification."))?;
+                let response=state.http.post(format!("{}/v1/tings",base.trim_end_matches('/'))).bearer_auth(string(&body,"proof_token")?).json(&notification).send().await.map_err(|_|ApiError::unavailable("ting_unavailable","Ting could not be reached; retry the same notification."))?;
                 if !response.status().is_success(){return Err(ApiError::unavailable("ting_delivery_failed","Ting refused this invitation notification. Retry after the recipient's subscription is available."))}
                 delivered=1;
             }

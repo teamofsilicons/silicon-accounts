@@ -70,7 +70,7 @@ retain the old behavior and need an update to use this protection.
 
 When an account removes your access, we revoke every sign-in your app holds for it (and the User verification proofs your app issued about it), mark the membership `access_removed` in your user base, and stop showing you its contact details. They come back only when the account signs in to your app again, through the what's-shared screen.
 
-The access tokens of an ended sign-in keep verifying locally until their `exp`, at most 30 minutes. Introspection answers `{"active":false}` for them at once, and `/userinfo` refuses them with `token_revoked` and the reason.
+The access tokens of an ended sign-in keep verifying locally until their `exp`, at most 30 minutes. Introspection answers `{"active":false}` for them at once, and `/v1/userinfo` refuses them with `token_revoked` and the reason.
 
 ## Codes and short-lived tokens: one use, two minutes
 

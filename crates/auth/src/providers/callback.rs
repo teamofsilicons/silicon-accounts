@@ -19,11 +19,11 @@
 //! 4. The identity is resolved: a known (provider, sub) → its account; else a verified email
 //!    of an account → the identity is linked to it; else a new sign-up. The outcome is left on
 //!    the flow as [`Pending`] and claimed by the bound browser's next request (normally the
-//!    SPA's `GET /flows/{id}`), which sets the session or sign-up cookie.
+//!    SPA's `GET /v1/flows/{id}`), which sets the session or sign-up cookie.
 //! 5. The browser is redirected (302) to `{PUBLIC_URL}/authorize/flow/{flow_id}`; provider
 //!    errors end there too, carried on the flow as `error`.
 //!
-//! A flow started by `POST /me/identities/{provider}` (connecting Google or Apple to a
+//! A flow started by `POST /v1/me/identities/{provider}` (connecting Google or Apple to a
 //! signed-in Carbon, [`LinkIntent`]) resolves differently at step 4: nobody is signed in; the
 //! provider account is connected to the Carbon that asked (the browser must still be signed in
 //! as it) and its verified email is added without a code. The flow completes there and the

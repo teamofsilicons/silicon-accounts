@@ -256,7 +256,7 @@ export const journeys: Journey[] = [
       const patched = await (async () => {
         await page.goto(`${env.site}/`);
         await page.locator("main").first().waitFor({ timeout: 30_000 });
-        return pageFetch(page, `/apps/${appId}/signin-config`, { method: "PATCH", body: { required_fields: ["email", "dob"] } });
+        return pageFetch(page, `/v1/apps/${appId}/signin-config`, { method: "PATCH", body: { required_fields: ["email", "dob"] } });
       })();
       results.check("asks-more: the app now requires a date of birth too", patched.status === 200, `${patched.status} ${JSON.stringify(patched.body).slice(0, 200)}`);
       await page.goto(authorize);

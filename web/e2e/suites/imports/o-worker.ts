@@ -36,7 +36,7 @@ type Ctx = Parameters<Journey["run"]>[0];
 
 /** POSTs a CSV import to one node (its own URL), as the app. */
 async function submitTo(ctx: Ctx, base: string, app: FakeApp, csv: string): Promise<ImportJob> {
-  const answer = await fetch(`${base}/apps/${app.app_id}/imports`, {
+  const answer = await fetch(`${base}/v1/apps/${app.app_id}/imports`, {
     method: "POST",
     headers: { authorization: basicAuth(app), "content-type": "text/csv", "idempotency-key": randomUUID(), "x-forwarded-for": ctx.ip },
     body: csv,

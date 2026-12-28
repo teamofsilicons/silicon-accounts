@@ -199,7 +199,7 @@ const whatsShared: Journey = {
     results.check("asking for the same again → no page (complete at once)", sameStep.body.flow?.step === "complete", brief(sameStep));
 
     // Removing the app's access on the account site: the next sign-in shows the page again, nothing pre-ticked.
-    const removed = await c.call("DELETE", "/me/apps/briefcase");
+    const removed = await c.call("DELETE", "/v1/me/apps/briefcase");
     const back2 = await startSignIn(c, "briefcase");
     const back2Page = await c.act(back2.flow.id, "continue");
     const tzAfter = fieldOf(back2Page.body.flow, "timezone");
@@ -352,9 +352,9 @@ const requiredDetails: Journey = {
     await e.act(es.flow.id, "continue");
     const elsewhere = randomPhone();
     const mark3 = await lastSeq(env);
-    const start = await e.post<{ challenge_id?: string }>("/me/phones", { phone: elsewhere });
+    const start = await e.post<{ challenge_id?: string }>("/v1/me/phones", { phone: elsewhere });
     const siteCode = await nextCode(env, elsewhere, mark3);
-    const verifiedSite = await e.post("/me/phones/verify", { challenge_id: start.body.challenge_id, code: siteCode });
+    const verifiedSite = await e.post("/v1/me/phones/verify", { challenge_id: start.body.challenge_id, code: siteCode });
     results.check("the phone is added and verified on the account site meanwhile", start.status < 300 && verifiedSite.status === 200, `${brief(start)} / ${brief(verifiedSite)}`);
     const reread = await e.flow(es.flow.id);
     results.check("reading the flow then shows the phone present on the page (missing false)", reread.body.flow?.step === "details" && fieldOf(reread.body.flow, "phone")?.missing === false, brief(reread));
@@ -366,7 +366,7 @@ const requiredDetails: Journey = {
     const g = (await newCarbon(env, ctx.ip, `dm.signout.${t}@example.test`)).b;
     const gs = await startSignIn(g, "dm");
     await g.act(gs.flow.id, "continue");
-    await g.post("/session/signout");
+    await g.post("/v1/session/signout");
     const gone = await g.detailsAdd(gs.flow.id, { phone: randomPhone() });
     results.check("signed out meanwhile → 401 session_required on the details page", gone.status === 401 && errorCode(gone) === "session_required", brief(gone));
     const goneContinue = await g.detailsContinue(gs.flow.id, []);

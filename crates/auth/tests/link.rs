@@ -1,5 +1,5 @@
 //! Connecting Google or Apple to a signed-in Carbon from the account site
-//! (`POST /me/identities/{provider}`): the provider's verified email is added without a
+//! (`POST /v1/me/identities/{provider}`): the provider's verified email is added without a
 //! code, the provider account is connected, and every refusal leaves the account unchanged.
 
 mod common;
@@ -27,7 +27,7 @@ async fn signed_in(ctx: &TestContext, account: &Account) -> Browser {
 }
 
 async fn start(ctx: &TestContext, b: &mut Browser, provider: &str, body: Value) -> Resp {
-    b.post(ctx, &format!("/me/identities/{provider}"), body)
+    b.post(ctx, &format!("/v1/me/identities/{provider}"), body)
         .await
 }
 
@@ -115,7 +115,7 @@ async fn connecting_google_adds_its_verified_email_without_a_code() {
         "the Google email is added, verified by Google, not primary: {list:?}"
     );
     // The flow is finished and says where it went.
-    let r = b.get(&ctx, &format!("/flows/{flow_id}")).await;
+    let r = b.get(&ctx, &format!("/v1/flows/{flow_id}")).await;
     assert_eq!(r.json["flow"]["step"], "complete");
     assert!(
         r.json["flow"]["redirect_to"]
@@ -141,7 +141,7 @@ async fn connecting_google_adds_its_verified_email_without_a_code() {
     let mut fresh = Browser::new(&ctx);
     let id = id_of(&new_flow(&ctx, &mut fresh, &app.app_id, json!({})).await);
     let r = fresh
-        .post(&ctx, &format!("/flows/{id}/oauth/google"), json!({}))
+        .post(&ctx, &format!("/v1/flows/{id}/oauth/google"), json!({}))
         .await;
     let url = r.json["authorize_url"].as_str().expect("url").to_string();
     let (code, state) = mock.authorize(
@@ -150,7 +150,7 @@ async fn connecting_google_adds_its_verified_email_without_a_code() {
     );
     let r = google_back(&ctx, &mut fresh, &code, &state).await;
     assert_eq!(r.status, 302);
-    let r = fresh.get(&ctx, &format!("/flows/{id}")).await;
+    let r = fresh.get(&ctx, &format!("/v1/flows/{id}")).await;
     assert_eq!(
         r.json["flow"]["signed_in_as"]["uuid"],
         carbon.uuid.as_str(),
@@ -252,7 +252,7 @@ async fn refusals_leave_the_account_unchanged() {
             let (code, state) = mock.authorize(&url, who);
             let r = google_back(ctx, &mut b, &code, &state).await;
             let to = location(&r);
-            let flow = b.get(ctx, &format!("/flows/{flow_id}")).await.json["flow"].clone();
+            let flow = b.get(ctx, &format!("/v1/flows/{flow_id}")).await.json["flow"].clone();
             (to, flow, flow_id)
         }
     };
@@ -451,7 +451,7 @@ async fn the_request_is_checked() {
         assert_eq!(r.status, 400, "{}", r.json);
     }
     // An empty body is fine.
-    let r = b.call(&ctx, Req::post("/me/identities/google")).await;
+    let r = b.call(&ctx, Req::post("/v1/me/identities/google")).await;
     assert_eq!(r.status, 201, "{}", r.json);
 
     // Browser only: an access token can't start it.
@@ -459,7 +459,7 @@ async fn the_request_is_checked() {
     let r = ctx
         .call(
             router(),
-            Req::post("/me/identities/google")
+            Req::post("/v1/me/identities/google")
                 .bearer(&token)
                 .json(json!({})),
         )
@@ -470,13 +470,13 @@ async fn the_request_is_checked() {
     let mut foreign = b.clone();
     foreign.origin = Some("https://evil.example".into());
     let r = foreign
-        .post(&ctx, "/me/identities/google", json!({}))
+        .post(&ctx, "/v1/me/identities/google", json!({}))
         .await;
     assert_eq!(r.status, 403);
     assert_eq!(r.error_code(), Some("origin_not_allowed"));
     // Nobody signed in.
     let mut anon = Browser::new(&ctx);
-    let r = anon.post(&ctx, "/me/identities/google", json!({})).await;
+    let r = anon.post(&ctx, "/v1/me/identities/google", json!({})).await;
     assert_eq!(r.status, 401);
 
     // Without managed Google credentials there is nothing to connect with.

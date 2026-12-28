@@ -28,7 +28,7 @@ fn family_of(w: &World, access_token: &str) -> Uuid {
 async fn listed(w: &World, id: &str) -> (Value, Value) {
     let r = w
         .call(
-            Req::get(&format!("/apps/{}/proofs", w.dm.app_id)).basic(&w.dm.app_id, &w.dm_secret),
+            Req::get(&format!("/v1/apps/{}/proofs", w.dm.app_id)).basic(&w.dm.app_id, &w.dm_secret),
         )
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
@@ -38,7 +38,7 @@ async fn listed(w: &World, id: &str) -> (Value, Value) {
         .unwrap_or_else(|| panic!("{id} not in the app listing: {}", r.json));
     let fp = w.ctx.first_party_tokens(&w.carbon).await;
     let r = w
-        .call(Req::get("/me/proofs").bearer(&fp.access_token))
+        .call(Req::get("/v1/me/proofs").bearer(&fp.access_token))
         .await;
     assert_eq!(r.status, 200, "{}", r.json);
     let mine = r.json["items"]
@@ -79,7 +79,7 @@ async fn signing_out_ends_the_proof_and_the_sweep_stores_it() {
     let id = proof_id(&p);
     let fid = w.subject_family();
 
-    // The app signs the account out (what POST /oauth/revoke does).
+    // The app signs the account out (what POST /v1/oauth/revoke does).
     let mut conn = w.ctx.conn().await;
     let revoked = tokens::revoke_family(&mut conn, fid, "app_revoked")
         .await
@@ -270,7 +270,7 @@ async fn every_core_sign_in_revocation_ends_its_proofs() {
     let w = World::new().await;
     let state = &w.ctx.state;
 
-    // A: the sign-in's refresh token is reused at POST /oauth/token (core refresh): the
+    // A: the sign-in's refresh token is reused at POST /v1/oauth/token (core refresh): the
     // whole sign-in is revoked.
     let reused = w.issue_user_verification().await;
     tokens::refresh(
@@ -466,7 +466,7 @@ async fn revoking_after_the_sign_in_ended_keeps_the_first_end() {
     // The account revoking it on the site: also a no-op now.
     let cookie = w.ctx.browser_session(&w.carbon).await;
     let r = w
-        .call(Req::delete(&format!("/me/proofs/{id}")).session(&w.ctx.state.settings, &cookie))
+        .call(Req::delete(&format!("/v1/me/proofs/{id}")).session(&w.ctx.state.settings, &cookie))
         .await;
     assert_eq!(r.status, 204, "{}", r.json);
     assert_eq!(w.count(&audits).await, 1);

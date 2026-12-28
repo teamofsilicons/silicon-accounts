@@ -15,14 +15,14 @@ related:
 
 # Hosted sign-in, sessions and CLI sign-in endpoints
 
-These endpoints run a Carbon's sign-in. Our account site calls `/flows/*` to drive its hosted pages. Your app never calls them itself: you send the browser to `/authorize` and we take it from there, so your app never collects anyone's credentials. See [OAuth and OIDC](oauth.md).
+These endpoints run a Carbon's sign-in. Our account site calls `/v1/flows/*` to drive its hosted pages. Your app never calls them itself: you send the browser to `/authorize` and we take it from there, so your app never collects anyone's credentials. See [OAuth and OIDC](oauth.md).
 
 A Carbon can also sign a terminal in, with a verification code or by approving a device request from a signed-in browser. Both are on this page too. For the browser walkthrough, read [Hosted pages](../../start/hosted-pages.md). [The sign-in flow](../../learn/sign-in-flow.md) explains each step.
 
 Here a Carbon signs in from a terminal with a 6-digit code:
 
 ```sh
-curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/cli/login/start" \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/cli/login/start" \
   -H 'Content-Type: application/json' -d '{"email":"saket@example.com"}'
 ```
 
@@ -35,7 +35,7 @@ curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/cli/login/start" \
 ```
 
 ```sh
-curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/cli/login/verify" -H 'Content-Type: application/json' \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/cli/login/verify" -H 'Content-Type: application/json' \
   -d '{"challenge_id":"01a11434-631f-77f2-ae39-1e04944e2637","code":"594873","client_label":"my script"}'
 ```
 
@@ -69,7 +69,7 @@ straight to `complete`. `review` is shown only when the app turned it on. The fi
 
 Rules every flow endpoint follows:
 
-- **Bound to the browser.** `POST /flows` sets the `sa_flow` cookie, and every other flow
+- **Bound to the browser.** `POST /v1/flows` sets the `sa_flow` cookie, and every other flow
   endpoint needs it (403 `flow_not_bound` without). So someone who learns a flow id can't
   continue it.
 - **Same origin.** Every flow POST needs an `Origin` header equal to the pages address (403
@@ -79,7 +79,7 @@ Rules every flow endpoint follows:
   `sa_signup`. All cookies are `HttpOnly; SameSite=Lax; Path=/` (and `__Host-` prefixed and
   `Secure` in production).
 - **Responses** are `{"flow": FlowView}` with `Cache-Control: no-store`. A finished flow keeps
-  answering `GET /flows/{id}` with its `redirect_to`.
+  answering `GET /v1/flows/{id}` with its `redirect_to`.
 
 ### FlowView
 
@@ -147,7 +147,7 @@ Every flow endpoint answers with this view of the flow. Here it is on a details 
 | `error` | the last failure `{code, message, hint}` (a cancelled provider, an expired sign-up…) until the next action |
 | `prompt`, `intent`, `method_hint` | from the authorize request so the page can honour them: `intent` is `signin` or `signup` (which version of the pages), `method_hint` the app's direct button (`google`/`apple` open the Opening page, `email`/`phone` their empty field). An app's `login_hint` is never stored or echoed |
 
-### `POST /flows`
+### `POST /v1/flows`
 
 Public, same origin. The body is the `/authorize` query as JSON (see
 [the parameters](oauth.md#get-authorize)), plus an optional `timezone`: the browser's IANA
@@ -160,7 +160,7 @@ timezone, which we use to prefill sign-up.
   email or phone: the Carbon always types it on the hosted pages.
 
 ```sh
-curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/flows" -c jar -b jar -H "Origin: $SILICON_ACCOUNTS_BACKEND_URL" \
+curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/flows" -c jar -b jar -H "Origin: $SILICON_ACCOUNTS_BACKEND_URL" \
   -H 'Content-Type: application/json' \
   -d '{"app_id":"briefcase","redirect_uri":"http://127.0.0.1:8593/briefcase/callback","state":"st-123","code_challenge":"'"$CHALLENGE"'","code_challenge_method":"S256","scope":"openid email timezone","nonce":"n-456","timezone":"Asia/Kolkata"}'
 ```
@@ -185,20 +185,20 @@ Also 403 `origin_not_allowed`, and 429 `rate_limited` (300 flows per minute per 
   "error": {
     "code": "redirect_uri_not_registered",
     "message": "redirect_uri 'https://evil.example/cb' is not registered for the app 'commit': it must equal one of the app's registered redirect_uris exactly (http://localhost and http://127.0.0.1 match on any port when registered with that host).",
-    "hint": "Register it in the app's sign-in setup (on developers.teamofsilicons.com, or PATCH /apps/commit/signin-config with redirect_uris), or use a registered URI.",
+    "hint": "Register it in the app's sign-in setup (on developers.teamofsilicons.com, or PATCH /v1/apps/commit/signin-config with redirect_uris), or use a registered URI.",
     "details": { "app_id": "commit" }
   }
 }
 ```
 
-### `GET /flows/{id}`
+### `GET /v1/flows/{id}`
 
 The flow. It also **claims** a Google or Apple answer that arrived for this flow: we create the
 browser session or sign-up session here, on the request that carries the binding cookie, not on
 the provider's callback. Errors: 404 `flow_not_found`, 403 `flow_not_bound`, 410
 `flow_expired`.
 
-### `POST /flows/{id}/continue`
+### `POST /v1/flows/{id}/continue`
 
 Continues as the browser's signed-in Carbon (`signed_in_as`). No body. Moves to `details` or
 `complete`. Errors: 401 `session_required` (the browser isn't signed in), 403
@@ -206,13 +206,13 @@ Continues as the browser's signed-in Carbon (`signed_in_as`). No body. Moves to 
 (`prompt=login`), 403 `carbon_only` (a Silicon's session), 403 `email_domain_not_allowed`, 409
 `invalid_step`.
 
-### `POST /flows/{id}/switch`
+### `POST /v1/flows/{id}/switch`
 
 The "Not you?" button. It forgets the chosen account and goes back to `choose_method`, and the
 browser's account isn't offered again in this flow. At the `signup` step it ends that sign-up:
 its session expires and `sa_signup` is cleared. The browser stays signed in. No body.
 
-### `POST /flows/{id}/email` and `/phone`
+### `POST /v1/flows/{id}/email` and `/phone`
 
 Sends a 6-digit sign-in code. The body is `{"email": "ada@example.com"}` or
 `{"phone": "98765 43210", "country": "IN"}`. `country` is an ISO code for local numbers; E.164
@@ -234,14 +234,14 @@ Errors: 422 `invalid_email`, `invalid_phone`, `invalid_country`; 403 `method_not
 `email_domain_not_allowed` (the app limits email domains); 429 `rate_limited` (10 codes per
 address per 10 minutes, 30 per IP per 10 minutes); 409 `invalid_step`.
 
-### `POST /flows/{id}/resend`
+### `POST /v1/flows/{id}/resend`
 
 Sends a new code to the same destination: the sign-in code, or at `details` the code that adds a
 missing email or phone. The old code stops working, and the failure count carries over. It counts
 toward the send limits. 409 `no_code_sent` when nothing was sent yet. `resend_available_at`
 (30 seconds after a send) is a hint for the page; we don't enforce it.
 
-### `POST /flows/{id}/verify`
+### `POST /v1/flows/{id}/verify`
 
 `{"code": "594873"}`. What a right code does depends on the address:
 
@@ -284,7 +284,7 @@ Errors:
 - 409 `invalid_step`: the flow isn't at `verify_code`, so no code was sent.
 - 403 `signup_not_allowed` (the app takes no new accounts); 403 `email_domain_not_allowed`.
 
-### `POST /flows/{id}/passkey/options`
+### `POST /v1/flows/{id}/passkey/options`
 
 The request options for `navigator.credentials.get()` (`PublicKeyCredentialRequestOptionsJSON`): a
 challenge, the RP ID (the host of the Silicon Accounts site) and no allow list, so the browser
@@ -292,12 +292,12 @@ offers the Carbon's own passkey for this site. The challenge is kept on the flow
 403 `method_not_enabled` when the app turned passkeys off (`methods.passkey: false`); 429 after
 60 a minute from one address.
 
-### `POST /flows/{id}/passkey`
+### `POST /v1/flows/{id}/passkey`
 
 `{"credential": PublicKeyCredential.toJSON()}` from `navigator.credentials.get()`. A passkey on an
 active account signs the browser in (`Set-Cookie: sa_session=…`) and moves on like a right code
 (`details` or `complete`); the sign-in is recorded with `method: "passkey"`. A passkey never signs
-anyone up: a Carbon adds one on the account site (`POST /me/passkeys`).
+anyone up: a Carbon adds one on the account site (`POST /v1/me/passkeys`).
 
 Errors (each leaves the flow at `choose_method` with `error` set):
 
@@ -322,7 +322,7 @@ Wrong codes are counted per address, across every flow, the CLI and the account 
 }
 ```
 
-### `POST /flows/{id}/signup`
+### `POST /v1/flows/{id}/signup`
 
 Needs the flow cookie and the `sa_signup` cookie from the same browser. Every field is optional,
 and a field you leave out keeps its prefill:
@@ -341,21 +341,21 @@ first `details` page. Errors: 409 `id_taken` (`details.suggestions`), 409 `id_re
 `invalid_id`, 422 `validation_failed`, 403 `signup_not_bound`, 410 `signup_expired`, 409
 `signup_already_completed`, 403 `signup_not_allowed`.
 
-### `POST /flows/{id}/signup/photo`
+### `POST /v1/flows/{id}/signup/photo`
 
 The photo picked on the sign-up page, before the account exists. Send the raw image as the body,
-with the same rules as [`POST /me/photo`](accounts.md#post-mephoto) (PNG, JPEG, WebP or GIF,
+with the same rules as [`POST /v1/me/photo`](accounts.md#post-mephoto) (PNG, JPEG, WebP or GIF,
 at most 2 MB, 20 per sign-up per hour). **201**
 `{"pfp_url", "photo": {"id", "content_type", "bytes", "width", "height"}}`. The upload replaces
 the sign-up's earlier one and becomes `signup.pfp_url`.
 
-### The details pages: `POST /flows/{id}/details/…`
+### The details pages: `POST /v1/flows/{id}/details/…`
 
 Every details endpoint needs the flow cookie, the `Origin` guard and the browser signed in as the
 flow's account (403 `account_changed` when it is now someone else). Each one answers
 `{"flow": FlowView}`. A page stays on screen until the Carbon continues.
 
-**`POST /flows/{id}/details/add`** `{"email": "…"}` or `{"phone": "…", "country"?: "IN"}`:
+**`POST /v1/flows/{id}/details/add`** `{"email": "…"}` or `{"phone": "…", "country"?: "IN"}`:
 sends a 6-digit code to add an email or phone that is `missing` on the page on screen (required,
 or optional). `details.challenge` then holds the masked destination. If the account already has
 it (added in another tab), nothing is sent and the page shows it. Errors: 422
@@ -363,24 +363,24 @@ it (added in another tab), nothing is sent and the page shows it. Errors: 422
 `email_domain_not_allowed`, 409 `email_in_use` / `phone_in_use`, 422 `email_limit_reached` /
 `phone_limit_reached`, 429 `rate_limited`.
 
-**`POST /flows/{id}/details/verify`** `{"code": "594873"}`: adds the address, verified, to the
+**`POST /v1/flows/{id}/details/verify`** `{"code": "594873"}`: adds the address, verified, to the
 account (as its primary when it has none). The flow stays on the page, which now shows it, and an
 optional detail added this way starts ticked. Errors: 409 `no_code_sent`, the code errors of
 `/verify` above, 409 `email_in_use` / `phone_in_use`, 409 `flow_changed`.
 
-**`POST /flows/{id}/details/continue`** `{"share": ["timezone"]}`: `share` lists the optional
+**`POST /v1/flows/{id}/details/continue`** `{"share": ["timezone"]}`: `share` lists the optional
 details of this page the Carbon ticked (required ones are always shared and may be listed). We
 keep the answers per detail, so going back keeps them. Moves to the next page, to `review`, or
 completes. Errors: 409 `requirements_missing` (`details.missing`: a required email or phone of
 this page isn't on the account yet), 422 `validation_failed` (`details.fields["share[0]"]`: not
 an optional detail of this page, or a missing one), 409 `flow_changed` (the app changed its flow
-and this page is gone; `GET /flows/{id}` shows where it is now).
+and this page is gone; `GET /v1/flows/{id}` shows where it is now).
 
-**`POST /flows/{id}/details/back`**: goes to the previous page this sign-in shows (from
+**`POST /v1/flows/{id}/details/back`**: goes to the previous page this sign-in shows (from
 `review` too, back to the last page), with the answers kept. 409 `no_previous_page` on the first
 page.
 
-### `POST /flows/{id}/review`
+### `POST /v1/flows/{id}/review`
 
 `{"approve": true}` on the review page completes the sign-in. The app is granted `profile`, every
 required detail and the ticked optional ones (`openid` too when the `scope` parameter asked for
@@ -400,7 +400,7 @@ page, the last `details/continue` completes the same way.
 }
 ```
 
-### `POST /flows/{id}/oauth/{provider}`
+### `POST /v1/flows/{id}/oauth/{provider}`
 
 `provider` is `google` or `apple`, and must be enabled for the app. **200**
 `{"authorize_url": "…"}`: send the browser there. We use the app's own Google or Apple
@@ -420,7 +420,7 @@ Where Google and Apple send the browser back. When you bring your own credential
 
 The callback verifies the provider's answer (state, PKCE, the `id_token` against the provider's
 keys, issuer, audience, expiry, nonce, a verified email) and answers **302** to
-`{PUBLIC_URL}/authorize/flow/{flow_id}`. The next `GET /flows/{id}` claims the outcome.
+`{PUBLIC_URL}/authorize/flow/{flow_id}`. The next `GET /v1/flows/{id}` claims the outcome.
 Apple's `form_post` is a cross-site POST without cookies, so we answer it with **303** to
 `GET /oauth/callback/apple?ticket=…`, a same-site request that carries the binding cookie.
 
@@ -438,7 +438,7 @@ Workspace), `account_not_active` (the identity's account can't sign in),
 
 ## Connecting Google or Apple
 
-### `POST /me/identities/{provider}`
+### `POST /v1/me/identities/{provider}`
 
 The account site's "Connect Google" button. **account (Carbon) by browser cookie**, with
 `Origin`. The optional body is `{"return_to": "/sign-in-methods"}`, a path or URL on the account
@@ -477,11 +477,11 @@ hour).
 }
 ```
 
-To remove a link, use [`DELETE /me/identities/{provider}/{subject}`](accounts.md#delete-meidentitiesprovidersubject).
+To remove a link, use [`DELETE /v1/me/identities/{provider}/{subject}`](accounts.md#delete-meidentitiesprovidersubject).
 
 ## Browser sessions
 
-### `GET /session`
+### `GET /v1/session`
 
 **account (cookie)**. The browser's session:
 
@@ -489,7 +489,7 @@ To remove a link, use [`DELETE /me/identities/{provider}/{subject}`](accounts.md
 {
   "account": {
     "uuid": "4143123f-b494-481c-adbf-c14b14cfccc0", "kind": "carbon", "id": "c:ada", "display_name": "Ada King",
-    "pfp_url": "https://backend.accounts.teamofsilicons.com/photos/01a11437-b512-76e4-ae95-3378b29e547e",
+    "pfp_url": "https://backend.accounts.teamofsilicons.com/v1/photos/01a11437-b512-76e4-ae95-3378b29e547e",
     "status": "active"
   },
   "session": {
@@ -505,18 +505,18 @@ To remove a link, use [`DELETE /me/identities/{provider}/{subject}`](accounts.md
 401 `unauthenticated` without a cookie, and 401 `session_expired` when it was signed out, revoked
 or expired.
 
-### `POST /session/signout`
+### `POST /v1/session/signout`
 
 Revokes the browser session. **204**, clearing `sa_session` and `sa_signup`
 (`Set-Cookie: sa_session=; Max-Age=0`). Other browsers and CLI sign-ins stay signed in; you can
-list and revoke them with [`/me/sessions`](accounts.md#get-mesessions).
+list and revoke them with [`/v1/me/sessions`](accounts.md#get-mesessions).
 
 ## Device approval
 
-The account site's half of the device flow ([`POST /device/authorize`](oauth.md#post-deviceauthorize)).
+The account site's half of the device flow ([`POST /v1/device/authorize`](oauth.md#post-deviceauthorize)).
 **account (Carbon)**, cookie or Bearer. We match user codes ignoring case, spaces and dashes.
 
-### `GET /device/{user_code}`
+### `GET /v1/device/{user_code}`
 
 What the Carbon is about to approve:
 
@@ -539,7 +539,7 @@ what the approval page shows: `app_id`, `name`, `description`, `logo_url`, `logo
 `homepage_url`, and the app's sign-in `branding` and `copy`. Each Carbon can look up, approve or
 deny 60 codes per 10 minutes (429 `rate_limited` after that).
 
-### `POST /device/{user_code}/approve` and `/deny`
+### `POST /v1/device/{user_code}/approve` and `/deny`
 
 **204**. Approving signs the waiting CLI in as you: its next poll gets first-party tokens.
 Denying makes its poll return `access_denied`. Errors: 404 `device_code_not_found`, 410
@@ -553,7 +553,7 @@ tokens, and you become a member of the app.
 
 ## CLI code sign-in
 
-### `POST /cli/login/start`
+### `POST /v1/cli/login/start`
 
 Public. Send `{"email": "…"}` or `{"phone": "…", "country": "IN"}`, and we send a 6-digit code
 (it lives 10 minutes) to a verified address of an **existing, active** Carbon. **200**
@@ -564,7 +564,7 @@ site first; the answer reveals nothing else), 400 `invalid_request` (neither ema
 422 `invalid_email` / `invalid_phone`, 429 `rate_limited` (60 starts per IP per 10 minutes; 10
 codes per address per 10 minutes).
 
-### `POST /cli/login/verify`
+### `POST /v1/cli/login/verify`
 
 `{"challenge_id", "code", "client_label"?}` → **200** [token response](oauth.md#the-token-response)
 (`aud: "silicon-accounts"`, origin `cli_code` in the sessions list, labelled with `client_label`).

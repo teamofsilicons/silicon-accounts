@@ -9,7 +9,7 @@ use crate::serde_util::{
     lenient_bool, lenient_opt_string, lenient_string, lenient_u64, lenient_vec,
 };
 
-/// `GET /meta`.
+/// `GET /v1/meta`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct Meta {
@@ -70,7 +70,7 @@ pub struct Providers {
     pub apple: bool,
 }
 
-/// `GET /ids/available`.
+/// `GET /v1/ids/available`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct IdAvailability {
@@ -206,7 +206,7 @@ pub struct OidcDiscovery {
     pub extra: BTreeMap<String, Value>,
 }
 
-/// Receipt for `POST /reports`.
+/// Receipt for `POST /v1/reports`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct ReportReceipt {

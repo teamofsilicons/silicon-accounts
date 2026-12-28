@@ -1,21 +1,21 @@
 //! An app's event subscriptions (app or owner): where its updates go, which updates it wants,
 //! and whether each destination is active or paused.
 //!
-//! - `GET /apps/{app_id}/subscriptions` → `{"items":[Subscription],"next_cursor":null}`.
-//! - `POST /apps/{app_id}/subscriptions` (Idempotency-Key, kept 10 minutes: a webhook create
+//! - `GET /v1/apps/{app_id}/subscriptions` → `{"items":[Subscription],"next_cursor":null}`.
+//! - `POST /v1/apps/{app_id}/subscriptions` (Idempotency-Key, kept 10 minutes: a webhook create
 //!   returns its signing secret once) `{"delivery":"webhook"|"stream","url"?,"updates"?,"status"?}`
 //!   → 201 Subscription (+ `secret` for a webhook). `updates` omitted = the defaults
 //!   ([`events::DEFAULT_UPDATES`]); `null` = every update. 409 `subscription_exists`.
-//! - `GET /apps/{app_id}/subscriptions/{subscription_id}` → Subscription.
+//! - `GET /v1/apps/{app_id}/subscriptions/{subscription_id}` → Subscription.
 //! - `PATCH …/{subscription_id}` (Idempotency-Key) `{"updates"?,"status"?,"url"?}` → Subscription.
 //!   A webhook's new URL keeps its signing secret.
 //! - `DELETE …/{subscription_id}` → 204. The webhook subscription is the app's webhook: deleting
-//!   it removes the URL and secret like `DELETE /apps/{app_id}/webhook`.
+//!   it removes the URL and secret like `DELETE /v1/apps/{app_id}/webhook`.
 //! - `POST …/{subscription_id}/test` (Idempotency-Key) → 202 `{subscription_id,event_id,delivery_id}`:
 //!   a `ping` on that subscription.
 //!
 //! At most one webhook and one stream subscription per app. The webhook subscription follows the
-//! app's webhook (`PUT /apps/{app_id}/webhook` manages the same thing; see core's
+//! app's webhook (`PUT /v1/apps/{app_id}/webhook` manages the same thing; see core's
 //! `repo::subscriptions`). A paused subscription gets nothing recorded until it is active again.
 
 use accounts_core::events;
@@ -41,17 +41,17 @@ use crate::util::{caller_scope, double_option};
 pub(crate) fn router() -> Router<AppState> {
     Router::new()
         .route(
-            "/apps/{app_id}/subscriptions",
+            "/v1/apps/{app_id}/subscriptions",
             get(list_subscriptions).post(create_subscription),
         )
         .route(
-            "/apps/{app_id}/subscriptions/{subscription_id}",
+            "/v1/apps/{app_id}/subscriptions/{subscription_id}",
             get(get_subscription)
                 .patch(update_subscription)
                 .delete(delete_subscription),
         )
         .route(
-            "/apps/{app_id}/subscriptions/{subscription_id}/test",
+            "/v1/apps/{app_id}/subscriptions/{subscription_id}/test",
             post(test_subscription),
         )
 }
@@ -93,7 +93,7 @@ fn not_found(app_id: &str, raw: &str) -> ApiError {
         format!("The app '{app_id}' has no subscription '{}'.", raw.trim()),
     )
     .hint(format!(
-        "List the app's subscriptions with GET /apps/{app_id}/subscriptions."
+        "List the app's subscriptions with GET /v1/apps/{app_id}/subscriptions."
     ))
 }
 
@@ -140,7 +140,7 @@ async fn view(state: &AppState, conn: &mut PgConnection, s: &Subscription) -> Ap
         SubscriptionDelivery::Stream => (None, false),
     };
     let stream_url = (s.delivery == SubscriptionDelivery::Stream)
-        .then(|| state.settings.backend("/events/stream"));
+        .then(|| state.settings.backend("/v1/events/stream"));
     Ok(json!({
         "id": s.id,
         "app_id": s.app_id,
@@ -224,7 +224,7 @@ async fn create_subscription(
     let scope = idempotency::scope(
         &caller_scope(&auth),
         "POST",
-        &format!("/apps/{app_id}/subscriptions"),
+        &format!("/v1/apps/{app_id}/subscriptions"),
     );
     // A webhook create answers with its new signing secret: a retry with the same key gets the
     // same secret for 10 minutes instead of a second subscription attempt.
@@ -277,7 +277,7 @@ async fn create_subscription(
             SubscriptionDelivery::Stream => {
                 if body.url.is_some() {
                     return Err(url_error(
-                        "a stream subscription has no URL: open GET /events/stream with the app's credentials instead",
+                        "a stream subscription has no URL: open GET /v1/events/stream with the app's credentials instead",
                     ));
                 }
                 let created =
@@ -330,7 +330,7 @@ async fn update_subscription(
     let scope = idempotency::scope(
         &caller_scope(&auth),
         "PATCH",
-        &format!("/apps/{app_id}/subscriptions/{id}"),
+        &format!("/v1/apps/{app_id}/subscriptions/{id}"),
     );
     idempotency::run(&state, key.as_deref(), &scope, &body, false, || async {
         if body.updates.is_none() && body.status.is_none() && body.url.is_none() {
@@ -447,7 +447,7 @@ async fn test_subscription(
     let scope = idempotency::scope(
         &caller_scope(&auth),
         "POST",
-        &format!("/apps/{app_id}/subscriptions/{id}/test"),
+        &format!("/v1/apps/{app_id}/subscriptions/{id}/test"),
     );
     idempotency::run(
         &state,

@@ -82,7 +82,7 @@ export const journey: Journey = {
     results.check("the Silicon renaming itself (`silicon-accounts profile set`) is a change to its account too: silicon.updated", selfRenamed.code === 0 && JSON.stringify(dataOf(selfHook).changed) === '["display_name"]', `${said(selfRenamed).slice(0, 120)} | ${short(dataOf(selfHook).changed)}`);
     // A Silicon's date of birth is the day its account was created (UNDERSTANDING.md "Silicon account").
     const quietBeforeDob = (await sinkInbox(env, keyA)).deliveries;
-    const dobByCustodian = await asCarbon<Json>(env, carbon, "PATCH", `/me/silicons/${uuid}`, { dob: "2000-01-01" });
+    const dobByCustodian = await asCarbon<Json>(env, carbon, "PATCH", `/v1/me/silicons/${uuid}`, { dob: "2000-01-01" });
     const dobBySilicon = await accounts(env, ["profile", "set", "--dob", "2000-01-01", "--json"], { home: homeS });
     await sleep(1500);
     results.check(

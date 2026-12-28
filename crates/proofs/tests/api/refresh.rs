@@ -1,4 +1,4 @@
-//! `POST /proofs/refresh`: rotation, reuse detection, refusals.
+//! `POST /v1/proofs/refresh`: rotation, reuse detection, refusals.
 
 use std::sync::Arc;
 
@@ -42,7 +42,7 @@ async fn refresh_rotates_both_tokens() {
     // A different lifetime for this token only.
     let r2 = w
         .call(
-            Req::post("/proofs/refresh")
+            Req::post("/v1/proofs/refresh")
                 .basic(&w.dm.app_id, &w.dm_secret)
                 .json(json!({"proof_refresh_token": refresh_token(n), "access_ttl_seconds": 90})),
         )
@@ -182,7 +182,7 @@ async fn refresh_refusals_are_precise() {
     assert_eq!(r.status, 422);
     let r = w
         .call(
-            Req::post("/proofs/refresh")
+            Req::post("/v1/proofs/refresh")
                 .basic(&w.dm.app_id, &w.dm_secret)
                 .json(json!({"proof_refresh_token": refresh_token(&p), "access_ttl_seconds": 5})),
         )
@@ -192,7 +192,7 @@ async fn refresh_refusals_are_precise() {
     // Another app can't refresh it — and can't trigger reuse detection either.
     let r = w
         .call(
-            Req::post("/proofs/refresh")
+            Req::post("/v1/proofs/refresh")
                 .basic(&w.briefcase.app_id, &w.briefcase_secret)
                 .json(json!({"proof_refresh_token": refresh_token(&p)})),
         )
@@ -203,7 +203,7 @@ async fn refresh_refusals_are_precise() {
     assert_eq!(ok.status, 200, "still the issuer's to use: {}", ok.json);
     let r = w
         .call(
-            Req::post("/proofs/refresh")
+            Req::post("/v1/proofs/refresh")
                 .basic(&w.briefcase.app_id, &w.briefcase_secret)
                 .json(json!({"proof_refresh_token": refresh_token(&p)})),
         )
@@ -381,7 +381,7 @@ async fn idempotent_refresh_replays_instead_of_tripping_reuse_detection() {
     let w = World::new().await;
     let p = w.issue_user_verification().await;
     let send = || {
-        Req::post("/proofs/refresh")
+        Req::post("/v1/proofs/refresh")
             .basic(&w.dm.app_id, &w.dm_secret)
             .header("idempotency-key", "refresh-1")
             .json(json!({"proof_refresh_token": refresh_token(&p)}))
@@ -457,7 +457,7 @@ async fn concurrent_refreshes_of_one_token_rotate_it_once() {
     for _ in 0..N {
         let router = router.clone();
         let start = start.clone();
-        let req = Req::post("/proofs/refresh")
+        let req = Req::post("/v1/proofs/refresh")
             .basic(&w.dm.app_id, &w.dm_secret)
             .json(json!({"proof_refresh_token": rt}));
         set.spawn(async move {
@@ -522,7 +522,7 @@ async fn organization_policy_is_checked_after_the_issuer_and_reuse() {
         .await;
     let r = w
         .call(
-            Req::post("/proofs/refresh")
+            Req::post("/v1/proofs/refresh")
                 .basic(&w.briefcase.app_id, &w.briefcase_secret)
                 .json(json!({"proof_refresh_token": refresh_token(&ok.json)})),
         )
