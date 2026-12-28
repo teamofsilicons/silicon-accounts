@@ -181,7 +181,9 @@ lists both for the same reason. We make the RSA key ourselves the first time the
 and keep it encrypted, so every server signs with the same one.
 
 When we change the Ed25519 key, the list holds the old and the new one for a while. The one that
-signs now comes first.
+signs now comes first. Skip keys of a kind you don't know: later we may add others here.
+
+An access token's header also has a `seal`, which only we can check. Ignore it, as JWT libraries do.
 
 ```json
 {

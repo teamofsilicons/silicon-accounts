@@ -62,7 +62,7 @@ Every token we generate is a prefix plus 32 random bytes from the operating syst
 |---|---|---|---|
 | Browser session (cookie) | `sas_…` | 900 days | HMAC-SHA256 with a server-side key (the pepper) |
 | Refresh token | `sar_…` | the sign-in, at most 900 days; rotates on every use | HMAC |
-| Access token | a JWT (`eyJ…`) | 30 minutes | not stored: an Ed25519 signature; its sign-in (`fid`) is checked on every API call |
+| Access token | a JWT (`eyJ…`) | 30 minutes | not stored: an Ed25519 signature and a seal only we can make (HMAC-SHA256); its sign-in (`fid`) is checked on every API call |
 | Authorization code | `sac_…` | 120 s, single use | HMAC |
 | Short-lived token | `slt_…` | 120 s, single use, one app | HMAC |
 | Device code | `sad_…` | 600 s | HMAC |
@@ -282,6 +282,12 @@ sent to your email or phone also signs you in, so keep those protected too.
   the old and the new key for a while. The RSA key for identity tokens is in the database, encrypted with
   AES-256-GCM under the service's keyring, which is kept the same way as the Ed25519 key. There is
   no rotation of the RSA key yet.
+- **Quantum computers.** One that is big enough doesn't exist yet. It would break Ed25519 and RSA, but
+  not the methods we store and check credentials with (HMAC-SHA256, AES-256-GCM, Argon2id). So an access
+  token also carries a seal, an HMAC of its claims made with a secret that never leaves Silicon Accounts,
+  and we accept no access token without it. An app that asks us about a token is covered by that. One that
+  only checks the signature itself relies on Ed25519 alone, and so do an app's `id_token`s and, with RSA,
+  identity tokens.
 - **Health.** `GET /v1/meta` and `GET /v1/capabilities` say what is running, and `/healthz` and
   `/readyz` whether it's well. They answer on `https://backend.accounts.teamofsilicons.com`, not
   on the website ([service endpoints](../reference/api/service.md)). Silicon Apps answers

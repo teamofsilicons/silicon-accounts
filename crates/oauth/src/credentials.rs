@@ -216,11 +216,11 @@ mod tests {
         // Another key, another key id or another issuer is never accepted.
         let (other, _) = JwtKeys::generate("k1", "http://localhost:8590").expect("generate");
         assert!(access_claims_ignoring_expiry(&other, &expired).is_none());
-        let rotated =
-            JwtKeys::from_private_key(&seed, "k2", "http://localhost:8590").expect("same key");
+        let rotated = JwtKeys::from_private_key(&seed, "k2", "http://localhost:8590", [7; 32])
+            .expect("same key");
         assert!(access_claims_ignoring_expiry(&rotated, &expired).is_none());
         let elsewhere =
-            JwtKeys::from_private_key(&seed, "k1", "https://evil.test").expect("same key");
+            JwtKeys::from_private_key(&seed, "k1", "https://evil.test", [7; 32]).expect("same key");
         let (forged, _) = elsewhere
             .sign_access(&accounts_core::jwt::AccessTokenInput {
                 account_uuid: "a8K",
