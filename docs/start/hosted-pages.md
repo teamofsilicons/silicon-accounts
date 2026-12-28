@@ -383,7 +383,7 @@ revokes. [Install](../reference/rust-client.md#install) has the details.
 ```toml
 # Cargo.toml
 [dependencies]
-silicon-accounts-client = "0.10"
+silicon-accounts-client = "0.11"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 url = "2"
 ```

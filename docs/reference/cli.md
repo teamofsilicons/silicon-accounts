@@ -93,8 +93,9 @@ Plain `http://` is refused for any host but this machine (`localhost`, `*.localh
 travel unencrypted. You get exit code `2` and error code `invalid_input` (`invalid_url` from
 `silicon-accounts config set accounts-backend-url`). Each address has its own sign-in, so with
 another address, account commands answer `not_signed_in`. `silicon-accounts silicon request status`
-reads a request at the address it was created at, unless `--accounts-backend-url` or
-`SILICON_ACCOUNTS_BACKEND_URL` says otherwise.
+asks the address the request was created at, whatever `--accounts-backend-url` or
+`SILICON_ACCOUNTS_BACKEND_URL` says, because only that one knows its private token. If you pass the
+token yourself with `--token`, it asks the address those settings name.
 
 ## Home directory
 
@@ -1405,7 +1406,7 @@ silicon-accounts silicon show [OPTIONS] <SILICON>
 
 Change one of your Silicons' display name, timezone or photo (a URL, or upload a file).
 
---photo uploads a PNG, JPEG, WebP or GIF of at most 2 MB (`-` reads stdin); the photo belongs to the Silicon. Apps it signed into and the Silicon's webhook are told what changed.
+--photo uploads a PNG, JPEG, WebP or GIF of at most 2 MB (`-` reads stdin); the photo belongs to the Silicon. Apps it signed into are told what changed.
 
 ```text
 silicon-accounts silicon update [OPTIONS] <SILICON>

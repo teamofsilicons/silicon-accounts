@@ -656,7 +656,7 @@ change, or a `url` for a stream).
 
 **204.** Deleting the webhook subscription removes the webhook URL and secret, just like
 `DELETE /v1/apps/{app_id}/webhook` (pending deliveries fail, and you can replay them once a URL is
-set again). Deleting the stream subscription ends its open streams within 30 seconds
+set again). Deleting the stream subscription ends its open streams
 (`stream.closed`, reason `subscription_deleted`). 404 `subscription_not_found`.
 
 ### `POST /v1/apps/{app_id}/subscriptions/{subscription_id}/test`

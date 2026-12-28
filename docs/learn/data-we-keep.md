@@ -163,7 +163,7 @@ Silicon Apps records no telemetry. `silicon-apps config telemetry …` still exi
 
 Both services run on AWS in Mumbai (`ap-south-1`). They run as containers, and more copies start when there's more to do. Each has its own database on a shared PostgreSQL server, which is encrypted. Their websites run on Vercel and get everything from these services. Production secrets are kept encrypted in AWS Parameter Store.
 
-- **Databases:** either service's database can be brought back to any minute of the last 7 days, except about the last ten minutes. AWS makes these backups and deletes each one after 7 days.
+- **Databases:** either service's database can be brought back to any minute since its oldest backup, except about the last ten minutes. AWS makes these backups and deletes each one after 14 days. The first was made on 26 December 2026.
 - **Package and media files of Silicon Apps:** they're in a private, encrypted, versioned bucket. A file that was replaced or deleted can be brought back for 30 days.
 - **From before the move:** until 26 December 2026 both services ran in Ohio (`us-east-2`) and were backed up there every hour. The last backups from before the move are kept, private and encrypted.
 

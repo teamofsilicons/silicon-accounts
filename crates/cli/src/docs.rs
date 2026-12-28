@@ -34,7 +34,7 @@ pub const TOPICS: &[(&str, &str, &str)] = &[
     ),
     (
         "webhooks",
-        "App and Silicon webhooks: events, signatures, retries, replay",
+        "An app's webhooks and event stream: events, signatures, retries, replay",
         include_str!("../docs/webhooks.md"),
     ),
     (
