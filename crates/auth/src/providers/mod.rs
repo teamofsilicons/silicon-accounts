@@ -92,7 +92,7 @@ pub fn endpoints(settings: &Settings, provider: Provider) -> Endpoints {
     }
 }
 
-/// The public-site path that forwards a provider answer to the backend.
+/// The public-site path that redirects a provider answer to the backend (307).
 pub fn callback_path(provider: Provider) -> String {
     format!("/oauth/callback/{}", provider.as_str())
 }

@@ -1,6 +1,9 @@
-//! Browser session endpoints: `GET /v1/session`, `POST /v1/session/signout`.
+//! Browser session endpoints: `GET /v1/session`, `POST /v1/session/signout`,
+//! `GET /v1/session/return`.
 
-use accounts_core::http::cookies::{SESSION_COOKIE, SIGNUP_COOKIE, append_cookie, clear_cookie};
+use accounts_core::http::cookies::{
+    SESSION_COOKIE, SIGNUP_COOKIE, append_cookie, clear_cookie, signed_in_cookie,
+};
 use accounts_core::http::{AccountAuth, AuthVia, ClientMeta, check_origin};
 use accounts_core::models::ActorKind;
 use accounts_core::repo::audit::{self, AuditEntry};
@@ -8,13 +11,14 @@ use accounts_core::repo::{sessions, tokens};
 use accounts_core::timefmt::format_rfc3339_ms;
 use accounts_core::views::AccountSummary;
 use accounts_core::{ApiError, ApiResult, AppState};
-use axum::extract::State;
+use axum::extract::{RawQuery, State};
 use axum::http::{HeaderMap, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde_json::json;
 
-use crate::flow::signup;
-use crate::util::no_store;
+use crate::flow::{model, signup};
+use crate::providers::callback::found;
+use crate::util::{decrypt_text, no_store};
 use accounts_core::http::browser_profiles::{BrowserProfiles, choices};
 
 /// `GET /v1/session` (session): the signed-in account and its session.
@@ -159,6 +163,85 @@ pub async fn switch_profile(
     }
     no_store(response.headers_mut());
     Ok(response)
+}
+
+/// Where `GET /v1/session/return` sends the browser on to.
+#[derive(Debug, Default, serde::Deserialize)]
+#[serde(default)]
+struct ReturnTo {
+    /// A finished sign-in: its own stored redirect.
+    flow: Option<String>,
+    /// A path of the account site.
+    to: Option<String>,
+}
+
+/// `GET /v1/session/return?flow={flow_id}` or `?to=/path`: the browser itself passes here (a
+/// top-level navigation, never a fetch) after a page changed who is signed in, and goes on at
+/// once (302).
+///
+/// The site's pages are on another address than this service, and Safari keeps a cookie that
+/// such a page's fetch received for 7 days only. Here the same cookies are set again by a
+/// navigation, which keeps them for as long as they ask. Only live sessions this browser sent
+/// are set again: nothing is created, revoked or extended in the database, so anybody may send
+/// a browser here.
+///
+/// Not an open redirect: `flow` goes only to the address stored in that finished sign-in, and
+/// only in the browser that ran it; `to` only to a path of the account site.
+pub async fn return_to_page(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    RawQuery(query): RawQuery,
+) -> ApiResult<Response> {
+    let asked: ReturnTo =
+        serde_urlencoded::from_str(query.as_deref().unwrap_or("")).unwrap_or_default();
+    let mut conn = state.db.acquire().await?;
+    let location = match asked.flow.as_deref() {
+        Some(id) => finished_flow_redirect(&mut conn, &state, &headers, id).await?,
+        None => asked
+            .to
+            .filter(|to| to.starts_with('/') && to.is_ascii())
+            .and_then(|to| crate::link::return_url(&state.settings, Some(&to)).ok())
+            .unwrap_or_else(|| state.settings.page("/")),
+    };
+    let mut response = found(&location);
+    let cookies = BrowserProfiles::load(&mut conn, &state, &headers)
+        .await?
+        .renew(&state);
+    if cookies.is_empty() {
+        // Nobody is signed in here: an old hint must not send this browser round again.
+        let gone = signed_in_cookie(&state.settings, false);
+        append_cookie(response.headers_mut(), &gone);
+    }
+    for cookie in cookies {
+        append_cookie(response.headers_mut(), &cookie);
+    }
+    Ok(response)
+}
+
+/// The redirect a finished sign-in stored, for the browser that ran it. Otherwise the sign-in's
+/// own page on the account site, which says what is wrong with it.
+async fn finished_flow_redirect(
+    conn: &mut sqlx::PgConnection,
+    state: &AppState,
+    headers: &HeaderMap,
+    id: &str,
+) -> ApiResult<String> {
+    let Some(flow) = model::get(conn, id).await? else {
+        return Ok(state.settings.page("/"));
+    };
+    match &flow.result_redirect {
+        Some(stored)
+            if flow.step.is_terminal() && model::check_binding(state, headers, &flow).is_ok() =>
+        {
+            let redirect = decrypt_text(&state.keys.keyring, stored)?;
+            // A header holds ASCII only; a browser writes such an address the same way.
+            Ok(match url::Url::parse(&redirect) {
+                Ok(url) if !redirect.is_ascii() => url.into(),
+                _ => redirect,
+            })
+        }
+        _ => Ok(state.settings.page(&format!("/authorize/flow/{}", flow.id))),
+    }
 }
 
 /// `POST /v1/session/signout` (session): revokes this browser session (or, with a Bearer

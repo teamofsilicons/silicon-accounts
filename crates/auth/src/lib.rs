@@ -120,6 +120,7 @@ pub fn router() -> Router<AppState> {
         .route("/v1/session/accounts", get(session::profiles))
         .route("/v1/session/accounts/switch", post(session::switch_profile))
         .route("/v1/session/signout", post(session::signout))
+        .route("/v1/session/return", get(session::return_to_page))
         // Device approval (the CLI device flow's browser half).
         .route("/v1/device/{user_code}", get(device::show))
         .route("/v1/device/{user_code}/approve", post(device::approve))

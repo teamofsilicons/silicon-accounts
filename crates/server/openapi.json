@@ -5051,6 +5051,69 @@
         }
       }
     },
+    "/v1/session/return": {
+      "get": {
+        "tags": [
+          "Sign-in"
+        ],
+        "operationId": "returnFromSession",
+        "summary": "Keep this browser's session cookies, then go on",
+        "description": "For the account site's own pages, which send the browser itself here (a navigation, not a fetch) after a sign-in, a profile switch or a sign-out. Sets the session cookies this browser sent again for their full lifetime, because Safari keeps a cookie set by a page's fetch to another address for 7 days only, and redirects. It creates, revokes and extends no session. `flow` goes only to the redirect stored in that finished sign-in, in the browser that ran it (otherwise to the sign-in's own page); `to` goes only to a path of the account site. Anything else goes to the account site's home.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "flow",
+            "in": "query",
+            "description": "A finished sign-in's `flow_id`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "A path of the account site, such as `/privacy`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/AccountsVersionHeader"
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "On to the finished sign-in's redirect or the page.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              },
+              "Location": {
+                "description": "Where the browser goes on to.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Set-Cookie": {
+                "description": "The live session cookies this browser sent, set again.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
     "/v1/device/{user_code}": {
       "get": {
         "tags": [

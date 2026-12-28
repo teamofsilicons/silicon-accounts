@@ -73,18 +73,12 @@ impl Browser {
     }
 
     pub async fn call(&mut self, ctx: &TestContext, req: Req) -> Resp {
-        // The real account site forwards the unversioned provider callback and strips /api from API calls.
-        // These tests call that router in-process, so apply the same forwarding.
+        // The account site redirects the provider's answer to the backend; these tests call the
+        // backend's router in-process, so follow that redirect here.
         let mut req = req;
-        req.uri = if req.uri.starts_with("/oauth/callback/") {
-            format!("/v1{}", req.uri)
-        } else if req.uri == "/api/v1" {
-            "/v1".into()
-        } else {
-            req.uri
-                .replacen("/api/v1/", "/v1/", 1)
-                .replacen("/api/v1?", "/v1?", 1)
-        };
+        if req.uri.starts_with("/oauth/callback/") {
+            req.uri = format!("/v1{}", req.uri);
+        }
         let resp = ctx.call(router(), self.apply(req)).await;
         self.absorb(&resp);
         resp
