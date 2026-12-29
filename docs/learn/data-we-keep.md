@@ -165,7 +165,7 @@ Both services run on AWS in Mumbai (`ap-south-1`). They run as containers, and m
 
 - **Databases:** either service's database can be brought back to any minute since its oldest backup, except about the last ten minutes. AWS makes these backups and deletes each one after 14 days. The first was made on 26 December 2026.
 - **Package and media files of Silicon Apps:** they're in a private, encrypted, versioned bucket. A file that was replaced or deleted can be brought back for 30 days.
-- **From before the move:** until 26 December 2026 both services ran in Ohio (`us-east-2`) and were backed up there every hour. The last backups from before the move are kept, private and encrypted.
+- **From before the move:** until 26 December 2026 both services ran in Ohio (`us-east-2`) and were backed up there every hour. The last backups from before the move are kept in the United States, private and encrypted.
 
 So something deleted from a database can still be in a backup until that backup expires.
 
@@ -173,7 +173,7 @@ So something deleted from a database can still be in a backup until that backup 
 
 | who | what they get | when |
 |---|---|---|
-| AWS (Mumbai, `ap-south-1`) | Everything on this page: both services, their databases, files, backups and secrets. Backups from before 26 December 2026 are in Ohio (`us-east-2`). | Always. |
+| AWS (Mumbai, `ap-south-1`) | Everything on this page: both services, their databases, files, backups and secrets. Backups from before 26 December 2026 are in the United States. | Always. |
 | Vercel | What your browser sends to our websites and gets back: the account site, the developer site and the store run there. The account site's pages send sign-in codes straight to our backend, not through Vercel. | Whenever you use one of these websites. |
 | Postmark | The address, subject and text of every email Silicon Accounts sends: verification codes, custodian requests, reports to the Team, and Silicon Apps' invitations and reports, which Silicon Apps sends through us. | Whenever we email. |
 | Twilio | The phone number and text of every SMS (verification codes). | Whenever we text. |
