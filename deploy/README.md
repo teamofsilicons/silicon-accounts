@@ -39,8 +39,8 @@ last ten minutes.
 
 ## Things that surprise people
 
-- A merge to `main` publishes the web sites at once, while the server takes some minutes, or doesn't change at all when
-  `SILICON_DEPLOYS` is off. Release the server first when a page needs a new API route.
+- A merge to `main` releases the server when `SILICON_DEPLOYS` is `on`, but never a web site: its finished build waits
+  until somebody promotes it (see "Front ends on Vercel"). Release the server first when a page needs a new API route.
 - The old version keeps answering while `migrate` runs and the new copies start, so a migration may only add things.
 - `production.json`, `install.py`, `package.py`, `stack.json` and both `Caddyfile`s belong to the old host.
 - The dated sections below say what was true on that day.
@@ -89,8 +89,10 @@ Since 2026-12-26. Vercel team `shubham-guptas-projects-7ecb7811`, functions in `
 
 Both addresses point at Vercel in DNS (Namecheap). `backend.accounts` points at the server.
 
-**A merge to `main` goes live.** Vercel builds `main` and publishes it when the build passes; every other pushed branch
-gets a preview address.
+**A merge to `main` is not live yet.** Vercel builds `main` and keeps the finished build as "Staged": since 28 December
+2026 it publishes nothing by itself. When the server it needs is live, promote it in the project's Deployments, or with
+`vercel promote <the build's address> --scope shubham-guptas-projects-7ecb7811`. Every other pushed branch gets a preview
+address.
 
 **How the pages reach the API.** The browser calls the server itself, at `backend.accounts`, and the sign-in cookies are that address's. The
 site passes nothing on. It redirects (307) two kinds of address there (`web/lib/server/backend.ts`):
