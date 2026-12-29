@@ -282,6 +282,9 @@ development() { # name: its published value, which production must refuse
   export ACCOUNTS_ENCRYPTION_KEYRING ACCOUNTS_APPLE_PRIVATE_KEY
   ACCOUNTS_ENCRYPTION_KEYRING="{\"1\":\"$(secret)\"}"
   ACCOUNTS_APPLE_PRIVATE_KEY="$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256)"
+  # As while the signing key changes: the next key's public half, its last 32 bytes.
+  next="$(openssl genpkey -algorithm ed25519 | openssl pkey -pubout -outform DER | tail -c 32 | base64 | tr '+/' '-_' | tr -d '=')"
+  export ACCOUNTS_JWT_PUBLIC_KEYS="{\"made-up-next\":\"$next\"}"
 
   optional="$(pod_names optional:)"
   all=(-v "$certificates/ours.pem:/certificates/rds.pem:ro")

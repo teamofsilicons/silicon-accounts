@@ -647,7 +647,9 @@ def production(run, state):
         ours = {k: found[k] for k in ("token_endpoint", "userinfo_endpoint", "jwks_uri")}
         check(all(v.startswith(f"{api}/") for v in ours.values()), "the API has its own address", ours)
         keys = c.call("GET", "/.well-known/jwks.json").expect(200)["keys"]
-        check(os.environ["ACCOUNTS_JWT_KEY_ID"] in [k["kid"] for k in keys], "its signing key is published", keys)
+        ids = {k["kid"] for k in keys}
+        check(os.environ["ACCOUNTS_JWT_KEY_ID"] in ids, "its signing key is published", keys)
+        check(("made-up-next" in ids) == (number == 2), "the next signing key is published only where it's set", keys)
         check(c.call("GET", "/v1/dev/outbox").status == 404, "nobody can read codes from the development outbox")
     encrypted = (
         "select bool_and(s.ssl) from pg_stat_activity a join pg_stat_ssl s using (pid) "
