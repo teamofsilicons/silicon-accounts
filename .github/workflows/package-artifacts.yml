@@ -2,6 +2,8 @@ name: Build native Accounts CLI packages
 
 # Archives stay reviewable workflow artifacts until the release is explicitly published.
 on:
+  push:
+    branches: [staging]
   workflow_dispatch:
     inputs:
       reuse_run:
@@ -22,10 +24,22 @@ permissions:
   contents: read
   actions: read
 
+concurrency: # of the builds for staging only the newest counts
+  group: packages-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
+  # Is there a new version? Then a push to staging builds it, and main publishes exactly these files (deploy/packages.toml).
+  plan:
+    uses: teamofsilicons/silicon-infrastructure/.github/workflows/packages.yml@main
+    with:
+      step: plan
+      by_hand: ${{ github.event_name != 'push' || github.ref_type == 'tag' }}
+
   build:
     name: Package ${{ matrix.target }}
-    if: inputs.systems != 'linux'
+    needs: plan
+    if: needs.plan.outputs.build == 'true' && inputs.systems != 'linux'
     strategy:
       fail-fast: false
       matrix:
@@ -126,6 +140,8 @@ jobs:
   # with glibc 2.34 or newer: also on Debian 12, Ubuntu 22.04 and Amazon Linux 2023. verify-release.py refuses anything newer.
   linux:
     name: Package ${{ matrix.target }}
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -245,3 +261,10 @@ jobs:
               echo "$target starts on $image"
             done
           done
+
+  keep:
+    if: github.ref == 'refs/heads/staging'
+    needs: [plan, build, linux, older-linux]
+    uses: teamofsilicons/silicon-infrastructure/.github/workflows/packages.yml@main
+    with:
+      step: record
