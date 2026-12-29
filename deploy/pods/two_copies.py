@@ -190,8 +190,9 @@ class Stream(threading.Thread):
         """The events so far whose type starts like this."""
         return [e for _, e in self.events if e.get("event", "").startswith(kind)]
 
-    def acknowledge(self, event):
-        self.copy.call("POST", "/v1/events/ack", {"receiver": "main", "id": int(event["id"])}, basic=self.basic).expect(204)
+    def acknowledge(self, event, copy=None):
+        """Any copy may take it, also another one than the stream was on."""
+        (copy or self.copy).call("POST", "/v1/events/ack", {"receiver": "main", "id": int(event["id"])}, basic=self.basic).expect(204)
 
     def wait_for(self, kind, seconds=10):
         end = time.time() + seconds
@@ -425,7 +426,7 @@ def part1(run, state):
     check(not failures, f"none of {answered[0]} requests failed", failures[:5])
     code = docker("inspect", "-f", "{{.State.ExitCode}}", one.container)
     check(code == "0" and took < 28, f"copy 1 stopped by itself in {took:.1f} s, exit code {code}")
-    stream.acknowledge(stream.happened()[-1])
+    stream.acknowledge(stream.happened()[-1], two)
     two.call("PATCH", "/v1/me", {"display_name": "Ada again"}, headers={"Cookie": f"sa_session={ada.cookies['sa_session']}", "Origin": SITE}).expect(200)
     _, event = Stream(two, (APP, secret)).wait_for("account.updated")
     check("Ada again" in event["data"], "nothing that was acknowledged comes again", event)
