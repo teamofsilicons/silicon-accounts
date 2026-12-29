@@ -1,5 +1,5 @@
 import type { Journey } from "../../context";
-import { json } from "../../lib";
+import { backendAddress, json } from "../../lib";
 import { accounts, cliError, freshDir, obj, pool, said, short, str, type Json } from "./_helpers";
 
 /** `silicon-accounts silicon webhook set <SILICON> <URL>` → ["silicon", "webhook", "set"]. */
@@ -48,7 +48,7 @@ export const journey: Journey = {
     );
     // `silicon-accounts app new` points at where apps are made and set up, the developer site's address coming from the service.
     const meta = await accounts(env, ["app", "new", "--no-browser", "--json"], { home });
-    const served = obj((await json<Json>(`${env.site}/api/v1/meta`)).body);
+    const served = obj((await json<Json>(`${backendAddress(env)}/v1/meta`)).body);
     results.check(
       "`silicon-accounts app new --no-browser --json`: Silicon Apps' URL, and the developer platform's from GET /v1/meta (this stack's developer site), nothing opened",
       meta.code === 0 && meta.json?.developer_url === env.developer && served.developer_url === env.developer && str(meta.json?.silicon_apps_url).startsWith("https://") && meta.json?.opened === false,

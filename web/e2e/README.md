@@ -96,7 +96,7 @@ data: `results.check(name, ok, detail)` never throws, so a journey keeps going a
 `lib.ts` has:
 
 - the basics: `newContext` (1440×900, Asia/Kolkata, its own forwarded address), `shot`, `tag`, `sleep`, `json`,
-  `postJson`, `api` (a call with the journey's own address, through the site or `direct` to accounts-api), `lastSeq` and
+  `postJson`, `api` (a call with the journey's own address), `lastSeq` and
   `codeFor` (codes from the mock email/SMS server), `cli` and `cliHome` (the real `silicon-accounts` CLI), `sql` and
   `forgetRateLimits` (the stack's database), `randomIp`, `forwardAs`, `withBenchSlot`, `waitForCalm` and `watchStalls`
   (benchmarks, below);
@@ -142,7 +142,7 @@ The testkit's own helpers (`testkit/lib`) work too, pointed at `ctx.env`.
 | `i-flows` | ledgerly's two-page flow with a review: intent=signup, a page per step, its own split layout, Back keeps choices, Cancel → access_denied |
 | `j-developer` | the developer site as an owner: its apps, a saved title shown by the hosted page, an app verification proof made, verified and revoked on its App verification tab, signing out of it only |
 | `x-shared` | the developer site's unsaved-work guard from every way out and its 404; Escape, the Combobox and focus states; any-country phones; dark tokens; /developer on the account site → the developer site |
-| `y-silicons` | a Silicon on the account site: STK and webhook secret shown once, STK rotated by holding |
+| `y-silicons` | a Silicon on the account site: STK and webhook secret shown once, STK changed in a dialog |
 | `z-connect` | connecting Google and Apple on Sign-in methods |
 
 ## Port bases
@@ -158,7 +158,7 @@ A stack is named by its port base, the site's port:
 | base + 3 | the fake apps (`/<app_id>/…`) |
 | base + 4 | mock Iris (`/pfp/carbon?id=…`, `/_requests`) |
 | base + 5 | the developer site (`http://localhost:<base+5>`, its own public origin: `/sign-in`, `/auth/*`, `/api/accounts/*`, `/apps/<app_id>/<tab>`) |
-| base + 6 | the Silicon Apps API the developer site calls (`APPS_API_URL`): the testkit's stand-in (`testkit/src/mock-silicon-apps.ts`, `/_refuse`, `/_requests`), or the real one on a stack started with `scripts/dev.sh --apps=on` |
+| base + 6 | the Silicon Apps API the developer site calls (`SILICON_APPS_BACKEND_URL`): the testkit's stand-in (`testkit/src/mock-silicon-apps.ts`, `/_refuse`, `/_requests`), or the real one on a stack started with `scripts/dev.sh --apps=on` |
 
 `scripts/e2e.sh` takes `E2E_PORT_BASE` (or `--base`) when given; otherwise it leases the first free base of 9600,
 9610, … 9990 (from `E2E_BASE_START` when set, wrapping around): a lease is the directory `.dev/locks/e2e-<base>` (made
@@ -230,17 +230,17 @@ shows what was drawn and for which page.
 ## Forwarded addresses and rate limits
 
 accounts-api limits per client address: 30 codes per 10 minutes (on top of 10 per destination), 120
-`ids/available` and 120 telemetry calls per minute, 60 Silicon logins per minute, 10 self-created Silicons and 5 bug
+`ids/available` per minute, 60 Silicon logins per minute, 10 self-created Silicons and 5 bug
 reports per hour. The counters live in the stack's own database, so stacks never share them; within a stack, the e2e
-stacks trust `X-Forwarded-For` (`ACCOUNTS_TRUST_FORWARDED_FOR=true`), and the site passes the header through to
-accounts-api unchanged (Next adds none of its own).
+stacks trust `X-Forwarded-For` (`ACCOUNTS_TRUST_FORWARDED_FOR=true`).
 
-- Every browser context from `newContext` gets its own random 10.x address on its API calls to the site (a
+- Every browser context from `newContext` gets its own random 10.x address on the API calls of the site's pages (a
   `context.route` that sets the header on those requests only: Playwright's `extraHTTPHeaders` would put it on every
-  request, and Chromium then preflights cross-origin fetches such as the SDK's, which the API does not allow).
+  request, the SDK's on an app's page too, where the API does not allow it). Playwright answers the preflights of routed
+  requests itself, so the API's own preflight answers are tested in `crates/server/tests/site_pages.rs`.
   `newContext(browser, { forwardedFor: "10.1.2.3" })` picks one (contexts sharing it share its limits), `null` sends
   none (the calls count as 127.0.0.1). The harness suite checks that a context's code lands in its own bucket.
-- `api(ctx, path, init)` calls with the journey's own address (`ctx.ip`), through the site or `direct`.
+- `api(ctx, path, init)` calls with the journey's own address (`ctx.ip`), at the backend's address.
 - The CLI and Playwright's `page.request` reach the API as 127.0.0.1 (the CLI sends no forwarded address). A suite that
   makes many limited calls that way (more than 10 self-created Silicons or 5 reports an hour) calls
   `forgetRateLimits(env, "127.0.0.1")` between them, which is the window passing (see time travel).
@@ -254,7 +254,7 @@ only the rows the journey made. Examples:
 
 ```ts
 // a custodian request past its 14 days: reads treat it as expired at once; the sweep (every minute) marks it
-// expired and sends the webhooks
+// expired and tells the Silicon
 await sql(env, `update custodian_requests set expires_at = now() - interval '1 second' where id = '${requestId}'`);
 // a sign-up session past its 48 hours
 await sql(env, `update signup_sessions set expires_at = now() - interval '1 second' where verified_email = '${email}'`);
@@ -303,13 +303,12 @@ machine it has 2 ms. A journey that times something therefore:
 
 `proofs-perf-latency-verify` does all four (a run its process stood still in is measured again, up to three tries, and
 a measurement frozen every time fails as "not measured"; no request waits more than 30 s for an answer): its gate
-(`suites/proofs-perf/_latency-gate.ts`) is p95 ≤ 25 ms whenever the interleaved one-query control (GET
-`/v1/photos/<unknown id>`, one primary-key lookup, 404) has p95 ≤ 8 ms, and otherwise verify p50 and p95 ≤ 3 × the
-control's + 1 ms (room for one more query, not for several: measured at load 48 to 172, the real verify was 0.95–1.53×
-the control, a verify followed by three more queries 4.6–6.3× at p50); best of three runs, with up to
-`E2E_BENCH_CALM_WAIT_MS` (default 3 minutes) of waiting for calm after busy runs. `E2E_LATENCY_GATE=strict` keeps only
-p95 ≤ 25 ms, for a benchmark on a machine kept quiet on purpose (for example `E2E_LATENCY_GATE=strict scripts/e2e.sh
-proofs-perf-latency-verify` with no other stack running). The gate's and the measuring's unit tests run with
+(`suites/proofs-perf/_latency-gate.ts`) judges two things. accounts-api's own time for a verify, read from its log, has
+p95 ≤ 15 ms plus what the control took there. Verify costs at most 5 ms more than the interleaved control at p50 and 15 ms
+more at p95, plus a quarter of the control's own latency. The control is one database query. Best of three runs, with up to
+`E2E_BENCH_CALM_WAIT_MS` (default 3 minutes) of waiting for calm after busy runs. `E2E_LATENCY_GATE=strict` drops these
+allowances and also asks for p95 ≤ 15 ms as the caller sees it, for a benchmark on a machine kept quiet on purpose (for
+example `E2E_LATENCY_GATE=strict scripts/e2e.sh proofs-perf-latency-verify` with no other stack running). The gate's and the measuring's unit tests run with
 `web/node_modules/.bin/tsx --test web/e2e/suites/proofs-perf/test/*.test.ts`.
 
 ## Environment
@@ -336,7 +335,7 @@ expected to see one says so in `expected`. Nothing a page loads should leave the
 
 - Leftover stacks: `scripts/stop.sh --all --clean`; leftover databases: `dropdb -h 127.0.0.1 -p 5444 -U postgres
   accounts_e2e_<base>`; a lease of a run that was killed is taken over by the next run that wants the base.
-- "a port of base N is in use": something else holds one of base − 1 … base + 4; leave `E2E_PORT_BASE` out.
+- "a port of base N is in use": something else holds one of base − 1 … base + 6; leave `E2E_PORT_BASE` out.
 - A failed journey: `report.md` (checks, problems, error), `shots/FAILED-*.png`, and `logs/accounts-api.log`
   (`logs/developer.log` for the developer site's server, `logs/developer-build.log` for its build).
 - `completeDetails` stopped with "needs a phone the account does not have": the app requires a detail the Carbon lacks;

@@ -84,6 +84,10 @@ app_id,kind,details,occurred_at`. Only work activity appears. Actors from person
 or other-org accounts are replaced with the affected work account. Consumers
 persist the cursor with event ingestion and deduplicate by `event_id`.
 
+Don't poll this. The same events are pushed as they happen on the `work_events` feed of
+[`GET /v1/events/stream`](webhooks.md#event-stream): `data` is one of these items and `id` is its `cursor`.
+A new receiver passes the cursor it has as `after`, and acknowledges once its own transaction is committed.
+
 Credential creation, invitation tickets, private delivery and account actions
 store encrypted operation receipts in the same transaction as their effect.
 Use a stable `Idempotency-Key` per logical operation. The semantic request binds

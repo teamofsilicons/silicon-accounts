@@ -3,11 +3,11 @@ import { AudiencePage } from "@/components/marketing/audience-page";
 import { stories } from "@/components/marketing/stories";
 import { pageMetadata } from "@/lib/seo";
 import { developerUrl } from "@/lib/server/meta";
-import { hasSessionCookie } from "@/lib/server/session";
+import { seemsSignedIn } from "@/lib/server/session";
 
 const story = stories.poweruser;
 export const metadata = pageMetadata({ title: story.title, description: story.intro, path: "/poweruser" });
 
 export default async function Page() {
-  return <AudiencePage audience="poweruser" signedIn={hasSessionCookie(await cookies())} developerUrl={await developerUrl()} />;
+  return <AudiencePage audience="poweruser" signedIn={seemsSignedIn(await cookies())} developerUrl={await developerUrl()} />;
 }

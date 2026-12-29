@@ -1,13 +1,13 @@
 /**
- * Next 16 proxy (formerly middleware), run before every page and every API call: the API's paths are forwarded to the
- * backend or refused (lib/server/backend.ts), and pages get a fresh CSP nonce per request and the security headers.
+ * Next 16 proxy (formerly middleware), run before every page: addresses that belong to the API are redirected to the
+ * backend or refused, never passed on (lib/server/backend.ts), and pages get a fresh CSP nonce per request and the security headers.
  * Static files and the agent files (llms.txt, robots.txt, sitemap.xml, security.txt, the web manifest) never pass
  * through here: the agent files are route handlers with headers of their own.
  *
  * - Content-Security-Policy with the nonce: script-src 'self' 'nonce-…' 'strict-dynamic' (Next adds the nonce to its
  *   own scripts; the root layout adds it to the theme boot script), style-src 'self' 'unsafe-inline',
- *   img-src 'self' https: data: blob: (plus a local stack's own image hosts, see localImageSources),
- *   font-src 'self' data:, connect-src 'self', frame-ancestors 'none', form-action 'self' https:, base-uri 'none'.
+ *   img-src 'self' <the backend's origin> https: data: blob: (plus a local stack's own image hosts, see localImageSources),
+ *   font-src 'self' data:, connect-src 'self' <the backend's origin> (every call a page makes), frame-ancestors 'none', form-action 'self' https:, base-uri 'none'.
  *   Development adds 'unsafe-eval' (React's dev tooling needs it; production never does).
  * - X-Frame-Options DENY, nosniff, Referrer-Policy, and HSTS in production over https.
  * - /embed/v1/buttons: frame-ancestors 'self' <the app's allowed_origins> from GET /v1/apps/{app_id}/public (cached
@@ -15,11 +15,10 @@
  *   'none' and the page explains why when opened on its own.
  *
  * Request headers handed to the render: x-nonce, x-sa-surface and x-sa-embed-framing (allowed | none). The surface is
- *   public  "/" without a live session: rewritten to the landing page's own route (app/landing), server-rendered with
+ *   public  "/" unless this browser says it is signed in (lib/server/session.ts): rewritten to the landing page's own route (app/landing), server-rendered with
  *           no account shell and no client providers (its links are plain links, so leaving it is a full page load).
- *           A page load of "/" with a session cookie asks GET /v1/session first (staleSession); a cookie the API no
- *           longer accepts (401) gets the landing too, and is cleared, so the next load needs no question. Client
- *           navigations (RSC) never ask. A direct visit to /landing goes back to "/" (308).
+ *           When the hint is old, the account page asks GET /v1/session, the 401 clears the hint and the visitor goes
+ *           to sign in, once. A direct visit to /landing goes back to "/" (308).
  *   embed   /embed/v1/buttons, a transparent document inside an app's iframe
  *   site    everything else: the account pages, the hosted sign-in pages, device approval
  *
@@ -34,9 +33,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { developerDocsPath } from "@/lib/docs-redirects";
 import { accountsBackendUrl, accountsUrl, interfacesBackendUrl } from "@/lib/endpoints";
-import { forward, nameVisitor } from "@/lib/server/backend";
+import { backendAnswer } from "@/lib/server/backend";
 import { developerUrl, organizationsFormOrigin } from "@/lib/server/meta";
-import { SESSION_COOKIES, hasSessionCookie } from "@/lib/server/session";
+import { seemsSignedIn } from "@/lib/server/session";
 
 const isDev = process.env.NODE_ENV === "development";
 
@@ -69,7 +68,7 @@ function cleanOrigins(list: unknown): string[] {
  * The origins allowed to frame the embed for `appId`. The public config gains `allowed_origins` in the API; a config
  * without the field, an unknown or disabled app, or an unreachable API all mean "none configured" (fail closed).
  */
-async function frameAncestors(appId: string | null, visitor: Headers): Promise<string[]> {
+async function frameAncestors(appId: string | null): Promise<string[]> {
   const id = appId?.trim() ?? "";
   if (!APP_ID.test(id)) return [];
   const cached = originCache.get(id);
@@ -77,7 +76,7 @@ async function frameAncestors(appId: string | null, visitor: Headers): Promise<s
   let origins: string[] = [];
   try {
     const response = await fetch(`${accountsBackendUrl()}/v1/apps/${encodeURIComponent(id)}/public`, {
-      headers: nameVisitor(new Headers({ Accept: "application/json" }), visitor),
+      headers: { Accept: "application/json" },
       cache: "no-store",
       signal: AbortSignal.timeout(2500),
     });
@@ -135,42 +134,15 @@ function localImageSources(): string {
   return [...new Set(origins)].map(origin => ` ${origin}`).join("");
 }
 
-/**
- * Whether the session cookie on a page load of "/" is one the API no longer accepts: true only on a 401 from
- * GET /v1/session. Anything else (signed in, the API slow or unreachable) is false, and the account shell decides in
- * the browser as before. The visitor's address goes along, so the API counts the call against the visitor.
- */
-async function staleSession(request: NextRequest): Promise<boolean> {
-  const cookie = request.headers.get("cookie");
-  if (!hasSessionCookie(cookie)) return false;
-  const headers = nameVisitor(new Headers({ Accept: "application/json", Cookie: cookie ?? "" }), request.headers);
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) headers.set("X-Forwarded-For", forwarded);
-  try {
-    const response = await fetch(`${accountsBackendUrl()}/v1/session`, { headers, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(2500) });
-    await response.body?.cancel();
-    return response.status === 401;
-  } catch {
-    return false;
-  }
-}
-
-/** Clears the session cookies a request carried (the API's own attributes: Path=/, HttpOnly, SameSite=Lax). */
-function clearSessionCookies(request: NextRequest, response: NextResponse): void {
-  for (const name of SESSION_COOKIES) {
-    if (!request.cookies.has(name)) continue;
-    response.cookies.set({ name, value: "", path: "/", maxAge: 0, httpOnly: true, sameSite: "lax", secure: name.startsWith("__Host-") });
-  }
-}
-
-function contentSecurityPolicy(nonce: string, frameAncestorsValue: string, orgFormOrigin = "", connect = ""): string {
+function contentSecurityPolicy(nonce: string, frameAncestorsValue: string, orgFormOrigin = ""): string {
+  const backend = new URL(accountsBackendUrl()).origin;
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ""}`,
     "style-src 'self' 'unsafe-inline'",
-    `img-src 'self' https: data: blob:${localImageSources()}`,
+    `img-src 'self' ${backend} https: data: blob:${localImageSources()}`,
     "font-src 'self' data:",
-    `connect-src 'self'${connect}`,
+    `connect-src 'self' ${backend}`,
     "object-src 'none'",
     `frame-ancestors ${frameAncestorsValue}`,
     `form-action 'self' https:${orgFormOrigin}`,
@@ -179,7 +151,7 @@ function contentSecurityPolicy(nonce: string, frameAncestorsValue: string, orgFo
 }
 
 export async function proxy(request: NextRequest) {
-  const api = forward(request);
+  const api = backendAnswer(request.nextUrl);
   if (api) return api;
   const { pathname, searchParams } = request.nextUrl;
   if (pathname === "/developer" || pathname.startsWith("/developer/")) return developerRedirect(request);
@@ -195,19 +167,12 @@ export async function proxy(request: NextRequest) {
   if (pathname === "/landing" || pathname.startsWith("/landing/")) return NextResponse.redirect(new URL(`/${request.nextUrl.search}`, publicBase(request)), 308);
   const nonce = btoa(crypto.randomUUID());
   const embed = pathname === "/embed/v1/buttons" || pathname.startsWith("/embed/");
-  // "/" is public without a session cookie, and with one the API no longer accepts (asked on page loads only).
-  const pageLoad = (request.method === "GET" || request.method === "HEAD") && !request.headers.has("rsc");
-  const stale = pathname === "/" && pageLoad && (await staleSession(request));
-  const surface = embed ? "embed" : pathname === "/" && (stale || !hasSessionCookie(request.headers.get("cookie"))) ? "public" : "site";
-  const ancestors = embed ? await frameAncestors(searchParams.get("app_id") ?? searchParams.get("client_id"), request.headers) : [];
+  const surface = embed ? "embed" : pathname === "/" && !seemsSignedIn(request.cookies) ? "public" : "site";
+  const ancestors = embed ? await frameAncestors(searchParams.get("app_id") ?? searchParams.get("client_id")) : [];
   const orgFormOrigin = pathname.startsWith("/work-invitations/") ? await organizationsFormOrigin() : "";
-  // The style guide runs the SDK as an app's page does, so it calls the backend's own address.
-  const connect = pathname === "/__kitchen" ? ` ${new URL(accountsBackendUrl()).origin}` : "";
-  const csp = contentSecurityPolicy(nonce, ancestors.length ? `'self' ${ancestors.join(" ")}` : "'none'", orgFormOrigin, connect);
+  const csp = contentSecurityPolicy(nonce, ancestors.length ? `'self' ${ancestors.join(" ")}` : "'none'", orgFormOrigin);
 
   const requestHeaders = new Headers(request.headers);
-  // The render must not see a cookie the API refused (the root layout reads it as a hint of a session).
-  if (stale) requestHeaders.set("cookie", (request.headers.get("cookie") ?? "").split(";").filter(part => !(SESSION_COOKIES as readonly string[]).includes(part.split("=")[0]?.trim() ?? "")).join(";"));
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("Content-Security-Policy", csp);
   requestHeaders.set("x-sa-surface", surface);
@@ -216,7 +181,6 @@ export async function proxy(request: NextRequest) {
   const response = surface === "public"
     ? NextResponse.rewrite(new URL(`/landing${request.nextUrl.search}`, request.url), { request: { headers: requestHeaders } })
     : NextResponse.next({ request: { headers: requestHeaders } });
-  if (stale) clearSessionCookies(request, response);
   response.headers.set("Content-Security-Policy", csp);
   if (!ancestors.length) response.headers.set("X-Frame-Options", "DENY");
   response.headers.set("X-Content-Type-Options", "nosniff");
@@ -228,14 +192,14 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // The API's paths, whatever headers the request has (lib/server/backend.ts). security.txt is this site's own file.
-    "/api/v1/:path*", "/v1/:path*", "/oauth/callback/:path*", "/openapi.json", "/.well-known/((?!security\\.txt$).*)",
+    // The API's paths, whatever headers the request has (lib/server/backend.ts). The files left out are this site's own.
+    "/v1/:path*", "/oauth/callback/:path*", "/openapi.json", "/.well-known/((?!security\\.txt$|openid-configuration$|oauth-authorization-server$).*)",
     // Documentation must redirect even for prefetch/RSC requests and generated static Markdown files.
     "/docs/:path*", "/docs.md",
     {
       // Every page: not the API's paths (above), Next's static assets, the SDK, public files or the agent files (route
       // handlers with their own headers).
-      source: "/((?!api/v1/|v1/|v1$|\\.well-known/|openapi\\.json|_next/static|_next/image|sdk/|fonts/|favicon\\.ico|icon\\.svg|icon-\\d+\\.png|icon-maskable-\\d+\\.png|apple-touch-icon\\.png|og\\.png|robots\\.txt|sitemap\\.xml|llms\\.txt|llms-full\\.txt|manifest\\.webmanifest).*)",
+      source: "/((?!v1/|v1$|\\.well-known/|openapi\\.json|_next/static|_next/image|sdk/|fonts/|favicon\\.ico|icon\\.svg|icon-\\d+\\.png|icon-maskable-\\d+\\.png|apple-touch-icon\\.png|og\\.png|robots\\.txt|sitemap\\.xml|llms\\.txt|llms-full\\.txt|manifest\\.webmanifest).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },

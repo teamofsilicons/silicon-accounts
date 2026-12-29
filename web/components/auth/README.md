@@ -12,9 +12,10 @@ branding runtime); the product contract is `understanding/UNDERSTANDING.md`.
 | Route | Component | What it does |
 | --- | --- | --- |
 | `/authorize` | `authorize.tsx` | Creates the flow from the app's query (`POST /v1/flows`, with the browser's time zone) and hands it to the flow page through the query cache. `intent=signin\|signup` and `method=` pass through; `login_hint` (and any email or phone) is dropped: an app never hands us a Carbon's email or phone. A link that cannot start shows why in plain words and never redirects (the server's reason and fix are in the details for the app's developers); mistakes the server may report to the app offer "Back to the app", the rest "Go to your account". |
-| `/authorize/flow/[id]` | `flow-page.tsx` | One sign-in, driven by `FlowView.step`: the Opening page (`method=google\|apple`), `choose_method` (Continue as / Use another account, Google and Apple, email or phone; the sign-in or sign-up version by `intent`), `verify_code`, `signup`, `details` (each page of the app's flow), `review`, `complete`, `failed`. Google and Apple come back here. |
+| `/authorize/flow/[id]` | `flow-page.tsx` | One sign-in, driven by `FlowView.step`: the Opening page (`method=google\|apple`), `choose_method` (Continue as / Use another account, Google and Apple, email or phone, a passkey; the sign-in or sign-up version by `intent`), `select_account` (several accounts to choose from), `verify_code`, `signup`, `details` (each page of the app's flow), `review`, `complete`, `failed`. Google and Apple come back here. |
 | `/sign-in` | `sign-in.tsx` | Both ends of the account site's own sign-in (first-party app `silicon-accounts`, redirect `{origin}/sign-in`): starts it with `return_to` remembered against the state, and finishes it (`?code&state`, or `?error&state` with a way to try again). A code or error counts only when this browser saved its state; the page never shows the address's `error` or `error_description` (fixed words per error code), so nobody can put their own text on it with a link. |
-| `/goodbye` | `goodbye.tsx` | After an account is deleted (the prototype's "gone" screen): "Your account is deleted", every app told, the CarbonID held for 10 days (named from this tab's session storage, `lib/deleted-account.ts`, never the address), Start Again. |
+| `/goodbye` | `goodbye.tsx` | After a Carbon asks to delete their account: "Account deletion requested", signed out everywhere, a sign-in with a code within 10 days gets it back (the CarbonID comes from this tab's session storage, `lib/deleted-account.ts`, never the address), "Sign in to recover". |
+| `/work-invitations/[ticket]` | `work-invitation.tsx` | An invitation to a work account. |
 | `/device` | `device.tsx` | Compare the terminal code and check the reported name, OS, time zone, destination and permissions. Approval still expires on the original clock. |
 | `/interface-authorize` | `interface-authorize.tsx` | Permissions sit under their app logo, with dividers between apps. Critical actions remain visible when collapsed. Approval sends the selected IDs and per-app choices. Trusted redirects keep the server defaults. |
 | `/embed/v1/buttons` | `embed/embed-buttons.tsx` | The buttons apps frame: a button per method ("Continue with Google", "Continue with email", "Continue with phone number"…, `method=` keeps one), or with `buttons=intents` "Sign in" and "Sign up" (`intent=` keeps one), each opening our pages (`intent=signup` the sign-up version). No email or phone is ever passed on. The page declares the frame's color scheme from `theme` on the first byte. A config read the browser cut off is tried twice more (after 0.5 s and 1.5 s) before a problem is reported: Safari cancels a frame's requests when the page around it starts leaving, before the answer (`network_error`) or after its 200 headers while the body is still on its way (`http_200`). |
@@ -34,8 +35,8 @@ opening PhoneField. "Not You?" stays on the sign-up: the verified address is som
 - `flow/controller.ts`: the flow's state (`useFlowController`): the FlowView in the query cache, fatal failures, the
   notice kept when the server moved the flow, and every action. Failures come back to the step that asked.
 - `flow/model.ts`: browser memory (the /authorize query for "Start again", "already redirected", the once-per-flow
-  provider jump, the app's look), safe redirects, and the split layout's hero copy, which follows the step: the app's
-  own title on the sign-in steps, "Welcome to {app}" for a first visit, never a "welcome back" to a new account.
+  provider jump, the app's look), safe redirects, and the split layout's hero copy, which follows the step:
+  "Sign in to {app}" or "Sign up to {app}" on the sign-in steps, never a "welcome back" to a new account.
 - `flow/errors.ts`: every error in the Carbon's words (API instructions, internal ids and exact UTC instants stay out,
   with the words that introduced them: "expired at 2026-…Z: a verified…" reads "expired. A verified…"), with the
   one-click fix where there is one ("Sign in again").
@@ -57,11 +58,10 @@ opening PhoneField. "Not You?" stays on the sign-up: the verified address is som
 - `flow/id-field.tsx`, `id-check.ts`: the c:id with live availability and free ids. `flow/dob-field.tsx`: Arc's date
   picker look with a year grid behind the month title.
 - The sign-up timezone is Arc's Combobox as is: the list opens on typing, ArrowDown or a click rather than on focus,
-  closes when focus moves on, and is no Tab stop (fixed in Arc itself; the former `flow/combobox-field.tsx` wrapper is
-  gone).
+  closes when focus moves on, and is no Tab stop.
 - `flow/legible.ts`: error text stays at 4.5:1 in every app's colours: a `danger` below that on the card or page moves
-  toward the text colour. Every other colour stays as the app chose it. (The default dark danger is #FF8A80: 8.6:1 on the
-  Silicon look's #0B0F18 card, 5.45:1 on the older default #353432; migration 0004 moved stored configs off #F97066.)
+  toward the text colour. Every other colour stays as the app chose it. (The default dark danger, #FF8A80, is 8.39:1 on
+  the default #0B0F18 card.)
 - Keyboard focus shows on everything (Arc draws no rings). Arc's Switch, SegmentedControl and DatePicker trigger and
   the foundation's "Powered by" pill show it themselves now; the hosted pages add the rest (the consent switches' rows,
   the footer links, the date of birth trigger's refused state).
@@ -123,10 +123,10 @@ area, checkbox alignment and fixed actions. TypeScript and ESLint exclude these 
 ```
 pnpm screens --only auth-,device-                   every step for 4 brandings, interactions, device states
 SCREENS_ERRORS=1 pnpm screens --only auth-problem,auth-default-verify-wrong --allow-errors
-pnpm exec tsx components/auth/checks.ts --base http://localhost:8590            61 checks, mock API
+pnpm exec tsx components/auth/checks.ts --base http://localhost:8590            mock API
 pnpm exec tsx components/auth/checks.ts --base http://localhost:8590 --engine webkit
 LIVE_OIDC_URL=http://127.0.0.1:8591 LIVE_APP_ORIGIN=http://127.0.0.1:8593 LIVE_PSQL="psql -h 127.0.0.1 -p 5444 -U postgres -d silicon_accounts" \
-  pnpm exec tsx components/auth/checks.ts --live http://localhost:8590              25 checks end to end
+  pnpm exec tsx components/auth/checks.ts --live http://localhost:8590              end to end
 ```
 
 Keyboard checks walk with Tab in Chromium and Option+Tab in WebKit (like Safari on macOS, WebKit's plain Tab skips

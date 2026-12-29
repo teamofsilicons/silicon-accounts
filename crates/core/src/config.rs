@@ -99,6 +99,7 @@ pub const VARIABLES: &[&str] = &[
     "ACCOUNTS_IRIS_BASE_URL",
     "ACCOUNTS_JWT_KEY_ID",
     "ACCOUNTS_JWT_PRIVATE_KEY",
+    "ACCOUNTS_JWT_PUBLIC_KEYS",
     "ACCOUNTS_LOG_FILTER",
     "ACCOUNTS_OTP_LOCK_SECONDS",
     "ACCOUNTS_OTP_TTL_SECONDS",
@@ -371,6 +372,10 @@ pub struct Settings {
     pub jwt_private_key: SecretString,
     /// ACCOUNTS_JWT_KEY_ID.
     pub jwt_key_id: String,
+    /// ACCOUNTS_JWT_PUBLIC_KEYS (JSON key id → base64url 32-byte Ed25519 public key): keys that are
+    /// published and accepted but sign nothing. The next one before a change of the signing key, the
+    /// last one after it.
+    pub jwt_public_keys: BTreeMap<String, [u8; 32]>,
     /// ACCOUNTS_COOKIE_SECURE (cookie names get the `__Host-` prefix when true).
     pub cookie_secure: bool,
     /// ACCOUNTS_DELIVERY.
@@ -656,6 +661,7 @@ impl Settings {
             encryption_current_version: 1,
             jwt_private_key: SecretString::from(DEV_JWT_SEED),
             jwt_key_id: DEV_JWT_KEY_ID.into(),
+            jwt_public_keys: BTreeMap::new(),
             cookie_secure: prod,
             delivery: DeliveryMode::Local,
             postmark: PostmarkSettings {
@@ -729,7 +735,8 @@ impl Settings {
             worker_enabled: true,
             webhook_allow_private: !prod,
             federation_allow_loopback: false,
-            log_filter: "info,accounts=debug".into(),
+            // Debug lines name accounts and the apps that looked them up: never in production.
+            log_filter: if prod { "info" } else { "info,accounts=debug" }.into(),
             otp_ttl_seconds: CONTRACT_OTP_TTL_SECONDS,
             otp_lock_seconds: CONTRACT_OTP_LOCK_SECONDS,
             access_token_ttl_seconds: CONTRACT_ACCESS_TOKEN_TTL_SECONDS,
@@ -934,16 +941,29 @@ impl Settings {
             Err(e) => r.problem("ACCOUNTS_JWT_PRIVATE_KEY", e),
         }
         s.jwt_key_id = r.string("ACCOUNTS_JWT_KEY_ID", DEV_JWT_KEY_ID);
-        if s.jwt_key_id.len() > 64
-            || !s
-                .jwt_key_id
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
-        {
-            r.problem(
-                "ACCOUNTS_JWT_KEY_ID",
-                "must be 1-64 characters of A-Z, a-z, 0-9, '-', '_' or '.'",
-            );
+        if let Err(e) = crate::jwt::check_key_id(&s.jwt_key_id) {
+            r.problem("ACCOUNTS_JWT_KEY_ID", e);
+        }
+        if let Some(v) = r.raw("ACCOUNTS_JWT_PUBLIC_KEYS") {
+            match crate::jwt::parse_public_keys(&v) {
+                Ok(keys) if keys.contains_key(&s.jwt_key_id) => r.problem(
+                    "ACCOUNTS_JWT_PUBLIC_KEYS",
+                    "names the key in ACCOUNTS_JWT_KEY_ID: every key needs an id of its own, and the signing key is always published",
+                ),
+                Ok(keys)
+                    if prod
+                        && crate::jwt::parse_private_key(DEV_JWT_SEED).is_ok_and(|dev| {
+                            keys.values().any(|k| *k == dev.verifying_key().to_bytes())
+                        }) =>
+                {
+                    r.problem(
+                        "ACCOUNTS_JWT_PUBLIC_KEYS",
+                        "holds the DEV ONLY key from .env.example: anyone could sign tokens with it",
+                    );
+                }
+                Ok(keys) => s.jwt_public_keys = keys,
+                Err(e) => r.problem("ACCOUNTS_JWT_PUBLIC_KEYS", e),
+            }
         }
 
         s.cookie_secure = r.bool("ACCOUNTS_COOKIE_SECURE", prod);
@@ -1146,7 +1166,7 @@ impl Settings {
         s.worker_enabled = r.bool("ACCOUNTS_WORKER_ENABLED", true);
         s.webhook_allow_private = r.bool("ACCOUNTS_WEBHOOK_ALLOW_PRIVATE", !prod);
         s.federation_allow_loopback = r.bool("ACCOUNTS_FEDERATION_ALLOW_LOOPBACK", false);
-        s.log_filter = r.string("ACCOUNTS_LOG_FILTER", "info,accounts=debug");
+        s.log_filter = r.string("ACCOUNTS_LOG_FILTER", &s.log_filter);
         s.otp_ttl_seconds = r.int(
             "ACCOUNTS_OTP_TTL_SECONDS",
             CONTRACT_OTP_TTL_SECONDS,
@@ -1396,6 +1416,28 @@ mod tests {
     }
 
     #[test]
+    fn extra_public_keys_are_checked() {
+        let (_, seed) = crate::jwt::JwtKeys::generate("x", "http://localhost").unwrap();
+        let key = crate::jwt::parse_private_key(&seed).unwrap();
+        let public = crate::crypto::b64url(&key.verifying_key().to_bytes());
+        let read =
+            |value: &str| Settings::from_lookup(lookup(&[("ACCOUNTS_JWT_PUBLIC_KEYS", value)]));
+        let s = read(&format!(r#"{{"2027-01":"{public}"}}"#)).unwrap();
+        assert_eq!(s.jwt_public_keys["2027-01"], key.verifying_key().to_bytes());
+        assert!(read("").unwrap().jwt_public_keys.is_empty());
+        for wrong in [
+            "2027-01".to_string(),
+            r#"{"2027-01":"short"}"#.to_string(),
+            // A point that accepts signatures nobody made.
+            format!(r#"{{"2027-01":"{}"}}"#, crate::crypto::b64url(&[0; 32])),
+            format!(r#"{{"a key":"{public}"}}"#),
+            format!(r#"{{"{DEV_JWT_KEY_ID}":"{public}"}}"#),
+        ] {
+            assert!(read(&wrong).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
     fn directory_access_requires_explicit_app_ids() {
         let s = Settings::from_lookup(lookup(&[(
             "ACCOUNTS_PROFILE_DIRECTORY_APP_IDS",
@@ -1551,6 +1593,8 @@ mod tests {
             ("ACCOUNTS_POSTMARK_SERVER_TOKEN", "pm-token"),
         ]))
         .expect("valid production settings");
+        // Debug lines name accounts and the apps that looked them up.
+        assert_eq!(s.log_filter, "info");
         assert_eq!(s.developer_url, "https://developers.teamofsilicons.com");
         assert_eq!(s.issuer(), "https://accounts.teamofsilicons.com");
         assert_eq!(

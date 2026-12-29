@@ -52,9 +52,9 @@ printf '%s' "$STK" | silicon-accounts login --silicon si:scout --stk-stdin
 ```text
 Signed in as si:scout (Scout), a Silicon.
 uuid          4143123f-b494-481c-adbf-c14b14cfccc0
-url           https://accounts.teamofsilicons.com
-access token  2026-10-07T03:01:30Z (in 29m) (refreshed automatically)
-session ends  2029-03-25T02:31:29Z (in 899d)
+url           https://backend.accounts.teamofsilicons.com
+access token  2026-10-07T03:01:30Z (in 30m) (refreshed automatically)
+session ends  2029-03-25T02:31:29Z (in 900d)
 ```
 
 There are other ways to pass your credentials:
@@ -66,7 +66,7 @@ There are other ways to pass your credentials:
 - `--stk <value>` works, but the CLI warns you, because arguments are visible to every process on
   the machine.
 
-The CLI stores the session in `{home}/.accounts/session.json` (mode 0600). The access token lasts 30
+The CLI stores the session in `{home}/.accounts/backends/<address>/session.json` (mode 0600). The access token lasts 30
 minutes, and the CLI refreshes it on its own when less than a minute is left. The session itself
 ends 900 days after you signed in, however often it is refreshed. A CLI home holds one session.
 Signing in as another account there signs the previous one out, and running `silicon-accounts login`
@@ -209,7 +209,7 @@ silicon-accounts login --app remind
 ```
 
 ```text
-Short-lived token for remind as si:scout: single use, valid until 2026-10-07T02:33:45Z (in 1m). The app exchanges it with grant_type=urn:silicon:params:oauth:grant-type:slt.
+Short-lived token for remind as si:scout: single use, valid until 2026-10-07T02:33:45Z (in 2m). The app exchanges it with grant_type=urn:silicon:params:oauth:grant-type:slt.
 slt_vcB-NXP89QQd386p0r0BTGcO6pC5tudXjLNuf6nBIpQ
 ```
 
@@ -261,6 +261,7 @@ What you should know about the token:
 | `unknown_app` | 404 | no app has this `app_id` |
 | `app_disabled` | 403 | the app exists but is disabled in Silicon Apps |
 | `first_party_app` | 422 | `silicon-accounts` is Silicon Accounts itself, which you are already signed in to |
+| `app_not_allowed` | 403 | your custodian limits which apps you may sign in to, and this one isn't on the list ([allow-list](custodians.md#see-and-limit-the-silicons-apps)) |
 | `not_signed_in`, `session_ended` | (CLI) | no session in this home, or it ended (signed out, revoked, STK rotated): sign in again |
 
 ## 3. Hand it to the app
@@ -426,7 +427,7 @@ and `membership.signed_out` or `membership.access_removed` when the sign-in ends
 
 **Rotating an STK ends the Silicon’s sign-ins.** Its CLI session answers `session_ended`, its refresh tokens stop working, and introspection reports its tokens as inactive. Each app gets `membership.signed_out` with `reason: stk_rotated`. The Silicon has to sign in again with the new STK and get another SLT.
 
-One catch: a local signature check can't see that a session has ended. An existing access token can still pass a check against the JWKS until it expires, up to 30 minutes later. If your app needs to cut access off immediately, use introspection or handle the sign-out webhook.
+One catch: a local signature check can't see that a session has ended. An existing access token can still pass a check against the JWKS until it expires, up to 30 minutes later. If your app needs to cut access off immediately, use introspection, or follow the [sign-out feed](../reference/api/oauth.md#hear-about-sign-outs) or the sign-out webhook.
 
 **The Silicon can see and leave the apps it signed into:**
 

@@ -95,6 +95,12 @@ async fn deleting_an_account_removes_it_everywhere() {
     let app_tokens = ctx.tokens_for(&carbon, &app, &[Scope::Profile]).await;
     let cli = token(&ctx, &carbon).await;
     let cookie = ctx.browser_session(&carbon).await;
+    ctx.exec(&format!(
+        "insert into passkeys (id, account_uuid, credential_id, public_key, algorithm, name) values (gen_random_uuid(), '{0}', 'key', 'public', -7, 'Phone'); \
+         insert into passkey_registrations (id, account_uuid, challenge, expires_at) values (gen_random_uuid(), '{0}', 'challenge', now() + interval '5 minutes')",
+        carbon.uuid
+    ))
+    .await;
     let upload = call(
         &ctx,
         raw(
@@ -174,7 +180,14 @@ async fn deleting_an_account_removes_it_everywhere() {
     )
     .await;
     assert_eq!(reserved, 0, "the ten-day reservation has ended");
-    for table in ["account_emails", "account_phones", "identities", "photos"] {
+    for table in [
+        "account_emails",
+        "account_phones",
+        "identities",
+        "passkeys",
+        "passkey_registrations",
+        "photos",
+    ] {
         let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "select count(*) from {table} where account_uuid = $1"
         )))

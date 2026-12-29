@@ -62,7 +62,7 @@ export interface Topology {
 
 /**
  * The topology of a local stack: accounts-api answers programs on http://localhost:<apiPort>, and the
- * account site (Next.js) serves the pages on the public URL and calls accounts-api for them.
+ * account site (Next.js) serves the pages on the public URL; they call accounts-api at its own address.
  * Accounts takes the client address from X-Forwarded-For (ACCOUNTS_TRUST_FORWARDED_FOR=true; the
  * right-most entry wins), as it does behind the load balancer or Caddy in production.
  */

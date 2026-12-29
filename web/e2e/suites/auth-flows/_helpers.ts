@@ -21,7 +21,7 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 import type { BrowserContext, Page } from "@playwright/test";
-import { codeFor, fakeApp, json, lastSeq, sql, siteAddress, type Env } from "../../lib";
+import { backendAddress, codeFor, fakeApp, json, lastSeq, sql, siteAddress, type Env } from "../../lib";
 
 export { fakeApp };
 
@@ -29,7 +29,7 @@ export { fakeApp };
 export async function adoptSession(context: BrowserContext, site: string, b: { jar: { get(name: string): string | undefined } }): Promise<void> {
   const value = b.jar.get("sa_session");
   if (!value) throw new Error("the API browser has no sa_session cookie to hand over");
-  await context.addCookies([{ name: "sa_session", value, url: site, httpOnly: true, sameSite: "Lax" }]);
+  await context.addCookies([{ name: "sa_session", value, url: site, httpOnly: true, sameSite: "Lax" }, { name: "sa_signed_in", value: "1", url: site, httpOnly: true, sameSite: "Lax" }]);
 }
 
 /** Every address of a fake app's own pages, as a RegExp (callback, error page…). */
@@ -186,7 +186,7 @@ interface StoredCookie {
   expires: number | null;
 }
 
-/** One origin's cookies, the way a browser keeps them for the site (path / only, which is all Accounts sets). */
+/** One host's cookies, the way a browser keeps them for the site and the API (path / only, which is all Accounts sets). */
 export class Jar {
   readonly cookies = new Map<string, StoredCookie>();
 
@@ -252,8 +252,13 @@ export class Browserish {
     readonly ip: string,
   ) {}
 
+  /** The site and the API share one host here (two ports), and with it their cookies. */
+  private keepsCookiesOf(url: string): boolean {
+    return url.startsWith(this.env.site) || url.startsWith(backendAddress(this.env));
+  }
+
   async call<T = unknown>(method: string, pathOrUrl: string, options: CallOptions = {}): Promise<Reply<T>> {
-    const url = /^https?:\/\//.test(pathOrUrl) ? pathOrUrl : siteAddress(this.env.site, pathOrUrl);
+    const url = /^https?:\/\//.test(pathOrUrl) ? pathOrUrl : siteAddress(this.env, pathOrUrl);
     const headers: Record<string, string> = { accept: "application/json", "x-forwarded-for": this.ip, ...options.headers };
     let body: string | undefined;
     if (options.json !== undefined) {
@@ -265,7 +270,7 @@ export class Browserish {
     }
     const origin = options.origin === undefined ? (method === "GET" || method === "HEAD" ? null : this.env.site) : options.origin;
     if (origin) headers.origin = origin;
-    if (options.cookies !== false && url.startsWith(this.env.site)) {
+    if (options.cookies !== false && this.keepsCookiesOf(url)) {
       const cookie = this.jar.header();
       if (cookie) headers.cookie = cookie;
     }
@@ -275,7 +280,7 @@ export class Browserish {
     const response = await fetch(url, { method, headers, body, redirect: "manual" });
     const text = await response.text();
     const ms = performance.now() - started;
-    if (url.startsWith(this.env.site)) this.jar.take(response.headers);
+    if (this.keepsCookiesOf(url)) this.jar.take(response.headers);
     let parsed: unknown = text;
     try {
       parsed = text ? JSON.parse(text) : null;
@@ -283,6 +288,8 @@ export class Browserish {
       // Not JSON (an HTML page): keep the text.
     }
     const location = response.headers.get("location");
+    // The site sends a provider's answer on to the API: a 307, which a browser follows with the same method and body.
+    if (response.status === 307 && location && url.startsWith(`${this.env.site}/oauth/callback/`)) return this.call<T>(method, location, options);
     return { status: response.status, body: parsed as T, headers: response.headers, location: location ? new URL(location, url).toString() : null, ms, text };
   }
 
@@ -564,7 +571,7 @@ export interface AppCallOptions {
   secret?: string;
   /** Credentials in the form (client_secret_post) instead of HTTP Basic. */
   post?: boolean;
-  /** Straight at accounts-api instead of through the site. */
+  /** At the stack's own address for accounts-api instead of the one the pages use. */
   direct?: boolean;
   /** No client authentication at all (a public client: client_id in the form only). */
   publicClient?: boolean;
@@ -590,7 +597,7 @@ export async function appForm<T = unknown>(env: Env, appId: string, path: string
     else headers.authorization = `Basic ${Buffer.from(`${encodeURIComponent(appId)}:${encodeURIComponent(secret)}`).toString("base64")}`;
   }
   const started = performance.now();
-  const response = await fetch(`${options.direct ? env.api : env.site}${path}`, { method: "POST", headers, body: new URLSearchParams(fields).toString(), redirect: "manual" });
+  const response = await fetch(`${options.direct ? env.api : backendAddress(env)}${path}`, { method: "POST", headers, body: new URLSearchParams(fields).toString(), redirect: "manual" });
   const text = await response.text();
   return { status: response.status, body: parseBody(text) as T, headers: response.headers, location: response.headers.get("location"), ms: performance.now() - started, text };
 }
@@ -607,7 +614,7 @@ export const revoke = (env: Env, appId: string, token: string, options: AppCallO
 
 export async function userinfo(env: Env, accessToken: string): Promise<Reply<Record<string, unknown> & ApiErrorBody>> {
   const started = performance.now();
-  const response = await fetch(`${env.site}/api/v1/userinfo`, { headers: { authorization: `Bearer ${accessToken}`, accept: "application/json" } });
+  const response = await fetch(`${backendAddress(env)}/v1/userinfo`, { headers: { authorization: `Bearer ${accessToken}`, accept: "application/json" } });
   const text = await response.text();
   return { status: response.status, body: parseBody(text) as Record<string, unknown> & ApiErrorBody, headers: response.headers, location: null, ms: performance.now() - started, text };
 }
@@ -615,7 +622,7 @@ export async function userinfo(env: Env, accessToken: string): Promise<Reply<Rec
 /** A JSON call to accounts-api /v1 as the fake app (HTTP Basic with its fixed secret), through the site. */
 export async function asApp<T = unknown>(env: Env, appId: string, method: string, path: string, payload?: unknown, headers: Record<string, string> = {}): Promise<Reply<T>> {
   const started = performance.now();
-  const response = await fetch(siteAddress(env.site, path), {
+  const response = await fetch(siteAddress(env, path), {
     method,
     headers: {
       accept: "application/json",

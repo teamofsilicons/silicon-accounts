@@ -104,6 +104,20 @@ impl BrowserProfiles {
         ))
     }
 
+    /// The cookies of every live sign-in this browser sent, to set again for their full lifetime
+    /// (`GET /v1/session/return`). Empty when it has none.
+    pub fn renew(&self, state: &AppState) -> Vec<Cookie<'static>> {
+        let active = match &self.active {
+            Some(p) => Some(cookies::session_cookie(&state.settings, &p.token)),
+            None => self.resume(state).map(|(_, cookie)| cookie),
+        };
+        self.saved
+            .iter()
+            .map(|p| profile_cookie(state, &p.session.account_uuid, p.token.clone()))
+            .chain(active)
+            .collect()
+    }
+
     pub fn session_ids(&self) -> Vec<Uuid> {
         self.saved.iter().map(|p| p.session.id).collect()
     }

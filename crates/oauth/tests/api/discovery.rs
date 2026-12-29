@@ -109,3 +109,22 @@ async fn the_jwks_publishes_the_signing_key() {
     assert_eq!(s(k, "x").len(), 43, "base64url of 32 bytes");
     assert!(k.get("d").is_none(), "never the private key");
 }
+
+/// The account site answers the discovery document itself at the issuer, from a file in `web/`
+/// (`web/lib/server/openid-configuration.ts` fills in the two addresses). Both must say the same.
+#[tokio::test]
+async fn the_account_site_serves_the_same_document() {
+    let ctx = TestContext::new().await;
+    let settings = &ctx.state.settings;
+    assert_eq!(settings.docs_url, accounts_core::endpoints::DOCS_SITE);
+    let site = include_str!("../../../../web/lib/server/openid-configuration.json")
+        .replace("{site}", &settings.public_url)
+        .replace("{backend}", &settings.backend_url);
+    let site: Value = serde_json::from_str(&site).expect("the site's document");
+    for name in ["openid-configuration", "oauth-authorization-server"] {
+        let r = ctx
+            .call(router(), Req::get(&format!("/.well-known/{name}")))
+            .await;
+        assert_eq!(r.json, site, "{name}");
+    }
+}

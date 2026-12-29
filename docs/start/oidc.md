@@ -137,7 +137,7 @@ metadata.
 
 | Setting | Value |
 |---|---|
-| Issuer (discovery) | `https://accounts.teamofsilicons.com`, exactly, with no trailing slash. Discovery is at `/.well-known/openid-configuration`, keys at `/.well-known/jwks.json` (both cacheable 5 minutes). |
+| Issuer (discovery) | `https://accounts.teamofsilicons.com`, exactly, with no trailing slash. Discovery is at `/.well-known/openid-configuration`, keys at the document's `jwks_uri` (both cacheable 5 minutes). |
 | `client_id` | Your app id, e.g. `briefcase`. |
 | `client_secret` | Your app secret. Auth method `client_secret_basic` or `client_secret_post`. A desktop app or CLI with `public_client` turned on sends no secret (auth method `none`), see [public clients](#what-isnt-supported-and-what-to-use-instead). |
 | Redirect URI | One of your app's `redirect_uris`, character for character. |
@@ -206,7 +206,7 @@ again with every refresh of that sign-in.
 | `sub` | The account's `uuid`: permanent, the same in every token and webhook. Key your user on it. It is a standard 128-bit (16-byte) UUIDv4, serialized as 36 lowercase characters with hyphens. Store it in a UUID column or as canonical text and compare it exactly. |
 | `aud` | Your app id. |
 | `exp`, `iat` | Same lifetime as the access token: 30 minutes. |
-| `auth_time` | When the Carbon last proved who they are in this browser (a code, Google, Apple). "Continue as …" and `prompt=none` keep the earlier time, so `auth_time` can be well before `iat`. |
+| `auth_time` | When the Carbon last proved who they are in this browser (a code, a passkey, Google, Apple). "Continue as …" and `prompt=none` keep the earlier time, so `auth_time` can be well before `iat`. |
 | `nonce` | Your `nonce`, byte for byte (absent after a refresh). |
 | `name`, `picture`, `preferred_username` | Display name, profile photo URL, and the current `c:`/`si:` id (it can change; never key on it). Always present. |
 | `email`, `email_verified` | The primary email, with scope `email` (Carbons only). |

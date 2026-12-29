@@ -64,7 +64,7 @@ Asking for several apps at once is refused, so a proof can never be replayed fro
 {
   "error": {
     "code": "app_verification_single_app",
-    "message": "An App verification is for exactly one app; ask for one proof per app.",
+    "message": "An app verification is for exactly one app; ask for one proof per app.",
     "hint": "Send {\"receiving_app\": \"remind\"} to POST /v1/proofs/app-verification instead of \"audiences\", and call it once for every app that should verify a proof from you; each app verifies its own proof.",
     "details": { "field": "audiences", "apps": ["remind", "waveform"] }
   }
@@ -222,7 +222,7 @@ scopes         notify
 
 ```
 $ silicon-accounts app proof app-verification --to remind,waveform
-error: An App verification proof is for exactly one app, but --to names 2: remind, waveform.
+error: An app verification proof is for exactly one app, but --to names 2: remind, waveform.
 hint: Issue one proof per app; each app verifies its own: silicon-accounts app proof app-verification --to remind ; silicon-accounts app proof app-verification --to waveform
 ```
 

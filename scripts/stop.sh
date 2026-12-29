@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stops what scripts/dev.sh started: the site (Next.js) or its stand-in proxy, the developer platform
+# Stops what scripts/dev.sh started: the site (Next.js) or its stand-in, the developer platform
 # (Next.js, silicon-developers), the Silicon Apps API (--apps=on), accounts-api and the testkit (mock Google/Apple, mock
 # Postmark/Twilio, the fake app server).
 #

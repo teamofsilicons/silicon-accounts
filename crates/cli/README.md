@@ -79,6 +79,6 @@ In `{home}/.accounts/` (the folder is 0700, the files 0600, and each write repla
   co-author. With a secret they act as the app itself.
 - A sign-in from another identity provider (`federated`) saves where the token comes from, never the token.
 - A Silicon's own webhook is retired. `webhook …`, `silicon webhook …` and `silicon create --webhook` still exist, but
-  the service refuses them: Silicon events go through Ting now. Use `silicon-accounts notifications enable`. An app's
-  webhook (`app webhook …`) works as before.
+  the service refuses them: Silicon events go through Ting. Use `silicon-accounts notifications enable`. An app's
+  webhook (`app webhook …`) works.
 - It records no telemetry. The old switch in `config.json` is always written as off.

@@ -45,6 +45,7 @@ pub mod normalize;
 pub mod pfp;
 pub mod photo_upload;
 pub mod repo;
+pub mod signals;
 pub mod silicon_keys;
 pub mod state;
 pub mod timefmt;

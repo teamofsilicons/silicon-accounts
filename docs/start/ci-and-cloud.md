@@ -136,7 +136,7 @@ jobs:
 ```text
 Signed in as si:scout (Scout), a Silicon.
 uuid          7700120d-a627-4ac8-abb2-ea7620bfa16e
-url           https://accounts.teamofsilicons.com
+url           https://backend.accounts.teamofsilicons.com
 access token  2026-10-09T05:46:35Z (in 30m) (refreshed automatically)
 session ends  2026-10-09T05:46:35Z (in 30m)
 ```
@@ -192,8 +192,8 @@ the app, and that sign-in belongs to the job's:
   A short-lived token exchanged after the end the CI sign-in was given is refused (`invalid_grant`).
 - **Removing the trust ends it.** When the trust is removed, the app sign-ins made with its
   short-lived tokens end with the CI sign-ins, and each app gets `membership.signed_out` with the
-  reason `session_revoked` (its next refresh says `federation_removed`). Your webhook's
-  `silicon.federation.removed` counts both kinds in `ended_sessions`. A short-lived token minted
+  reason `session_revoked` (its next refresh says `federation_removed`). The Ting
+  notification `silicon.federation.removed` counts both kinds in `ended_sessions`. A short-lived token minted
   under the trust and not yet exchanged is refused.
 - **Signing out doesn't end it.** Ending the CI sign-in any other way (`silicon-accounts logout` in
   the job, or `silicon-accounts sessions revoke`) leaves the app sign-ins made from it running until the moment
@@ -291,7 +291,7 @@ eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiIsImtpZCI6Imp0eWc5Q3h4d2ZZN1l4WU85R2o2OFJmQlgt
 ```
 
 It is an RS256 OpenID Connect ID token, signed with a key in our
-[JWKS](https://accounts.teamofsilicons.com/.well-known/jwks.json), and it lives 300 seconds unless
+[JWKS](https://backend.accounts.teamofsilicons.com/.well-known/jwks.json), and it lives 300 seconds unless
 you pass `--ttl` (60 to 3600). Its claims:
 
 ```json

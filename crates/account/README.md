@@ -41,7 +41,8 @@ CARGO_TARGET_DIR=target/account cargo test -p silicon-accounts-account
 
 Read in `crates/core/src/config.rs`, except the last one, which this crate reads itself:
 
-- `ACCOUNTS_PUBLIC_URL`: the base of photo and invitation links.
+- `ACCOUNTS_PUBLIC_URL`: the base of invitation links.
+- `SILICON_ACCOUNTS_BACKEND_URL`: the base of photo links.
 - `ACCOUNTS_IRIS_BASE_URL`: the service that draws the default photo.
 - `ACCOUNTS_PROFILE_DIRECTORY_APP_IDS`: the apps whose lookups also show names and photos, and that may list a Carbon's
   Silicons.
@@ -51,7 +52,7 @@ Read in `crates/core/src/config.rs`, except the last one, which this crate reads
 ## Where data is kept
 
 In Postgres: `accounts`, `account_emails`, `account_phones`, `photos` (the image bytes too), `handle_reservations`,
-`handle_history`, `account_links`, `account_link_requests`, `organization_projections` and `organization_invitations`.
+`handle_history`, `passkeys`, `passkey_registrations`, `account_links`, `account_link_requests`, `organization_projections` and `organization_invitations`.
 History is read from `signin_history`, `audit_log` and the other history tables.
 
 ## Things that surprise people
@@ -87,14 +88,14 @@ Timestamps are RFC 3339 UTC with milliseconds. Lists are `{"items":[…],"next_c
 
 ### Profile and id (`session`, Carbons and Silicons)
 
-- `GET /v1/me` → Me (core `MeView`: Carbon `emails`, `phones`, `identities` (with `subject`),
+- `GET /v1/me` → Me (core `MeView`: `org`, `org_custodian`; Carbon `emails`, `phones`, `identities` (with `subject`), `passkeys`,
   `custodian_of`; Silicon `custodian`, `webhook_url`, `stk_rotated_at`).
 - `PATCH /v1/me` `{"display_name"?,"timezone"?,"dob"?,"pfp_url"?}` → Me. Only real changes are
   written; `version` bumps; member apps (live memberships with a webhook) get `account.updated`
   with only the changed fields their granted scopes can see (apps that can see none are
   skipped); a Silicon hears about it through Ting (`silicon.updated`). `"pfp_url": null` = default photo.
   A new `pfp_url` on this service must be the caller's own upload, written exactly as
-  `POST /v1/me/photo` returned it: `{PUBLIC_URL}/v1/photos/{photo_id}` with a lowercase id and
+  `POST /v1/me/photo` returned it: `{BACKEND_URL}/v1/photos/{photo_id}` with a lowercase id and
   no query string, `#fragment` or extra path. Any other spelling is a 422 whose message gives
   the exact URL. Sending back the current `pfp_url` unchanged is always accepted, even when it
   isn't the caller's upload (a Silicon whose custodian set its photo). The check is core's
@@ -122,7 +123,7 @@ Timestamps are RFC 3339 UTC with milliseconds. Lists are `{"items":[…],"next_c
   raw image body, `Content-Type` image/png, image/jpeg (also image/jpg),
   image/webp or image/gif, at most 2 MB (2 097 152 bytes). The bytes must be that format
   (checked by signature) and at most 8192 px a side / 50 megapixels. → **201**
-  `{"pfp_url":"{PUBLIC_URL}/v1/photos/{photo_id}","photo":{"id","content_type","bytes","width","height"},"me":Me}`.
+  `{"pfp_url":"{BACKEND_URL}/v1/photos/{photo_id}","photo":{"id","content_type","bytes","width","height"},"me":Me}`.
   Apps get `account.updated` (`pfp_url`). Older uploads of the account are deleted (core's
   `repo::photos::prune`), except
   those another account that isn't deleted still shows. That is a Silicon its custodian gave the

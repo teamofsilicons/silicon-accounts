@@ -29,7 +29,7 @@ import type {
   TokenResponse,
 } from './types.ts';
 
-/** accounts-api in a local stack (scripts/dev.sh); the public site on :8590 proxies to it too. */
+/** accounts-api in a local stack (scripts/dev.sh). */
 export const DEFAULT_ACCOUNTS_URL = 'http://127.0.0.1:8589';
 
 /** An RFC 6749 error from /v1/oauth/token (or revoke/introspect). */
@@ -65,9 +65,9 @@ export interface AccountsClientOptions {
    */
   forwardedFor?: string | null;
   /**
-   * Where the account site answers, when a stack has one in front (default $ACCOUNTS_SITE_URL). The
-   * browser stand-in then calls the API the way pages do, through `{siteUrl}/api/v1/*`. Without it,
-   * every call goes straight to the backend.
+   * Where the account site answers, when a stack has one (default $ACCOUNTS_SITE_URL). Pages call the
+   * API at the backend's own address, and so does the browser stand-in; only a provider's answer goes
+   * to the site first, which redirects it to the backend. Without a site it goes to the backend.
    */
   siteUrl?: string | null;
 }
@@ -522,7 +522,7 @@ export class BrowserSession {
   constructor(accounts: AccountsClient, publicUrl: string, jar: CookieJar = new CookieJar()) {
     this.accounts = accounts;
     this.publicUrl = publicUrl;
-    this.http = new HttpClient({ baseUrl: accounts.siteUrl ? `${accounts.siteUrl}/api` : accounts.url, jar, origin: publicUrl, headers: accounts.headers });
+    this.http = new HttpClient({ baseUrl: accounts.url, jar, origin: publicUrl, headers: accounts.headers });
   }
 
   get jar(): CookieJar {
@@ -625,6 +625,21 @@ export class BrowserSession {
     return this.step(`/v1/flows/${encodeURIComponent(id)}/switch`);
   }
 
+  /**
+   * A provider's answer at the registered address, {public URL}/oauth/callback/{provider}: the site redirects it to the
+   * backend (307: the same method and body). A stack without a site has nothing there, so it goes to the backend itself.
+   */
+  async openCallback(target: { url: string; fields?: Record<string, string>; origin?: string | null }): Promise<HttpResponse> {
+    const send = async (address: string) => {
+      const reached = await this.accounts.toServerUrl(address);
+      const url = this.accounts.siteUrl ? reached : reached.replace(/^(https?:\/\/[^/]+)(?=\/oauth\/callback\/)/, '$1/v1');
+      const headers = { Accept: 'text/html' };
+      return target.fields ? this.http.post(url, { form: target.fields, headers, origin: target.origin ?? null }) : this.http.get(url, { headers });
+    };
+    const first = await send(target.url);
+    return first.status === 307 && first.location ? send(first.location) : first;
+  }
+
   async oauthStart(id: string, provider: Provider): Promise<string> {
     const res = expectStatus(await this.http.post<{ authorize_url: string }>(`/v1/flows/${encodeURIComponent(id)}/oauth/${provider}`, {}), 200);
     return res.body.authorize_url;
@@ -643,10 +658,10 @@ export class BrowserSession {
     const outcome = await oidc.authorize(started.authorize_url, { email: identityEmail });
     let res: HttpResponse;
     if (outcome.kind === 'redirect') {
-      res = await this.http.get(await this.accounts.toServerUrl(outcome.location), { headers: { Accept: 'text/html' } });
+      res = await this.openCallback({ url: outcome.location });
     } else if (outcome.kind === 'form_post') {
-      const posted = await this.http.post(await this.accounts.toServerUrl(outcome.action), { form: outcome.fields, headers: { Accept: 'text/html' }, origin: new URL(started.authorize_url).origin });
-      res = posted.status === 303 && posted.location ? await this.http.get(await this.accounts.toServerUrl(posted.location), { headers: { Accept: 'text/html' } }) : posted;
+      const posted = await this.openCallback({ url: outcome.action, fields: outcome.fields, origin: new URL(started.authorize_url).origin });
+      res = posted.status === 303 && posted.location ? await this.openCallback({ url: posted.location }) : posted;
     } else {
       throw new Error(`mock-oidc answered ${outcome.kind} instead of an identity: ${JSON.stringify(outcome).slice(0, 300)}`);
     }
@@ -656,12 +671,8 @@ export class BrowserSession {
 
   /** Delivers the provider's answer (redirect or form_post) to Silicon Accounts' callback and returns the flow id it sends the browser to. */
   async deliverProviderCallback(target: { method: 'GET'; url: string } | { method: 'POST'; url: string; fields: Record<string, string>; origin?: string }): Promise<string> {
-    const url = await this.accounts.toServerUrl(target.url);
     // A provider's form_post is a cross-site POST navigation: the browser sends the provider's Origin.
-    const res =
-      target.method === 'GET'
-        ? await this.http.get(url, { headers: { Accept: 'text/html' } })
-        : await this.http.post(url, { form: target.fields, headers: { Accept: 'text/html' }, origin: target.origin ?? null });
+    const res = await this.openCallback(target);
     if (res.status < 300 || res.status >= 400 || !res.location) throw new HttpExpectationError(res, '302 to /authorize/flow/{id}');
     const match = /\/authorize\/flow\/([^/?#]+)/.exec(res.location);
     if (!match?.[1]) throw new Error(`Silicon Accounts' provider callback redirected to ${res.location}, not to /authorize/flow/{id}.`);

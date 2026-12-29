@@ -3,13 +3,11 @@ name: Pod
 # Every change of the backend builds its image once and runs all backend tests with it. Nothing is
 # uploaded but GitHub's own build cache. The Rust tests are in rust.yml.
 on:
+  # Without `paths`: staging is what goes to main, so all of it is tested, also what an earlier push changed.
   push:
-    branches: [main, next/pods]
-    paths: [
-      "crates/**", "migrations/**", "vendor/**", "Cargo.*", "rust-toolchain.toml", "Dockerfile",
-      ".dockerignore", "deploy/pods/**", ".github/workflows/pod.yml", "!**/*.md",
-    ]
+    branches: [staging]
   pull_request:
+    branches: [staging]
     paths: [
       "crates/**", "migrations/**", "vendor/**", "Cargo.*", "rust-toolchain.toml", "Dockerfile",
       ".dockerignore", "deploy/pods/**", ".github/workflows/pod.yml", "!**/*.md",

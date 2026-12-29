@@ -3,7 +3,7 @@
 //
 // Environment (defaults = scripts/dev.sh's ports):
 //   ACCOUNTS_URL         accounts-api: apps and the CLI       (http://127.0.0.1:8589)
-//   ACCOUNTS_SITE_URL    where the site or proxy answers: browsers call it (scripts/journeys.sh --proxy / --next)
+//   ACCOUNTS_SITE_URL    where the site or its stand-in answers: providers send browsers there (scripts/journeys.sh --proxy / --next)
 //   ACCOUNTS_PUBLIC_URL  browser-facing URL                   (/v1/meta public_url)
 //   MOCK_OIDC_URL / MOCK_MESSAGING_URL / FAKE_APPS_URL       (127.0.0.1:8591 / 8592 / 8593)
 //   ACCOUNTS_CLI         the `silicon-accounts` binary                ($CARGO_TARGET_DIR or target)/debug/silicon-accounts

@@ -8,8 +8,8 @@
 //!   the app, required details with an inline code to add a missing email or phone, optional
 //!   details unticked until the Carbon ticks them), the optional review page and the
 //!   authorization code that ends the flow. See [`flow`] and [`flow::details`].
-//! - **Google and Apple** (`/v1/flows/{id}/oauth/{provider}` and the site-facing
-//!   `/oauth/callback/{provider}`, forwarded to backend `/v1/oauth/callback/{provider}`):
+//! - **Google and Apple** (`/v1/flows/{id}/oauth/{provider}` and
+//!   `/v1/oauth/callback/{provider}`, where the site's `/oauth/callback/{provider}` redirects):
 //!   one-click (managed) or bring-your-own credentials, the
 //!   Apple ES256 client secret, id_token verification against the provider's JWKS and identity
 //!   linking. See [`providers`].
@@ -120,6 +120,7 @@ pub fn router() -> Router<AppState> {
         .route("/v1/session/accounts", get(session::profiles))
         .route("/v1/session/accounts/switch", post(session::switch_profile))
         .route("/v1/session/signout", post(session::signout))
+        .route("/v1/session/return", get(session::return_to_page))
         // Device approval (the CLI device flow's browser half).
         .route("/v1/device/{user_code}", get(device::show))
         .route("/v1/device/{user_code}/approve", post(device::approve))

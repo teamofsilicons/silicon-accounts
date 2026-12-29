@@ -9,9 +9,14 @@
 //! `default-src 'none'` CSP.
 //!
 //! CORS: `Access-Control-Allow-Origin: *` (and preflights) only for `/v1/apps/{app_id}/public`,
-//! `/.well-known/*`, and the Interface public-client token operations. The latter use
-//! bearer credentials in the request body, enforce registered browser origins and never allow
-//! cross-origin cookies. Cookie-bound flows and verified backend endpoints have no CORS access.
+//! `/v1/photos/{id}`, `/.well-known/*`, and the Interface public-client token operations. The
+//! latter use bearer credentials in the request body, enforce registered browser origins and
+//! never allow cross-origin cookies. The routes the account site's own pages use with their
+//! cookie ([`paths::is_site_page_path`]) answer that site's exact origins by name, with
+//! credentials; any other origin gets nothing there. Verified backend endpoints have no CORS
+//! access.
+//!
+//! The `sa_signed_in` hint follows the session cookie here, whichever handler set or cleared it.
 //!
 //! Errors: a 4xx/5xx whose body is not JSON (axum's 405, a plain-text framework rejection, an
 //! empty 404 from the static file server) is rewritten into the API error shape
@@ -19,6 +24,7 @@
 //! and introspection endpoints ([`super::errors`]) — keeping its headers (`Allow`,
 //! `Retry-After`, …). A 429 always carries `Retry-After`.
 
+use accounts_core::http::cookies::{append_cookie, follow_session_cookie, signed_in_cookie};
 use accounts_core::{ApiError, AppState, Settings};
 use axum::extract::{Request, State};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header};
@@ -38,32 +44,81 @@ pub const API_CSP: &str = "default-src 'none'; frame-ancestors 'none'";
 /// HSTS when cookies are secure (production): two years, subdomains included.
 pub const HSTS: &str = "max-age=63072000; includeSubDomains";
 
+/// What the account site's pages send cross-origin (web/lib/api/http.ts).
+const SITE_METHODS: &str = "GET, POST, PATCH, DELETE";
+const SITE_HEADERS: &str =
+    "content-type, idempotency-key, x-accounts-profile, x-accounts-telemetry";
+/// What those pages read from an answer (web/lib/api/errors.ts).
+const SITE_EXPOSED: &str = "x-request-id, retry-after";
+
+/// Who may read an answer from another origin.
+#[derive(Clone)]
+pub enum Cors {
+    Nobody,
+    Anyone,
+    /// One of the account site's own origins, by name and with its cookie.
+    Site(HeaderValue),
+}
+
+impl Cors {
+    fn of(settings: &Settings, headers: &HeaderMap, path: &str) -> Cors {
+        // Only the configured text itself, never an echo of what was sent.
+        let site = headers
+            .get(header::ORIGIN)
+            .filter(|_| paths::is_site_cors_path(path))
+            .and_then(|sent| {
+                settings
+                    .allowed_origins()
+                    .find(|allowed| allowed.as_bytes() == sent.as_bytes())
+            })
+            .and_then(|allowed| HeaderValue::from_str(allowed).ok());
+        match site {
+            Some(origin) => Cors::Site(origin),
+            None if paths::is_public_cors_path(path) => Cors::Anyone,
+            None => Cors::Nobody,
+        }
+    }
+}
+
 /// Applies the response policy around the rest of the stack.
 pub async fn response_policy(State(state): State<AppState>, req: Request, next: Next) -> Response {
     let method = req.method().clone();
     let path = req.uri().path().to_owned();
-    let public_cors = paths::is_public_cors_path(&path);
+    let cors = Cors::of(&state.settings, req.headers(), &path);
     if method == Method::OPTIONS
-        && public_cors
+        && !matches!(cors, Cors::Nobody)
         && req
             .headers()
             .contains_key(header::ACCESS_CONTROL_REQUEST_METHOD)
     {
-        let methods = paths::interface_profile_methods(&path).unwrap_or_else(|| {
-            if paths::is_interface_public_token_path(&path) {
-                "POST, OPTIONS"
-            } else {
-                "GET, HEAD, OPTIONS"
-            }
-        });
-        let mut response = preflight(req.headers(), methods);
-        finish(&mut response, &state.settings, &path, true);
+        let mut response = if matches!(cors, Cors::Site(_)) {
+            site_preflight()
+        } else {
+            let methods = paths::interface_profile_methods(&path).unwrap_or_else(|| {
+                if paths::is_interface_public_token_path(&path) {
+                    "POST, OPTIONS"
+                } else {
+                    "GET, HEAD, OPTIONS"
+                }
+            });
+            preflight(req.headers(), methods)
+        };
+        finish(&mut response, &state.settings, &path, &cors);
         return response;
     }
     let response = next.run(req).await;
     let mut response = json_errors(response, &method, &path).await;
     retry_after_on_429(&mut response);
-    finish(&mut response, &state.settings, &path, public_cors);
+    follow_session_cookie(response.headers_mut(), &state.settings);
+    // The site's page asked who is signed in, and nobody is: a hint that says otherwise is old.
+    if path == "/v1/session"
+        && response.status() == StatusCode::UNAUTHORIZED
+        && matches!(cors, Cors::Site(_))
+    {
+        let gone = signed_in_cookie(&state.settings, false);
+        append_cookie(response.headers_mut(), &gone);
+    }
+    finish(&mut response, &state.settings, &path, &cors);
     response
 }
 
@@ -77,6 +132,25 @@ fn retry_after_on_429(response: &mut Response) {
             .headers_mut()
             .insert(header::RETRY_AFTER, HeaderValue::from_static("1"));
     }
+}
+
+/// `204` answer to a CORS preflight from the account site's own pages.
+fn site_preflight() -> Response {
+    let mut response = StatusCode::NO_CONTENT.into_response();
+    let h = response.headers_mut();
+    h.insert(
+        header::ACCESS_CONTROL_ALLOW_METHODS,
+        HeaderValue::from_static(SITE_METHODS),
+    );
+    h.insert(
+        header::ACCESS_CONTROL_ALLOW_HEADERS,
+        HeaderValue::from_static(SITE_HEADERS),
+    );
+    h.insert(
+        header::ACCESS_CONTROL_MAX_AGE,
+        HeaderValue::from_static("7200"),
+    );
+    response
 }
 
 /// `204` answer to a CORS preflight on a public resource.
@@ -129,27 +203,45 @@ fn is_html(headers: &HeaderMap) -> bool {
 }
 
 /// CORS + security headers.
-pub fn finish(response: &mut Response, settings: &Settings, path: &str, public_cors: bool) {
+pub fn finish(response: &mut Response, settings: &Settings, path: &str, cors: &Cors) {
     let h = response.headers_mut();
-    if public_cors {
-        h.insert(
-            header::ACCESS_CONTROL_ALLOW_ORIGIN,
-            HeaderValue::from_static("*"),
-        );
-        h.insert(
-            header::ACCESS_CONTROL_EXPOSE_HEADERS,
-            HeaderValue::from_static("x-request-id, accounts-version, retry-after"),
-        );
-        h.remove(header::ACCESS_CONTROL_ALLOW_CREDENTIALS);
-    } else {
-        let cors: Vec<HeaderName> = h
-            .keys()
-            .filter(|k| k.as_str().starts_with("access-control-"))
-            .cloned()
-            .collect();
-        for name in cors {
-            h.remove(name);
+    match cors {
+        Cors::Anyone => {
+            h.insert(
+                header::ACCESS_CONTROL_ALLOW_ORIGIN,
+                HeaderValue::from_static("*"),
+            );
+            h.insert(
+                header::ACCESS_CONTROL_EXPOSE_HEADERS,
+                HeaderValue::from_static("x-request-id, accounts-version, retry-after"),
+            );
+            h.remove(header::ACCESS_CONTROL_ALLOW_CREDENTIALS);
         }
+        Cors::Site(origin) => {
+            h.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin.clone());
+            h.insert(
+                header::ACCESS_CONTROL_ALLOW_CREDENTIALS,
+                HeaderValue::from_static("true"),
+            );
+            h.insert(
+                header::ACCESS_CONTROL_EXPOSE_HEADERS,
+                HeaderValue::from_static(SITE_EXPOSED),
+            );
+        }
+        Cors::Nobody => {
+            let cors: Vec<HeaderName> = h
+                .keys()
+                .filter(|k| k.as_str().starts_with("access-control-"))
+                .cloned()
+                .collect();
+            for name in cors {
+                h.remove(name);
+            }
+        }
+    }
+    // The answer depends on who asked, whoever that was.
+    if paths::is_site_cors_path(path) {
+        h.append(header::VARY, HeaderValue::from_static("Origin"));
     }
     h.insert(
         header::X_CONTENT_TYPE_OPTIONS,

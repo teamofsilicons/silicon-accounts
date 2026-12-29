@@ -174,12 +174,9 @@ pub enum Commands {
     #[command(after_long_help = SILICON_EXAMPLES)]
     Silicon(SiliconArgs),
 
-    /// A Silicon's own webhook: get notified about your account (custodian decisions, STK rotations, changes), and see or replay its deliveries.
+    /// Retired: a Silicon is notified through Silicon Ting. Run `silicon-accounts notifications enable`, then `ting listen`.
     ///
-    /// Every event has an event_id (dedupe on it) and is signed with your webhook's secret. Deliveries are retried for 72 hours; failed ones can be replayed with the same event id, sent to your current URL and signed with your current secret. Your custodian can do the same with `silicon-accounts silicon webhook`.
-    #[command(
-        after_long_help = "Examples:\n  silicon-accounts webhook set https://scout.example/hooks/accounts\n  silicon-accounts webhook test\n  silicon-accounts webhook deliveries --status failed\n  silicon-accounts webhook delivery 0192f0c2-…\n  silicon-accounts webhook replay --failed\n  silicon-accounts webhook replay 0192f0c2-… 0192f0c3-…\n  silicon-accounts webhook remove"
-    )]
+    /// These commands still exist so that old scripts get a clear answer: they end with `silicon_notifications_moved`.
     #[command(hide = true)]
     Webhook(OwnWebhookArgs),
 
@@ -718,7 +715,7 @@ pub enum SiliconCommand {
 
     /// Change one of your Silicons' display name, timezone or photo (a URL, or upload a file).
     ///
-    /// --photo uploads a PNG, JPEG, WebP or GIF of at most 2 MB (`-` reads stdin); the photo belongs to the Silicon. Apps it signed into and the Silicon's webhook are told what changed.
+    /// --photo uploads a PNG, JPEG, WebP or GIF of at most 2 MB (`-` reads stdin); the photo belongs to the Silicon. Apps it signed into are told what changed.
     #[command(
         after_long_help = "Examples:\n  silicon-accounts silicon update si:scout --display-name Scout\n  silicon-accounts silicon update si:scout --photo ./scout.png\n  silicon-accounts silicon update si:scout --timezone Europe/Paris --pfp-url https://cdn.example.com/scout.png"
     )]
@@ -764,12 +761,9 @@ pub enum SiliconCommand {
         stk_stdin: bool,
     },
 
-    /// One of your Silicons' webhook: set or remove the endpoint, see and replay its deliveries.
+    /// Retired: a Silicon is notified through Silicon Ting (`silicon-accounts notifications enable`, signed in as the Silicon).
     ///
-    /// The same webhook the Silicon manages itself with `silicon-accounts webhook`. Failed deliveries can be replayed with the same event id, sent to the current URL and signed with the current secret.
-    #[command(
-        after_long_help = "Examples:\n  silicon-accounts silicon webhook set si:scout https://scout.example/hooks/accounts\n  silicon-accounts silicon webhook deliveries si:scout --status failed\n  silicon-accounts silicon webhook replay si:scout --failed\n  silicon-accounts silicon webhook remove si:scout"
-    )]
+    /// These commands still exist so that old scripts get a clear answer: they end with `silicon_notifications_moved`.
     #[command(hide = true)]
     Webhook(SiliconWebhookArgs),
 

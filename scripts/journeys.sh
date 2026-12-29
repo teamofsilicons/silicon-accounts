@@ -6,17 +6,16 @@
 #   scripts/journeys.sh                 build, start a stack with a new database, run every journey,
 #                                       stop the stack, drop the database. API only: browsers, apps
 #                                       and the CLI talk to accounts-api directly (no site in front)
-#   scripts/journeys.sh --proxy         browsers' calls go through scripts/dev-proxy.mjs, which passes on
-#                                       what the Next.js site passes on, so cookies, Set-Cookie,
-#                                       Location, Origin and Apple's form_post cross a proxy. Apps and
-#                                       the CLI still call accounts-api
+#   scripts/journeys.sh --proxy         the site at its own address, played by scripts/dev-proxy.mjs: Google's and
+#                                       Apple's answers arrive there and are redirected to accounts-api.
+#                                       Everything else calls accounts-api itself, as in production
 #   scripts/journeys.sh --next          the same through the real Next.js site (web/ must have it;
 #                                       add --prod for a production build)
 #   scripts/journeys.sh c e-import      only the journeys whose file name starts with these
 #   scripts/journeys.sh --no-build      use the binaries already built
 #   scripts/journeys.sh --keep          leave the stack running and keep the database afterwards
 #
-# Ports: JOURNEYS_PORT_BASE [9690] is the public site (proxy or Next.js), accounts-api is base-1,
+# Ports: JOURNEYS_PORT_BASE [9690] is the public site (stand-in or Next.js), accounts-api is base-1,
 # mock-oidc base+1, mock-messaging base+2, the fake apps base+3, mock Iris base+4, and with --next the
 # developer platform base+5 (when ../silicon-developers or ACCOUNTS_DEVELOPER_DIR is a checkout of it). JOURNEYS_DB_NAME
 # [accounts_journeys_<base>], CARGO_TARGET_DIR [target]. With --next the sites build into
@@ -73,7 +72,7 @@ if [ "$MODE" = none ]; then
   SITE_URL=""
   PUBLIC_URL="http://localhost:$ACCOUNTS_API_PORT"
 else
-  # The browser stand-ins go through the site; apps and the CLI call the backend, as in production.
+  # Provider answers arrive at the site; browsers, apps and the CLI call the backend, as in production.
   SITE_URL="http://127.0.0.1:$BASE"
   PUBLIC_URL="http://localhost:$BASE"
 fi
@@ -96,8 +95,8 @@ trap teardown EXIT
 echo
 case "$MODE" in
   none) echo "journeys: API only — every call goes straight to accounts-api at $CALLS_URL" ;;
-  proxy) echo "journeys: browsers through scripts/dev-proxy.mjs at $SITE_URL, everything else to accounts-api at $CALLS_URL" ;;
-  next) echo "journeys: browsers through the Next.js site at $SITE_URL, everything else to accounts-api at $CALLS_URL" ;;
+  proxy) echo "journeys: scripts/dev-proxy.mjs stands in for the site at $SITE_URL, every call goes to accounts-api at $CALLS_URL" ;;
+  next) echo "journeys: the Next.js site at $SITE_URL, every call goes to accounts-api at $CALLS_URL" ;;
 esac
 ACCOUNTS_URL="$CALLS_URL" \
 ACCOUNTS_SITE_URL="$SITE_URL" \

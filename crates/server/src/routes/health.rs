@@ -10,7 +10,8 @@ use serde_json::json;
 
 use super::events::StreamHub;
 
-/// `GET /healthz`: the process is up (no dependencies checked).
+/// `GET /healthz` and `GET /health`: the process is up (no dependencies checked). Both are public, so
+/// neither may ever answer counts, sizes or anything else about the server.
 pub async fn healthz() -> Response {
     let mut r = (StatusCode::OK, "ok").into_response();
     r.headers_mut()

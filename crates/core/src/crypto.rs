@@ -163,6 +163,11 @@ impl Pepper {
             .map_err(CryptoError::InvalidKey)
     }
 
+    /// A key of its own for one purpose, so that the pepper itself signs nothing that leaves here.
+    pub fn derive(&self, purpose: &str) -> [u8; 32] {
+        hmac_sha256(self.0.as_slice(), purpose.as_bytes())
+    }
+
     /// The stored hash of a token (32 bytes).
     pub fn hash(&self, token: &str) -> Vec<u8> {
         hmac_sha256(self.0.as_slice(), token.as_bytes()).to_vec()

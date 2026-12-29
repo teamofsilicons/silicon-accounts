@@ -4,8 +4,9 @@
 //!
 //! The issuer is `ACCOUNTS_PUBLIC_URL`, a name that stays the same wherever the service runs. The
 //! sign-in page is on the account site; every other endpoint is on this service
-//! (`SILICON_ACCOUNTS_BACKEND_URL`). The account site passes `/.well-known/*` on to this service,
-//! because standard libraries look for the document at the issuer: both addresses answer the same. Access tokens and
+//! (`SILICON_ACCOUNTS_BACKEND_URL`). Standard libraries look for the document at the issuer, so the
+//! account site answers it too, from `web/lib/server/openid-configuration.json`; a test here keeps
+//! that file and [`document`] the same, so change both. Access tokens and
 //! `id_tokens` are `EdDSA` (Ed25519) JWTs whose `kid` names the key in the JWKS. Identity tokens
 //! (a Silicon's OIDC tokens for outside services such as AWS STS, Google Cloud and Microsoft
 //! Entra, which don't accept EdDSA) are RS256 with their own key, published in the same JWKS
@@ -31,11 +32,11 @@ pub(crate) async fn openid_configuration(State(state): State<AppState>) -> Respo
     cacheable(&document(&state), CACHE_SECONDS)
 }
 
-/// `GET /.well-known/jwks.json`: the Ed25519 key, then the RS256 identity-token key. When the
-/// identity-token key can't be read (the database is down), the Ed25519 key is still served,
+/// `GET /.well-known/jwks.json`: the Ed25519 keys, the one that signs first, then the RS256
+/// identity-token key. When that one can't be read (the database is down), the others are still served,
 /// but not for long: outside verifiers would cache a set without the RS256 key.
 pub(crate) async fn jwks(State(state): State<AppState>) -> Response {
-    let mut keys = vec![state.keys.jwt.jwk()];
+    let mut keys = state.keys.jwt.jwks();
     match state.identity_signer().await {
         Ok(signer) => keys.push(signer.jwk().clone()),
         Err(e) => {

@@ -11,7 +11,6 @@
  * that looks like the picture itself.
  */
 import { useEffect, useMemo, useState } from "react";
-import { apiPath } from "./api/http";
 
 /** How many colours a ring takes; fewer distinct colours are repeated to fill it. */
 export const PICTURE_COLOURS = 4;
@@ -88,20 +87,6 @@ export function coloursOf(pixels: Uint8ClampedArray): string[] | null {
   return Array.from({ length: PICTURE_COLOURS }, (_, index) => colours[index % colours.length]);
 }
 
-/**
- * Where to read a picture from. Uploaded photos (`{backend}/v1/photos/…`) carry no CORS headers, so their pixels are read
- * through this site instead (apiPath).
- */
-function readable(src: string): string {
-  try {
-    const url = new URL(src, window.location.href);
-    if (url.pathname.startsWith("/v1/photos/")) return apiPath(url.pathname) + url.search;
-  } catch {
-    // Not a URL (a data: URL parses; anything else is used as given).
-  }
-  return src;
-}
-
 /** A picture's pixels, drawn small (SAMPLE square), or null while loading or when it cannot be read. */
 function usePicturePixels(src: string | null | undefined): Uint8ClampedArray | null {
   const [found, setFound] = useState<{ src: string; pixels: Uint8ClampedArray | null } | null>(null);
@@ -131,7 +116,7 @@ function usePicturePixels(src: string | null | undefined): Uint8ClampedArray | n
     image.onerror = () => {
       if (live) setFound({ src, pixels: null });
     };
-    image.src = readable(src);
+    image.src = src;
     return () => {
       live = false;
     };

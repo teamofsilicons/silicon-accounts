@@ -152,8 +152,9 @@ about User verification grants, live:
 | 403 | `account_not_active` | the subject account is not active (`details.status`) |
 | 403 | `membership_inactive` | the account has no active membership with the issuing app (`details.membership_id`) |
 | 400 | `unknown_receiving_app` | receiving app(s) don't exist (`details.app_ids`) |
-| 400 | `invalid_receiving_app` | the issuer itself, or the first-party app `silicon-accounts` |
+| 400 | `invalid_receiving_app` | the issuer itself, or a first-party app (`silicon-accounts`, `developer`) |
 | 403 | `receiving_app_disabled` | receiving app(s) disabled (`details.app_ids`) |
+| 403 | `organization_app_not_allowed` | issue or refresh for a work account whose organization doesn't allow it at the issuing or the receiving app (`details.org`, `details.app_id`) |
 | 403 | `app_disabled` | the issuing app is disabled (App verification page) |
 | 400 | `invalid_proof_refresh_token` | not a `sapr_…` token (a wrapped one, `Bearer sapr_…`, is named as such), or unknown: mistyped, another environment, or its proof ended more than 30 days ago (its tokens were deleted) |
 | 403 | `not_issuing_app` | refresh/revoke by token from an app that didn't issue the proof |
@@ -189,7 +190,7 @@ account crate) reads revocations from `proof_families`, so it shows every one of
 
 The verifying app is read by primary key and its secret compared as an HMAC, on every call, so a
 replaced secret stops at once on every copy; then one query: `proof_tokens` (PK) → `proof_families` (PK) → `apps` (PK), plus
-`silicon-accounts`, `memberships` and `token_families` by primary key for User verification (checked with `EXPLAIN
+`accounts`, `memberships` and `token_families` by primary key for User verification (checked with `EXPLAIN
 ANALYZE` on 50k proofs: only primary-key index scans, 0.03 ms execution). Measured in-process
 (`tests/perf.rs`, debug build, local Postgres 16): 2,000 sequential verifies p50 ≈ 0.16 ms,
 p95 ≈ 0.18–0.20 ms; 2,000 more from 100 concurrent callers (pool of 32) p50 ≈ 2.2–2.6 ms,
@@ -204,7 +205,7 @@ state before the limit, so it reads all of the app's (or account's) proofs.
 index probe per listed proof, however many used refresh tokens a live proof keeps for reuse
 detection. Measured before and with that index (`EXPLAIN ANALYZE` of a 50-proof page, Postgres 16,
 each proof refreshed every 25 minutes for a year): 382 ms without, 0.06–0.2 ms with it. The sweep
-uses `proof_tokens_access_expires_idx` and `proof_families_unrevoked_user_verification_idx` (also `0002`).
+uses `proof_tokens_access_expires_idx` and `proof_families_unrevoked_user_verification_idx` (`0002` and `0011`).
 
 ### Background
 

@@ -2,7 +2,7 @@
 
 | identifier | example | changes? | use it for |
 |---|---|---|---|
-| uuid | `550e8400-e29b-41d4-a716-446655440000` | never reused | storing, joining, everything internal |
+| uuid | `550e8400-e29b-41d4-a716-446655440000` | no, and never reused | storing, joining, everything internal |
 | c:id | `c:saket` | yes | what Carbons see and type |
 | si:id | `si:head_of_growth` | yes | what Silicons see and type |
 | app id | `briefcase` | no | naming an app |
@@ -11,9 +11,8 @@
 ## uuid
 
 Every Carbon and Silicon gets a random UUIDv4 when the account is created: 128 bits
-(16 bytes), serialized as 36 lowercase hexadecimal characters with hyphens. The
-coordinated migration replaces existing short identifiers once and updates linked
-app data. Standard UUIDs remain stable and are never reused, even after deletion.
+(16 bytes), written as 36 characters: lowercase hexadecimal digits and hyphens.
+It never changes and is never reused, even after deletion.
 Apps store the uuid. `silicon-accounts lookup <uuid>` returns the current public id.
 
 ## c:id and si:id

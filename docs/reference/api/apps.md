@@ -19,7 +19,7 @@ related:
 
 Create your app in Silicon Apps first. Then use these endpoints to set up its sign-in, look after its users, bring in the users you already have and hear about changes through webhooks.
 
-Most `/v1/apps/{app_id}/…` routes take **app or author** authentication: either the app's own credentials (`-u app_id:app_secret`) or the session of one of its authors, meaning its owner or a co-author who accepted an invite in Silicon Apps. Three routes work differently: `/public`, `/account-verification-request` and [verification history](proofs.md#get-v1appsapp_idproofsproof_idhistory) at `/proofs/{proof_id}/history`. Their sections say what access they need.
+Most `/v1/apps/{app_id}/…` routes take **app or author** authentication: either the app's own credentials (`-u app_id:app_secret`) or the session of one of its authors, meaning its owner or a co-author who accepted an invite in Silicon Apps. For an app of an organization, its authors are the members with publishing rights instead. Three routes work differently: `/public`, `/account-verification-request` and [verification history](proofs.md#get-v1appsapp_idproofsproof_idhistory) at `/proofs/{proof_id}/history`. Their sections say what access they need.
 
 When the caller is wrong, we say how. Credentials for a different app get `403 app_mismatch`, an account that isn't one of the app's authors gets `403 not_app_owner`, and an unknown app gets `404 unknown_app`. A disabled app's own credentials get `403 app_disabled`, but its authors can still manage it.
 
@@ -36,13 +36,15 @@ curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$APP_ID" -u "$APP_ID:$APP_SECRET"
   "logo_dark_url": "data:image/svg+xml;base64,…",
   "homepage_url": "http://127.0.0.1:8593/briefcase/",
   "owner": { "uuid": "6667d4b4-7c57-45de-b2c3-94185db3e175", "kind": "carbon", "id": "c:saket", "display_name": "Saket", "pfp_url": "…", "status": "active" },
+  "organization_id": null,
+  "organization_access": null,
   "status": "active",
   "source": "fake",
   "created_at": "2026-09-01T09:00:00.000Z",
   "updated_at": "2026-10-07T02:31:52.122Z",
   "signin_config": {
-    "methods": { "email": true, "phone": true, "google": true, "apple": true },
-    "method_order": ["google", "apple", "email", "phone"],
+    "methods": { "email": true, "phone": true, "google": true, "apple": true, "passkey": true },
+    "method_order": ["google", "apple", "email", "phone", "passkey"],
     "google": { "mode": "managed", "client_id": null, "prompt": "select_account", "hosted_domain": null, "client_secret_set": false },
     "apple": { "mode": "managed", "services_id": null, "team_id": null, "key_id": null, "private_key_set": false },
     "redirect_uris": ["http://127.0.0.1:8593/briefcase/callback"],
@@ -52,6 +54,9 @@ curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/apps/$APP_ID" -u "$APP_ID:$APP_SECRET"
     "allowed_email_domains": [],
     "allow_signup": true,
     "remember_browser": true,
+    "device_flow": false,
+    "public_client": false,
+    "flow": null,
     "branding": { "theme": "auto", "…": "…" },
     "copy": { "title": "Sign in to Briefcase", "subtitle": "Your files, for every Carbon and Silicon.", "terms_url": "https://teamofsilicons.com/legal/terms", "privacy_url": "https://teamofsilicons.com/legal/privacy", "support_email": "support@teamofsilicons.com" }
   },
@@ -94,7 +99,7 @@ A new request returns **201**:
   "request": {
     "request_id": "01928c7e-3b7a-7c4e-9a51-2f3d4c5b6a79",
     "account_uuid": "6667d4b4-7c57-45de-b2c3-94185db3e175",
-    "context_app": {"app_id": "briefcase", "name": "Briefcase", "logo_url": null},
+    "context_app": {"app_id": "briefcase", "name": "Briefcase", "logo_url": null, "logo_dark_url": null, "homepage_url": null},
     "reason": "I need authorization on my own domain for my app.",
     "status": "pending",
     "submitted_at": "2026-10-08T12:00:00.000Z",
@@ -110,7 +115,7 @@ There is at most **one pending request per immutable account**, across all of it
 
 We save the request and two separate email notifications in one transaction. They always go to `lords@teamofsilicons.com` and `saket@teamofsilicons.com`. Each email has the request ID, the reason, the requesting account, its verified primary email when it has one, and the app it was sent from. The emails go out through our retrying outbox, so **201 means the request and its notifications were saved, not that either email has reached its recipient**. There is no public approve or reject endpoint and no automatic domain change. As the Team handles the request, its status may later become `approved` or `rejected`, with `reviewed_at` set.
 
-Validation failures are **422** `validation_failed`, missing or unsuitable sign-in is **401**, and a caller who doesn't currently manage the app gets **403** `not_app_owner`. Losing management access also stops you replaying an earlier submission through that app.
+Validation failures are **422** `validation_failed`, missing or unsuitable sign-in is **401**, and a caller who doesn't currently manage the app gets **403** `not_app_owner`. An account that isn't active gets **403** `account_not_active`. Losing management access also stops you replaying an earlier submission through that app.
 
 ## `GET /v1/apps/{app_id}/public`
 
@@ -139,12 +144,12 @@ work on any origin. Errors: 404 `unknown_app`, 403 `app_disabled`.
 
 ## `GET /v1/me/owned-apps`
 
-**account (Carbon)**: the apps you own, newest first, paginated.
+**account**: the apps you own, co-author or manage through your organization (`organization_id`, else null), newest first, paginated.
 
 ```json
 {
   "items": [
-    { "app_id": "remind", "name": "Remind", "logo_url": "data:image/svg+xml;base64,…", "status": "active", "source": "fake", "users": 2, "created_at": "2026-09-01T09:20:00.000Z" }
+    { "organization_id": null, "app_id": "remind", "name": "Remind", "logo_url": "data:image/svg+xml;base64,…", "status": "active", "source": "fake", "users": 2, "created_at": "2026-09-01T09:20:00.000Z" }
   ],
   "next_cursor": "WzE3ODgyNTQ0MDAwMDAwMDAsInJlbWluZCJd"
 }
@@ -366,6 +371,7 @@ Answers **202** `{"job": ImportJob}`, and the rows are processed in the backgrou
 made:
 
 - 400 `invalid_content_type`, `invalid_query`, `invalid_json`;
+- 408 `import_upload_too_slow`: the body must average 32 KB/s after its first 10 seconds;
 - 413 `payload_too_large`;
 - 422 `unknown_columns` (`details.unknown_columns`, `details.allowed_columns`),
   `duplicate_columns`, `no_identifier_columns`, `empty_import`, `too_many_rows`, `invalid_csv`,
@@ -436,13 +442,13 @@ production the URL must be https and reach a public address
   [`generate-secret`](#post-v1appsapp_idwebhookgenerate-secret), whose secret is kept). To
   replace the secret, use [`rotate-secret`](#post-v1appsapp_idwebhookrotate-secret). A retry with
   the same key within 10 minutes returns the same answer. `preserve_secret` (true or false) is
-  still accepted and changes nothing, since keeping the secret is what every PUT does; it is
-  deprecated. Creating the webhook with [`POST …/subscriptions`](#post-v1appsapp_idsubscriptions)
+  accepted and changes nothing, because every PUT keeps the secret; it is deprecated. Creating the webhook with [`POST …/subscriptions`](#post-v1appsapp_idsubscriptions)
   instead always makes a new secret.
 - **The updates.** `events` takes the update names of [Event subscriptions](#event-subscriptions).
   Leave it out to keep the updates already picked (a new webhook gets every update), send `null`
   for every update, or send a list to pick those. The answer's `events` is the picks now in
-  effect (null = every update), not an echo of what you sent.
+  effect (null = every update), not an echo of what you sent. Anything else in `events` is 422
+  `invalid_webhook_events`.
 
 ```json
 { "url": "https://app.example/hooks/accounts", "secret": "whsec_example-only-not-a-real-secret", "events": null }
@@ -489,9 +495,9 @@ when no URL is set.
 
 The same as `rotate-secret`, and it also works before a URL is set: **200** `{"secret": "whsec_…"}`,
 **idempotent** (10 minutes), never 409 `webhook_not_set`. Use it to set up your receiver with the
-secret first, then `PUT` the URL, which keeps it. Silicon Apps'
-`POST /v1/apps/{app_id}/webhook/rotate` calls this endpoint and returns the secret as
-`webhook_secret`.
+secret first, then `PUT` the URL, which keeps it. Silicon Apps has its own address for this, on
+its own host: `POST /v1/apps/{app_id}/webhook/rotate` there calls this endpoint and returns the
+secret as `webhook_secret`.
 
 ### `POST /v1/apps/{app_id}/webhook/test`
 
@@ -553,8 +559,8 @@ failed deliveries, oldest first. A replay goes to the **current** URL, signed wi
 }
 ```
 
-The skip reasons are `already_pending`, `not_found`, `membership_inactive` and
-`account_deleted`. We never replay events carrying an account's data to an app that lost access
+The skip reasons are `already_pending`, `not_found`, `membership_inactive`, `account_deleted` and
+`account_uuid_migrated` (the payload holds an account uuid that was replaced). We never replay events carrying an account's data to an app that lost access
 to it. With `status: "failed"`, `remaining` counts the replayable failed deliveries still waiting
 (call again until it's 0), and `not_replayable` counts the failed ones that will never be sent.
 Errors: 422 `validation_failed` (neither field, or more than 100 ids), 409 `webhook_not_set`.
@@ -581,9 +587,8 @@ The updates are the ones you pick in Silicon Apps, and each one brings these eve
 | `access_removed` | `membership.signed_out`, `membership.access_removed` | yes |
 | `account_deleted` | `account.deleted` | yes |
 
-`ping` always arrives. `updates: null` means every update, including ones we add later. Webhooks
-set up before subscriptions existed have it, so they keep getting what they got before. In
-`account.updated`, `changed` lists only the fields your subscription picked (and your app may
+`ping` always arrives. `updates: null` means every update, including ones we add later, and
+a changed `dob`, which has no update of its own. In `account.updated`, `changed` lists only the fields your subscription picked (and your app may
 see), and when none is left the event isn't sent at all. A paused subscription records nothing
 until it's active again, but deliveries already queued still go out.
 
@@ -651,7 +656,7 @@ change, or a `url` for a stream).
 
 **204.** Deleting the webhook subscription removes the webhook URL and secret, just like
 `DELETE /v1/apps/{app_id}/webhook` (pending deliveries fail, and you can replay them once a URL is
-set again). Deleting the stream subscription ends its open streams within 30 seconds
+set again). Deleting the stream subscription ends its open streams
 (`stream.closed`, reason `subscription_deleted`). 404 `subscription_not_found`.
 
 ### `POST /v1/apps/{app_id}/subscriptions/{subscription_id}/test`
@@ -666,12 +671,13 @@ doesn't queue a second ping. **202** `{"subscription_id", "event_id", "delivery_
 
 ## `POST /v1/internal/apps/sync`
 
-The Silicon Apps stand-in: Silicon Apps upserts the apps it owns through this endpoint. Auth:
+Silicon Apps upserts the apps it owns through this endpoint. Auth:
 **internal** (`Authorization: Bearer <ACCOUNTS_INTERNAL_TOKEN>`), so apps and accounts can't call
 it. The body is `{"apps": [SiliconAppsApp…]}` (or a bare array), at most 5 MB. Each app has
 `app_id`, `name`, `description`, `logo_url`, `logo_dark_url`, `homepage_url`, `owner_uuid` /
-`owner_id` / `owner_email`, `secret`, `status`, `created_at` and `signin_defaults` (a partial
-sign-in config applied when the app is new).
+`owner_id` / `owner_email`, `author_uuids`, `organization_id`, `organization_access`, `secret`,
+`status`, `created_at`, `deleted_at` and `signin_defaults` (a partial sign-in config applied when
+the app is new).
 
 ```json
 {
@@ -694,5 +700,7 @@ sign-in config applied when the app is new).
 Everything is checked first, then applied in one transaction. An existing app keeps its app_id,
 users, sign-in setup and webhook. Errors: 403 `internal_api_disabled` (no token configured on
 the server), 401 `internal_token_required` / `invalid_internal_token`, 422 `validation_failed`
-(paths like `apps[0].secret`), 422 `owner_not_found`, 409 `owner_email_conflict` and 409
+(paths like `apps[0].secret`), 422 `owner_not_found`, `invalid_authors`, `author_not_found`,
+`owner_not_author`, `invalid_organization`, `invalid_organization_access`,
+`organization_owner_immutable` or `organization_owner_required`, 409 `owner_email_conflict` and 409
 `owner_unavailable`.

@@ -97,7 +97,7 @@ secret.
 - Delivery is at least once: the same event can arrive twice (a retry after a slow 2xx, or a
   replay). Dedupe on `event_id`.
 - **Order is not guaranteed.** Deliveries go out in parallel and are retried independently, so a
-  later event can arrive first (`silicon.custodian.declined` before `silicon.created` does
+  later event can arrive first (`account.id_changed` before an earlier `account.updated` does
   happen). Use `occurred_at`, and for account changes the `version` in `account`, to keep the
   newest state.
 - Redirects are not followed. In production a webhook URL must be https and resolve only to
@@ -126,26 +126,34 @@ it is skipped as `membership_inactive` or `account_deleted`, with `payload_redac
 
 ## Event stream
 
+We push events to your app over one long HTTP response, as
+[Server-Sent Events](https://html.spec.whatwg.org/multipage/server-sent-events.html), so you don't
+need a public URL. Your app acknowledges what it has. We keep the rest and send it again, also after
+your app or the connection was down. In Rust,
+[`EventReceiver`](../rust-client.md#receive-events) does all of this.
+
 ### `GET /v1/events/stream`
 
-App events, pushed over one long HTTP response as
-[Server-Sent Events](https://html.spec.whatwg.org/multipage/server-sent-events.html), so you don't
-need a public URL to hear about changes. Each event's `data` is exactly the body a webhook gets.
-
-| Who | Auth | Gets |
-|---|---|---|
-| an app | `Authorization: Basic base64(app_id:app_secret)` | the events of its stream subscription ([create one](apps.md#post-v1appsapp_idsubscriptions) with `{"delivery":"stream"}` first), filtered by the updates it picked |
-
-Account, custodian and request-token callers receive `410 silicon_notifications_moved`; use [Ting](../../start/silicon-notifications.md).
+Needs your app's own credentials: `Authorization: Basic base64(app_id:app_secret)`.
 
 | Parameter | |
 |---|---|
-| `Last-Event-ID` (header) | resume after this `event_id`: nothing after it is missed. Browsers' `EventSource` sends it on reconnect |
-| `after` (query) | the same, for clients that can't set headers; `Last-Event-ID` wins when both are sent |
-| `types` (query) | comma-separated event types to keep, like `account.updated,account.deleted` |
+| `receiver` | who receives: a name you pick, 1 to 64 letters, digits, `-`, `_`, `.` or `:`. We remember what each name acknowledged |
+| `feed` | which events: `account_events` (the default) or `sign_outs` |
+| `after` | where a receiver starts that we don't know yet: after the event with this id, `0` for the first one we have. Without it, with what happens next |
+| `types` | comma-separated event types to keep, like `account.updated,account.deleted`. An acknowledgement also covers the ones you left out |
 
-Without a cursor, the stream starts with new events. Here is a real one, an app's, read with
-`curl -N`:
+| Feed | What it carries |
+|---|---|
+| `account_events` | the events of your app's stream subscription, filtered by the updates it picked. [Create one](apps.md#post-v1appsapp_idsubscriptions) with `{"delivery":"stream"}` first. `data` is exactly the body a webhook gets |
+| `sign_outs` | `signed_out` with `{"account_uuid"}`: a sign-in of this account at your app may have ended. [What to do with it](oauth.md#hear-about-sign-outs) |
+| `work_events` | what happened to work accounts, for Silicon Organizations only |
+
+**Pick names like this.** Copies of your app that each keep something in memory need every event
+for themselves: give each its own name. Copies that share a database need each event once: give them
+one name. A name has one stream at a time; a newer one replaces the older.
+
+A new receiver of `account_events`, read with `curl -N`:
 
 ```http
 HTTP/1.1 200 OK
@@ -153,47 +161,78 @@ content-type: text/event-stream
 cache-control: no-store
 accounts-version: 2026-10-01
 
-retry: 5000
 : connected
+retry: 5000
 
-id: 01a11e45-ed2c-70ad-9042-652eb141059c
+event: reset
+data: {}
+id: 4711
+
+event: ready
+data: {}
+
 event: account.updated
 data: {"app_id":"briefcase","data":{"account":{"display_name":"Saket Streamed","…":"…","version":2},"changed":["display_name"],"membership_id":"briefcase:6667d4b4-7c57-45de-b2c3-94185db3e175","uuid":"6667d4b4-7c57-45de-b2c3-94185db3e175"},"event_id":"01a11e45-ed2c-70ad-9042-652eb141059c","occurred_at":"2026-10-09T01:27:41.612Z","silicon":null,"type":"account.updated"}
-
-id: 01a11e45-eec2-774a-83b0-138146e4f988
-event: ping
-data: {"app_id":"briefcase","data":{},"event_id":"01a11e45-eec2-774a-83b0-138146e4f988","occurred_at":"2026-10-09T01:27:42.018Z","silicon":null,"type":"ping"}
+id: 4712
 
 : heartbeat
 
 event: stream.closed
-data: {"message":"The app's stream subscription was deleted, so nothing more is kept for this stream.","reason":"subscription_deleted"}
+data: {"message":"Streams last at most an hour. Reconnect.","reason":"max_duration"}
 ```
 
-- Every event has `id:` (its `event_id`), `event:` (its type) and `data:` (the webhook body).
-- `: heartbeat` comes after 15 seconds without events, so proxies keep the connection open.
-- `stream.closed` (with no `id`) comes right before we end a stream. Its `reason` is
-  `access_removed` (a rotated app secret or disabled app), `subscription_deleted`,
-  `max_duration` (a stream lasts at most an hour) or `server_restarting`. Reconnect with
-  `Last-Event-ID` for anything except `subscription_deleted`.
-- Delivery is at least once, like webhooks: a resumed stream can repeat an event, so dedupe on
-  `event_id`. Within one stream, events arrive in the order their changes were saved.
-- We check the credentials again every 30 seconds while the stream is open.
+- **First comes everything this receiver hasn't acknowledged**, oldest first. Then `ready`, once.
+  Then what happens, as soon as it is saved.
+- `id:` is a number. Events arrive in the order they were saved, and later ones have higher numbers.
+- `reset` means that events before it may be missing: this receiver is new to us, or it was away for
+  so long that we deleted its events or forgot it. If you keep something that the events update, read
+  it again. Acknowledge a `reset` like an event.
+- An event that isn't acknowledged within 10 seconds is sent again, then after 20 seconds, 40 and so
+  on, up to 5 minutes. So drop an id you have. After 1,000 events without an acknowledgement we wait
+  for one.
+- `: heartbeat` comes after 15 seconds without events. After 45 seconds without anything, take the
+  connection for dead and open a new one.
+- `stream.closed` (with no `id`) comes right before we end a stream. Its `reason` is `max_duration`
+  (an hour), `server_restarting`, `events_unavailable` (the server can't follow its database),
+  `replaced` (a newer stream has this name), `access_removed` (your secret changed or your app was
+  disabled) or `subscription_deleted`. Reconnect after the first three.
+
+We keep account events, and sign-outs for 45 minutes, which is longer than an access token lives. A
+receiver that has no stream for 30 days (`sign_outs`: 1 day) is forgotten.
 
 Errors:
 
+- 400 `invalid_receiver`, `invalid_query`;
 - 401: no or bad credentials;
-- 410 `silicon_notifications_moved`: account or request-token credentials;
-- 409 `stream_subscription_required`: an app without a stream subscription;
-- 400 `unknown_event_id`: the cursor isn't an event of this feed;
-- 400 `invalid_query`: a type this feed never carries;
-- 429 `too_many_streams`: 5 open streams per app or account on each API server, with `Retry-After`;
-- 503 `stream_capacity_reached`: the server is full or restarting, with `Retry-After`.
+- 403 `organizations_service_required`: only Silicon Organizations receives work events;
+- 409 `stream_subscription_required`: `account_events` without a stream subscription;
+- 410 `silicon_notifications_moved`: an account's or request token's credentials. Use
+  [Ting](../../start/silicon-notifications.md);
+- 429 `too_many_streams`: your app has 20 streams open on this API server, with `Retry-After`;
+- 503 `events_unavailable`, `stream_capacity_reached`: the server can't follow its database, is full or
+  restarts, with `Retry-After`.
 
 ```sh
-curl -N "$SILICON_ACCOUNTS_BACKEND_URL/v1/events/stream" -u "$APP_ID:$APP_SECRET"
-curl -N "$SILICON_ACCOUNTS_BACKEND_URL/v1/events/stream" -u "$APP_ID:$APP_SECRET" -H "Last-Event-ID: $LAST_EVENT_ID"
+curl -N "$SILICON_ACCOUNTS_BACKEND_URL/v1/events/stream?receiver=main" -u "$APP_ID:$APP_SECRET"
+curl -N "$SILICON_ACCOUNTS_BACKEND_URL/v1/events/stream?feed=sign_outs&receiver=copy-1" -u "$APP_ID:$APP_SECRET"
 ```
+
+### `POST /v1/events/ack`
+
+Says that a receiver has every event up to `id`, so one call can acknowledge many. Do it after the
+work is saved, not when the event arrives. Returns 204, also when you say it twice.
+
+```sh
+curl -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/events/ack" -u "$APP_ID:$APP_SECRET" \
+  -H "Content-Type: application/json" -d '{"feed":"account_events","receiver":"main","id":4712}'
+```
+
+`feed` is `account_events` when you leave it out. If your app stops between saving and
+acknowledging, the event comes again: save its id together with the work, and skip an id you have.
+
+Errors: 400 `invalid_receiver`, `invalid_query`; 401; 403 `organizations_service_required`; 404
+`receiver_not_found` (it never opened this feed, or we forgot it: open the stream); 422
+`unknown_event_id` (no event has this id yet).
 
 ## App events
 
@@ -203,11 +242,11 @@ webhook, and only with what that app may see.
 | Type | When | `data` |
 |---|---|---|
 | `account.id_changed` | the account changed its c:id or si:id | `uuid`, `membership_id`, `kind`, `old_id`, `new_id` |
-| `account.updated` | a detail the app can see changed (display name, photo, a scoped email/phone/dob/timezone) | `uuid`, `membership_id`, `changed` (field names, only ones the app may see), `account` (as the app sees it now) |
+| `account.updated` | a detail the app can see changed (display name, photo, a scoped email/phone/dob/timezone, a Silicon's custodian) | `uuid`, `membership_id`, `changed` (field names, only ones the app may see), `account` (as the app sees it now) |
 | `account.deleted` | the account was deleted | `uuid`, `membership_id` |
 | `membership.signed_out` | a sign-in of the account at the app ended | `uuid`, `membership_id`, `reason` |
-| `membership.access_removed` | the account removed the app's access | `uuid`, `membership_id` |
-| `silicon.custodian_changed` | a member Silicon got a new custodian (a transfer was accepted) | `uuid`, `membership_id`, `from`, `to` (each `{uuid, id}` only: the old and the new custodian, as every app sees a Silicon's custodian; replays, delivery details and the event stream show the same, events stored before this rule included) |
+| `membership.access_removed` | the account, its custodian or its organization removed the app's access | `uuid`, `membership_id` |
+| `silicon.custodian_changed` | a member Silicon got a new custodian (a transfer was accepted) | `uuid`, `membership_id`, `from`, `to` (each `{uuid, id}` only: the old and the new custodian, as every app sees a Silicon's custodian; replays, delivery details and the event stream show the same) |
 | `ping` | a test (`POST …/webhook/test`) | `{}` |
 
 The `membership.signed_out` reasons:
@@ -217,12 +256,15 @@ The `membership.signed_out` reasons:
 - `refresh_token_reuse`: a used refresh token was presented, so the sign-in was revoked;
 - `authorization_code_reuse`: a code was redeemed twice, so the tokens issued from it were
   revoked;
-- `user_signed_out`: the Carbon signed out of everything at once;
+- `cell_unlinked`: a Silicon Cell was unlinked from the app, which ends the sign-ins made through
+  that link;
+- `cell_sign_out`: a Silicon Cell signed the account out of the app;
+- `user_signed_out`: the Carbon asked to delete their account, which ends all their sign-ins;
 - `session_revoked`: the sign-in was made from a short-lived token that a Silicon's CI sign-in
   minted, and that CI trust was removed, which ends every sign-in it started
   ([CI and cloud](../../start/ci-and-cloud.md#what-an-app-sign-in-from-ci-lasts)).
 
-Both also end first-party sign-ins (the CLI, the account site), which no app hears about.
+The last two also end first-party sign-ins (the CLI, the account site), which no app hears about.
 
 Real payloads:
 
@@ -270,12 +312,12 @@ Real payloads:
 
 ## Silicon events
 
-These go to a Silicon's own webhook. They're separate from app webhooks but follow the same
-delivery rules. `app_id` is null and `silicon` is the Silicon's uuid.
+These go to the Silicon through [Ting](../../start/silicon-notifications.md), never to a webhook. This
+envelope is the Ting's `data`. `app_id` is null and `silicon` is the Silicon's uuid.
 
 | Type | When | `data` |
 |---|---|---|
-| `silicon.created` | the account was created with a webhook URL: by the Silicon itself (`status: pending_custodian`), or by a Carbon (`status: active`) | `uuid`, `id`, `status`, `silicon` (its Me), `request` (`{id, kind, status, custodian, expires_at}`, or `null` when a Carbon created it) |
+| `silicon.created` | the account was created: by the Silicon itself (`status: pending_custodian`), or by a Carbon (`status: active`) | `uuid`, `id`, `status`, `silicon` (its Me), `request` (`{id, kind, status, custodian, expires_at}`, or `null` when a Carbon created it) |
 | `silicon.custodian.accepted` | the named Carbon accepted: the Silicon can sign in | `uuid`, `id`, `request_id`, `custodian` (account summary), `silicon` |
 | `silicon.custodian.declined` | the named Carbon declined, or deleted their account | `uuid`, `id`, `request_id`, `custodian`, `decided_at`, `reason` (`declined` or `custodian_account_deleted`), `released: true` |
 | `silicon.custodian.expired` | nobody accepted within 14 days | `uuid`, `id`, `request_id`, `custodian`, `expired_at`, `released: true` |
@@ -286,7 +328,6 @@ delivery rules. `app_id` is null and `silicon` is the Silicon's uuid.
 | `silicon.federation.added` | the Silicon or its custodian trusted outside OIDC tokens (a CI job's) | `uuid`, `id`, `federation` (the trust), `by` (account summary) |
 | `silicon.federation.removed` | a trust was removed and the sign-ins it started ended | `uuid`, `id`, `federation`, `ended_sessions` (the CI sign-ins it ended, plus the app sign-ins made from their short-lived tokens), `by` |
 | `silicon.identity_audiences.changed` | the custodian changed which outside services it may get identity tokens for | `uuid`, `id`, `audiences`, `by` |
-| `ping` | a test (`POST /v1/me/webhook/test`) | `{}` |
 
 `released: true` means the account was never activated and its id is free again. Create the
 account again, naming a Carbon who will accept.
@@ -326,7 +367,4 @@ then one created by its custodian:
 {"app_id":null,"data":{"from":{"id":"c:saket","uuid":"6667d4b4-7c57-45de-b2c3-94185db3e175","…":"…"},"id":"si:echo-one","to":{"id":"c:ada","uuid":"4143123f-b494-481c-adbf-c14b14cfccc0","…":"…"},"uuid":"4984e3d7-b44d-48e0-95a0-bfd5a2ae9dd9"},"event_id":"…","occurred_at":"…","silicon":"4984e3d7-b44d-48e0-95a0-bfd5a2ae9dd9","type":"silicon.custodian.changed"}
 ```
 
-A self-created Silicon's `silicon.created` can arrive before the Silicon has stored the
-`webhook_secret` from the same response. If your receiver doesn't know the secret yet, answer
-non-2xx: we retry 10 seconds later, signed again. We may add new event types, so answer 2xx and
-ignore the types you don't know.
+We may add new event types, so answer 2xx to a webhook and ignore the types you don't know.

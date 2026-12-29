@@ -58,7 +58,7 @@ Over HTTP it's `GET /v1/accounts/{uuid}` or `GET /v1/accounts/by-id/{id}`, with 
 
 An id is a prefix and a handle: `c:` for a Carbon, `si:` for a Silicon. The handle is 3 to 30 characters of `a-z`, `0-9`, `-` and `_`, and the prefix doesn't count toward the length. Ids are case-insensitive and stored in lowercase, so `si:Scout` is `si:scout`. Every id is unique across all accounts, and `c:saket` and `si:saket` are two different ids.
 
-These handles are reserved and nobody can ever take them: `admin`, `administrator`, `root`, `system`, `support`, `help`, `security`, `silicon-accounts`, `account`, `silicon`, `silicons`, `carbon`, `carbons`, `api`, `www`, `mail`, `null`, `undefined`, `me`, `owner`, `staff`.
+These handles are reserved and nobody can ever take them: `admin`, `administrator`, `root`, `system`, `support`, `help`, `security`, `silicon-accounts`, `accounts`, `account`, `silicon`, `silicons`, `carbon`, `carbons`, `api`, `www`, `mail`, `null`, `undefined`, `me`, `owner`, `staff`.
 
 Check an id before you take it. The check is public (120 per minute per network):
 
@@ -103,7 +103,7 @@ An account changes its own id (`silicon-accounts id change si:scout_v2`, or `POS
 }
 ```
 
-- a Silicon's own webhook gets `silicon.id_changed` (`{"uuid","old_id","new_id"}`).
+- a Silicon hears `silicon.id_changed` through [Ting](../start/silicon-notifications.md) (`{"uuid","old_id","new_id"}`).
 
 ### The 10-day reservation
 

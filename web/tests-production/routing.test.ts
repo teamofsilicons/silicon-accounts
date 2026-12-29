@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { spawn } from "node:child_process";
 import { cpSync } from "node:fs";
-import { createServer as createHttpServer, type IncomingMessage } from "node:http";
+import { createServer as createHttpServer } from "node:http";
 import { createServer } from "node:net";
 import { once } from "node:events";
 import { join } from "node:path";
@@ -12,10 +12,9 @@ import { join } from "node:path";
  *
  * - Behind Caddy's HTTPS forwarding headers, internal rewrites, like the signed-out `/` to `/landing`, must stay on the
  *   local listener. `next start` doesn't show the bug this guards. Also: /mcp is gone (404: the site runs no MCP server).
- * - The API behind the site, against a stand-in backend: what is forwarded, what goes along, and what never comes back.
+ * - The API's addresses on the site: redirected or refused, never passed on, whatever backend the setting names.
  */
 const SITE_URL = "https://accounts.teamofsilicons.com";
-const SITE_KEY = `test-only-${"k".repeat(24)}`;
 
 async function freePort(): Promise<number> {
   const reservation = createServer();
@@ -96,122 +95,69 @@ test("standalone routing stays internal behind Caddy HTTPS forwarding", { timeou
   }
 }));
 
-interface Received { method: string; url: string; headers: IncomingMessage["headers"]; bytes: number; body: string }
-
-/** A stand-in for the API: keeps what it received and answers a few paths the way the API does. */
-async function standIn(name: string): Promise<{ url: string; received: Received[]; close: () => Promise<void> }> {
-  const received: Received[] = [];
+/** A stand-in for the API that only counts what the site asks it. */
+async function standIn(): Promise<{ url: string; asked: string[]; close: () => Promise<void> }> {
+  const asked: string[] = [];
   const server = createHttpServer((request, response) => {
-    const chunks: Buffer[] = [];
-    request.on("data", (chunk: Buffer) => chunks.push(chunk));
-    request.on("end", () => {
-      const body = Buffer.concat(chunks);
-      const url = request.url ?? "";
-      received.push({ method: request.method ?? "", url, headers: request.headers, bytes: body.length, body: body.subarray(0, 200).toString() });
-      const path = url.split("?")[0]!;
-      if (path === "/v1/events/stream") {
-        response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
-        response.write("data: first\n\n");
-        setTimeout(() => response.end("data: last\n\n"), 1500);
-        return;
-      }
-      if (path.startsWith("/v1/oauth/callback/")) {
-        response.writeHead(303, { location: `${SITE_URL}/authorize/flow/flow_1`, "set-cookie": "__Host-sa_session=signed-in; Path=/; HttpOnly; Secure; SameSite=Lax" });
-        response.end();
-        return;
-      }
-      response.setHeader("content-type", "application/json");
-      response.setHeader("x-stand-in", name);
-      if (path === "/v1/session") response.setHeader("set-cookie", ["__Host-sa_session=renewed; Path=/; HttpOnly; Secure; SameSite=Lax", "second=2; Path=/"]);
-      response.end(JSON.stringify({ from: name, path: url }));
-    });
+    asked.push(`${request.method} ${request.url} ${JSON.stringify(request.headers)}`);
+    response.setHeader("content-type", "application/json");
+    response.end(JSON.stringify({ allowed_origins: ["https://app.example.test"] }));
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   return {
     url: `http://127.0.0.1:${(server.address() as { port: number }).port}`,
-    received,
+    asked,
     close: () => new Promise(resolve => { server.close(() => resolve()); server.closeAllConnections(); }),
   };
 }
 
-test("the API behind the site: forwarded paths, the visitor's address, and the key that stays on the server", { timeout: 90_000 }, async () => {
-  const first = await standIn("first");
-  const second = await standIn("second");
+test("the API is at its own address: the site redirects or refuses, and passes nothing on", { timeout: 90_000 }, async () => {
+  const backends = [await standIn(), await standIn()];
   try {
-    await withSite({ SILICON_ACCOUNTS_BACKEND_URL: first.url, ACCOUNTS_SITE_KEY: SITE_KEY }, async (origin, diagnostics) => {
-      const ask = async (path: string, init: RequestInit = {}) => {
-        const response = await fetch(`${origin}${path}`, { redirect: "manual", signal: AbortSignal.timeout(20_000), ...init });
-        const text = await response.text();
-        const everything = [...response.headers].map(([name, value]) => `${name}: ${value}`).join("\n") + text;
-        assert.ok(!everything.includes(SITE_KEY), `${path}: the key reached the browser`);
-        assert.doesNotMatch(everything, /x-accounts-site-key|x-accounts-visitor-address|x-middleware-request/i, path);
-        return { status: response.status, headers: response.headers, text };
-      };
+    // One build, two backends: the address is read when a request comes in.
+    for (const backend of backends) await withSite({ SILICON_ACCOUNTS_BACKEND_URL: backend.url }, async (origin, diagnostics) => {
+      const ask = (path: string, init: RequestInit = {}) => fetch(`${origin}${path}`, { redirect: "manual", signal: AbortSignal.timeout(20_000), ...init });
+      const cookie = "__Host-sa_session=abc; sa_signed_in=1";
 
-      const session = await ask("/api/v1/session?x=a%2Bb&y=c%3Aada", {
-        headers: {
-          cookie: "__Host-sa_session=abc", origin: SITE_URL, "x-forwarded-for": "203.0.113.7, 10.0.0.1", "x-vercel-ip-timezone": "Asia/Kolkata",
-          "x-accounts-site-key": "forged", "x-accounts-visitor-address": "6.6.6.6",
-        },
-      });
-      const call = first.received.at(-1)!;
-      assert.equal(session.status, 200, diagnostics());
-      assert.equal(call.url, "/v1/session?x=a%2Bb&y=c%3Aada");
-      assert.equal(call.headers.cookie, "__Host-sa_session=abc");
-      assert.equal(call.headers.origin, SITE_URL);
-      assert.equal(call.headers["x-vercel-ip-timezone"], "Asia/Kolkata");
-      assert.equal(call.headers["x-accounts-visitor-address"], "203.0.113.7");
-      assert.equal(call.headers["x-accounts-site-key"], SITE_KEY);
-      assert.deepEqual(session.headers.getSetCookie(), ["__Host-sa_session=renewed; Path=/; HttpOnly; Secure; SameSite=Lax", "second=2; Path=/"]);
-      assert.equal(session.headers.get("x-stand-in"), "first");
-
-      const before = first.received.length;
-      for (const path of ["/v1/me", "/v1/session", "/v1/oauth/token", "/openapi.json", "/api/v1/../../v1/me"]) assert.equal((await ask(path)).status, 404, path);
-      assert.equal(first.received.length, before, "a refused address never reaches the API");
+      for (const path of ["/v1/session", "/v1/me", "/openapi.json"]) {
+        const response = await ask(path, { headers: { cookie } });
+        assert.equal(response.status, 404, `${path}: ${diagnostics()}`);
+        assert.ok((await response.text()).includes(backend.url), path);
+      }
+      assert.equal((await ask("/v1/me/photo", { method: "POST", headers: { "content-type": "image/png" }, body: Buffer.alloc(1024, "a") })).status, 404);
 
       const apple = await ask("/oauth/callback/apple", {
         method: "POST",
         headers: { origin: "https://appleid.apple.com", "content-type": "application/x-www-form-urlencoded", "sec-fetch-site": "cross-site" },
         body: "code=one&state=two",
       });
-      assert.equal(apple.status, 303, diagnostics());
-      assert.equal(apple.headers.get("location"), `${SITE_URL}/authorize/flow/flow_1`);
-      assert.match(apple.headers.get("set-cookie") ?? "", /^__Host-sa_session=signed-in;/);
-      assert.deepEqual([first.received.at(-1)!.url, first.received.at(-1)!.body, first.received.at(-1)!.headers.origin], ["/v1/oauth/callback/apple", "code=one&state=two", "https://appleid.apple.com"]);
-      assert.equal((await ask("/oauth/callback/google?code=1&state=2")).status, 303);
+      assert.deepEqual([apple.status, apple.headers.get("location")], [307, `${backend.url}/v1/oauth/callback/apple`], diagnostics());
+      const google = await ask("/oauth/callback/google?code=4%2F0A&state=a%2Bb");
+      assert.deepEqual([google.status, google.headers.get("location")], [307, `${backend.url}/v1/oauth/callback/google?code=4%2F0A&state=a%2Bb`]);
+      const jwks = await ask("/.well-known/jwks.json");
+      assert.deepEqual([jwks.status, jwks.headers.get("location")], [307, `${backend.url}/.well-known/jwks.json`]);
 
-      assert.equal((await ask("/.well-known/openid-configuration")).headers.get("x-stand-in"), "first");
-      assert.match((await ask("/.well-known/security.txt")).text, /^Contact:/m);
+      for (const name of ["openid-configuration", "oauth-authorization-server"]) {
+        const response = await ask(`/.well-known/${name}`, { headers: { Host: "accounts.teamofsilicons.com" } });
+        const document = (await response.json()) as Record<string, string>;
+        assert.deepEqual([response.status, document.issuer, document.token_endpoint], [200, SITE_URL, `${backend.url}/v1/oauth/token`], name);
+        assert.equal(response.headers.get("access-control-allow-origin"), "*");
+      }
+      assert.match(await (await ask("/.well-known/security.txt")).text(), /^Contact:/m);
+      assert.equal(backend.asked.length, 0, "none of it reached the API through the site");
 
-      const big = Buffer.alloc(12 * 1024 * 1024, "a");
-      assert.equal((await ask("/api/v1/me/photo", { method: "POST", headers: { "content-type": "image/png" }, body: big })).status, 200, diagnostics());
-      assert.equal(first.received.at(-1)!.bytes, big.length);
-
-      const started = Date.now();
-      const stream = await fetch(`${origin}/api/v1/events/stream`, { headers: { "accept-encoding": "identity" }, signal: AbortSignal.timeout(20_000) });
-      const reader = stream.body!.getReader();
-      assert.match(new TextDecoder().decode((await reader.read()).value), /first/);
-      assert.ok(Date.now() - started < 1200, "the first event arrives while the stream is open");
-      await reader.cancel();
-
-      // The site's own call for a visitor: does "/" have a live session?
-      await ask("/", { headers: { cookie: "__Host-sa_session=abc", "x-forwarded-for": "203.0.113.8", "x-accounts-visitor-address": "6.6.6.6" } });
-      const own = first.received.findLast(item => item.url === "/v1/session")!;
-      assert.equal(own.headers["x-accounts-visitor-address"], "203.0.113.8");
-      assert.equal(own.headers["x-accounts-site-key"], SITE_KEY);
-    });
-
-    // The same build against another backend, without the key: no rebuild, and no visitor is named.
-    await withSite({ SILICON_ACCOUNTS_BACKEND_URL: second.url }, async origin => {
-      const response = await fetch(`${origin}/api/v1/meta`, { headers: { "x-forwarded-for": "203.0.113.7", "x-accounts-site-key": "forged", "x-accounts-visitor-address": "6.6.6.6" } });
-      assert.equal(response.headers.get("x-stand-in"), "second");
-      const call = second.received.at(-1)!;
-      assert.equal(call.headers["x-accounts-visitor-address"], undefined);
-      assert.equal(call.headers["x-accounts-site-key"], undefined);
+      // A page render: told the backend's address, never the visitor's cookie to pass on.
+      const home = await ask("/", { headers: { cookie } });
+      assert.equal(home.status, 200, diagnostics());
+      assert.ok((home.headers.get("content-security-policy") ?? "").includes(`connect-src 'self' ${backend.url};`));
+      assert.deepEqual(home.headers.getSetCookie(), [], "a page sets no cookie");
+      assert.ok((await home.text()).includes(backend.url), "the page knows where to call");
+      const embed = await ask("/embed/v1/buttons?app_id=briefcase", { headers: { cookie } });
+      assert.match(embed.headers.get("content-security-policy") ?? "", /frame-ancestors 'self' https:\/\/app\.example\.test/);
+      assert.ok(!backend.asked.some(line => line.includes("abc")), backend.asked.join("\n"));
     });
   } finally {
-    await first.close();
-    await second.close();
+    for (const backend of backends) await backend.close();
   }
 });

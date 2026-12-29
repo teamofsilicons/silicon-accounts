@@ -983,7 +983,7 @@ export interface FlowView {
 export async function flowView(page: import("@playwright/test").Page): Promise<FlowView | null> {
   const id = /\/authorize\/flow\/([^/?#]+)/.exec(page.url())?.[1];
   if (!id) return null;
-  const view: unknown = await page.evaluate(async flow => ((await (await fetch(`/api/v1/flows/${flow}`)).json()) as { flow?: unknown }).flow ?? null, id);
+  const view: unknown = await page.evaluate(async flow => ((await (await fetch(`${window.e2eBackend}/v1/flows/${flow}`, { credentials: "include" })).json()) as { flow?: unknown }).flow ?? null, id);
   return (view ?? null) as FlowView | null;
 }
 

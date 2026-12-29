@@ -2,8 +2,8 @@
  * Next.js config for the Silicon Accounts web app.
  *
  * Next serves the whole site on the page address (dev http://localhost:8590, prod https://accounts.teamofsilicons.com).
- * The API is a separate server on the backend address, which proxy.ts forwards to when a request comes in
- * (lib/server/backend.ts, lib/endpoints.ts): no address is read here, so one build works with any backend.
+ * The API is a separate server on the backend address, which the pages call themselves (lib/api/http.ts). Its address is
+ * read when a request comes in (lib/endpoints.ts), never here, so one build works with any backend.
  *
  * Security headers for pages (nonce CSP, frame-ancestors, X-Frame-Options…) come from proxy.ts; this file adds the
  * SDK's CORS and cache headers.
@@ -77,11 +77,6 @@ const nextConfig: NextConfig = {
   // that would fetch them server side.
   images: { unoptimized: true },
   experimental: {
-    // For calls forwarded to the API (/api/v1): it takes bodies of up to 50 MB plus a small envelope (user imports), and
-    // Next cuts proxied bodies at 10 MB by default (the request then fails with a 500 after 30 s). A big one can take
-    // minutes.
-    proxyClientMaxBodySize: "52mb",
-    proxyTimeout: 300_000,
     // A stack's own build directory is thrown away with the stack (scripts/e2e.sh), so its ~100 MB Turbopack cache would
     // never be read again; a cold build takes seconds.
     ...(distDir === ".next" ? {} : { turbopackFileSystemCacheForBuild: false }),

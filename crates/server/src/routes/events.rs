@@ -1,90 +1,97 @@
-//! `GET /v1/events/stream`: account events as Server-Sent Events.
+//! `GET /v1/events/stream`: an app's event feeds as Server-Sent Events, and `POST /v1/events/ack`.
 //!
-//! Who gets which feed:
-//!
-//! | caller | feed |
+//! | `?feed=` | what it carries |
 //! |---|---|
-//! | an app (`Authorization: Basic`) | the events recorded for its stream subscription: the same bodies its webhook gets, filtered by the updates the subscription picked (no stream subscription: 409 `stream_subscription_required`) |
-//! | a Silicon (bearer token or session) | its own Silicon events (custodian decisions, changes to its account, ...) |
-//! | a Carbon (bearer token or session) | the Silicon events of the Silicons it is custodian of |
-//! | a self-created Silicon waiting for its custodian (`Authorization: Bearer sarq_…`) | its own Silicon events; the stream ends after the custodian's decision (`request_decided`) |
+//! | `account_events` (the default) | the events recorded for the app's stream subscription: the same bodies its webhook gets, filtered by the updates the subscription picked (no stream subscription: 409 `stream_subscription_required`) |
+//! | `sign_outs` | `signed_out` with `{"account_uuid"}`: what introspection said about this account's tokens may no longer be true |
+//! | `work_events` | what happened to work accounts, for Silicon Organizations only |
 //!
-//! Frames: `retry: 5000` first; then per event `id: <event_id>`, `event: <type>`,
-//! `data: <the webhook body>`; a `: heartbeat` comment after 15 seconds without events; and
-//! before the server ends a stream, `event: stream.closed` with `{"reason","message"}`
-//! (`token_expired`, `access_removed`, `subscription_deleted`, `request_decided`,
-//! `max_duration`, `server_restarting`). Reconnect with `Last-Event-ID` (or `?after=`) and
-//! nothing is skipped: delivery is at least once, dedupe on `event_id`. `?types=a,b` keeps only
-//! those event types.
+//! **Nothing is lost.** `?receiver=` names who receives: a name the app picks, one for each copy
+//! that needs every event for itself. The server remembers what each receiver acknowledged. A new
+//! stream starts with everything after that, in order, then sends `ready`, then what happens. An
+//! event that isn't acknowledged within 10 seconds is sent again, at longer and longer intervals.
+//! Delivery is at least once: a receiver drops what it has, by `id`. When events may be missing (the
+//! receiver is new, or was away for so long that they were deleted), the stream says `reset` first.
 //!
-//! **Order and resume.** Events are read from `webhook_events` in `(feed_era, tx_id, event_id)` order
-//! and only below the oldest transaction still running (`pg_snapshot_xmin`), so an event whose
-//! transaction commits late is never passed over. The era changes when the data moves to another
-//! Postgres, which numbers its transactions from the start ([`accounts_core::repo::feed`]). A new stream (no cursor) starts with the
-//! events of transactions still running when it opened.
+//! Frames: `retry: 5000`; per event `id: <number>`, `event: <type>`, `data: <json>`; `reset` (with
+//! the `id` it starts after; acknowledged like an event); `ready`; a `: heartbeat` comment after 15
+//! seconds of quiet; and before the server ends a stream, `stream.closed` with
+//! `{"reason","message"}` ([`Close`]).
 //!
-//! **Load.** Each stream polls its feed once a second with one indexed query, holding a pooled
-//! connection only for that query, and reads the next batch (at most 100 events) only after the
-//! client took the last one, so a slow reader never piles events up in memory. At most
-//! [`MAX_STREAMS_PER_CALLER`] streams per app or account and [`MAX_STREAMS_PER_NODE`] per API
-//! node (429 `too_many_streams` / 503 `stream_capacity_reached`, both with `Retry-After`).
-//! Credentials are checked again every 30 seconds, a bearer stream ends when its token
-//! expires, and every stream ends after an hour so connections move between nodes.
+//! **Order.** Events are numbered when they are committed ([`accounts_core::repo::feeds`]), so an
+//! acknowledged number stands for every lower one and no late event is passed over.
+//!
+//! **Load.** A stream waits in memory for [`accounts_core::signals`]; while nothing happens it asks
+//! the database nothing. It reads at most 100 events at once, the next ones only after the client
+//! took them, and stops at [`WINDOW`] events that wait for an acknowledgement. At most
+//! [`MAX_STREAMS_PER_CALLER`] streams per app and [`MAX_STREAMS_PER_NODE`] per API node (429
+//! `too_many_streams` / 503 `stream_capacity_reached`, both with `Retry-After`). Credentials are
+//! checked again when the app changes, and every stream ends after an hour so connections move
+//! between nodes.
 
 use std::collections::{HashMap, VecDeque};
 use std::convert::Infallible;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use accounts_core::events::{APP_EVENT_TYPES, SILICON_EVENT_TYPES};
+use accounts_core::events::APP_EVENT_TYPES;
 use accounts_core::http::cookies::read_cookie;
-use accounts_core::http::{AccountAuth, AuthVia, Query, SESSION_COOKIE};
-use accounts_core::models::{AccountKind, App, SubscriptionDelivery};
+use accounts_core::http::{AppAuth, Json, Query, SESSION_COOKIE};
+use accounts_core::models::SubscriptionDelivery;
 use accounts_core::repo::apps::{AppAuthError, verify_credentials};
-use accounts_core::repo::{sessions, subscriptions, tokens};
+use accounts_core::repo::feeds::{self, Acked, Feed, FeedEvent};
+use accounts_core::repo::{organizations, subscriptions};
+use accounts_core::signals::{Heard, Listening};
 use accounts_core::{ApiError, AppState};
 use axum::Extension;
-use axum::extract::{FromRequestParts, State};
+use axum::extract::State;
 use axum::http::header::AUTHORIZATION;
-use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
-use futures::Stream;
 use serde::Deserialize;
-use serde_json::{Value, json};
-use time::OffsetDateTime;
+use serde_json::json;
 use tokio::sync::watch;
 use tokio::time::Instant;
 use uuid::Uuid;
 
-/// Open streams one app or account may have on one API node.
-pub const MAX_STREAMS_PER_CALLER: usize = 5;
+/// Open streams one app may have on one API node: one per process and feed, twice that while the
+/// app is being replaced.
+pub const MAX_STREAMS_PER_CALLER: usize = 20;
 /// Open streams one API node serves at once.
 pub const MAX_STREAMS_PER_NODE: usize = 500;
 /// Events read per query.
 const BATCH: i64 = 100;
+/// Events a stream sends without an acknowledgement before it waits for one.
+pub const WINDOW: usize = 1000;
+/// The longest pause before an event is sent again.
+const SLOWEST_RESEND: Duration = Duration::from_secs(300);
+/// The pause after the database failed.
+const DATABASE_RETRY: Duration = Duration::from_secs(1);
+/// How long to wait for the server to listen to the database when a stream opens.
+const LISTENING_WITHIN: Duration = Duration::from_secs(5);
 /// The reconnect delay clients are told (`retry:`).
 pub const RETRY: Duration = Duration::from_secs(5);
 /// Most event types one `?types=` may name.
 const MAX_TYPES: usize = 20;
 
-/// How often a stream polls, sends heartbeats and checks its credentials, and how long it lives.
+/// How often a stream sends heartbeats and unacknowledged events, and how long it lives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Timing {
-    pub poll: Duration,
     pub heartbeat: Duration,
-    pub recheck: Duration,
+    /// How long an event may stay unacknowledged before it is sent again (doubled every time).
+    pub resend: Duration,
+    /// How long a stream goes on while the server can't follow the database.
+    pub deaf: Duration,
     pub max_duration: Duration,
 }
 
 impl Timing {
-    /// Production timing: poll every second, heartbeat after 15 s of quiet, credentials every
-    /// 30 s, at most an hour per stream.
+    /// Production timing.
     pub const STANDARD: Timing = Timing {
-        poll: Duration::from_secs(1),
         heartbeat: Duration::from_secs(15),
-        recheck: Duration::from_secs(30),
+        resend: Duration::from_secs(10),
+        deaf: Duration::from_secs(60),
         max_duration: Duration::from_secs(3600),
     };
 }
@@ -160,7 +167,7 @@ impl StreamHub {
                 "stream_capacity_reached",
                 "This Silicon Accounts server is restarting, so it opens no new event streams.",
             )
-            .hint("Reconnect in a few seconds with Last-Event-ID; another server takes the stream.")
+            .hint("Reconnect in a few seconds; another server takes the stream.")
             .retry_after(RETRY.as_secs()));
         }
         let mut open = self
@@ -174,7 +181,7 @@ impl StreamHub {
                 "stream_capacity_reached",
                 format!("This Silicon Accounts server already serves {MAX_STREAMS_PER_NODE} event streams."),
             )
-            .hint("Reconnect in a little while with Last-Event-ID, or read deliveries from your webhook meanwhile.")
+            .hint("Reconnect in a little while; what you didn't acknowledge is sent then.")
             .retry_after(30));
         }
         let count = open.entry(key.clone()).or_insert(0);
@@ -183,10 +190,10 @@ impl StreamHub {
                 StatusCode::TOO_MANY_REQUESTS,
                 "too_many_streams",
                 format!(
-                    "You already have {MAX_STREAMS_PER_CALLER} event streams open, the most one app or account may have at once."
+                    "You already have {MAX_STREAMS_PER_CALLER} event streams open on this server, the most one app may have at once."
                 ),
             )
-            .hint("Close a stream you no longer read (one stream carries every event of your feed), then retry.")
+            .hint("Close a stream you no longer read, or give it a receiver name you use already: the new stream then replaces that one.")
             .retry_after(10));
         }
         *count += 1;
@@ -216,209 +223,71 @@ impl Drop for Permit {
     }
 }
 
-/// Who opened the stream.
-pub enum Caller {
-    /// An app with its Basic credentials.
-    App { app: Box<App>, secret: String },
-    /// A signed-in Carbon or Silicon.
-    Account {
-        auth: Box<AccountAuth>,
-        credential: AccountCredential,
-    },
-    /// A self-created Silicon with its `sarq_` request token.
-    Request {
-        silicon_uuid: String,
-        request_id: Uuid,
-    },
-}
-
-/// What an account stream re-checks.
-pub enum AccountCredential {
-    /// A bearer access token and its expiry (unix seconds).
-    Bearer { token: String, exp: i64 },
-    /// The account site's session cookie.
-    Cookie { cookie: String },
-}
-
-fn no_credentials() -> ApiError {
-    ApiError::unauthenticated(
-        "unauthenticated",
-        "The event stream needs credentials: an app's Authorization: Basic base64(app_id:app_secret), a Carbon's or Silicon's Authorization: Bearer access token, or a waiting Silicon's Bearer sarq_ request token.",
-    )
-    .hint("Silicons: sign in with `silicon-accounts login --silicon si:<handle> --stk-stdin` and send the access token. Apps: send your app credentials and create a stream subscription first.")
-}
-
-impl FromRequestParts<AppState> for Caller {
-    type Rejection = ApiError;
-
-    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
-        let header = parts
-            .headers
-            .get(AUTHORIZATION)
-            .and_then(|v| v.to_str().ok())
-            .map(str::trim)
-            .map(str::to_owned);
-        if let Some(raw) = &header {
-            let (scheme, rest) = raw
-                .split_once(' ')
-                .map(|(s, r)| (s, r.trim()))
-                .unwrap_or((raw.as_str(), ""));
-            if scheme.eq_ignore_ascii_case("basic") {
-                let (id, secret) = accounts_core::http::auth::basic_credentials(&parts.headers)
-                    .map_err(|m| {
-                        ApiError::unauthenticated("invalid_app_credentials", m)
-                            .hint("Send Authorization: Basic base64(app_id:app_secret).")
-                    })?
-                    .ok_or_else(no_credentials)?;
-                let app = verify_credentials(&state.db, &state.keys.pepper, &id, &secret)
-                    .await
-                    .map_err(|e| e.to_api())?;
-                return Ok(Caller::App {
-                    app: Box::new(app),
-                    secret,
-                });
-            }
-            if scheme.eq_ignore_ascii_case("bearer")
-                && rest.starts_with(accounts_core::crypto::prefix::SILICON_REQUEST)
-            {
-                let hash = state.keys.pepper.hash(rest);
-                let row: Option<(Uuid, String)> = sqlx::query_as(
-                    "select id, silicon_uuid from custodian_requests \
-                     where request_token_hash = $1 and kind = 'initial'",
-                )
-                .bind(&hash)
-                .fetch_optional(&state.db)
-                .await?;
-                let (request_id, silicon_uuid) = row.ok_or_else(|| {
-                    ApiError::unauthenticated(
-                        "invalid_request_token",
-                        "This sarq_ request token doesn't belong to any custodian request.",
-                    )
-                    .hint("Use the request_token from the same POST /v1/silicons response. Once your custodian accepted, sign in with your STK instead.")
-                })?;
-                return Ok(Caller::Request {
-                    silicon_uuid,
-                    request_id,
-                });
-            }
-        }
-        let auth =
-            <Option<AccountAuth> as FromRequestParts<AppState>>::from_request_parts(parts, state)
-                .await?
-                .ok_or_else(no_credentials)?;
-        let credential = match &auth.via {
-            AuthVia::Bearer { claims, .. } => AccountCredential::Bearer {
-                token: header
-                    .as_deref()
-                    .and_then(|h| h.split_once(' '))
-                    .map(|(_, t)| t.trim().to_string())
-                    .unwrap_or_default(),
-                exp: claims.exp,
-            },
-            AuthVia::Session { .. } => AccountCredential::Cookie {
-                cookie: read_cookie(&parts.headers, &state.settings, SESSION_COOKIE)
-                    .unwrap_or_default(),
-            },
-        };
-        Ok(Caller::Account {
-            auth: Box::new(auth),
-            credential,
-        })
-    }
-}
-
-/// Which events a stream carries.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Feed {
-    /// An app's stream subscription.
-    App {
-        app_id: String,
-        subscription_id: Uuid,
-    },
-    /// One Silicon's own events.
-    Silicon { uuid: String },
-    /// The Silicon events of every Silicon a Carbon is custodian of.
-    Custodian { carbon_uuid: String },
-}
-
-impl Feed {
-    /// The SQL condition on `webhook_events e` selecting this feed (`$1` = [`Feed::key`]).
-    fn condition(&self) -> &'static str {
-        match self {
-            Feed::App { .. } => "e.identity_migrated_at is null and e.subscription_id = $1::uuid",
-            Feed::Silicon { .. } => {
-                "e.identity_migrated_at is null and e.target_kind = 'silicon' and e.target_id = $1"
-            }
-            Feed::Custodian { .. } => {
-                "e.identity_migrated_at is null and e.target_kind = 'silicon' and e.target_id in \
-                 (select a.uuid::text from accounts a where a.kind = 'silicon' and a.custodian_uuid = $1)"
-            }
-        }
-    }
-
-    fn key(&self) -> String {
-        match self {
-            Feed::App {
-                subscription_id, ..
-            } => subscription_id.to_string(),
-            Feed::Silicon { uuid } => uuid.clone(),
-            Feed::Custodian { carbon_uuid } => carbon_uuid.clone(),
-        }
-    }
-
-    fn event_types(&self) -> &'static [&'static str] {
-        match self {
-            Feed::App { .. } => APP_EVENT_TYPES,
-            Feed::Silicon { .. } | Feed::Custodian { .. } => SILICON_EVENT_TYPES,
-        }
-    }
-
-    fn kind(&self) -> &'static str {
-        match self {
-            Feed::App { .. } => "app",
-            Feed::Silicon { .. } => "silicon",
-            Feed::Custodian { .. } => "custodian",
-        }
-    }
-}
-
-/// A position in a feed: after the event `(feed_era, tx_id, event_id)`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Cursor {
-    era: i32,
-    tx: u64,
-    id: Uuid,
-}
-
-/// `?after=&types=`.
-#[derive(Debug, Default, Deserialize)]
+/// `?feed=&receiver=&after=&types=`.
+#[derive(Debug, Deserialize)]
 pub struct StreamQuery {
-    /// Resume after this event id (`Last-Event-ID` wins when both are sent).
-    pub after: Option<String>,
+    feed: Option<String>,
+    receiver: Option<String>,
+    /// Where a receiver starts that the server doesn't know: after this event.
+    after: Option<i64>,
     /// Comma-separated event types to keep.
-    pub types: Option<String>,
+    types: Option<String>,
 }
 
-fn unknown_event(raw: &str) -> ApiError {
-    let shown: String = raw.chars().take(80).collect();
-    ApiError::bad_request(
-        "unknown_event_id",
-        format!("'{shown}' is not an event of this stream, so there is nowhere to resume from."),
+/// The app's credentials. Carbons and Silicons had streams too; their events moved to Ting.
+fn app_credentials(state: &AppState, headers: &HeaderMap) -> Result<(String, String), ApiError> {
+    let basic = accounts_core::http::auth::basic_credentials(headers);
+    let basic = basic.map_err(|m| {
+        ApiError::unauthenticated("invalid_app_credentials", m)
+            .hint("Send Authorization: Basic base64(app_id:app_secret).")
+    })?;
+    if let Some(credentials) = basic {
+        return Ok(credentials);
+    }
+    if headers.contains_key(AUTHORIZATION)
+        || read_cookie(headers, &state.settings, SESSION_COOKIE).is_some()
+    {
+        return Err(accounts_core::ting::retired());
+    }
+    Err(ApiError::unauthenticated(
+        "unauthenticated",
+        "The event stream needs an app's credentials: Authorization: Basic base64(app_id:app_secret).",
     )
-    .hint("Resume with the id of the last event this stream sent you (Last-Event-ID or ?after=), or connect without one to start with new events.")
+    .hint("Find the app_id and secret in Silicon Apps."))
 }
 
-fn stream_subscription_required(app_id: &str) -> ApiError {
-    ApiError::conflict(
-        "stream_subscription_required",
-        format!("The app '{app_id}' has no stream subscription, so no events are kept for its stream."),
-    )
-    .hint(format!(
-        "Create one with POST /v1/apps/{app_id}/subscriptions {{\"delivery\":\"stream\"}} (pick its updates there), then open the stream again."
-    ))
+fn parse_feed(name: Option<&str>, app_id: &str) -> Result<Feed, ApiError> {
+    let feed = match name {
+        None => Feed::AccountEvents,
+        Some(name) => Feed::parse(name).ok_or_else(|| {
+            let shown: String = name.chars().take(80).collect();
+            ApiError::bad_request("invalid_query", format!("There is no feed '{shown}'."))
+                .hint("Use account_events or sign_outs.")
+        })?,
+    };
+    if feed == Feed::WorkEvents && app_id != organizations::APP_ID {
+        return Err(ApiError::forbidden(
+            "organizations_service_required",
+            "Only Silicon Organizations receives work events.",
+        ));
+    }
+    Ok(feed)
 }
 
-fn parse_types(raw: Option<&str>, feed: &Feed) -> Result<Option<Vec<String>>, ApiError> {
+fn parse_receiver(name: Option<&str>) -> Result<String, ApiError> {
+    let name = name.unwrap_or_default();
+    let plain = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':');
+    if name.is_empty() || name.len() > 64 || !name.bytes().all(plain) {
+        return Err(ApiError::bad_request(
+            "invalid_receiver",
+            "Name the receiver: 1 to 64 letters, digits, '-', '_', '.' or ':'.",
+        )
+        .hint("Use one name for each copy of your app that needs every event for itself, and keep it: the server remembers what each name acknowledged."));
+    }
+    Ok(name.to_string())
+}
+
+fn parse_types(raw: Option<&str>, feed: Feed) -> Result<Option<Vec<String>>, ApiError> {
     let Some(raw) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
         return Ok(None);
     };
@@ -427,31 +296,43 @@ fn parse_types(raw: Option<&str>, feed: &Feed) -> Result<Option<Vec<String>>, Ap
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .collect();
-    let allowed = feed.event_types();
-    let unknown: Vec<&str> = wanted
-        .iter()
-        .map(String::as_str)
-        .filter(|t| !allowed.contains(t))
-        .collect();
-    if wanted.len() > MAX_TYPES || !unknown.is_empty() {
+    if wanted.len() > MAX_TYPES {
         return Err(ApiError::bad_request(
             "invalid_query",
-            if unknown.is_empty() {
-                format!("The query parameter 'types' names more than {MAX_TYPES} event types.")
-            } else {
+            format!("The query parameter 'types' names more than {MAX_TYPES} event types."),
+        ));
+    }
+    // The other feeds have one type, or as many as Accounts has things to say.
+    if feed == Feed::AccountEvents {
+        let unknown: Vec<&str> = wanted
+            .iter()
+            .map(String::as_str)
+            .filter(|t| !APP_EVENT_TYPES.contains(t))
+            .collect();
+        if !unknown.is_empty() {
+            return Err(ApiError::bad_request(
+                "invalid_query",
                 format!(
                     "The query parameter 'types' names {}, which this stream never carries.",
                     unknown.join(", ")
-                )
-            },
-        )
-        .hint(format!(
-            "This stream carries {}; list the ones you want separated by commas, or leave types out.",
-            allowed.join(", ")
-        ))
-        .detail("allowed", allowed.to_vec()));
+                ),
+            )
+            .hint(format!(
+                "This stream carries {}; list the ones you want separated by commas, or leave types out.",
+                APP_EVENT_TYPES.join(", ")
+            ))
+            .detail("allowed", APP_EVENT_TYPES.to_vec()));
+        }
     }
     Ok(Some(wanted))
+}
+
+/// Whether the app has the stream subscription its account events are recorded for.
+async fn subscribed(state: &AppState, app_id: &str) -> Result<bool, ApiError> {
+    let mut conn = state.db.acquire().await?;
+    let subscription =
+        subscriptions::by_delivery(&mut conn, app_id, SubscriptionDelivery::Stream).await?;
+    Ok(subscription.is_some())
 }
 
 /// `GET /v1/events/stream`.
@@ -459,170 +340,105 @@ pub async fn stream(
     State(state): State<AppState>,
     Extension(hub): Extension<StreamHub>,
     headers: HeaderMap,
-    caller: Caller,
     Query(q): Query<StreamQuery>,
 ) -> Result<Response, ApiError> {
-    if !matches!(&caller, Caller::App { .. }) {
-        return Err(accounts_core::ting::retired());
+    let (app_id, secret) = app_credentials(&state, &headers)?;
+    let app = verify_credentials(&state.db, &state.keys.pepper, &app_id, &secret)
+        .await
+        .map_err(|e| e.to_api())?;
+    let app_id = app.app_id;
+    let feed = parse_feed(q.feed.as_deref(), &app_id)?;
+    let receiver = parse_receiver(q.receiver.as_deref())?;
+    let types = parse_types(q.types.as_deref(), feed)?;
+    if feed == Feed::AccountEvents && !subscribed(&state, &app_id).await? {
+        return Err(ApiError::conflict(
+            "stream_subscription_required",
+            format!("The app '{app_id}' has no stream subscription, so no events are kept for its stream."),
+        )
+        .hint(format!(
+            "Create one with POST /v1/apps/{app_id}/subscriptions {{\"delivery\":\"stream\"}} (pick its updates there), then open the stream again."
+        )));
     }
-    let (feed, permit_key, check) = match caller {
-        Caller::App { app, secret } => {
-            let mut conn = state.db.acquire().await?;
-            let sub =
-                subscriptions::by_delivery(&mut conn, &app.app_id, SubscriptionDelivery::Stream)
-                    .await?
-                    .ok_or_else(|| stream_subscription_required(&app.app_id))?;
-            (
-                Feed::App {
-                    app_id: app.app_id.clone(),
-                    subscription_id: sub.id,
-                },
-                format!("app:{}", app.app_id),
-                Check::App {
-                    app_id: app.app_id.clone(),
-                    secret,
-                    subscription_id: sub.id,
-                },
-            )
-        }
-        Caller::Account { auth, credential } => {
-            let uuid = auth.account.uuid.clone();
-            let feed = match auth.account.kind {
-                AccountKind::Silicon => Feed::Silicon { uuid: uuid.clone() },
-                AccountKind::Carbon => Feed::Custodian {
-                    carbon_uuid: uuid.clone(),
-                },
-            };
-            let check = match credential {
-                AccountCredential::Bearer { token, exp } => Check::Bearer { token, exp },
-                AccountCredential::Cookie { cookie } => Check::Cookie { cookie },
-            };
-            (feed, format!("account:{uuid}"), check)
-        }
-        Caller::Request {
-            silicon_uuid,
-            request_id,
-        } => (
-            Feed::Silicon {
-                uuid: silicon_uuid.clone(),
-            },
-            format!("account:{silicon_uuid}"),
-            Check::Request { request_id },
-        ),
+    let permit = hub.acquire(format!("app:{app_id}"))?;
+    // Before the first read, so nothing falls in between.
+    let mut listening = state.signals.listening();
+    let heard = state.signals.follow(feed, &app_id, &receiver);
+    let listens = tokio::time::timeout(LISTENING_WITHIN, listening.wait_for(|l| l.now)).await;
+    let Ok(Ok(first)) = listens.map(|l| l.map(|l| *l)) else {
+        return Err(ApiError::unavailable(
+            "events_unavailable",
+            "Silicon Accounts can't follow its database right now, so it can't tell you what happens.",
+        )
+        .hint("Reconnect in a few seconds. Nothing is lost: what you didn't acknowledge is sent then.")
+        .retry_after(RETRY.as_secs()));
     };
-    let types = parse_types(q.types.as_deref(), &feed)?;
-    let last_event_id = headers
-        .get("last-event-id")
-        .and_then(|v| v.to_str().ok())
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_owned);
-    let resume = last_event_id.or_else(|| {
-        q.after
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_owned)
-    });
-    let cursor = {
-        let mut conn = state.db.acquire().await?;
-        match &resume {
-            Some(raw) => {
-                let id = Uuid::parse_str(raw).map_err(|_| unknown_event(raw))?;
-                let sql = format!(
-                    "select e.feed_era, e.tx_id::text from webhook_events e where e.event_id = $2 and {}",
-                    feed.condition()
-                );
-                let at: Option<(i32, String)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
-                    .bind(feed.key())
-                    .bind(id)
-                    .fetch_optional(&mut *conn)
-                    .await?;
-                let (era, tx) = at
-                    .and_then(|(era, tx)| Some((era, tx.parse::<u64>().ok()?)))
-                    .ok_or_else(|| unknown_event(raw))?;
-                Cursor { era, tx, id }
-            }
-            None => {
-                let (era, xmin): (i32, String) = sqlx::query_as(
-                    "select era, pg_snapshot_xmin(pg_current_snapshot())::text from webhook_feed",
-                )
-                .fetch_one(&mut *conn)
-                .await?;
-                let xmin: u64 = xmin
-                    .parse()
-                    .map_err(|_| ApiError::internal(format!("unreadable xmin '{xmin}'")))?;
-                Cursor {
-                    era,
-                    tx: xmin.saturating_sub(1),
-                    id: Uuid::max(),
-                }
-            }
-        }
-    };
-    let permit = hub.acquire(permit_key)?;
+    let connection = Uuid::now_v7();
+    let start = feeds::connect(&state.db, feed, &app_id, &receiver, connection, q.after).await?;
     let timing = hub.inner.timing;
+    let now = Instant::now();
     tracing::info!(
-        feed = feed.kind(),
-        resumed = resume.is_some(),
+        feed = feed.as_str(),
+        app_id,
+        receiver,
+        reset = start.reset,
         "event stream opened"
     );
-    let st = StreamState {
-        state,
+    let stream = EventStream {
         closing: hub.inner.closing.subscribe(),
+        state,
         feed,
-        check,
-        cursor,
+        app_id,
+        secret,
+        receiver,
+        connection,
         types,
-        pending: VecDeque::new(),
-        opened_at: Instant::now(),
-        checked_at: Instant::now(),
-        greeted: false,
-        done: false,
-        pending_close: None,
+        heard,
+        seen: Heard::default(),
+        listening,
+        listened: first,
+        deaf_since: None,
+        acked: start.after,
+        reset: start.reset,
+        read_to: start.after,
+        more: true,
+        ready: false,
+        check: false,
+        look: false,
+        pause_until: None,
+        pending: VecDeque::from([Frame::Greeting]),
+        unacked: VecDeque::new(),
+        waiting_since: now,
+        resent: 0,
+        opened_at: now,
         close_reason: None,
         sent: 0,
         timing,
         _permit: permit,
     };
-    let sse = Sse::new(into_stream(st)).keep_alive(
-        KeepAlive::new()
-            .interval(timing.heartbeat)
-            .text("heartbeat"),
-    );
-    let mut response = sse.into_response();
+    let frames = futures::stream::unfold(stream, |mut stream| async move {
+        let frame = stream.next_frame().await?;
+        Some((Ok::<_, Infallible>(frame), stream))
+    });
+    let mut response = Sse::new(frames)
+        .keep_alive(
+            KeepAlive::new()
+                .interval(timing.heartbeat)
+                .text("heartbeat"),
+        )
+        .into_response();
     let h = response.headers_mut();
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     h.insert("x-accel-buffering", HeaderValue::from_static("no"));
     Ok(response)
 }
 
-/// What a stream re-checks every [`Timing::recheck`].
-enum Check {
-    App {
-        app_id: String,
-        secret: String,
-        subscription_id: Uuid,
-    },
-    Bearer {
-        token: String,
-        exp: i64,
-    },
-    Cookie {
-        cookie: String,
-    },
-    Request {
-        request_id: Uuid,
-    },
-}
-
 /// Why a stream ends (`stream.closed` `reason`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Close {
-    TokenExpired,
     AccessRemoved,
     SubscriptionDeleted,
-    RequestDecided,
+    Replaced,
+    EventsUnavailable,
     MaxDuration,
     ServerRestarting,
 }
@@ -630,10 +446,10 @@ enum Close {
 impl Close {
     fn reason(self) -> &'static str {
         match self {
-            Close::TokenExpired => "token_expired",
             Close::AccessRemoved => "access_removed",
             Close::SubscriptionDeleted => "subscription_deleted",
-            Close::RequestDecided => "request_decided",
+            Close::Replaced => "replaced",
+            Close::EventsUnavailable => "events_unavailable",
             Close::MaxDuration => "max_duration",
             Close::ServerRestarting => "server_restarting",
         }
@@ -641,51 +457,90 @@ impl Close {
 
     fn message(self) -> &'static str {
         match self {
-            Close::TokenExpired => {
-                "Your access token expired. Refresh it and reconnect with Last-Event-ID."
-            }
             Close::AccessRemoved => {
-                "These credentials no longer work (signed out, revoked, rotated, or the account or app was deleted or disabled)."
+                "These credentials no longer work (the app's secret changed, or the app was disabled)."
             }
             Close::SubscriptionDeleted => {
                 "The app's stream subscription was deleted, so nothing more is kept for this stream."
             }
-            Close::RequestDecided => {
-                "Your custodian request was decided. If it was accepted, sign in with your STK and stream with your access token."
+            Close::Replaced => {
+                "A newer stream has this receiver name. Give every running copy a name of its own."
             }
-            Close::MaxDuration => "Streams last at most an hour. Reconnect with Last-Event-ID.",
-            Close::ServerRestarting => {
-                "This server is restarting. Reconnect with Last-Event-ID in a few seconds."
+            Close::EventsUnavailable => {
+                "This server can't follow its database, so it can't tell you what happens. Reconnect."
             }
+            Close::MaxDuration => "Streams last at most an hour. Reconnect.",
+            Close::ServerRestarting => "This server is restarting. Reconnect in a few seconds.",
         }
     }
 }
 
-struct StreamState {
+/// What waits to be sent.
+enum Frame {
+    Greeting,
+    /// Events up to this one may be missing.
+    Reset(i64),
+    Event(FeedEvent),
+    /// Everything that happened before the stream opened was sent.
+    Ready,
+}
+
+struct EventStream {
     state: AppState,
-    closing: watch::Receiver<bool>,
     feed: Feed,
-    check: Check,
-    cursor: Cursor,
+    app_id: String,
+    secret: String,
+    receiver: String,
+    connection: Uuid,
     types: Option<Vec<String>>,
-    pending: VecDeque<Event>,
+
+    closing: watch::Receiver<bool>,
+    heard: watch::Receiver<Heard>,
+    /// What of `heard` was dealt with.
+    seen: Heard,
+    listening: watch::Receiver<Listening>,
+    listened: Listening,
+    deaf_since: Option<Instant>,
+
+    /// The receiver has everything up to here.
+    acked: i64,
+    /// It must be told that events may be missing, and hasn't acknowledged that yet.
+    reset: bool,
+    /// Everything up to here was read.
+    read_to: i64,
+    /// There may be events after `read_to`.
+    more: bool,
+    ready: bool,
+    /// Check whether the app may still have this stream.
+    check: bool,
+    /// Look up what the database knows about the receiver.
+    look: bool,
+    /// The database failed: leave it alone until then.
+    pause_until: Option<Instant>,
+
+    pending: VecDeque<Frame>,
+    /// The numbers that were sent and not acknowledged.
+    unacked: VecDeque<i64>,
+    /// Since when nothing was acknowledged although something could be.
+    waiting_since: Instant,
+    /// How many times in a row events were sent again.
+    resent: u32,
+
     opened_at: Instant,
-    checked_at: Instant,
-    greeted: bool,
-    done: bool,
-    pending_close: Option<Close>,
     close_reason: Option<Close>,
     sent: u64,
     timing: Timing,
     _permit: Permit,
 }
 
-impl Drop for StreamState {
+impl Drop for EventStream {
     fn drop(&mut self) {
         let reason = self.close_reason.map_or("client_closed", Close::reason);
         let seconds = self.opened_at.elapsed().as_secs();
         tracing::info!(
-            feed = self.feed.kind(),
+            feed = self.feed.as_str(),
+            app_id = self.app_id,
+            receiver = self.receiver,
             reason,
             events = self.sent,
             seconds,
@@ -694,210 +549,258 @@ impl Drop for StreamState {
     }
 }
 
-#[derive(sqlx::FromRow)]
-struct EventRow {
-    event_id: Uuid,
-    #[sqlx(rename = "type")]
-    event_type: String,
-    payload: Value,
-    feed_era: i32,
-    tx: String,
-}
-
-impl StreamState {
-    /// The next events of the feed after the cursor (only finished transactions).
-    async fn fetch(&mut self) -> Result<Vec<EventRow>, ApiError> {
-        let sql = format!(
-            "select e.event_id, e.type, e.payload, e.feed_era, e.tx_id::text as tx from webhook_events e \
-             where {} and (e.feed_era, e.tx_id) < \
-                 ((select era from webhook_feed), pg_snapshot_xmin(pg_current_snapshot())) \
-               and (e.feed_era, e.tx_id, e.event_id) > ($5, $2::text::xid8, $3) \
-               and ($4::text[] is null or e.type = any($4)) \
-             order by e.feed_era, e.tx_id, e.event_id limit {BATCH}",
-            self.feed.condition()
-        );
-        let mut conn = self.state.db.acquire().await?;
-        Ok(sqlx::query_as::<_, EventRow>(sqlx::AssertSqlSafe(sql))
-            .bind(self.feed.key())
-            .bind(self.cursor.tx.to_string())
-            .bind(self.cursor.id)
-            .bind(self.types.clone())
-            .bind(self.cursor.era)
-            .fetch_all(&mut *conn)
-            .await?)
-    }
-
-    /// `Some(reason)` when the stream must end now.
-    async fn recheck(&mut self) -> Option<Close> {
-        let state = self.state.clone();
-        let result: Result<Option<Close>, ApiError> = async {
-            match &self.check {
-                Check::App {
-                    app_id,
-                    secret,
-                    subscription_id,
-                } => {
-                    match verify_credentials(&state.db, &state.keys.pepper, app_id, secret).await {
-                        Ok(_) => {}
-                        Err(e @ AppAuthError::Internal(_)) => return Err(e.to_api()),
-                        Err(_) => return Ok(Some(Close::AccessRemoved)),
+impl EventStream {
+    /// The next frame, or `None` when the stream is over.
+    async fn next_frame(&mut self) -> Option<Event> {
+        if self.close_reason.is_some() {
+            return None;
+        }
+        loop {
+            if let Some(frame) = self.pending.pop_front() {
+                return Some(self.send(frame));
+            }
+            self.notice();
+            if let Some(close) = self.must_close() {
+                return Some(self.close(close));
+            }
+            if self.pause_until.is_none_or(|until| Instant::now() >= until) {
+                self.pause_until = None;
+                match self.work().await {
+                    Ok(Some(close)) => return Some(self.close(close)),
+                    Ok(None) => {}
+                    Err(error) => {
+                        tracing::warn!(%error, feed = self.feed.as_str(), "an event stream could not read the database; retrying");
+                        self.pause_until = Some(Instant::now() + DATABASE_RETRY);
                     }
-                    let mut conn = state.db.acquire().await?;
-                    let alive = subscriptions::get(&mut conn, app_id, *subscription_id)
-                        .await?
-                        .is_some();
-                    Ok((!alive).then_some(Close::SubscriptionDeleted))
-                }
-                Check::Bearer { token, .. } => {
-                    let mut conn = state.db.acquire().await?;
-                    match tokens::verify_access_token(&mut conn, &state.keys, token, None).await {
-                        Ok(_) => Ok(None),
-                        Err(e) if e.is_server_error() => Err(e),
-                        Err(_) => Ok(Some(Close::AccessRemoved)),
-                    }
-                }
-                Check::Cookie { cookie } => {
-                    let mut conn = state.db.acquire().await?;
-                    let alive = sessions::lookup(&mut conn, &state.keys.pepper, cookie)
-                        .await?
-                        .is_some();
-                    Ok((!alive).then_some(Close::AccessRemoved))
-                }
-                Check::Request { request_id } => {
-                    let exists: bool = sqlx::query_scalar(
-                        "select exists(select 1 from custodian_requests where id = $1)",
-                    )
-                    .bind(request_id)
-                    .fetch_one(&state.db)
-                    .await?;
-                    Ok((!exists).then_some(Close::AccessRemoved))
                 }
             }
-        }
-        .await;
-        match result {
-            Ok(close) => close,
-            Err(e) => {
-                // The database is unreachable: keep the stream and try again next time.
-                tracing::warn!(error = %e, "could not re-check an event stream's credentials");
-                None
+            if self.pending.is_empty() {
+                self.wait().await;
             }
         }
     }
 
-    /// True when a request-token stream's request is no longer pending.
-    async fn request_decided(&self) -> bool {
-        let Check::Request { request_id } = &self.check else {
-            return false;
+    /// Takes in what the signals said.
+    fn notice(&mut self) {
+        let heard = self.heard.borrow_and_update().clone();
+        self.more |= heard.events != self.seen.events;
+        self.check |= heard.app != self.seen.app;
+        if heard.receiver != self.seen.receiver
+            && let Some((connection, acked)) = heard.receiver
+        {
+            match connection == self.connection {
+                true => self.acknowledged(acked),
+                // Another stream has the name, unless this is old news from before this one.
+                false => self.look = true,
+            }
+        }
+        self.seen = heard;
+        let listening = *self.listening.borrow_and_update();
+        if listening.times != self.listened.times {
+            // Whatever happened in between wasn't heard: ask once.
+            (self.more, self.check, self.look) = (true, true, true);
+        }
+        self.listened = listening;
+        // A database that can't be read is as bad: the client must not trust the silence.
+        self.deaf_since = match listening.now && self.pause_until.is_none() {
+            true => None,
+            false => self.deaf_since.or_else(|| Some(Instant::now())),
         };
-        let status: Result<Option<(String, bool)>, sqlx::Error> = sqlx::query_as(
-            "select status, expires_at <= now() from custodian_requests where id = $1",
-        )
-        .bind(request_id)
-        .fetch_optional(&self.state.db)
-        .await;
-        match status {
-            Ok(Some((status, overdue))) => status != "pending" || overdue,
-            Ok(None) => true,
-            Err(_) => false,
+    }
+
+    fn acknowledged(&mut self, acked: Option<i64>) {
+        let Some(acked) = acked else { return };
+        // While a reset is out, `acked` is where it starts, so its acknowledgement counts too.
+        if acked > self.acked || (self.reset && acked >= self.acked) {
+            self.acked = acked;
+            self.reset = false;
+            self.resent = 0;
+            self.waiting_since = Instant::now();
+            // What was sent before and acknowledged late needn't be sent again.
+            self.read_to = self.read_to.max(acked);
+        }
+        while self.unacked.front().is_some_and(|id| *id <= acked) {
+            self.unacked.pop_front();
         }
     }
 
-    /// Queues fetched rows as frames and moves the cursor past them.
-    fn queue(&mut self, rows: Vec<EventRow>) {
-        for row in rows {
-            if let Ok(tx) = row.tx.parse::<u64>() {
-                self.cursor = Cursor {
-                    era: row.feed_era,
-                    tx,
-                    id: row.event_id,
-                };
+    fn must_close(&self) -> Option<Close> {
+        if *self.closing.borrow() {
+            return Some(Close::ServerRestarting);
+        }
+        if self.opened_at.elapsed() >= self.timing.max_duration {
+            return Some(Close::MaxDuration);
+        }
+        self.deaf_since
+            .is_some_and(|since| since.elapsed() >= self.timing.deaf)
+            .then_some(Close::EventsUnavailable)
+    }
+
+    /// When unacknowledged events are sent again.
+    fn resend_at(&self) -> Option<Instant> {
+        let factor = 1u32 << self.resent.min(10);
+        let after = (self.timing.resend * factor).min(SLOWEST_RESEND);
+        (!self.unacked.is_empty()).then(|| self.waiting_since + after)
+    }
+
+    /// Everything there is to ask the database. Nothing, most of the time.
+    async fn work(&mut self) -> Result<Option<Close>, ApiError> {
+        if self.check {
+            let close = self.may_go_on().await?;
+            self.check = false;
+            if close.is_some() {
+                return Ok(close);
             }
-            self.pending.push_back(
-                Event::default()
-                    .id(row.event_id.to_string())
-                    .event(row.event_type)
-                    .data(row.payload.to_string()),
+        }
+        let resend = self.resend_at().is_some_and(|at| Instant::now() >= at);
+        if self.look || resend {
+            let db = self.state.db.clone();
+            let known = feeds::receiver(&db, self.feed, &self.app_id, &self.receiver).await?;
+            let Some(known) = known.filter(|known| known.connection == self.connection) else {
+                return Ok(Some(Close::Replaced));
+            };
+            self.look = false;
+            self.acknowledged(known.acked);
+            if known.cut > self.acked {
+                self.acked =
+                    feeds::start_over(&db, self.feed, &self.app_id, &self.receiver).await?;
+                self.start_again(true);
+            }
+        }
+        if resend && !self.unacked.is_empty() {
+            self.resent += 1;
+            tracing::info!(
+                feed = self.feed.as_str(),
+                app_id = self.app_id,
+                receiver = self.receiver,
+                events = self.unacked.len(),
+                "events were not acknowledged; sending them again"
             );
+            self.start_again(self.reset);
+        }
+        if self.reset && self.read_to == self.acked && self.unacked.is_empty() && self.more {
+            // Before anything else, and before it is known whether there is anything else.
+            self.pending.push_back(Frame::Reset(self.acked));
+        }
+        if self.more && self.unacked.len() < WINDOW {
+            let types = self.types.as_deref();
+            let events = feeds::read(
+                &self.state.db,
+                self.feed,
+                &self.app_id,
+                self.read_to,
+                types,
+                BATCH,
+            )
+            .await?;
+            self.more = i64::try_from(events.len()).is_ok_and(|n| n == BATCH);
+            if let Some(last) = events.last() {
+                self.read_to = last.id;
+            }
+            self.pending.extend(events.into_iter().map(Frame::Event));
+        }
+        if !self.more && !self.ready {
+            self.ready = true;
+            self.pending.push_back(Frame::Ready);
+        }
+        Ok(None)
+    }
+
+    /// Reads again from what was acknowledged.
+    fn start_again(&mut self, reset: bool) {
+        self.reset = reset;
+        self.read_to = self.acked;
+        self.unacked.clear();
+        self.more = true;
+    }
+
+    /// Whether the app may still have this stream; the reason when not.
+    async fn may_go_on(&self) -> Result<Option<Close>, ApiError> {
+        let (db, pepper) = (&self.state.db, &self.state.keys.pepper);
+        match verify_credentials(db, pepper, &self.app_id, &self.secret).await {
+            Ok(_) => {}
+            Err(e @ AppAuthError::Internal(_)) => return Err(e.to_api()),
+            Err(_) => return Ok(Some(Close::AccessRemoved)),
+        }
+        let gone =
+            self.feed == Feed::AccountEvents && !subscribed(&self.state, &self.app_id).await?;
+        Ok(gone.then_some(Close::SubscriptionDeleted))
+    }
+
+    /// Until something happens or is due.
+    async fn wait(&mut self) {
+        let ends = self.opened_at + self.timing.max_duration;
+        let deaf = self.deaf_since.map(|since| since + self.timing.deaf);
+        let at = match self.pause_until {
+            Some(retry) => Some(retry),
+            None => self.resend_at(),
+        };
+        let at = [at, deaf].into_iter().flatten().fold(ends, Instant::min);
+        tokio::select! {
+            _ = self.heard.changed() => {}
+            _ = self.listening.changed() => {}
+            _ = self.closing.changed() => {}
+            _ = tokio::time::sleep_until(at) => {}
         }
     }
 
-    fn closing_event(&mut self, close: Close) -> Event {
-        self.done = true;
+    fn send(&mut self, frame: Frame) -> Event {
+        let (id, event) = match frame {
+            Frame::Greeting => return Event::default().retry(RETRY).comment("connected"),
+            Frame::Ready => return Event::default().event("ready").data("{}"),
+            Frame::Reset(id) => (id, Event::default().event("reset").data("{}")),
+            Frame::Event(e) => {
+                self.sent += 1;
+                let event = Event::default().event(e.event_type);
+                (e.id, event.data(e.data.to_string()))
+            }
+        };
+        if self.unacked.is_empty() {
+            self.waiting_since = Instant::now();
+        }
+        self.unacked.push_back(id);
+        event.id(id.to_string())
+    }
+
+    fn close(&mut self, close: Close) -> Event {
         self.close_reason = Some(close);
         Event::default()
             .event("stream.closed")
             .data(json!({"reason": close.reason(), "message": close.message()}).to_string())
     }
-
-    /// The next frame, or `None` when the stream is over.
-    async fn next_frame(&mut self) -> Option<Event> {
-        if self.done {
-            return None;
-        }
-        if !self.greeted {
-            self.greeted = true;
-            return Some(Event::default().retry(RETRY).comment("connected"));
-        }
-        loop {
-            if let Some(ev) = self.pending.pop_front() {
-                self.sent += 1;
-                return Some(ev);
-            }
-            if let Some(close) = self.pending_close.take() {
-                return Some(self.closing_event(close));
-            }
-            if *self.closing.borrow() {
-                return Some(self.closing_event(Close::ServerRestarting));
-            }
-            if self.opened_at.elapsed() >= self.timing.max_duration {
-                return Some(self.closing_event(Close::MaxDuration));
-            }
-            if let Check::Bearer { exp, .. } = &self.check
-                && OffsetDateTime::now_utc().unix_timestamp() >= *exp
-            {
-                return Some(self.closing_event(Close::TokenExpired));
-            }
-            if self.checked_at.elapsed() >= self.timing.recheck {
-                self.checked_at = Instant::now();
-                if let Some(close) = self.recheck().await {
-                    // Send what was recorded up to now (the event that says why, such as
-                    // silicon.stk_rotated), then close.
-                    if let Ok(rows) = self.fetch().await {
-                        self.queue(rows);
-                    }
-                    self.pending_close = Some(close);
-                    continue;
-                }
-            }
-            match self.fetch().await {
-                Ok(rows) if !rows.is_empty() => {
-                    self.queue(rows);
-                    continue;
-                }
-                Ok(_) => {
-                    if self.request_decided().await {
-                        return Some(self.closing_event(Close::RequestDecided));
-                    }
-                }
-                Err(e) => {
-                    tracing::warn!(error = %e, feed = self.feed.kind(), "event stream poll failed; retrying");
-                }
-            }
-            let mut closing = self.closing.clone();
-            tokio::select! {
-                _ = tokio::time::sleep(self.timing.poll) => {}
-                _ = closing.wait_for(|stop| *stop) => {}
-            }
-        }
-    }
 }
 
-fn into_stream(st: StreamState) -> impl Stream<Item = Result<Event, Infallible>> + Send {
-    futures::stream::unfold(st, |mut st| async move {
-        let frame = st.next_frame().await?;
-        Some((Ok(frame), st))
-    })
+/// `POST /v1/events/ack`.
+#[derive(Debug, Deserialize)]
+pub struct Acknowledgement {
+    feed: Option<String>,
+    receiver: Option<String>,
+    /// The receiver has every event up to this one.
+    id: i64,
+}
+
+/// `POST /v1/events/ack` → 204. Any API server takes it; the one with the stream hears of it.
+pub async fn acknowledge(
+    State(state): State<AppState>,
+    auth: AppAuth,
+    Json(ack): Json<Acknowledgement>,
+) -> Result<StatusCode, ApiError> {
+    let app_id = &auth.app.app_id;
+    let feed = parse_feed(ack.feed.as_deref(), app_id)?;
+    let receiver = parse_receiver(ack.receiver.as_deref())?;
+    match feeds::acknowledge(&state.db, feed, app_id, &receiver, ack.id).await? {
+        Acked::Done => Ok(StatusCode::NO_CONTENT),
+        Acked::UnknownReceiver => Err(ApiError::not_found(
+            "receiver_not_found",
+            format!("'{receiver}' never opened this feed, or stayed away for so long that it was forgotten."),
+        )
+        .hint("Open GET /v1/events/stream with this receiver name; it starts with a reset.")),
+        Acked::UnknownEvent => Err(ApiError::unprocessable(
+            "unknown_event_id",
+            format!("No event of this feed has the id {} yet.", ack.id),
+        )
+        .hint("Acknowledge the id of the last event you processed.")),
+    }
 }
 
 #[cfg(test)]
@@ -933,19 +836,33 @@ mod tests {
     }
 
     #[test]
-    fn types_are_checked_against_the_feed() {
-        let app = Feed::App {
-            app_id: "briefcase".into(),
-            subscription_id: Uuid::nil(),
-        };
-        assert_eq!(parse_types(None, &app).expect("none"), None);
+    fn queries_are_checked() {
+        let feed = Feed::AccountEvents;
+        assert_eq!(parse_types(None, feed).expect("none"), None);
         assert_eq!(
-            parse_types(Some(" account.updated , ping "), &app).expect("ok"),
+            parse_types(Some(" account.updated , ping "), feed).expect("ok"),
             Some(vec!["account.updated".to_string(), "ping".to_string()])
         );
-        let e = parse_types(Some("silicon.updated"), &app).expect_err("not an app event");
+        let e = parse_types(Some("silicon.updated"), feed).expect_err("not an app event");
         assert_eq!(e.code, "invalid_query");
-        let silicon = Feed::Silicon { uuid: "K1E".into() };
-        assert!(parse_types(Some("silicon.custodian.accepted"), &silicon).is_ok());
+        assert_eq!(parse_feed(None, "notes").expect("default"), feed);
+        assert_eq!(
+            parse_feed(Some("sign_outs"), "notes").ok(),
+            Some(Feed::SignOuts)
+        );
+        assert!(parse_feed(Some("work_events"), "notes").is_err());
+        assert!(parse_feed(Some("work_events"), organizations::APP_ID).is_ok());
+        assert!(parse_feed(Some("everything"), "notes").is_err());
+        assert!(parse_receiver(Some("copy-1.eu:7_a")).is_ok());
+        let long = "x".repeat(65);
+        for name in [
+            None,
+            Some(""),
+            Some("two words"),
+            Some("ü"),
+            Some(long.as_str()),
+        ] {
+            assert!(parse_receiver(name).is_err(), "{name:?}");
+        }
     }
 }

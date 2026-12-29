@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.11.0
+
+Nothing you use today changes.
+
+- New: `TokenChecker`, for apps that call `introspect` on every request. It remembers an answer for 3 minutes and
+  hears of sign-outs from Silicon Accounts, normally within a second and at most 3 minutes later. `check_live` always
+  asks: use it before something that can't be undone.
+- New: `EventReceiver`, which receives the events Silicon Accounts pushes and acknowledges each one after your code
+  handled it. What isn't acknowledged comes again.
+- New: `Error::Unavailable`, when it is unknown whether a token is live. Answer 503 to it, not 401.
+- New: `Introspection::fid`, the sign-in a token belongs to, and a `Default` for `Introspection`.
+- `introspect` tries again by itself after a broken connection or a 502, 503 or 504, because it changes nothing.
+- Only if you read `GET /v1/events/stream` yourself: it needs `?receiver=<a name>` now, and you acknowledge with
+  `POST /v1/events/ack` instead of sending `Last-Event-ID`.
+
+Coming from an older version? See [UPGRADING.md](UPGRADING.md).
+
 ## 0.10.0
 
 Do not release an app with this version before `https://backend.accounts.teamofsilicons.com` answers.

@@ -6,15 +6,16 @@ use std::time::Duration;
 use axum::http::Method;
 
 /// Path prefixes the service owns. Everything else is unknown here: pages are on the account site.
-pub const API_PREFIXES: [&str; 5] = [
+pub const API_PREFIXES: [&str; 6] = [
     "/v1",
     "/.well-known",
+    "/health",
     "/healthz",
     "/readyz",
     "/openapi.json",
 ];
 
-/// True for `/v1`, `/v1/…`, `/.well-known/…`, `/healthz`, `/readyz`,
+/// True for `/v1`, `/v1/…`, `/.well-known/…`, `/health`, `/healthz`, `/readyz`,
 /// `/openapi.json`.
 pub fn is_api_path(path: &str) -> bool {
     API_PREFIXES.iter().any(|prefix| {
@@ -42,7 +43,7 @@ pub fn one_address(path: &str) -> Option<String> {
 
 /// True for liveness / readiness probes (logged at debug level only).
 pub fn is_health_path(path: &str) -> bool {
-    path == "/healthz" || path == "/readyz"
+    path == "/health" || path == "/healthz" || path == "/readyz"
 }
 
 /// Public discovery documents outside `/.well-known`: the OpenAPI document (both paths), the
@@ -55,14 +56,63 @@ pub const DISCOVERY_PATHS: [&str; 4] = [
 ];
 
 /// Resources any origin may read (`Access-Control-Allow-Origin: *`): an app's public sign-in
-/// config, Interface public-client token operations and discovery documents.
-/// Cookie-bound flows and verified backend credentials never receive CORS headers.
+/// config, profile photos, Interface public-client token operations and discovery documents.
+/// Cookie-bound flows ([`is_site_page_path`]) answer only the account site's own pages, and
+/// verified backend credentials never receive CORS headers.
 pub fn is_public_cors_path(path: &str) -> bool {
     is_interface_public_token_path(path)
+        || is_photo_path(path)
         || interface_profile_methods(path).is_some()
         || path.starts_with("/.well-known/")
         || DISCOVERY_PATHS.contains(&path)
         || is_app_public_config(path)
+}
+
+/// `/v1/photos/{id}`: pages read a photo's pixels, never with a cookie.
+fn is_photo_path(path: &str) -> bool {
+    path.strip_prefix("/v1/photos/")
+        .is_some_and(|id| !id.is_empty() && !id.contains('/'))
+}
+
+/// The routes the account site's own pages call from the browser with its session, sign-in or
+/// sign-up cookie. Only the site's exact origins get CORS access to them, with credentials.
+/// A page that needs another route adds it here.
+pub fn is_site_page_path(path: &str) -> bool {
+    let below = |prefix: &str| {
+        path.strip_prefix(prefix)
+            .is_some_and(|rest| !rest.is_empty())
+    };
+    matches!(
+        path,
+        "/v1/meta"
+            | "/v1/ids/available"
+            | "/v1/reports"
+            | "/v1/flows"
+            | "/v1/session"
+            | "/v1/session/accounts"
+            | "/v1/session/accounts/switch"
+            | "/v1/session/signout"
+            | "/v1/me"
+            | "/v1/interface-auth/flows"
+    ) || below("/v1/flows/")
+        || below("/v1/me/")
+        || below("/v1/interface-auth/flows/")
+        || below("/v1/work-invitations/")
+        || (below("/v1/device/") && path != "/v1/device/authorize")
+        || path
+            .strip_prefix("/v1/accounts/")
+            .is_some_and(|uuid| !uuid.is_empty() && !uuid.contains('/'))
+}
+
+/// True where the account site's own origin is answered by name and with credentials: its pages'
+/// routes, and the public ones its pages may ask with a cookie (a browser refuses `*` there).
+/// Photos and the Interface token operations never take a cookie, so they stay `*` for everybody.
+pub fn is_site_cors_path(path: &str) -> bool {
+    is_site_page_path(path)
+        || (is_public_cors_path(path)
+            && !is_photo_path(path)
+            && !is_interface_public_token_path(path)
+            && interface_profile_methods(path).is_none())
 }
 
 /// Cross-origin profile operations authenticate only with a delegated app bearer.

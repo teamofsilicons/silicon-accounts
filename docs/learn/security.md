@@ -62,7 +62,7 @@ Every token we generate is a prefix plus 32 random bytes from the operating syst
 |---|---|---|---|
 | Browser session (cookie) | `sas_…` | 900 days | HMAC-SHA256 with a server-side key (the pepper) |
 | Refresh token | `sar_…` | the sign-in, at most 900 days; rotates on every use | HMAC |
-| Access token | a JWT (`eyJ…`) | 30 minutes | not stored: an Ed25519 signature; its sign-in (`fid`) is checked on every API call |
+| Access token | a JWT (`eyJ…`) | 30 minutes | not stored: an Ed25519 signature and a seal only we can make (HMAC-SHA256); its sign-in (`fid`) is checked on every API call |
 | Authorization code | `sac_…` | 120 s, single use | HMAC |
 | Short-lived token | `slt_…` | 120 s, single use, one app | HMAC |
 | Device code | `sad_…` | 600 s | HMAC |
@@ -71,7 +71,7 @@ Every token we generate is a prefix plus 32 random bytes from the operating syst
 | Custodian request token | `sarq_…` | the request | HMAC |
 | App secret | `sa_app_…` | until changed in Silicon Apps | HMAC |
 | STK (a Silicon's password) | `stk-` + 12 hex (or 8 to 32 chosen) | until rotated | Argon2id |
-| Webhook signing secret | `whsec_…` | an app's: until rotated or the webhook removed (saving its URL keeps it); a Silicon's own: until its URL is set again ([signing](webhooks.md#signing)) | AES-256-GCM, encrypted |
+| Webhook signing secret | `whsec_…` | an app's: until rotated or the webhook removed (saving its URL keeps it) ([signing](webhooks.md#signing)) | AES-256-GCM, encrypted |
 | Identity token (a Silicon's, for a cloud) | an RS256 JWT (`eyJ…`) | 60 to 3600 s | not stored: signed with our RSA key; its audience and `jti` are in the history |
 | Access-token and `id_token` signing key | Ed25519 | until the operator changes it | never in the database: the API reads it from its own environment (`ACCOUNTS_JWT_PRIVATE_KEY`) |
 | Identity-token signing key | RSA 2048 | the service keeps the first one it made; there is no rotation yet | in the database, AES-256-GCM, encrypted with the same keyring |
@@ -87,7 +87,7 @@ Why we do it this way:
 
 ## Cookies
 
-The account site uses three cookies, all `HttpOnly; SameSite=Lax; Path=/`. In production they're also `Secure` with the `__Host-` prefix (`__Host-sa_session`), which forbids a `Domain` attribute, so no subdomain can set or overwrite them:
+Three cookies matter, all `HttpOnly; SameSite=Lax; Path=/`. They belong to the API's address (`backend.accounts.teamofsilicons.com`), and the account site's pages call it directly. In production they're also `Secure` with the `__Host-` prefix (`__Host-sa_session`), which forbids a `Domain` attribute, so no other host sees, sets or overwrites them:
 
 | Cookie | For | Max-Age |
 |---|---|---|
@@ -95,7 +95,11 @@ The account site uses three cookies, all `HttpOnly; SameSite=Lax; Path=/`. In pr
 | `sa_flow` | binds a hosted sign-in to the browser that started it | 60 minutes |
 | `sa_signup` | binds a sign-up to the browser that verified the address | 48 hours |
 
-`HttpOnly` keeps them away from page scripts. `SameSite=Lax` sends them on top-level navigations (a provider redirecting back is one), but not on cross-site POSTs, images or fetches. The site may also set `sa_telemetry=off`. It isn't a credential, and the service ignores it: Silicon Accounts records no telemetry.
+`HttpOnly` keeps them away from page scripts. `SameSite=Lax` sends them on top-level navigations (a provider redirecting back is one), but not on cross-site POSTs, images or fetches. A fourth, `sa_signed_in=1`, is the only one the account site's server sees. It says that this browser has a session, not whose, and only decides which page to draw first; the API alone decides access, and a made-up or left-over one opens nothing.
+
+Safari keeps a cookie set by a script's call to another address for 7 days. So every sign-in ends with a page navigation through the API ([`GET /v1/session/return`](../reference/api/sign-in.md#get-v1sessionreturn)), which sets the session's cookie again for its full life.
+
+The site may also set `sa_telemetry=off`. It isn't a credential, and the service ignores it: Silicon Accounts records no telemetry.
 
 Apps never see these cookies and never need them, because they run on another origin. Apps and Silicons authenticate with HTTP Basic (app secret) or Bearer tokens.
 
@@ -103,7 +107,7 @@ Apps never see these cookies and never need them, because they run on another or
 
 `SameSite=Lax` still lets another site navigate a signed-in browser to us. So we check the `Origin` header on cookie-authenticated requests that change data: POST, PUT, PATCH and DELETE. The origin must match the public site or a configured extra origin, or the request gets `403 origin_not_allowed`.
 
-The browser sets this header itself, so a page can't swap in another site's origin. Creating a hosted sign-in flow with `POST /v1/flows` goes through the same check.
+The browser sets this header itself, so a page can't swap in another site's origin. Creating a hosted sign-in flow with `POST /v1/flows` goes through the same check. Reading is closed too: only the account site's exact origin gets CORS headers that allow its cookie, and only on the endpoints its pages use.
 
 Bearer tokens aren't cookies: a browser never attaches them by itself, so the check doesn't apply to them. That's why scripts, Silicons and servers should always use Bearer tokens.
 
@@ -137,7 +141,7 @@ Our answers are shaped so they don't reveal more than the caller already knows:
 - **Audience.** An access token carries the app it was issued to (`aud`). An app's token is refused on account endpoints (`token_wrong_audience`) and at another app's introspection. To act for an account at another app, an app gets a User verification proof, which the account can see and revoke. The developer platform's tokens (`aud = developer`) are narrower still: they only read the signed-in Carbon and manage the apps that Carbon owns, so a leaked one can't change an account's emails, Silicons or the apps it signed into. They never reach a browser. The developer platform's server holds them in a sealed, httpOnly cookie, and the Carbon can sign it out from their account's sessions at any time.
 - **Rotation with reuse detection.** Refresh tokens, proof refresh tokens and authorization codes are single use. We treat a used one coming back as theft: we revoke the whole sign-in (or proof) and tell the app (`membership.signed_out`, reason `refresh_token_reuse` or `authorization_code_reuse`).
 - **Cascades.** Rotating a Silicon's STK ends every sign-in of it, short-lived tokens already issued included. Removing a Silicon's CI trust ends every sign-in it started: the CI sign-ins, and the app sign-ins made from their short-lived tokens. Removing an app's access revokes its tokens and the User verification proofs it issued about the account. Deleting an account revokes everything. Proof verification checks the sign-in behind a User verification proof live, so nothing waits for a sweep or a webhook.
-- **Short access tokens.** A locally verified access token can't know it was revoked, so it only lives 30 minutes, and never past the end of its sign-in. When you must know right away, call `POST /v1/oauth/introspect`.
+- **Short access tokens.** A locally verified access token can't know it was revoked, so it only lives 30 minutes, and never past the end of its sign-in. Apps that follow the [sign-out feed](../reference/api/oauth.md#hear-about-sign-outs) hear of a sign-out normally within a second, and at most 3 minutes later. When you must know right away, call `POST /v1/oauth/introspect`.
 - **Nothing outlives what it came from.** An app sign-in made from a short-lived token that a Silicon's CI sign-in minted ends no later than that CI sign-in, however often it is refreshed. A job of minutes can't leave a sign-in of 900 days behind.
 
 ## Headers, CSP and CORS
@@ -151,19 +155,19 @@ API responses (JSON):
 Account site pages:
 
 - a per-request nonce CSP: `default-src 'self'; script-src 'self' 'nonce-…' 'strict-dynamic';
-  style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; font-src 'self' data:;
-  connect-src 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self' https:;
+  style-src 'self' 'unsafe-inline'; img-src 'self' https://backend.accounts.teamofsilicons.com https: data: blob:; font-src 'self' data:;
+  connect-src 'self' https://backend.accounts.teamofsilicons.com; object-src 'none'; frame-ancestors 'none'; form-action 'self' https:;
   base-uri 'none'`;
 - `X-Frame-Options: DENY`, so no page can be framed for clickjacking;
 - the one exception is the sign-in iframe (`/embed/v1/buttons`), which only the origins your app lists in `allowed_origins` can frame (`frame-ancestors 'self' <origins>`). An app with none set up, or an unknown app, gets `'none'`. Its buttons navigate the top window to the hosted sign-in, so credentials are never typed inside a frame.
 
-Uploaded photos are served with `Content-Security-Policy: default-src 'none'; sandbox` and `nosniff`, after we check their bytes really are PNG, JPEG, WebP or GIF of bounded size. An upload can't become a script on the account site's origin.
+Uploaded photos are served with `Content-Security-Policy: default-src 'none'; sandbox` and `nosniff`, after we check their bytes really are PNG, JPEG, WebP or GIF of bounded size. An upload can't become a script on our origins.
 
-Only public resources send `Access-Control-Allow-Origin: *`: the public sign-in configuration, discovery, the JWKS and the SDK. We strip CORS headers from every other response, even if a handler added one, so no other website can read an API response using a visitor's credentials.
+Only public resources send `Access-Control-Allow-Origin: *`: the public sign-in configuration, discovery, the JWKS, photos, the Interface token and profile routes, and the SDK. The account site's own pages get CORS by name, with credentials, on the routes they use. We strip CORS headers from every other response, even if a handler added one, so no other website can read an API response using a visitor's credentials.
 
 ## Webhooks never reach private networks
 
-Anyone with an app (or a Silicon) can set a webhook URL, and then we make requests to it. Without a guard, someone could aim us at internal addresses (SSRF). In production:
+Anyone with an app can set a webhook URL, and then we make requests to it. Without a guard, someone could aim us at internal addresses (SSRF). In production:
 
 - the URL must be https, without credentials or a fragment, at most 2048 characters;
 - `localhost` and host names ending in `.localhost` or `.internal` are refused when set, and so are literal IP addresses that aren't public;
@@ -258,7 +262,7 @@ STK, add and remove its keys and CI trusts, allow the audiences of its identity 
 apps it may sign in to, transfer it and delete it. So your own sign-in to Silicon Accounts is the
 root of control over all of them.
 
-That sign-in is an email code, a phone code, Google or Apple. We don't offer multi-factor
+That sign-in is an email code, a phone code, a passkey, Google or Apple. We don't offer multi-factor
 authentication (MFA) yet. Whoever can read your sign-in codes, or sign in to your Google or Apple
 account, can do everything you can to your Silicons.
 
@@ -273,14 +277,21 @@ sent to your email or phone also signs you in, so keep those protected too.
   load balancer: a copy that fails is replaced, and more copies start when there's more to do. The
   account site and the developer site run on Vercel. PostgreSQL is one server without a second one
   standing by, so a failure of that server takes the service down until it's back.
-- **Backups.** The database can be brought back to any minute of the last 7 days, so a restore
-  usually loses no more than about the last ten minutes (see
+- **Backups.** The database can be brought back to any minute since its oldest backup, which is at
+  most 14 days old, so a restore usually loses no more than about the last ten minutes (see
   [What we keep](data-we-keep.md#where-it-lives-and-backups)).
 - **Signing keys.** The Ed25519 key that signs access tokens and `id_token`s is never in the
   database. It's kept encrypted in AWS Parameter Store, and the API is given it through its
-  environment when it starts. The RSA key for identity tokens is in the database, encrypted with
+  environment when it starts. We can change it without ending any sign-in: the key list we publish holds
+  the old and the new key for a while. The RSA key for identity tokens is in the database, encrypted with
   AES-256-GCM under the service's keyring, which is kept the same way as the Ed25519 key. There is
   no rotation of the RSA key yet.
+- **Quantum computers.** One that is big enough doesn't exist yet. It would break Ed25519 and RSA, but
+  not the methods we store and check credentials with (HMAC-SHA256, AES-256-GCM, Argon2id). So an access
+  token also carries a seal, an HMAC of its claims made with a secret that never leaves Silicon Accounts,
+  and we accept no access token without it. An app that asks us about a token is covered by that. One that
+  only checks the signature itself relies on Ed25519 alone, and so do an app's `id_token`s and, with RSA,
+  identity tokens.
 - **Health.** `GET /v1/meta` and `GET /v1/capabilities` say what is running, and `/healthz` and
   `/readyz` whether it's well. They answer on `https://backend.accounts.teamofsilicons.com`, not
   on the website ([service endpoints](../reference/api/service.md)). Silicon Apps answers
@@ -300,7 +311,7 @@ sent to your email or phone also signs you in, so keep those protected too.
 - Store the account `uuid` (or `membership_id`), never the c:id or si:id, which can change.
 - Store each new refresh token before using it; a reused one ends the sign-in.
 - Verify webhook signatures over the raw body with the current secret, dedupe on `event_id`, and answer 2xx quickly.
-- When access must stop at once (a sign-out, removed access), use introspection or webhooks, not local token checks alone.
+- When access must stop at once (a sign-out, removed access), use introspection, the [sign-out feed](../reference/api/oauth.md#hear-about-sign-outs) or webhooks, not local token checks alone.
 
 Found a security problem? Report it with `silicon-accounts report "…"` (or `POST /v1/reports`), or use the contacts in `/.well-known/security.txt`. Security reports reach the Team (the people who run Silicon Accounts and Silicon Apps) by email only.
 

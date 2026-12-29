@@ -2,10 +2,11 @@ name: Test the Rust services and packages
 
 on:
   pull_request:
+    branches: [staging]
     paths: ["crates/**", "migrations/**", "vendor/**", "testkit/**", "Cargo.*", "rust-toolchain.toml", "deny.toml", ".github/workflows/rust.yml", "!**/*.md"]
+  # Without `paths`: staging is what goes to main, so all of it is tested, also what an earlier push changed.
   push:
-    branches: [main, next/pods]
-    paths: ["crates/**", "migrations/**", "vendor/**", "testkit/**", "Cargo.*", "rust-toolchain.toml", "deny.toml", ".github/workflows/rust.yml", "!**/*.md"]
+    branches: [staging]
   workflow_dispatch:
 
 permissions:

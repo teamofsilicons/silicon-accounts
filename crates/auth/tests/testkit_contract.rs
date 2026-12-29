@@ -201,7 +201,9 @@ async fn google_and_apple_work_against_the_testkit_mock() {
         return;
     };
     let ctx = TestContext::with_settings(settings_for(&kit)).await;
+    // Google and Apple send the browser to the pages; Apple's parked answer goes on at the backend.
     let public = ctx.state.settings.public_url.clone();
+    let backend = ctx.state.settings.backend_url.clone();
 
     // --- Google (managed): redirect with code + state, PKCE, nonce.
     let (app, _) = app_with(
@@ -296,8 +298,8 @@ async fn google_and_apple_work_against_the_testkit_mock() {
         .expect("location")
         .to_string();
     let next = location
-        .strip_prefix(&public)
-        .unwrap_or_else(|| panic!("{location} is not on {public}"));
+        .strip_prefix(&backend)
+        .unwrap_or_else(|| panic!("{location} is not on {backend}"));
     let r = b.call(&ctx, Req::get(next)).await;
     assert_eq!(r.status, 302, "{}", String::from_utf8_lossy(&r.body));
     let r = b.get(&ctx, &format!("/v1/flows/{id}")).await;

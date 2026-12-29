@@ -6,8 +6,8 @@
  * the sections, and the account switcher and other sites at its foot; below that a top bar with the brand and a menu
  * button that opens the same sidebar in a bottom sheet. Here: the guards, the command registry and number keys, page
  * transitions, and the loading, error and bare states. It also guards the account routes: visitors without a session
- * are sent to sign in and come back to the page they asked for. At "/" a signed-out visitor sees the landing page,
- * rendered bare (without the shell).
+ * are sent to sign in and come back to the page they asked for ("/" itself is the landing page for a browser that
+ * doesn't say it is signed in, and never comes here: proxy.ts).
  *
  * Every navigation the shell starts (a sidebar link, the brand, the palette, number keys, the account menu, signing
  * out) asks the page's navigation guards first (lib/navigation-guard.ts), and so does a plain click on any other link
@@ -30,7 +30,7 @@ import { setCommandPaletteOpen, useCommandPaletteOpen, useCommands, useRegisterC
 import { ELSEWHERE, MORE_DESTINATIONS, SECTIONS, navigationType, paths, sectionFor } from "@/lib/navigation";
 import { confirmNavigation, useGuardedLinks } from "@/lib/navigation-guard";
 import { notifyError } from "@/lib/notify";
-import { browserProfileChanged, useBrowserAccounts, useSwitchBrowserAccount } from "@/lib/query/linked-accounts";
+import { browserProfileChanged, openSwitchedAccount, useBrowserAccounts, useSwitchBrowserAccount } from "@/lib/query/linked-accounts";
 import { beginSignIn, firstPartySignInUrl, useDeveloperUrl, useMe, useSession, useSignOut } from "@/lib/query/session";
 import { PrototypeMark } from "./brand-mark";
 import { LeaveQuestionHost } from "./leave-question";
@@ -164,11 +164,11 @@ export function AccountShell({ children }: { children: ReactNode }) {
   const active = sectionFor(pathname);
   const developerUrl = useDeveloperUrl();
 
-  // Account routes need a session; "/" shows the landing page instead. (Sign-ins come back to /sign-in, which restores
-  // the page: this home page never reads a code, state or error from its address.)
+  // Account routes need a session. (Sign-ins come back to /sign-in, which restores the page: the home page never reads a
+  // code, state or error from its address.)
   useEffect(() => {
-    if (status === "signed_out" && !isHome) beginSignIn(window.location.pathname + window.location.search);
-  }, [status, isHome]);
+    if (status === "signed_out") beginSignIn(window.location.pathname + window.location.search);
+  }, [status]);
 
   /** Navigates inside a page transition whose direction follows the sidebar (no guard asked: the caller did). */
   const push = useCallback((href: string) => {
@@ -211,7 +211,7 @@ export function AccountShell({ children }: { children: ReactNode }) {
     if (!(await confirmNavigation(paths.home))) return;
     try {
       await switchAccount.mutateAsync({ account_uuid: uuid });
-      window.location.assign(paths.home);
+      openSwitchedAccount();
     } catch (failure) {
       notifyError(failure);
     }
@@ -367,7 +367,6 @@ export function AccountShell({ children }: { children: ReactNode }) {
       </ViewTransition>,
     );
   }
-  if (status === "signed_out" && isHome) return <div className={styles.bare}>{children}</div>;
   if (status === "error") {
     return (
       <div className={styles.problem}>
@@ -380,6 +379,6 @@ export function AccountShell({ children }: { children: ReactNode }) {
       </div>
     );
   }
-  // Loading, or signed out on an account page (on the way to sign in).
+  // Loading, or signed out (on the way to sign in).
   return isHome ? <div className={styles.bare} aria-busy="true" /> : chrome(<PageSkeleton pathname={pathname} />);
 }

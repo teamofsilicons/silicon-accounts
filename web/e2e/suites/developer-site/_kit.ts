@@ -23,7 +23,7 @@ export async function until<T>(probe: () => Promise<T | null | undefined | false
 
 /** A call on the account site's /v1 as the Carbon signed in there in this page's browser context (its session, its Origin). */
 export async function siteCall<T = unknown>(page: Page, env: Env, method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<JsonAnswer<T>> {
-  const response = await page.request.fetch(siteAddress(env.site, path), {
+  const response = await page.request.fetch(siteAddress(env, path), {
     method,
     headers: { origin: env.site, ...(body === undefined ? {} : { "content-type": "application/json" }), ...headers },
     ...(body === undefined ? {} : { data: JSON.stringify(body) }),

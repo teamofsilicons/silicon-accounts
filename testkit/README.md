@@ -72,7 +72,7 @@ Everything is TypeScript run with `tsx` on Node ≥ 24, state is in memory, and 
 
 `scripts/dev.sh` at the repo root starts everything (Postgres, migrations, the seeded fake apps, this
 testkit, accounts-api pointed at it on `127.0.0.1:8589`, and the account site on
-`http://localhost:8590` in front of it — or `scripts/dev-proxy.mjs` with `--web=proxy`). To run the
+`http://localhost:8590`, or its stand-in `scripts/dev-proxy.mjs` with `--web=proxy`). To run the
 pieces yourself:
 
 ```sh
@@ -86,7 +86,7 @@ In another terminal, point Silicon Accounts at the mocks and seed the fake apps:
 pnpm -s -C testkit accounts-env >> .env      # or: eval "$(pnpm -s -C testkit accounts-env --format shell)"
 cargo run -p silicon-accounts-server --bin accounts-seed -- --fake-apps testkit/fake-apps.json
 cargo run -p silicon-accounts-server --bin accounts-api        # 127.0.0.1:8589
-PORT=8590 SILICON_ACCOUNTS_BACKEND_URL=http://localhost:8589 pnpm -C web dev   # the site (or: node scripts/dev-proxy.mjs --port 8590 --target http://127.0.0.1:8589)
+PORT=8590 SILICON_ACCOUNTS_BACKEND_URL=http://localhost:8589 pnpm -C web dev   # the site (or: node scripts/dev-proxy.mjs --port 8590 --public http://localhost:8590 --backend http://localhost:8589)
 open http://127.0.0.1:8593/                  # the fake apps; sign in to any of them
 ```
 
@@ -97,7 +97,7 @@ Run the testkit's own tests: `pnpm -C testkit test` (node:test) and `pnpm -C tes
 | command | does |
 |---|---|
 | `pnpm -C testkit start` (alias `mocks`) | starts all four servers on their default ports until SIGINT/SIGTERM, then stops them gracefully. Flags: `--host` (`TESTKIT_HOST`), `--oidc-port` (`MOCK_OIDC_PORT`), `--messaging-port` (`MOCK_MESSAGING_PORT`), `--fake-apps-port` (`FAKE_APPS_PORT`), `--iris-port` (`MOCK_IRIS_PORT`), `--silicon-apps-port` (`MOCK_SILICON_APPS_PORT`: also start the stand-in Silicon Apps API), `--accounts-url` (`ACCOUNTS_URL`, default accounts-api at `http://127.0.0.1:8589`; the public site works too), `--ready-file <path>` (writes the URLs as JSON once listening), `--log` (`TESTKIT_LOG=1`, one line per request on stderr), `--quiet`. Port `0` picks a free port. Always prints one line `testkit ready {"oidc":…,"messaging":…,"fake_apps":…,"iris":…,…}` when listening. |
-| `pnpm -s -C testkit accounts-env [--format dotenv\|shell\|json] [--oidc-url URL] [--messaging-url URL] [--iris-url URL] [--api-port N] [--public-url URL] [--no-topology]` | prints the `ACCOUNTS_*` variables that point Silicon Accounts at the mocks (below) and the local topology: `ACCOUNTS_BIND_ADDR=127.0.0.1:8589` (`--api-port`, `ACCOUNTS_API_PORT`), `ACCOUNTS_PUBLIC_URL=http://localhost:8590` (the site; `--public-url`, `ACCOUNTS_PUBLIC_URL`), `ACCOUNTS_TRUST_FORWARDED_FOR=true`; `--no-topology` leaves those three out |
+| `pnpm -s -C testkit accounts-env [--format dotenv\|shell\|json] [--oidc-url URL] [--messaging-url URL] [--iris-url URL] [--api-port N] [--public-url URL] [--no-topology]` | prints the `ACCOUNTS_*` variables that point Silicon Accounts at the mocks (below) and the local topology: `ACCOUNTS_BIND_ADDR=127.0.0.1:8589` (`--api-port`, `ACCOUNTS_API_PORT`), `ACCOUNTS_PUBLIC_URL=http://localhost:8590` (the site; `--public-url`, `ACCOUNTS_PUBLIC_URL`), `SILICON_ACCOUNTS_BACKEND_URL=http://localhost:8589` (the same port), `ACCOUNTS_TRUST_FORWARDED_FOR=true`; `--no-topology` leaves these out |
 | `pnpm -C testkit test` | all unit/integration tests |
 | `pnpm -C testkit journeys [name…]` | the journeys against a running stack (default ports = `scripts/dev.sh`); `scripts/journeys.sh` starts a fresh isolated stack, runs them and tears it down |
 | `pnpm -C testkit typecheck` | `tsc --noEmit` (strict) |
@@ -397,10 +397,9 @@ or all together (`pnpm -C testkit journeys`, which exits 1 when any check failed
 | `l-client-contract` | the Rust client's typed values (CLI `--json`) against the raw API: no field dropped or invented |
 
 `scripts/journeys.sh` runs them on a fresh stack in one of three topologies: API only (default:
-every call goes straight to accounts-api), `--proxy` (the browser's calls go through
-`scripts/dev-proxy.mjs`, which passes on what the Next.js site passes on, so cookies, `Set-Cookie`,
-`Location`, `Origin` and Apple's `form_post` all cross a proxy) and `--next` (the browser's calls go
-through the real site). Apps and the CLI always call accounts-api itself, as in production. The
+no site), `--proxy` (`scripts/dev-proxy.mjs` stands in for the site: Google's and Apple's answers
+arrive there and are redirected to accounts-api) and `--next` (the real site). Browsers, apps and the
+CLI always call accounts-api itself, as in production. The
 journeys read `ACCOUNTS_URL` (accounts-api), `ACCOUNTS_SITE_URL` (where the site answers, empty
 without one), `ACCOUNTS_PUBLIC_URL` and `JOURNEYS_FRONT` (`none`, `proxy` or `next`).
 

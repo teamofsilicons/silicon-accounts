@@ -1,5 +1,5 @@
 import type { Journey } from "../context";
-import { POWERED_BY_HREF, appAccount, completeDetails, hostedTitle, live, newContext, poweredBy, shot, signInWithCode, sleep, startAtApp, tag } from "../lib";
+import { backendAddress, POWERED_BY_HREF, appAccount, completeDetails, hostedTitle, live, newContext, poweredBy, shot, signInWithCode, sleep, startAtApp, tag } from "../lib";
 
 const randomPhone = () => `+1202555${String(Math.floor(1000 + Math.random() * 8999))}`;
 
@@ -64,7 +64,7 @@ export const journey: Journey = {
       await page.waitForURL(url => url.href.startsWith(`${env.apps}/ledgerly/`), { timeout: 30_000 });
       const code = await page.locator("#error-code").innerText().catch(() => "");
       results.check("Cancel sends the Carbon back to ledgerly with error=access_denied", code === "access_denied" || new URL(page.url()).searchParams.get("error") === "access_denied", `${page.url()} ${code}`);
-      const apps = (await (await page.request.get(`${env.site}/api/v1/me/apps?limit=200`)).json()) as { items?: Array<{ app: { app_id: string }; status: string }> };
+      const apps = (await (await page.request.get(`${backendAddress(env)}/v1/me/apps?limit=200`)).json()) as { items?: Array<{ app: { app_id: string }; status: string }> };
       results.check("…and ledgerly is not among the Carbon's apps", !apps.items?.some(item => item.app.app_id === "ledgerly" && item.status === "active"), JSON.stringify(apps.items?.map(item => `${item.app.app_id}:${item.status}`)));
       await context.close();
     }

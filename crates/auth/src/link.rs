@@ -71,7 +71,7 @@ fn parse_body(raw: &[u8]) -> ApiResult<LinkBody> {
 
 /// The absolute URL to come back to: a path on the public origin, or a URL whose origin is the
 /// public origin (or an extra allowed origin). 422 otherwise.
-fn return_url(settings: &Settings, raw: Option<&str>) -> ApiResult<String> {
+pub(crate) fn return_url(settings: &Settings, raw: Option<&str>) -> ApiResult<String> {
     let raw = raw.map(str::trim).filter(|r| !r.is_empty());
     let candidate = match raw {
         None => settings.page(DEFAULT_RETURN_PATH),
