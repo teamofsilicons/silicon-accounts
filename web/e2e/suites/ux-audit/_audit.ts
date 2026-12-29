@@ -19,7 +19,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join, resolve } from "node:path";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import type { Ctx } from "../../context";
-import { BENIGN, DEVELOPER_SIGNED_OUT, E2E_DIR, codeFor, developerApi, lastSeq, newContext, shot, signInOnDeveloper, signInOnSite, sleep, sql, tag, siteAddress, type ContextOptions, type Env } from "../../lib";
+import { backendAddress, BENIGN, DEVELOPER_SIGNED_OUT, E2E_DIR, codeFor, developerApi, lastSeq, newContext, shot, signInOnDeveloper, signInOnSite, sleep, sql, tag, siteAddress, type ContextOptions, type Env } from "../../lib";
 import { KIT_SOURCE } from "./_kit";
 
 /** Where every "Powered by Silicon Accounts" links (UNDERSTANDING.md "Making the pages your own"; v2: the plural host). */
@@ -708,7 +708,7 @@ export async function signedInCarbon(ctx: Ctx, who: string, options: ContextOpti
   await page.keyboard.type(code, { delay: 25 });
   await page.getByRole("button", { name: /^Create account$/i }).click({ timeout: 30_000 });
   await page.waitForURL(`${env.site}/`, { timeout: 30_000 });
-  const me = (await (await page.request.get(`${env.site}/api/v1/me`)).json()) as { id?: string; uuid?: string };
+  const me = (await (await page.request.get(`${backendAddress(env)}/v1/me`)).json()) as { id?: string; uuid?: string };
   return { context, page, email, id: me.id ?? "", uuid: me.uuid ?? "" };
 }
 
@@ -802,12 +802,12 @@ export async function openDeveloperPage(ctx: Ctx, page: Page, path: string): Pro
   return (await page.locator("main").first().innerText().catch(() => "")).replace(/\s+/g, " ");
 }
 
-/** A same-origin fetch from the page itself (the browser sends Origin, which cookie mutations need). */
+/** A call to the API from the page itself, as its own code makes it (the browser sends Origin, which cookie mutations need). */
 export async function pageFetch<T = unknown>(page: Page, path: string, init: { method?: string; body?: unknown; idempotent?: boolean } = {}): Promise<{ status: number; body: T }> {
   const script = `(async () => {
     const headers = { "content-type": "application/json" };
     ${init.idempotent === false ? "" : 'headers["idempotency-key"] = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2));'}
-    const response = await fetch(${JSON.stringify(path)}, { method: ${JSON.stringify(init.method ?? "GET")}, headers, credentials: "same-origin"${init.body === undefined ? "" : `, body: ${JSON.stringify(JSON.stringify(init.body))}`} });
+    const response = await fetch(window.e2eBackend + ${JSON.stringify(path)}, { method: ${JSON.stringify(init.method ?? "GET")}, headers, credentials: "include"${init.body === undefined ? "" : `, body: ${JSON.stringify(JSON.stringify(init.body))}`} });
     const text = await response.text();
     let body = text;
     try { body = text ? JSON.parse(text) : null; } catch (e) { /* not JSON */ }
@@ -822,7 +822,7 @@ export async function pageFetch<T = unknown>(page: Page, path: string, init: { m
 
 /** Opens an account page and waits until its content (not the shell's loading state) is on screen. */
 export async function openAccountPage(ctx: Ctx, page: Page, path: string, ready: RegExp): Promise<string> {
-  await page.goto(siteAddress(ctx.env.site, path));
+  await page.goto(siteAddress(ctx.env, path));
   await page.locator("main").first().waitFor({ timeout: 30_000 });
   await page.getByRole("heading", { level: 1 }).first().waitFor({ timeout: 30_000 }).catch(() => undefined);
   await waitUntil(page, `new RegExp(${JSON.stringify(ready.source)}).test((document.querySelector("main") || {}).textContent || "")`, 20_000);

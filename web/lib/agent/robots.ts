@@ -2,7 +2,7 @@
  * /robots.txt: every public page and agent file is open to every crawler, and the crawlers of answer engines and
  * agents are named and welcome (the same list as the developer site). The signed-in account pages, the sessions and
  * the hosted sign-in pages (/sign-in, /authorize), device approval (/device), the embed (/embed) and the API's paths
- * (/, /api) are kept out. The discovery documents an agent needs stay open: /llms.txt and /.well-known/* here, and
+ * (/v1, /api) are kept out. The discovery documents an agent needs stay open: /llms.txt and /.well-known/* here, and
  * /openapi.json on the API's own address.
  */
 import { ADDRESSES, hostOf } from "@/lib/endpoints";
@@ -21,7 +21,7 @@ export const AI_CRAWLERS = [
 export const DISALLOWED = [
   "/sign-in-methods", "/apps", "/silicons", "/proofs", "/activity", "/privacy", "/settings", "/identity",
   "/sign-in", "/authorize", "/device", "/embed/", "/developer",
-  "/", "/api/", "/__kitchen",
+  "/v1/", "/api/", "/__kitchen",
 ];
 
 export function robotsTxt(): string {

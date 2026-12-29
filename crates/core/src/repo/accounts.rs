@@ -1209,7 +1209,7 @@ pub struct DeletedAccount {
 ///
 /// - status `deleted`, `version` bumps; the id is reserved for 10 days (`reserve_id`), or
 ///   released at once (`false`);
-/// - emails, phones and Google/Apple identities removed; browser sessions, token families
+/// - emails, phones, Google/Apple identities and passkeys removed; browser sessions, token families
 ///   (`account_deleted`) and the User verification proofs about the account revoked (each with a
 ///   `proof.revoked` audit entry);
 /// - the photo back to the Iris default, and its uploads that no other account shows deleted;
@@ -1366,7 +1366,13 @@ pub async fn delete_account(
         }
         audit::handle_history(&mut tx, account_uuid, Some(h), None, actor).await?;
     }
-    for table in ["account_emails", "account_phones", "identities"] {
+    for table in [
+        "account_emails",
+        "account_phones",
+        "identities",
+        "passkeys",
+        "passkey_registrations",
+    ] {
         sqlx::query(sqlx::AssertSqlSafe(format!(
             "delete from {table} where account_uuid = $1"
         )))

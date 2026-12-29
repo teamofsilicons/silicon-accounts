@@ -185,17 +185,10 @@ start_copy 1
 start_copy 2
 python3 deploy/pods/two_copies.py --run "$run" before-move
 docker rm -fv "$run-1" "$run-2" >/dev/null
-# As the data is before this version: up to migration 0046, with everything a server wrote.
-docker exec -i "$run-old" psql -q -v ON_ERROR_STOP=1 -U postgres -d accounts <<'SQL'
-drop index webhook_events_subscription_era_idx, webhook_events_silicon_era_idx, webhook_events_era_idx;
-alter table webhook_events drop column feed_era;
-drop table webhook_feed;
-delete from _sqlx_migrations where version >= 47;
-SQL
 count_rows() { # name: how many rows each table has
   docker exec -i "$1" psql -v ON_ERROR_STOP=1 -At -F ' ' -U postgres -d accounts <<'SQL'
 select format('select %L, count(*) from %I', tablename, tablename) from pg_tables
-where schemaname = 'public' and tablename not in ('_sqlx_migrations', 'webhook_feed') order by tablename \gexec
+where schemaname = 'public' and tablename <> '_sqlx_migrations' order by tablename \gexec
 SQL
 }
 rows="$(count_rows "$run-old")"
@@ -236,7 +229,7 @@ refused() { # command
 refused migrate
 refused serve
 pod+=(-v "$certificates/ours.pem:/certificates/rds.pem:ro")
-docker run --rm "${pod[@]}" "$image" migrate | tee /dev/stderr | grep -q "event feeds go on in era 1"
+docker run --rm "${pod[@]}" "$image" migrate
 if ! diff <(echo "$rows") <(count_rows "$run-new"); then
   echo "  FAILED  the tables don't have as many rows as before the move"
   exit 1
@@ -289,6 +282,9 @@ development() { # name: its published value, which production must refuse
   export ACCOUNTS_ENCRYPTION_KEYRING ACCOUNTS_APPLE_PRIVATE_KEY
   ACCOUNTS_ENCRYPTION_KEYRING="{\"1\":\"$(secret)\"}"
   ACCOUNTS_APPLE_PRIVATE_KEY="$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256)"
+  # As while the signing key changes: the next key's public half, its last 32 bytes.
+  next="$(openssl genpkey -algorithm ed25519 | openssl pkey -pubout -outform DER | tail -c 32 | base64 | tr '+/' '-_' | tr -d '=')"
+  export ACCOUNTS_JWT_PUBLIC_KEYS="{\"made-up-next\":\"$next\"}"
 
   optional="$(pod_names optional:)"
   all=(-v "$certificates/ours.pem:/certificates/rds.pem:ro")

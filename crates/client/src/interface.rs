@@ -170,7 +170,7 @@ impl InterfaceClient<'_> {
     ) -> Result<T> {
         let request = Request::new(
             Method::POST,
-            self.client.endpoint(&["interface-auth", path]),
+            self.client.endpoint(&["v1", "interface-auth", path]),
             Auth::None,
         )
         .idempotency_key(key)?
@@ -219,7 +219,7 @@ impl InterfaceClient<'_> {
         let request = Request::new(
             Method::POST,
             self.client
-                .endpoint(&["verified-interface-auth", "start"]),
+                .endpoint(&["v1", "verified-interface-auth", "start"]),
             Auth::Bearer(secret),
         )
         .json(&body)?;
@@ -245,7 +245,7 @@ impl InterfaceClient<'_> {
         let request = Request::new(
             Method::POST,
             self.client
-                .endpoint(&["verified-interface-auth", "action"]),
+                .endpoint(&["v1", "verified-interface-auth", "action"]),
             Auth::Bearer(secret),
         )
         .json(&body)?;

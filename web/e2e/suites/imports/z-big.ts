@@ -1,6 +1,6 @@
 /**
  * A 100,000-row import (the most one import may carry) through the API: a dry run straight to accounts-api, then the
- * real import through the public origin (the account site's /api, as an app in production calls it). Throughput is
+ * real import through the public origin (the account site's /v1, as an app in production calls it). Throughput is
  * measured from the job's own timestamps (rows/s), the job is followed while it runs (progress in 500-row chunks),
  * and the result is checked in the database: 100,000 unclaimed accounts, each with one address, 100,000 memberships,
  * the phones kept in the imported profiles. Last in the suite, so its 100k accounts never slow the others.
@@ -87,7 +87,7 @@ export const journey: Journey = {
     started = Date.now();
     const answer = await postCsv(ctx, crm, csv, {}, { key: randomUUID() });
     const accepted = Date.now() - started;
-    results.check("the import is accepted through the account site's /api (202, 100,000 rows)", answer.status === 202 && answer.body.job?.total_rows === ROWS, `${answer.status} ${JSON.stringify(answer.body).slice(0, 200)}`);
+    results.check("the import is accepted through the account site's /v1 (202, 100,000 rows)", answer.status === 202 && answer.body.job?.total_rows === ROWS, `${answer.status} ${JSON.stringify(answer.body).slice(0, 200)}`);
     if (!answer.body.job) throw new Error(`the 100k import was refused: ${answer.status}`);
     results.metric("100k import: accepted (upload through the site + parse + 100k pending rows) after", accepted, "ms");
 

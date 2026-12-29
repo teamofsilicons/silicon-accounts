@@ -7,7 +7,7 @@
  */
 import type { Response } from "@playwright/test";
 import type { Journey } from "../../context";
-import { DEVELOPER_SIGNED_OUT, developerApi, fakeApp, newContext, shot, signInWithCode, sleep, tag } from "../../lib";
+import { backendAddress, DEVELOPER_SIGNED_OUT, developerApi, fakeApp, newContext, shot, signInWithCode, sleep, tag } from "../../lib";
 import { SESSION_COOKIE, SIGNIN_COOKIE, appDetail, bearer, developerSecret, errorCode, errorMessage, freshCodeWindow, jwtClaims, readDevSession, unseal } from "./_helpers";
 
 interface Seen {
@@ -37,12 +37,12 @@ export const journey: Journey = {
     const browserTokenCalls: string[] = [];
     let callback: { url: string; status: number } | null = null;
     page.on("request", request => {
-      if (/\/oauth\/(token|revoke)/.test(request.url())) browserTokenCalls.push(`${request.method()} ${request.url()}`);
+      if (/\/v1\/oauth\/(token|revoke)/.test(request.url())) browserTokenCalls.push(`${request.method()} ${request.url()}`);
     });
     page.on("response", (response: Response) => {
       const url = response.url();
       if (url.startsWith(`${env.developer}/auth/callback`)) callback = { url, status: response.status() };
-      const ours = url.startsWith(env.developer) || url.startsWith(`${env.site}/api/v1/`) || url.startsWith(`${env.site}/authorize`);
+      const ours = url.startsWith(env.developer) || url.startsWith(`${backendAddress(env)}/v1/`) || url.startsWith(`${env.site}/authorize`);
       if (!ours || /\/_next\/static\//.test(url)) return;
       reads.push((async () => {
         const headers = JSON.stringify(await response.allHeaders().catch(() => ({})));

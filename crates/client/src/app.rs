@@ -104,7 +104,7 @@ impl<'a> AppClient<'a> {
         body: Option<&Value>,
         key: Option<&str>,
     ) -> Result<Value> {
-        let mut path = vec!["internal", "organizations"];
+        let mut path = vec!["v1", "internal", "organizations"];
         path.extend_from_slice(suffix);
         let method = Method::from_bytes(method.as_bytes()).map_err(|_| Error::InvalidInput {
             message: "Invalid HTTP method".into(),
@@ -221,7 +221,7 @@ impl<'a> AppClient<'a> {
     pub async fn organization_events(&self, after: i64) -> Result<Value> {
         let mut url = self
             .client
-            .endpoint(&["internal", "organizations", "events"]);
+            .endpoint(&["v1", "internal", "organizations", "events"]);
         url.query_pairs_mut()
             .append_pair("after", &after.to_string());
         self.client
@@ -235,7 +235,7 @@ impl<'a> AppClient<'a> {
     pub async fn cells_author(&self, access_token: &str) -> Result<UserInfo> {
         let request = Request::new(
             Method::POST,
-            self.client.endpoint(&["internal", "cells", "author"]),
+            self.client.endpoint(&["v1", "internal", "cells", "author"]),
             self.auth(),
         )
         .json(&json!({"access_token":access_token}))?;
@@ -247,7 +247,7 @@ impl<'a> AppClient<'a> {
         let request = Request::new(
             Method::POST,
             self.client
-                .endpoint(&["internal", "cells", "apps", app_id]),
+                .endpoint(&["v1", "internal", "cells", "apps", app_id]),
             self.auth(),
         )
         .json(&json!({"access_token":author_token}))?;
@@ -267,7 +267,7 @@ impl<'a> AppClient<'a> {
         let request = Request::new(
             Method::PUT,
             self.client
-                .endpoint(&["internal", "cells", "links", cell_uuid, app_id]),
+                .endpoint(&["v1", "internal", "cells", "links", cell_uuid, app_id]),
             self.auth(),
         )
         .json(&json!({"actor_token":author_token,"callback_uri":callback_uri}))?
@@ -291,7 +291,7 @@ impl<'a> AppClient<'a> {
         let request = Request::new(
             Method::PUT,
             self.client.endpoint(&[
-                "internal", "cells", "links", cell_uuid, app_id, "callback",
+                "v1", "internal", "cells", "links", cell_uuid, app_id, "callback",
             ]),
             self.auth(),
         )
@@ -305,7 +305,7 @@ impl<'a> AppClient<'a> {
         let request = Request::new(
             Method::DELETE,
             self.client
-                .endpoint(&["internal", "cells", "links", cell_uuid, app_id]),
+                .endpoint(&["v1", "internal", "cells", "links", cell_uuid, app_id]),
             self.auth(),
         );
         self.client.execute(request).await?.json()
@@ -324,7 +324,7 @@ impl<'a> AppClient<'a> {
         let request = Request::new(
             Method::POST,
             self.client.endpoint(&[
-                "internal", "cells", "links", cell_uuid, app_id, "token",
+                "v1", "internal", "cells", "links", cell_uuid, app_id, "token",
             ]),
             self.auth(),
         )
@@ -344,6 +344,7 @@ impl<'a> AppClient<'a> {
         let request = Request::new(
             Method::POST,
             self.client.endpoint(&[
+                "v1",
                 "internal",
                 "cells",
                 "links",
@@ -362,7 +363,7 @@ impl<'a> AppClient<'a> {
         let request = Request::new(
             Method::POST,
             self.client.endpoint(&[
-                "internal", "cells", "links", cell_uuid, app_id, "revoke",
+                "v1", "internal", "cells", "links", cell_uuid, app_id, "revoke",
             ]),
             self.auth(),
         )
@@ -398,13 +399,13 @@ impl<'a> AppClient<'a> {
     }
 
     fn app_url(&self, rest: &[&str]) -> url::Url {
-        let mut segments = vec!["apps", self.app_id.as_str()];
+        let mut segments = vec!["v1", "apps", self.app_id.as_str()];
         segments.extend_from_slice(rest);
         self.client.endpoint(&segments)
     }
 
     fn app_url_query(&self, rest: &[&str], query: &[(&str, Option<String>)]) -> url::Url {
-        let mut segments = vec!["apps", self.app_id.as_str()];
+        let mut segments = vec!["v1", "apps", self.app_id.as_str()];
         segments.extend_from_slice(rest);
         self.client.endpoint_with_query(&segments, query)
     }
@@ -437,7 +438,7 @@ impl<'a> AppClient<'a> {
         let auth = self.credentials(what)?;
         let request = Request::new(
             Method::POST,
-            self.client.endpoint(&["oauth", "token"]),
+            self.client.endpoint(&["v1", "oauth", "token"]),
             auth,
         )
         .form(form)
@@ -542,7 +543,7 @@ impl<'a> AppClient<'a> {
         let auth = self.credentials("Revoking a token")?;
         let request = Request::new(
             Method::POST,
-            self.client.endpoint(&["oauth", "revoke"]),
+            self.client.endpoint(&["v1", "oauth", "revoke"]),
             auth,
         )
         .form(&[("token", token.trim())]);
@@ -554,10 +555,11 @@ impl<'a> AppClient<'a> {
         let auth = self.credentials("Introspecting a token")?;
         let request = Request::new(
             Method::POST,
-            self.client.endpoint(&["oauth", "introspect"]),
+            self.client.endpoint(&["v1", "oauth", "introspect"]),
             auth,
         )
-        .form(&[("token", token.trim())]);
+        .form(&[("token", token.trim())])
+        .changes_nothing();
         self.client.execute(request).await?.json()
     }
 
@@ -565,7 +567,7 @@ impl<'a> AppClient<'a> {
     pub async fn userinfo(&self, access_token: &str) -> Result<UserInfo> {
         self.client
             .get(
-                self.client.endpoint(&["userinfo"]),
+                self.client.endpoint(&["v1", "userinfo"]),
                 Auth::Bearer(access_token.trim()),
             )
             .await
@@ -1058,7 +1060,7 @@ impl<'a> AppClient<'a> {
         let auth = self.credentials("Issuing a User verification proof")?;
         let request = Request::new(
             Method::POST,
-            self.client.endpoint(&["proofs", "user-verification"]),
+            self.client.endpoint(&["v1", "proofs", "user-verification"]),
             auth,
         )
         .json(request)?
@@ -1095,7 +1097,7 @@ impl<'a> AppClient<'a> {
         let url = if self.is_owner_session() {
             self.app_url(&["proofs", "app-verification"])
         } else {
-            self.client.endpoint(&["proofs", "app-verification"])
+            self.client.endpoint(&["v1", "proofs", "app-verification"])
         };
         let request = Request::new(Method::POST, url, self.auth())
             .json(&request)?
@@ -1117,7 +1119,7 @@ impl<'a> AppClient<'a> {
         }
         let request = Request::new(
             Method::POST,
-            self.client.endpoint(&["proofs", "refresh"]),
+            self.client.endpoint(&["v1", "proofs", "refresh"]),
             auth,
         )
         .json(&body)?;
@@ -1132,7 +1134,7 @@ impl<'a> AppClient<'a> {
         let body = json!({ "proof_token": proof_token.trim() });
         let request = Request::new(
             Method::POST,
-            self.client.endpoint(&["proofs", "verify"]),
+            self.client.endpoint(&["v1", "proofs", "verify"]),
             auth,
         )
         .json(&body)?;
@@ -1164,7 +1166,7 @@ impl<'a> AppClient<'a> {
         let auth = self.credentials("Revoking a proof by token")?;
         let request = Request::new(
             Method::POST,
-            self.client.endpoint(&["proofs", "revoke"]),
+            self.client.endpoint(&["v1", "proofs", "revoke"]),
             auth,
         )
         .json(&proof.to_json())?;
@@ -1189,13 +1191,14 @@ impl<'a> AppClient<'a> {
 
     /// `GET /v1/accounts/{uuid}`: the current public identity of an account.
     pub async fn lookup(&self, uuid: &str) -> Result<AccountSummary> {
-        self.get(self.client.endpoint(&["accounts", uuid.trim()]))
+        self.get(self.client.endpoint(&["v1", "accounts", uuid.trim()]))
             .await
     }
 
     /// `GET /v1/accounts/by-id/{id}` (current ids only).
     pub async fn lookup_by_id(&self, id: &str) -> Result<AccountSummary> {
         self.get(self.client.endpoint(&[
+            "v1",
             "accounts",
             "by-id",
             &id.trim().to_ascii_lowercase(),

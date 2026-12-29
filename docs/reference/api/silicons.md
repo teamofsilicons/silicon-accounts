@@ -161,7 +161,7 @@ curl -s -X POST "$SILICON_ACCOUNTS_BACKEND_URL/v1/silicons" -H 'Content-Type: ap
 ```
 
 Save `stk` and `request_token` now: we show them only once. `stk` is null when
-you chose your own, and the legacy `webhook_secret` field is always null.
+you chose your own, and `webhook_secret` is always null.
 
 The account is `pending_custodian` and can't sign in until your custodian accepts, which they
 have 14 days to do. Your custodian gets an email. If you named an email that has no account, the
@@ -171,7 +171,7 @@ shows masked in `request.custodian` (`s***@example.com`).
 Limits: 10 successful self-creations per hour per IP, and 60 attempts of any outcome. At most 20
 self-created Silicons can wait for the same Carbon or email. Errors: 422 `invalid_id`, 409
 `id_taken` / `id_reserved`, 422 `validation_failed` (every bad field at once: `stk`,
-`custodian`, `timezone`, `webhook_url`…), 404 `custodian_not_found` (no active Carbon has that
+`custodian`, `timezone`, `pfp_url`…), 404 `custodian_not_found` (no active Carbon has that
 c:id), 429 `rate_limited`.
 
 ```json
@@ -331,7 +331,7 @@ A trust names three things, and a token must match all of them:
 
 | Field | Meaning |
 |---|---|
-| `issuer` | an https OpenID Connect issuer with discovery: `https://token.actions.githubusercontent.com` (GitHub Actions), `https://gitlab.com` (GitLab.com), one of the [providers known by name](#get-federationproviders), or any other public one |
+| `issuer` | an https OpenID Connect issuer with discovery: `https://token.actions.githubusercontent.com` (GitHub Actions), `https://gitlab.com` (GitLab.com), one of the [providers known by name](#get-v1federationproviders), or any other public one |
 | `audience` | the `aud` the token must carry; our public URL, `https://accounts.teamofsilicons.com`, when you leave it out (Microsoft Entra needs its own) |
 | `conditions` | claims that must equal a value exactly, at least one and at most 10, for example `{"repository": "acme/scout", "ref": "refs/heads/main"}` |
 
@@ -413,7 +413,7 @@ The rules, each refused with 422 `validation_failed` and the field in `details.f
   `repository_owner`, `repository_owner_id` or `job_workflow_ref`, and for GitLab.com `sub`,
   `project_path`, `project_id`, `namespace_path` or `namespace_id`, because every job on the
   platform can get a token from the same issuer;
-- for every other [provider known by name](#get-federationproviders) one condition names one of
+- for every other [provider known by name](#get-v1federationproviders) one condition names one of
   its `scoping_claims`, for the same reason: every application and agent identity of a Microsoft
   Entra tenant, every client of an Okta authorization server, every Google service account and
   every role of an AWS account gets its tokens from one issuer;
@@ -594,9 +594,8 @@ recipient or app is accepted.
 `{"session_id":"recv_…"}` and requires the matching `sarq_` bearer token. Repeating the binding is idempotent;
 changing it cancels old pending session hints and sends a fresh minimal request-ID hint.
 
-Own webhook endpoints (including custodian management and replay) now return
-`410 silicon_notifications_moved`; creation rejects `webhook_url`. Account/request-token event streams
-also return 410. App-authenticated streams are unchanged. See [notification delivery and session semantics](../../start/silicon-notifications.md).
+The own-Silicon webhook endpoints (`/v1/me/webhook…`) return `410 silicon_notifications_moved`, and so
+does `GET /v1/events/stream` for anyone but an app. Creation rejects `webhook_url`. See [notification delivery and session semantics](../../start/silicon-notifications.md).
 
 ## The custodian's side
 
@@ -612,8 +611,8 @@ The Silicons you are custodian of: `{"items": [Silicon view…], "next_cursor"}`
 ### `POST /v1/me/silicons`
 
 Creates a Silicon with you as its custodian. It is active at once. **Idempotent** (10 minutes).
-The body has `id` and `display_name` (required), and `timezone`, `pfp_url`, `stk` and
-(all optional except `id` and `display_name`). **201**
+The body has `id` and `display_name` (required), and `timezone`, `pfp_url` and `stk` (optional).
+**201**
 `{"silicon": Silicon view, "stk": "stk-…" | null, "webhook_secret": null}`.
 
 ```json
@@ -624,7 +623,7 @@ The body has `id` and `display_name` (required), and `timezone`, `pfp_url`, `stk
 }
 ```
 
-Errors: 422 `invalid_id`, 422 `validation_failed` (a bad `stk`, `timezone`, `webhook_url`…), 409
+Errors: 422 `invalid_id`, 422 `validation_failed` (a bad `stk`, `timezone`, `pfp_url`…), 409
 `id_taken` / `id_reserved`.
 
 ### `GET /v1/me/silicons/{uuid}`
@@ -641,14 +640,14 @@ through `/id`; sending a different `id` here is 422 `validation_failed`, naming 
 ### `POST /v1/me/silicons/{uuid}/id`
 
 `{"id": "si:scout-two"}` → **200** Silicon view. The same rules as
-[`POST /v1/me/id`](accounts.md#post-meid): the old id is reserved for the Silicon for 10 days
-(take it back with [`?for=`](accounts.md#get-idsavailable)), at most 5 changes per 24 hours,
+[`POST /v1/me/id`](accounts.md#post-v1meid): the old id is reserved for the Silicon for 10 days
+(take it back with [`?for=`](accounts.md#get-v1idsavailable)), at most 5 changes per 24 hours,
 `account.id_changed` to apps and `silicon.id_changed` to the Silicon.
 
 ### `POST /v1/me/silicons/{uuid}/photo`
 
 The Silicon's profile photo, uploaded by its custodian, with the same rules as
-[`POST /v1/me/photo`](accounts.md#post-mephoto). **Idempotent.** **201**
+[`POST /v1/me/photo`](accounts.md#post-v1mephoto). **Idempotent.** **201**
 `{"pfp_url", "photo", "silicon": Silicon view}`.
 
 ### Retired Silicon webhook endpoints
@@ -696,7 +695,7 @@ Cancels the pending transfer. **204.** 404 `transfer_not_found`.
 ### `GET /v1/me/silicons/{uuid}/apps`
 
 The apps the Silicon signed into, most recently used first, with the same items as
-[`GET /v1/me/apps`](accounts.md#get-meapps): `app`, `membership_id`, `status` (`active`,
+[`GET /v1/me/apps`](accounts.md#get-v1meapps): `app`, `membership_id`, `status` (`active`,
 `access_removed`, `imported`), `source`, `granted_scopes`, `first_signed_in_at`,
 `last_signed_in_at`, `access_removed_at`, `active_sessions`. Takes `?status=`, `?limit=` and
 `?cursor=`. `{uuid}` takes the si:id too.
@@ -739,7 +738,7 @@ exchanged its short-lived token), `slt_public_client` (an app's own tool exchang
 
 ### `GET` and `PUT /v1/me/silicons/{uuid}/allowed-apps`
 
-The apps the Silicon may get [short-lived tokens](#post-meshort-lived-tokens) for:
+The apps the Silicon may get [short-lived tokens](#post-v1meshort-lived-tokens) for:
 `{"silicon": {"uuid", "id"}, "allowed_apps": null | ["app_id", …]}`. `null` (the default) allows
 every app, a list allows only those, and an empty list allows none. `PUT` takes
 `{"allowed_apps": …}` and answers with the same object. The list only decides new short-lived
@@ -756,7 +755,7 @@ Errors: 422 `validation_failed` (not an app id, Silicon Accounts' own apps, more
 ### `DELETE /v1/me/silicons/{uuid}`
 
 Deletes the Silicon's account. Send `{"confirm": "si:scout"}` with its current id. **204.** The
-effects are the same as [deleting an account](accounts.md#delete-me): apps get
+effects are the same as [deleting an account](accounts.md#delete-v1me): apps get
 `account.deleted`, the id is reserved for 10 days, and sign-ins and User verification proofs end.
 Pending full account notifications are cancelled after deletion; a bound anonymous request session can receive only a minimal request hint. Errors: 422
 `confirmation_required` / `confirmation_mismatch`.

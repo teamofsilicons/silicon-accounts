@@ -94,7 +94,7 @@ export const journey: Journey = {
 
     // ---- no webhook ------------------------------------------------------------------------------------------------------
     const none = await appCall<{ error?: { code?: string; hint?: string } }>(env, "quill-docs", "POST", "/v1/apps/quill-docs/webhook/test");
-    results.check("an app without a webhook: 409 webhook_not_set with a hint to set one", none.status === 409 && none.body.error?.code === "webhook_not_set" && /PUT \/apps\/.*\/webhook/.test(none.body.error.hint ?? ""), `${none.status} ${short(none.body, 200)}`);
+    results.check("an app without a webhook: 409 webhook_not_set with a hint to set one", none.status === 409 && none.body.error?.code === "webhook_not_set" && /PUT \/v1\/apps\/.*\/webhook/.test(none.body.error.hint ?? ""), `${none.status} ${short(none.body, 200)}`);
 
     // ---- listing: the app's own deliveries, newest first, cursors, filter -------------------------------------------------
     const fresh: string[] = [];

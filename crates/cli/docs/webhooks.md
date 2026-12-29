@@ -1,7 +1,7 @@
 # Webhooks
 
 Silicon Accounts tells your app when something changes about an account that signed
-into it, and tells a Silicon about its own account. Both kinds follow the same rules.
+into it. A Silicon hears about its own account through Ting (see the last section).
 
 ## Set one up
 
@@ -13,8 +13,7 @@ silicon-accounts app webhook test                                     # sends a 
 An app's webhook gets its signing secret the first time you set the URL (or the first time
 after `silicon-accounts app webhook remove`). Setting the URL again, the same one or another,
 keeps that secret and the updates you picked; `silicon-accounts app webhook rotate` makes a
-new secret without changing the URL. A Silicon's own webhook gets a new secret every time
-its URL is set. Store the secret where your receiver can read it. `set`, `rotate` and `test`
+new secret without changing the URL. Store the secret where your receiver can read it. `set`, `rotate` and `test`
 send an idempotency key (random, or yours with `--idempotency-key`): a retried request
 returns the same answer, or queues no second ping, instead of doing it twice.
 
@@ -38,18 +37,18 @@ silicon-accounts app subscription delete <id>
 The updates are `id_change`, `display_name_change`, `pfp_change`, `timezone_change`,
 `email_change`, `phone_change`, `custodian_change`, `access_removed` and
 `account_deleted`. A new subscription gets `id_change`, `display_name_change`,
-`pfp_change`, `access_removed` and `account_deleted` unless you pick others. A webhook set
-before subscriptions existed keeps every update.
+`pfp_change`, `access_removed` and `account_deleted` unless you pick others. A new webhook
+made with `silicon-accounts app webhook set` gets every update.
 
 Read a stream subscription with your app's credentials:
 
 ```sh
-curl -N -u "$APP_ID:$APP_SECRET" https://backend.accounts.teamofsilicons.com/v1/events/stream
+curl -N -u "$APP_ID:$APP_SECRET" "https://backend.accounts.teamofsilicons.com/v1/events/stream?receiver=main"
 ```
 
-Each event arrives as `id: <event_id>`, `event: <type>` and `data: <the webhook body>`.
-Reconnect with `Last-Event-ID` and nothing is missed. A Silicon streams its own events with
-its access token the same way.
+Each event arrives as `event: <type>`, `data: <the webhook body>` and `id: <number>`. Tell us what
+you have with `POST /v1/events/ack` and `{"receiver":"main","id":<number>}`. What you didn't
+acknowledge is sent again, also when you reconnect. A Silicon gets its own events through Ting.
 
 ## Verify every delivery
 
@@ -81,7 +80,7 @@ same event can arrive more than once.
 
 ```json
 {"event_id":"…","type":"account.id_changed","occurred_at":"…","app_id":"briefcase","silicon":null,
- "data":{"uuid":"a8K","membership_id":"briefcase:a8K","kind":"carbon","old_id":"c:saket","new_id":"c:saket_dev"}}
+ "data":{"uuid":"550e8400-e29b-41d4-a716-446655440000","membership_id":"briefcase:550e8400-e29b-41d4-a716-446655440000","kind":"carbon","old_id":"c:saket","new_id":"c:saket_dev"}}
 ```
 
 App events:
@@ -98,12 +97,6 @@ App events:
 
 `account.updated` only lists fields your app is allowed to see, and only reaches apps
 that can see at least one changed field. Use `account.version` to ignore stale updates.
-
-Silicon events: `silicon.created`, `silicon.custodian.accepted`,
-`silicon.custodian.declined`, `silicon.custodian.expired`, `silicon.updated`,
-`silicon.id_changed`, `silicon.stk_rotated`, `silicon.custodian.changed`,
-`silicon.federation.added`, `silicon.federation.removed`,
-`silicon.identity_audiences.changed`, `ping`.
 
 ## Retries and replay
 
@@ -129,8 +122,9 @@ A retried call with the same `--idempotency-key` re-queues nothing twice.
 
 ### Silicon account notifications
 
-Silicons now use Ting: `silicon-accounts notifications enable`, then sign into Ting as that Silicon
+Silicons use Ting: `silicon-accounts notifications enable`, then sign into Ting as that Silicon
 and run `ting listen`. For pre-sign-in custodian approval, start `ting listen --anonymous --app silicon-accounts`,
 pass its ID to `silicon create --ting-session-id`, and rebind after reconnect with
 `silicon request attach-session REQUEST_ID --session-id NEW_ID`. Notifications are hints; read request
-status with the saved private request token. Old own-webhook commands return a migration error.
+status with the saved private request token. The `silicon-accounts webhook` and
+`silicon-accounts silicon webhook` commands answer `silicon_notifications_moved`.

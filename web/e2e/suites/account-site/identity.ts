@@ -77,7 +77,7 @@ const identityCard: Journey = {
     // On a phone: no horizontal scroll on Home or Personal info, the CarbonID still shown.
     await page.setViewportSize({ width: 390, height: 844 });
     for (const path of ["/", "/personal"]) {
-      await page.goto(siteAddress(env.site, path));
+      await page.goto(siteAddress(env, path));
       await page.locator("main").waitFor({ timeout: 30_000 });
       await sleep(900);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -261,7 +261,7 @@ const profileEdits: Journey = {
     const cookie = (await carbon.context.cookies(env.site)).map(entry => `${entry.name}=${entry.value}`).join("; ");
     const asking = { "content-type": "image/png", cookie, origin: env.site, "x-forwarded-for": carbon.ip };
     const askedSite: Array<{ status: number; text: string; continued: boolean; ms: number }> = [];
-    for (let i = 0; i < 5; i++) askedSite.push(await expectContinuePost(`${env.site}/api/v1/me/photo`, huge, asking));
+    for (let i = 0; i < 5; i++) askedSite.push(await expectContinuePost(`${backendAddress(env)}/v1/me/photo`, huge, asking));
     const askedApi = await expectContinuePost(`${env.api}/v1/me/photo`, huge, asking);
     results.check("a client sending Expect: 100-continue with 2 MB + 1 byte gets the 413 too, through the site (5 tries) and straight at accounts-api", askedSite.every(entry => entry.status === 413 && /payload_too_large/.test(entry.text)) && askedApi.status === 413 && /payload_too_large/.test(askedApi.text), `site ${askedSite.map(entry => `${entry.status}${entry.continued ? "+100" : ""}`).join(",")}; direct ${askedApi.status} (100 Continue sent: ${askedApi.continued}, ${askedApi.ms} ms) ${askedApi.status === 413 ? "" : askedApi.text}`);
     // The 64 KB limit of every other write, through the site.

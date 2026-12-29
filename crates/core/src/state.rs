@@ -45,8 +45,10 @@ pub enum StartupError {
 impl Keys {
     /// Parses the pepper, keyring and JWT key from settings (production Argon2 parameters).
     pub fn from_settings(settings: &Settings) -> Result<Keys, StartupError> {
+        let pepper = Pepper::from_base64url(settings.token_pepper.expose_secret())?;
+        let seal_key = pepper.derive("access token seal v1");
         Ok(Keys {
-            pepper: Pepper::from_base64url(settings.token_pepper.expose_secret())?,
+            pepper,
             keyring: Keyring::from_json(
                 settings.encryption_keyring.expose_secret(),
                 settings.encryption_current_version,
@@ -55,7 +57,9 @@ impl Keys {
                 settings.jwt_private_key.expose_secret(),
                 &settings.jwt_key_id,
                 settings.issuer(),
-            )?,
+                seal_key,
+            )?
+            .with_public_keys(&settings.jwt_public_keys),
             stk: StkHasher::PRODUCTION,
         })
     }
@@ -77,6 +81,8 @@ pub struct AppState {
     pub federation: crate::federation::FederationClient,
     /// The RS256 key of identity tokens, loaded from (or made in) the database on first use.
     pub identity_key: crate::identity_tokens::IdentityKeyCell,
+    /// What the database says changed: ended sign-ins and new work events.
+    pub signals: crate::signals::Signals,
 }
 
 impl std::fmt::Debug for AppState {
@@ -113,6 +119,7 @@ impl AppState {
             crate::federation::FederationClient::new(settings.federation_allow_loopback)
                 .map_err(StartupError::Http)?;
         Ok(AppState {
+            signals: crate::signals::Signals::new(db.clone()),
             db,
             settings: Arc::new(settings),
             keys: Arc::new(keys),

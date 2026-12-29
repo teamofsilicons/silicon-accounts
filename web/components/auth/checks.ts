@@ -4,7 +4,7 @@
  * purpose. Screenshots of the same pages are in ./screens.ts.
  *
  *   pnpm -C web exec tsx components/auth/checks.ts --base http://localhost:8590
- *        mock API (the browser's  calls answered by scripts/mock with ./mocks/flows.ts), against any running site
+ *        mock API (the browser's /v1 calls answered by scripts/mock with ./mocks/flows.ts), against any running site
  *   … --engine webkit                    the same in WebKit (Safari)
  *   … --only phone                       checks whose name contains "phone"
  *   pnpm -C web exec tsx components/auth/checks.ts --live http://localhost:8590
@@ -268,18 +268,18 @@ function png(): Buffer {
 }
 
 let sdkBundle: Promise<string> | undefined;
-/** sdk.ts built the way `pnpm build:sdk` ships it (one IIFE), so the checks always run the current source. */
+/** sdk/v1.ts built the way `pnpm build:sdk` ships it (one IIFE), so the checks always run the current source. */
 function sdkCode(): Promise<string> {
   sdkBundle ??= esbuild
-    .build({ entryPoints: [join(webRoot, "sdk.ts")], bundle: true, write: false, format: "iife", globalName: "SiliconAccountsSdk", platform: "browser", target: ["es2019"], minify: true, define: { __ACCOUNTS_WEB_VERSION__: JSON.stringify("checks") }, logLevel: "error" })
+    .build({ entryPoints: [join(webRoot, "sdk/v1.ts")], bundle: true, write: false, format: "iife", globalName: "SiliconAccountsSdk", platform: "browser", target: ["es2019"], minify: true, define: { __ACCOUNTS_WEB_VERSION__: JSON.stringify("checks") }, logLevel: "error" })
     .then(result => result.outputFiles[0]?.text ?? "");
   return sdkBundle;
 }
 
-/** Serves the current SDK at {base}/sdk.js for this context. */
+/** Serves the current SDK at {base}/sdk/v1.js for this context. */
 async function serveSdk(context: BrowserContext, base: string): Promise<void> {
   const code = await sdkCode();
-  await context.route(`${base}/sdk.js`, route => route.fulfill({ status: 200, contentType: "text/javascript", headers: { "access-control-allow-origin": "*" }, body: code }));
+  await context.route(`${base}/sdk/v1.js`, route => route.fulfill({ status: 200, contentType: "text/javascript", headers: { "access-control-allow-origin": "*" }, body: code }));
 }
 
 /**
@@ -655,7 +655,7 @@ const hostedChecks: MockCheck[] = [
       await page.getByRole("button", { name: "Share and continue" }).click();
       const alert = page.locator('[data-error-code="session_required"]');
       await expect(alert).toContainText("You were signed out");
-      await expect(alert).not.toContainText("/");
+      await expect(alert).not.toContainText("/v1/");
       await expect(alert).not.toContainText("flow '");
       await alert.getByRole("button", { name: "Sign In Again" }).click();
       await expect(heading(page, "Sign in to Briefcase")).toBeVisible();
@@ -673,7 +673,7 @@ const hostedChecks: MockCheck[] = [
       await page.getByRole("button", { name: "Send Code" }).click();
       const alert = page.locator('[data-error-code="session_required"]');
       await expect(alert).toContainText("You were signed out");
-      await expect(page.getByText(/\\//)).toHaveCount(0);
+      await expect(page.getByText(/\/v1\//)).toHaveCount(0);
       await alert.getByRole("button", { name: "Sign In Again" }).click();
       await expect(heading(page, "Sign in to DM")).toBeVisible();
     },
@@ -1390,7 +1390,7 @@ const deviceChecks: MockCheck[] = [
 /* ------------------------------------------------------------------------------------------------------------------ */
 
 const sdkTag = (base: string, appOrigin: string, attributes = "", appId = "briefcase") =>
-  `<div id="sa" style="width:360px"></div><script src="${base}/sdk.js" data-app-id="${appId}" data-redirect-uri="${appOrigin}/${appId}/callback" data-target="#sa" ${attributes}></script>`;
+  `<div id="sa" style="width:360px"></div><script src="${base}/sdk/v1.js" data-app-id="${appId}" data-redirect-uri="${appOrigin}/${appId}/callback" data-target="#sa" ${attributes}></script>`;
 
 /** The start of briefcase's public config: an answer whose body was cut off on its way (headers said 200). */
 const CUT_CONFIG = '{"app_id":"briefcase","name":"Briefcase","methods":["email"';
@@ -1400,7 +1400,7 @@ const cutConfig = (times: number): MockRoute[] => {
   return [["GET /v1/apps/:appId/public", () => (left-- > 0 ? { status: 200, text: CUT_CONFIG, headers: { "content-type": "application/json", "access-control-allow-origin": "*" } } : null)]];
 };
 /** A read of briefcase's public config: through the site from the embed, from the backend's address by the SDK. */
-const isConfigRead = (url: string | URL) => /^(\/api)?\\/apps\/briefcase\/public$/.test(new URL(url).pathname);
+const isConfigRead = (url: string | URL) => /^(\/api)?\/v1\/apps\/briefcase\/public$/.test(new URL(url).pathname);
 /** Counts the page's (and its frames') reads of briefcase's public config from now on. */
 function configReads(page: Page): () => number {
   let count = 0;
@@ -1654,6 +1654,8 @@ const embedChecks: MockCheck[] = [
 
 interface LiveEnv {
   base: string;
+  /** Where the pages call the API (accounts-api's own address). */
+  backend: string;
   /** The fake apps' origin, as their redirect URIs are registered (answered here by the browser, no server needed). */
   appOrigin: string;
   browser: Browser;
@@ -1731,7 +1733,7 @@ const liveChecks: LiveCheck[] = [
       await page.getByRole("textbox", { name: "Your name" }).fill("Web Auth Tester");
       await page.getByRole("button", { name: "Create account" }).click();
       await expect(heading(page, "Share your details with Briefcase")).toBeVisible({ timeout: 10_000 });
-      const me = (await page.evaluate(async () => (await fetch("/api/v1/me", { credentials: "include" })).json())) as { pfp_url: string; id: string; display_name: string; timezone: string };
+      const me = (await page.evaluate(async backend => (await fetch(`${backend}/v1/me`, { credentials: "include" })).json(), env.backend)) as { pfp_url: string; id: string; display_name: string; timezone: string };
       expect(me.pfp_url).toContain("/v1/photos/");
       expect(me.id).toBe(chosen);
       expect(me.display_name).toBe("Web Auth Tester");
@@ -1773,7 +1775,7 @@ const liveChecks: LiveCheck[] = [
       await page.getByRole("button", { name: "Start messaging" }).click();
       await page.waitForURL(url => url.origin === env.appOrigin, { timeout: 8000 });
       expect(new URL(page.url()).searchParams.get("state")).toBe("st-live-2");
-      const me = (await (await needCarbon().context.request.get(`${env.base}/api/v1/me`)).json()) as { phones: Array<{ phone: string }> };
+      const me = (await (await needCarbon().context.request.get(`${env.backend}/v1/me`)).json()) as { phones: Array<{ phone: string }> };
       expect(me.phones.map(entry => entry.phone)).toContain(phone);
     },
   },
@@ -1838,12 +1840,12 @@ const liveChecks: LiveCheck[] = [
       await signUpByEmail(env, page, "briefcase");
       await expect(heading(page, "Share your details with Briefcase")).toBeVisible({ timeout: 10_000 });
       // Another tab signs out.
-      const status = await page.evaluate(async () => (await fetch("/api/v1/session/signout", { method: "POST", headers: { "content-type": "application/json" }, body: "{}", credentials: "include" })).status);
+      const status = await page.evaluate(async backend => (await fetch(`${backend}/v1/session/signout`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}", credentials: "include" })).status, env.backend);
       expect(status).toBe(204);
       await page.getByRole("button", { name: "Share and continue" }).click();
       const alert = page.locator('[data-error-code="session_required"]');
       await expect(alert).toContainText("You were signed out");
-      await expect(alert).not.toContainText("/");
+      await expect(alert).not.toContainText("/v1/");
       await alert.getByRole("button", { name: "Sign in again" }).click();
       await expect(heading(page, "Sign in to Briefcase")).toBeVisible();
       await expect(page.getByRole("textbox", { name: "Email" })).toBeVisible();
@@ -1941,7 +1943,7 @@ const liveChecks: LiveCheck[] = [
     name: "device approval: approve, then the terminal gets its token and a reload says the code was used",
     run: async env => {
       const { page } = needCarbon();
-      const started = await fetch(`${env.base}/api/v1/device/authorize`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_label: "silicon-accounts CLI on live-test", device_os: "macos", device_timezone: "Asia/Kolkata" }) });
+      const started = await fetch(`${env.backend}/v1/device/authorize`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_label: "silicon-accounts CLI on live-test", device_os: "macos", device_timezone: "Asia/Kolkata" }) });
       const auth = (await started.json()) as { device_code: string; user_code: string };
       await page.goto(`${env.base}/device`);
       await page.getByRole("textbox", { name: "Code from your terminal" }).fill(auth.user_code.replace("-", "").toLowerCase());
@@ -1952,7 +1954,7 @@ const liveChecks: LiveCheck[] = [
       await expect(page.getByText("Asia/Kolkata", { exact: true })).toBeVisible();
       await page.getByRole("button", { name: "Approve sign-in" }).click();
       await expect(heading(page, "Your terminal is signed in")).toBeVisible();
-      const token = await fetch(`${env.base}/api/v1/oauth/token`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:device_code", device_code: auth.device_code, client_id: "silicon-accounts" }) });
+      const token = await fetch(`${env.backend}/v1/oauth/token`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:device_code", device_code: auth.device_code, client_id: "silicon-accounts" }) });
       expect(((await token.json()) as { access_token?: string }).access_token).toBeTruthy();
       await page.reload();
       await expect(heading(page, "This code was already used")).toBeVisible();
@@ -1961,7 +1963,7 @@ const liveChecks: LiveCheck[] = [
   {
     name: "/device signed out: sign in (a new Carbon), then back on /device with the code to approve",
     run: async env => {
-      const started = await fetch(`${env.base}/api/v1/device/authorize`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_label: "silicon-accounts CLI on a fresh laptop" }) });
+      const started = await fetch(`${env.backend}/v1/device/authorize`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_label: "silicon-accounts CLI on a fresh laptop" }) });
       const auth = (await started.json()) as { user_code: string };
       const { context, page } = await env.open();
       await page.goto(`${env.base}/device?code=${auth.user_code}`);
@@ -2010,7 +2012,7 @@ const liveChecks: LiveCheck[] = [
       await page.keyboard.type(await env.code(email, sentAt));
       await expect(heading(page, /^Welcome to /)).toBeVisible();
       // Simulate a previous upload in this live signup session before the browser reloads.
-      const upload = await page.request.post(env.base + "/api/v1/flows/" + flowIdOf(page) + "/signup/photo", {
+      const upload = await page.request.post(env.backend + "/v1/flows/" + flowIdOf(page) + "/signup/photo", {
         headers: { "content-type": "image/png", origin: env.base }, data: png(),
       });
       expect(upload.ok()).toBe(true);
@@ -2023,7 +2025,7 @@ const liveChecks: LiveCheck[] = [
       await expect(page.locator('main img[src*="/v1/photos/"]')).toHaveCount(0);
       await page.getByRole("button", { name: "Create account" }).click();
       await expect(heading(page, "Share your details with Briefcase")).toBeVisible({ timeout: 10_000 });
-      const me = (await page.evaluate(async () => (await fetch("/api/v1/me", { credentials: "include" })).json())) as { pfp_url: string };
+      const me = (await page.evaluate(async backend => (await fetch(`${backend}/v1/me`, { credentials: "include" })).json(), env.backend)) as { pfp_url: string };
       expect(me.pfp_url).toContain("/v1/photos/");
       expect(me.pfp_url).not.toEqual(previous);
       await context.close();
@@ -2044,7 +2046,7 @@ const liveChecks: LiveCheck[] = [
       await page.getByRole("button", { name: "Change Avatar" }).click();
       await page.getByRole("button", { name: "Create account" }).click();
       await expect(heading(page, "Share your details with Briefcase")).toBeVisible({ timeout: 10_000 });
-      const me = (await page.evaluate(async () => (await fetch("/api/v1/me", { credentials: "include" })).json())) as { pfp_url: string };
+      const me = (await page.evaluate(async backend => (await fetch(`${backend}/v1/me`, { credentials: "include" })).json(), env.backend)) as { pfp_url: string };
       expect(me.pfp_url).toContain("/v1/photos/");
       await context.close();
     },
@@ -2101,7 +2103,7 @@ const liveChecks: LiveCheck[] = [
       const query = new URLSearchParams({ app_id: "briefcase", redirect_uri: `${env.appOrigin}/briefcase/callback`, state: "st-frame", theme: "light" });
       const pages = {
         "/__checks/embed": doc(`<script>window.heights=[];addEventListener("message",function(e){if(e.data&&e.data.type==="silicon-accounts:resize")heights.push(e.data.height)})</script><iframe id="embed" title="Sign in" src="${env.base}/embed/v1/buttons?${query}" style="width:360px;border:0"></iframe>`),
-        "/__checks/mount": doc(`<div id="mount"></div><script src="${env.base}/sdk.js"></script><script>window.SiliconAccounts.mountFrame("#mount",{appId:"briefcase",redirectUri:"${env.appOrigin}/briefcase/callback",pkce:"S256"}).then(function(m){window.mounted=m.iframe.src})</script>`),
+        "/__checks/mount": doc(`<div id="mount"></div><script src="${env.base}/sdk/v1.js"></script><script>window.SiliconAccounts.mountFrame("#mount",{appId:"briefcase",redirectUri:"${env.appOrigin}/briefcase/callback",pkce:"S256"}).then(function(m){window.mounted=m.iframe.src})</script>`),
       };
       await env.patchConfig("spacestation", { allowed_origins: [] });
       const { context, page } = await env.open({ pages });
@@ -2131,8 +2133,8 @@ const liveChecks: LiveCheck[] = [
     name: "sdk end to end: state + PKCE in sessionStorage, handleCallback, the code exchanged with the verifier",
     run: async env => {
       const pages = {
-        "/__checks/sdk": doc(`<div id="sa"></div><script src="${env.base}/sdk.js" data-app-id="briefcase" data-redirect-uri="${env.appOrigin}/briefcase/callback" data-target="#sa" data-pkce="S256" data-scope="openid email" data-method="email"></script>`),
-        "/briefcase/callback": doc(`<pre id="out"></pre><script src="${env.base}/sdk.js"></script><script>try{document.getElementById("out").textContent=JSON.stringify(window.SiliconAccounts.handleCallback())}catch(e){document.getElementById("out").textContent="ERR "+e.code+" "+e.message}</script>`),
+        "/__checks/sdk": doc(`<div id="sa"></div><script src="${env.base}/sdk/v1.js" data-app-id="briefcase" data-redirect-uri="${env.appOrigin}/briefcase/callback" data-target="#sa" data-pkce="S256" data-scope="openid email" data-method="email"></script>`),
+        "/briefcase/callback": doc(`<pre id="out"></pre><script src="${env.base}/sdk/v1.js"></script><script>try{document.getElementById("out").textContent=JSON.stringify(window.SiliconAccounts.handleCallback())}catch(e){document.getElementById("out").textContent="ERR "+e.code+" "+e.message}</script>`),
       };
       const { context, page } = await env.open({ pages });
       try {
@@ -2158,7 +2160,7 @@ const liveChecks: LiveCheck[] = [
         const out = (await page.locator("#out").textContent()) ?? "";
         expect(out.startsWith("ERR")).toBe(false);
         const result = JSON.parse(out) as { code: string; codeVerifier: string; nonce: string; redirectUri: string };
-        const exchanged = await fetch(`${env.base}/api/v1/oauth/token`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", authorization: `Basic ${Buffer.from(`briefcase:${env.secret("briefcase")}`).toString("base64")}` }, body: new URLSearchParams({ grant_type: "authorization_code", code: result.code, redirect_uri: result.redirectUri, code_verifier: result.codeVerifier }) });
+        const exchanged = await fetch(`${env.backend}/v1/oauth/token`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", authorization: `Basic ${Buffer.from(`briefcase:${env.secret("briefcase")}`).toString("base64")}` }, body: new URLSearchParams({ grant_type: "authorization_code", code: result.code, redirect_uri: result.redirectUri, code_verifier: result.codeVerifier }) });
         const body = (await exchanged.json()) as { access_token?: string; id_token?: string };
         expect(body.access_token).toBeTruthy();
         const claims = JSON.parse(Buffer.from(body.id_token?.split(".")[1] ?? "", "base64url").toString()) as { nonce?: string };
@@ -2194,11 +2196,11 @@ const liveChecks: LiveCheck[] = [
       await page.goto(env.authorize("briefcase"));
       await expect(page.getByRole("textbox", { name: "Email" })).toBeVisible();
       const id = flowIdOf(page);
-      const statuses = await page.evaluate(async ({ id, email }) => {
+      const statuses = await page.evaluate(async ({ backend, id, email }) => {
         const out: number[] = [];
-        for (let i = 0; i < 10; i++) out.push((await fetch(`/api/v1/flows/${id}/email`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email }), credentials: "include" })).status);
+        for (let i = 0; i < 10; i++) out.push((await fetch(`${backend}/v1/flows/${id}/email`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email }), credentials: "include" })).status);
         return out;
-      }, { id, email });
+      }, { backend: env.backend, id, email });
       expect(statuses.every(code => code === 200)).toBe(true);
       await page.reload();
       await expect(heading(page, "Check your email")).toBeVisible();
@@ -2222,9 +2224,9 @@ const liveChecks: LiveCheck[] = [
       const real = await env.code(email, sentAt);
       const wrong = real === "123456" ? "654321" : "123456";
       const id = flowIdOf(page);
-      await page.evaluate(async ({ id, wrong }) => {
-        for (let i = 0; i < 9; i++) await fetch(`/api/v1/flows/${id}/verify`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: wrong }), credentials: "include" });
-      }, { id, wrong });
+      await page.evaluate(async ({ backend, id, wrong }) => {
+        for (let i = 0; i < 9; i++) await fetch(`${backend}/v1/flows/${id}/verify`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: wrong }), credentials: "include" });
+      }, { backend: env.backend, id, wrong });
       await page.getByRole("textbox", { name: /digit 1 of 6/ }).click();
       await page.keyboard.type(wrong);
       await expect(page.getByText(/Incorrect code\. Please check/).first()).toBeVisible();
@@ -2239,12 +2241,12 @@ const liveChecks: LiveCheck[] = [
       const auth = `Basic ${Buffer.from(`legacy-crm:${env.secret("legacy-crm")}`).toString("base64")}`;
       const email = `imported+${rand()}@example.test`;
       const handle = `imp-${rand()}`;
-      const created = await fetch(`${env.base}/api/v1/apps/legacy-crm/imports`, { method: "POST", headers: { "content-type": "application/json", authorization: auth }, body: JSON.stringify({ rows: [{ email, display_name: "Ivy Imported", username: handle, timezone: "Europe/London", dob: "1990-04-05", external_id: `crm-${rand()}` }], options: { default_country: "US" } }) });
+      const created = await fetch(`${env.backend}/v1/apps/legacy-crm/imports`, { method: "POST", headers: { "content-type": "application/json", authorization: auth }, body: JSON.stringify({ rows: [{ email, display_name: "Ivy Imported", username: handle, timezone: "Europe/London", dob: "1990-04-05", external_id: `crm-${rand()}` }], options: { default_country: "US" } }) });
       const job = (await created.json()) as { job?: { id: string }; id?: string };
       const jobId = job.job?.id ?? job.id;
       expect(jobId).toBeTruthy();
       for (let i = 0; i < 40; i++) {
-        const state = (await (await fetch(`${env.base}/api/v1/apps/legacy-crm/imports/${jobId}`, { headers: { authorization: auth } })).json()) as { job?: { status: string }; status?: string };
+        const state = (await (await fetch(`${env.backend}/v1/apps/legacy-crm/imports/${jobId}`, { headers: { authorization: auth } })).json()) as { job?: { status: string }; status?: string };
         const status = state.job?.status ?? state.status;
         if (status === "completed" || status === "failed") break;
         await new Promise(done => setTimeout(done, 250));
@@ -2263,7 +2265,7 @@ const liveChecks: LiveCheck[] = [
       await expect(heading(page, "Share your details with Legacy CRM")).toBeVisible({ timeout: 8000 });
       await page.getByRole("button", { name: "Share and continue" }).click();
       await page.waitForURL(url => url.origin === env.appOrigin, { timeout: 8000 });
-      const me = (await (await context.request.get(`${env.base}/api/v1/me`)).json()) as { id: string; status: string };
+      const me = (await (await context.request.get(`${env.backend}/v1/me`)).json()) as { id: string; status: string };
       expect(me).toMatchObject({ id: `c:${handle}`, status: "active" });
       await context.close();
     },
@@ -2319,7 +2321,7 @@ async function runMockChecks(selected: MockCheck[], base: string, engine: "chrom
       // compiling).
       context.setDefaultTimeout(15_000);
       context.setDefaultNavigationTimeout(30_000);
-      if ((check.as ?? "signed-out") === "carbon") await context.addCookies([{ name: "sa_session", value: "checks", url: base }]);
+      if ((check.as ?? "signed-out") === "carbon") await context.addCookies([{ name: "sa_signed_in", value: "1", url: base }]);
       const pages = new Map<string, string>();
       await context.route(`${appOrigin}/**`, route => {
         const path = new URL(route.request().url()).pathname;
@@ -2375,6 +2377,9 @@ async function runLiveChecks(selected: LiveCheck[], base: string, engine: "chrom
   /** Errors of pages other areas own (the account site a sign-in returns to): reported, but not this suite's failures. */
   const notes: string[] = [];
   const siteOrigin = new URL(base).origin;
+  // As every client learns it: the discovery document at the issuer names the backend.
+  const discovery = (await (await fetch(`${base}/.well-known/openid-configuration`)).json()) as { token_endpoint: string };
+  const backend = new URL(discovery.token_endpoint).origin;
   const ours = (url: string) => {
     try {
       const parsed = new URL(url);
@@ -2387,15 +2392,19 @@ async function runLiveChecks(selected: LiveCheck[], base: string, engine: "chrom
   const contexts = new Set<BrowserContext>();
   const env: LiveEnv = {
     base,
+    backend,
     appOrigin,
     browser,
     open: async (options = {}) => {
       const context = await browser.newContext({ viewport: { width: options.width ?? 1280, height: 900 }, locale: "en-US", timezoneId: options.timezone ?? "Asia/Kolkata" });
       contexts.add(context);
       context.on("close", () => contexts.delete(context));
-      // A network of its own (honoured with ACCOUNTS_TRUST_FORWARDED_FOR=true), only on requests to Silicon Accounts.
+      // A network of its own (honoured with ACCOUNTS_TRUST_FORWARDED_FOR=true), only on what the site's pages ask the API.
       const network = `10.${Math.floor(Math.random() * 250) + 1}.${Math.floor(Math.random() * 250) + 1}.${Math.floor(Math.random() * 250) + 1}`;
-      await context.route(url => url.origin === siteOrigin, route => route.continue({ headers: { ...route.request().headers(), "x-forwarded-for": network } }));
+      await context.route(url => url.origin === backend, route => {
+        const fromApp = !route.request().isNavigationRequest() && new URL(route.request().frame().url()).origin !== siteOrigin;
+        return route.continue(fromApp ? {} : { headers: { ...route.request().headers(), "x-forwarded-for": network } });
+      });
       // The fake apps' own pages are answered here: what matters is the address the browser was sent to.
       const pages = options.pages ?? {};
       await context.route(`${appOrigin}/**`, route => {
@@ -2411,7 +2420,7 @@ async function runLiveChecks(selected: LiveCheck[], base: string, engine: "chrom
     },
     code: async (to, after) => {
       for (let attempt = 0; attempt < 60; attempt++) {
-        const response = await fetch(`${base}/api/v1/dev/outbox?to=${encodeURIComponent(to)}&limit=5`);
+        const response = await fetch(`${backend}/v1/dev/outbox?to=${encodeURIComponent(to)}&limit=5`);
         if (!response.ok) throw new Error(`GET /v1/dev/outbox answered ${response.status}: start the API with ACCOUNTS_EXPOSE_DEV_OUTBOX=true.`);
         const body = (await response.json()) as { items: Array<{ code: string | null; created_at: string }> };
         const fresh = body.items.find(item => item.code && Date.parse(item.created_at) > after);
@@ -2425,7 +2434,7 @@ async function runLiveChecks(selected: LiveCheck[], base: string, engine: "chrom
       if (!response.ok) throw new Error(`mock-oidc ${path} answered ${response.status}: ${await response.text()}`);
     },
     patchConfig: async (appId, patch) => {
-      const response = await fetch(`${base}/api/v1/apps/${appId}/signin-config`, { method: "PATCH", headers: { "content-type": "application/json", authorization: `Basic ${Buffer.from(`${appId}:${secret(appId)}`).toString("base64")}` }, body: JSON.stringify(patch) });
+      const response = await fetch(`${backend}/v1/apps/${appId}/signin-config`, { method: "PATCH", headers: { "content-type": "application/json", authorization: `Basic ${Buffer.from(`${appId}:${secret(appId)}`).toString("base64")}` }, body: JSON.stringify(patch) });
       if (!response.ok) throw new Error(`PATCH ${appId} sign-in setup answered ${response.status}: ${await response.text()}`);
     },
     secret,

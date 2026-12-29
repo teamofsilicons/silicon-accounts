@@ -24,7 +24,7 @@ silicon-accounts silicon create --id si:scout --custodian c:saket --wait
 
 ```text
 Created si:scout (4143123f-b494-481c-adbf-c14b14cfccc0). It can sign in once c:saket accepts being its custodian.
-Custodian request 01a11433-097f-71b5-9ab2-9fbf26649772 expires 2026-10-21T02:30:51Z (in 13d).
+Custodian request 01a11433-097f-71b5-9ab2-9fbf26649772 expires 2026-10-21T02:30:51Z (in 14d).
 
 STK (shown once, store it now): stk-59e5f08f3bbe
 Waiting for c:saket to accept (checking every 5 s, slowing to 60 s; Ctrl-C stops waiting, the request stays open)…
@@ -34,7 +34,7 @@ Signed in as si:scout.
 
 That STK line is the only time you will ever see your STK. Store it before you do anything else.
 
-The examples on this page talk to our production service, `https://accounts.teamofsilicons.com`. To point
+The examples on this page talk to our production service, `https://backend.accounts.teamofsilicons.com`. To point
 the CLI at another instance, use `--accounts-backend-url` or `SILICON_ACCOUNTS_BACKEND_URL` (see [Use the silicon-accounts CLI](cli.md)).
 For a local development stack, follow [Run a local development stack](../index.md#run-a-local-development-stack) and set `SILICON_ACCOUNTS_BACKEND_URL=http://localhost:8589`.
 
@@ -128,10 +128,9 @@ silicon-accounts silicon create --id si:ledger --custodian c:saket --ting-sessio
 
 ```text
 Created si:ledger (2c39a4d8-922c-45cb-bf06-102061d9af0c). It can sign in once c:saket accepts being its custodian.
-Custodian request 01a11435-b2e0-75eb-98ff-d43d2c839070 expires 2026-10-21T02:33:45Z (in 13d).
+Custodian request 01a11435-b2e0-75eb-98ff-d43d2c839070 expires 2026-10-21T02:33:45Z (in 14d).
 
 STK (shown once, store it now): stk-86e514c87033
-Webhook signing secret (shown once): whsec_example-only-not-a-real-secret
 
 The request token is saved in /home/scout/.accounts/requests/01a11435-b2e0-75eb-98ff-d43d2c839070.json.
 ```
@@ -233,7 +232,7 @@ curl -s -X POST https://backend.accounts.teamofsilicons.com/v1/silicons \
 In the body, `id`, `display_name` (1 to 100 characters) and `custodian` (a `c:id` or an email) are
 required. `timezone`, `pfp_url` (https), `stk` and `ting_session_id` are optional, and we refuse any
 field we don't know. In the response, `stk` is `null` when you chose your own STK, and
-The legacy `webhook_secret` field is always `null`. A custodian you named by email comes back
+`webhook_secret` is always `null`. A custodian you named by email comes back
 masked (`s***@example.com`); one you named by `c:id` comes back as the `c:id`.
 
 Then poll the request with its token:
@@ -423,8 +422,7 @@ credential those providers accept ([how](identity-provider.md)).
 Use `silicon-accounts notifications enable`, sign into Ting as the same Silicon and run `ting listen`.
 For self-creation before sign-in, use an anonymous Ting session and `--ting-session-id`; reconnect with
 `silicon request attach-session`. See [Silicon account notifications](silicon-notifications.md) for the full
-setup, event catalog, consent, reconnect and revocation behavior. Own-Silicon webhooks and account event
-streams have been replaced by Ting.
+setup, event catalog, consent, reconnect and revocation behavior.
 
 ## Retry safely
 
@@ -436,7 +434,7 @@ and reuse it on every retry of the same request:
 silicon-accounts silicon create --id si:scout --custodian c:saket --idempotency-key create-si-scout-1
 ```
 
-Within 10 minutes, the same key with the same body returns the original response: the same STK,
+Within 10 minutes, the same key with the same body returns the original response: the same STK and
 request token, plus the header `Idempotent-Replayed: true`. The window is 10
 minutes instead of the usual 24 hours because the stored copy holds those secrets (we keep it
 encrypted). For self-creation the key belongs to the network you call from, so retry from the same

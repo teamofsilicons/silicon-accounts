@@ -14,7 +14,7 @@
  */
 import type { Frame, Page } from "@playwright/test";
 import type { Journey } from "../../context";
-import { DEVELOPER_SIGNED_OUT, newContext, shot, sleep, tag, siteAddress } from "../../lib";
+import { backendAddress, DEVELOPER_SIGNED_OUT, newContext, shot, sleep, tag, siteAddress } from "../../lib";
 import { appCredentials, brief, call, callbackOf, errorOf, raw, sparePort, type Reply } from "./_helpers";
 
 /** CSP → directive name → its values. */
@@ -79,7 +79,7 @@ function apiProblems(reply: Reply, path: string): string[] {
   const csp = directives(header(reply, "content-security-policy"));
   if ((csp.get("default-src") ?? []).join(" ") !== "'none'") problems.push(`CSP default-src is ${(csp.get("default-src") ?? []).join(" ") || "missing"}`);
   if ((csp.get("frame-ancestors") ?? []).join(" ") !== "'none'") problems.push(`CSP frame-ancestors is ${(csp.get("frame-ancestors") ?? []).join(" ") || "missing"}`);
-  if (path.startsWith("/") && !/no-store/.test(header(reply, "cache-control"))) problems.push(`Cache-Control is ${header(reply, "cache-control") || "missing"}`);
+  if (path.startsWith("/v1/") && !/no-store/.test(header(reply, "cache-control"))) problems.push(`Cache-Control is ${header(reply, "cache-control") || "missing"}`);
   if (header(reply, "referrer-policy") !== "strict-origin-when-cross-origin") problems.push(`Referrer-Policy is ${header(reply, "referrer-policy") || "missing"}`);
   if (!header(reply, "x-request-id")) problems.push("no X-Request-Id");
   if (header(reply, "access-control-allow-origin")) problems.push(`Access-Control-Allow-Origin: ${header(reply, "access-control-allow-origin")}`);
@@ -129,12 +129,12 @@ export const journey: Journey = {
     ];
     const pageFailures: string[] = [];
     for (const [path, status] of pages) {
-      const reply = await call(siteAddress(env.site, path), { headers: { accept: "text/html" } });
-      const problems = pageProblems(reply, { framing: "none" });
+      const reply = await call(siteAddress(env, path), { headers: { accept: "text/html" } });
+      const problems = pageProblems(reply, { framing: "none", connect: [backendAddress(env)] });
       if (reply.status !== status) problems.unshift(`status ${reply.status}, want ${status}`);
       if (problems.length) pageFailures.push(`${path.slice(0, 60)}: ${problems.join("; ")}`);
     }
-    results.check(`every HTML page of the account site (${pages.length}, incl. the 404, /authorize and a direct-button /authorize) has a nonce CSP with 'strict-dynamic', no unsafe-inline/eval, object-src/base-uri 'none', connect-src 'self', frame-ancestors 'none' + X-Frame-Options DENY, nosniff, the referrer policy, no X-Powered-By, no public caching, and a nonce on every <script>`, pageFailures.length === 0, pageFailures.join(" | ") || `${pages.length} pages`);
+    results.check(`every HTML page of the account site (${pages.length}, incl. the 404, /authorize and a direct-button /authorize) has a nonce CSP with 'strict-dynamic', no unsafe-inline/eval, object-src/base-uri 'none', connect-src only itself and the API's address, frame-ancestors 'none' + X-Frame-Options DENY, nosniff, the referrer policy, no X-Powered-By, no public caching, and a nonce on every <script>`, pageFailures.length === 0, pageFailures.join(" | ") || `${pages.length} pages`);
 
     const first = await call(`${env.site}/sign-in`);
     const second = await call(`${env.site}/sign-in`);
@@ -142,7 +142,7 @@ export const journey: Journey = {
     results.check("the CSP nonce is new on every response (never reused)", !!nonceOf(first) && nonceOf(first) !== nonceOf(second), `${nonceOf(first).slice(0, 12)}… vs ${nonceOf(second).slice(0, 12)}…`);
 
     // The account site's old /developer addresses: a 307 to the developer site (GET /v1/meta developer_url), never elsewhere.
-    const meta = await call<{ developer_url?: string }>(`${env.site}/api/v1/meta`);
+    const meta = await call<{ developer_url?: string }>(`${backendAddress(env)}/v1/meta`);
     results.check("GET /v1/meta names the developer site (developer_url) of this stack", meta.status === 200 && meta.body.developer_url === env.developer, `${meta.status} developer_url=${meta.body.developer_url}`);
     const moved: Array<[string, string]> = [
       ["/developer", `${env.developer}/`],
@@ -242,19 +242,19 @@ export const journey: Journey = {
 
     // 3. The embed: framing only by the app's own allowed origins.
     const embed = await call(`${env.site}/embed/v1/buttons?app_id=briefcase&redirect_uri=${encodeURIComponent(callback)}&state=e-${tag()}`);
-    const embedProblems = pageProblems(embed, { framing: [appsOrigin] });
+    const embedProblems = pageProblems(embed, { framing: [appsOrigin], connect: [backendAddress(env)] });
     results.check("the embed page of briefcase may be framed only by 'self' and briefcase's allowed origin (no X-Frame-Options), and keeps the rest of the CSP", embed.status === 200 && embedProblems.length === 0, embedProblems.join("; ") || ancestorsOf(embed));
     const embedUnknown = await call(`${env.site}/embed/v1/buttons?app_id=no-such-app-${tag()}`);
     const injected = await call(`${env.site}/embed/v1/buttons?app_id=${encodeURIComponent("briefcase' https://evil.example")}`);
     const bare = await call(`${env.site}/embed/v1/buttons`);
-    const deny = (reply: Reply) => pageProblems(reply, { framing: "none" }).filter(p => !/status/.test(p));
+    const deny = (reply: Reply) => pageProblems(reply, { framing: "none", connect: [backendAddress(env)] }).filter(p => !/status/.test(p));
     results.check("the embed of an unknown app, of no app, and of an app_id carrying CSP syntax is framed by nobody (frame-ancestors 'none' + DENY)", [embedUnknown, injected, bare].every(reply => deny(reply).length === 0), [embedUnknown, injected, bare].map(reply => deny(reply).join(",") || "ok").join(" | "));
     results.check("an app_id carrying CSP syntax never reaches the CSP header", !/evil\.example/.test(header(injected, "content-security-policy")), header(injected, "content-security-policy").match(/frame-ancestors[^;]*/)?.[0] ?? "");
 
     // Per app: quill-docs gets origins of its own, orbit-games none at all; each embed follows its own app (the site
     // caches an app's origins for 30 seconds, so a change shows within that). Both are put back afterwards.
-    const patchOrigins = (app: string, origins: string[]) => call<{ signin_config?: { allowed_origins?: string[] } }>(`${env.site}/api/v1/apps/${app}/signin-config`, { method: "PATCH", json: { allowed_origins: origins }, basic: appCredentials(app), ip, headers: { "idempotency-key": `sec-${tag()}${tag()}` } });
-    const originsOf = async (app: string) => (await call<{ signin_config?: { allowed_origins?: string[] } }>(`${env.site}/api/v1/apps/${app}`, { basic: appCredentials(app), ip })).body.signin_config?.allowed_origins ?? [];
+    const patchOrigins = (app: string, origins: string[]) => call<{ signin_config?: { allowed_origins?: string[] } }>(`${backendAddress(env)}/v1/apps/${app}/signin-config`, { method: "PATCH", json: { allowed_origins: origins }, basic: appCredentials(app), ip, headers: { "idempotency-key": `sec-${tag()}${tag()}` } });
+    const originsOf = async (app: string) => (await call<{ signin_config?: { allowed_origins?: string[] } }>(`${backendAddress(env)}/v1/apps/${app}`, { basic: appCredentials(app), ip })).body.signin_config?.allowed_origins ?? [];
     const quillBefore = await originsOf("quill-docs");
     const orbitBefore = await originsOf("orbit-games");
     const quillOrigins = ["https://quill.example", "https://docs.quill.example:8443"];
@@ -276,8 +276,8 @@ export const journey: Journey = {
       const orbit = await embedSettles("orbit-games", "'none'");
       const briefcaseAgain = await embedOf("briefcase");
       results.metric("embed frame-ancestors followed an app's change after", Math.max(quill.ms, orbit.ms));
-      const quillProblems = pageProblems(quill.reply, { framing: quillOrigins });
-      const orbitProblems = pageProblems(orbit.reply, { framing: "none" });
+      const quillProblems = pageProblems(quill.reply, { framing: quillOrigins, connect: [backendAddress(env)] });
+      const orbitProblems = pageProblems(orbit.reply, { framing: "none", connect: [backendAddress(env)] });
       results.check("each app's embed is framed by that app's own origins: quill-docs by its two origins only (no fake-app origin), orbit-games with none by nobody (frame-ancestors 'none' + DENY), briefcase still by its own, within the site's 30 s cache", quillSet.status === 200 && orbitSet.status === 200 && quillProblems.length === 0 && orbitProblems.length === 0 && ancestorsOf(briefcaseAgain) === `'self' ${appsOrigin}` && quill.ms <= 35_000 && orbit.ms <= 35_000, `quill-docs (${quill.ms} ms): ${quillProblems.join("; ") || ancestorsOf(quill.reply)}; orbit-games (${orbit.ms} ms): ${orbitProblems.join("; ") || ancestorsOf(orbit.reply)}; briefcase: ${ancestorsOf(briefcaseAgain)}; patches ${quillSet.status}/${orbitSet.status}`);
       // CSP syntax or a wildcard that stands for every host as an allowed origin never gets stored (the site also
       // drops wildcards and plain http from what it reads): `https://*` would let any https page frame the app's embed.
@@ -286,7 +286,7 @@ export const journey: Journey = {
       for (const value of hostile) {
         const reply = await patchOrigins("quill-docs", [value]);
         if (reply.status !== 422) {
-          const published = reply.status === 200 ? (await call<{ allowed_origins?: string[] }>(`${env.site}/api/v1/apps/quill-docs/public`)).body.allowed_origins : undefined;
+          const published = reply.status === 200 ? (await call<{ allowed_origins?: string[] }>(`${backendAddress(env)}/v1/apps/quill-docs/public`)).body.allowed_origins : undefined;
           kept.push(`${JSON.stringify(value)} → ${brief(reply)}${published ? ` (published to the embed as ${JSON.stringify(published)})` : ""}`);
         }
       }
@@ -350,20 +350,20 @@ export const journey: Journey = {
     }
     results.check(`accounts-api's own HTML (the provider callback's error page, ${hostileCallbacks.length} hostile inputs, through the site and direct) is a 4xx with frame-ancestors 'none' + X-Frame-Options DENY, a CSP without inline script, base-uri 'none', nosniff, no-store and the referrer policy, and shows the input escaped`, callbackFailures.length === 0, callbackFailures.join(" | ") || `${hostileCallbacks.length * 2} pages`);
 
-    const preflight = await call(`${env.site}/api/v1/me`, { method: "OPTIONS", origin: "https://evil.example", headers: { "access-control-request-method": "PATCH", "access-control-request-headers": "content-type" } });
+    const preflight = await call(`${backendAddress(env)}/v1/me`, { method: "OPTIONS", origin: "https://evil.example", headers: { "access-control-request-method": "PATCH", "access-control-request-headers": "content-type" } });
     const devPreflight = await call(`${env.developer}/api/accounts/apps/briefcase/signin-config`, { method: "OPTIONS", origin: "https://evil.example", headers: { "access-control-request-method": "PATCH", "access-control-request-headers": "content-type" } });
     const corsOf = (reply: Reply) => [...reply.headers].filter(([name]) => name.startsWith("access-control")).map(([n, v]) => `${n}: ${v}`).join(", ") || "no access-control headers";
     results.check("a CORS preflight from another origin on a credentialed endpoint gets no CORS permission (the API through the site, and the developer site's BFF)", [preflight, devPreflight].every(reply => !header(reply, "access-control-allow-origin") && !header(reply, "access-control-allow-credentials") && !header(reply, "access-control-allow-methods")), `API ${preflight.status} ${corsOf(preflight)}; BFF ${devPreflight.status} ${corsOf(devPreflight)}`);
 
     const publicCases: Array<[string, RegExp]> = [
       ["/.well-known/openid-configuration", /^application\/json/],
-      ["/.well-known/jwks.json", /^application\/(jwk-set\+)?json/],
+      [`${backendAddress(env)}/.well-known/jwks.json`, /^application\/(jwk-set\+)?json/],
       ["/v1/apps/briefcase/public", /^application\/json/],
       ["/sdk/v1.js", /javascript/],
     ];
     const publicFailures: string[] = [];
     for (const [path, type] of publicCases) {
-      const reply = await call(siteAddress(env.site, path), { origin: "https://evil.example" });
+      const reply = await call(path.startsWith("/") ? siteAddress(env, path) : path, { origin: "https://evil.example" });
       const problems: string[] = [];
       if (reply.status !== 200) problems.push(`status ${reply.status}`);
       if (header(reply, "access-control-allow-origin") !== "*") problems.push(`Access-Control-Allow-Origin is ${header(reply, "access-control-allow-origin") || "missing"}`);

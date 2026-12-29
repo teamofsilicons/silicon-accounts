@@ -51,7 +51,7 @@ hand slt_f_92poub5NdUOgmXcmMSPdMIhg3HvS18a1v147ycz3M to briefcase
 
 ```toml
 [dependencies]
-silicon-accounts-client = "0.10"
+silicon-accounts-client = "0.11"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
@@ -94,7 +94,7 @@ Exchanging a short-lived token needs app briefcase's own credentials (app_id + a
 | `.connect_timeout(d)` | 10 s | |
 | `.user_agent("my-app/1.2")` | No custom prefix | prepended to `silicon-accounts-client/<version>` |
 | `.allow_insecure_http(true)` | `false` | plain `http://` is refused for any host but this machine (`localhost`, `*.localhost`, loopback IPs): STKs and tokens would travel unencrypted |
-| `.max_retries(n)` | 2 | retries, with backoff, after a 502/503/504 or a timeout only for GET requests and requests carrying an idempotency key (safe to repeat); any request is retried when the connection never opened |
+| `.max_retries(n)` | 2 | retries, with backoff, after a broken connection, a timeout or a 502/503/504, only for requests that are safe to repeat: GET, requests carrying an idempotency key, and introspection (not after a timeout); any request is retried when the connection never opened |
 
 `client.with_timeout(d)` returns an adjusted copy.
 
@@ -123,7 +123,7 @@ let client = AccountsClient::builder()
 
 | Method | Endpoint | Returns |
 |---|---|---|
-| `meta()` | `GET /v1/meta` | `Meta` (`name`, `version`, `environment`, `public_url`, `backend_url`, `silicon_apps_url`, `docs_url`, `providers`, `delivery`) |
+| `meta()` | `GET /v1/meta` | `Meta` (`name`, `version`, `environment`, `public_url`, `backend_url`, `silicon_apps_url`, `docs_url`, `developer_url`, `providers`, `delivery`) |
 | `id_available(id)` | `GET /v1/ids/available` | `IdAvailability` (`id`, `available`, `reason`, `message`, `reclaimable`, `suggestions`) |
 | `app_public(app_id)` | `GET /v1/apps/{app_id}/public` | `AppPublic` |
 | `jwks()` | `GET /.well-known/jwks.json` | `Jwks` (cache it; refetch on an unknown `kid`) |
@@ -134,6 +134,7 @@ let client = AccountsClient::builder()
 | `exchange_federated_token(silicon, subject_token)` | `POST /v1/oauth/token` (token exchange, `client_id=silicon-accounts`) | `TokenResponse` with `issued_token_type`; the sign-in ends when the outside token expires |
 | `silicon_self_create(&SiliconSelfCreate, idempotency_key)` | `POST /v1/silicons` | `SiliconSelfCreated` (`silicon`, `stk`, `request`, `request_token`, `webhook_secret`) |
 | `silicon_request_status(request_id, request_token)` | `GET /v1/silicons/requests/{id}` | `CustodianRequestStatus` |
+| `silicon_request_ting_session(request_id, request_token, session_id)` | `PUT /v1/silicons/requests/{id}/ting-session` | `serde_json::Value` |
 | `wait_for_custodian_decision(request_id, request_token, &WaitOptions, on_event)` | polls the above | the final `CustodianRequestStatus` |
 | `device_authorize(client_label)` | `POST /v1/device/authorize` | `DeviceAuthorization` |
 | `device_poll(device_code)` | `POST /v1/oauth/token` (device grant) | `DevicePoll`: `Pending`, `SlowDown`, `Denied`, `Expired` or `Tokens(..)` |
@@ -181,18 +182,13 @@ you (up to 100 pages of 200).
 | `add_federation(silicon, &NewFederation)`, `federations(silicon)`, `remove_federation(silicon, id)` | `/v1/silicons/{id}/federations…` | `Federation` / `Vec<Federation>` / `()` |
 | `identity_audiences(silicon)`, `set_identity_audiences(silicon, &[..])` | `/v1/silicons/{id}/identity-audiences` | `IdentityAudiences` |
 | `proofs()`, `revoke_proof(proof_id)` | `/v1/me/proofs…` | `Vec<MyProof>` / `()` |
-| `set_my_webhook(url)`, `remove_my_webhook()`, `test_my_webhook()` | `/v1/me/webhook…` (Silicons) | `SiliconWebhook` / `()` / `WebhookTestResult` |
-| `my_webhook_deliveries(&DeliveriesQuery)`, `my_webhook_delivery(id)` | `GET /v1/me/webhook/deliveries…` (Silicons) | `Page<WebhookDelivery>` / `DeliveryDetail` |
-| `replay_my_webhook(&ReplayRequest, idempotency_key)` | `POST /v1/me/webhook/replay` (Silicons) | `ReplayResult` |
+| `enable_ting_notifications()` | `POST /v1/me/notifications/ting` (Silicons) | `serde_json::Value` |
 | `silicons()`, `get_silicon(uuid)` | `/v1/me/silicons…` | `Vec<ManagedSilicon>` / `ManagedSilicon` |
 | `create_silicon(&CreateSilicon, idempotency_key)` | `POST /v1/me/silicons` | `SiliconCreated` (`silicon`, `stk`, `webhook_secret`) |
 | `update_silicon(uuid, &UpdateSilicon)` | `PATCH /v1/me/silicons/{uuid}` | `SiliconView` |
 | `set_silicon_photo(uuid, bytes, content_type, idempotency_key)` | `POST /v1/me/silicons/{uuid}/photo` | `SiliconPhotoUploaded` |
 | `change_silicon_id(uuid, new_id)` | `POST /v1/me/silicons/{uuid}/id` | `SiliconView` |
 | `rotate_stk(uuid, stk)` | `POST /v1/me/silicons/{uuid}/stk` | `StkRotated` (`stk` when generated, `rotated_at`) |
-| `set_silicon_webhook(uuid, url)`, `remove_silicon_webhook(uuid)` | `/v1/me/silicons/{uuid}/webhook` | `SiliconWebhook` / `()` |
-| `silicon_webhook_deliveries(uuid, &DeliveriesQuery)`, `silicon_webhook_delivery(uuid, id)` | `GET /v1/me/silicons/{uuid}/webhook/deliveries…` | `Page<WebhookDelivery>` / `DeliveryDetail` |
-| `replay_silicon_webhook(uuid, &ReplayRequest, idempotency_key)` | `POST /v1/me/silicons/{uuid}/webhook/replay` | `ReplayResult` |
 | `transfer_silicon(uuid, to)`, `cancel_transfer(uuid)` | `/v1/me/silicons/{uuid}/transfer` | `CustodianRequest` / `()` |
 | `delete_silicon(uuid, confirm)` | `DELETE /v1/me/silicons/{uuid}` | `()` |
 | `custodian_requests()`, `accept_custodian_request(id)`, `decline_custodian_request(id)` | `/v1/me/custodian-requests…` | `Vec<CustodianRequest>` / `()` |
@@ -202,6 +198,10 @@ you (up to 100 pages of 200).
 | `lookup(uuid)`, `lookup_by_id(id)`, `resolve(uuid_or_id)` | `/v1/accounts/…` | `AccountSummary` |
 
 `SiliconView` is `Me`. Photos are checked before sending: PNG, JPEG, WebP or GIF, at most 2 MB.
+
+The methods for a Silicon's own webhook (`set_my_webhook`, `set_silicon_webhook` and the rest) are
+retired: the service answers 410 `silicon_notifications_moved`. Use
+[Ting](../start/silicon-notifications.md).
 
 In CI, the `federation` module reads the job's OIDC token:
 `TokenSource::parse("env:SILICON_ID_TOKEN")` (also `@file` or the token itself),
@@ -227,7 +227,7 @@ provider](../start/identity-provider.md).
 | `exchange_slt(slt)` | token endpoint, SLT grant | `TokenResponse` |
 | `refresh(refresh_token)` | token endpoint, `refresh_token` | `TokenResponse` (store the new refresh token) |
 | `revoke(token)` | `POST /v1/oauth/revoke` | `()` |
-| `introspect(token)` | `POST /v1/oauth/introspect` | `Introspection` |
+| `introspect(token)` | `POST /v1/oauth/introspect` | `Introspection`. To check every request, use [`TokenChecker`](#check-the-token-of-every-request) |
 | `userinfo(access_token)` | `GET /v1/userinfo` | `UserInfo` (the `AccountForApp` plus OIDC claims) |
 | `verify_access_token_locally(&jwks, token)` | none | `Claims` (EdDSA signature, `exp`/`nbf`, `aud == app_id`; can't see revocation) |
 | `app()` | `GET /v1/apps/{app_id}` | `AppDetails` |
@@ -285,7 +285,9 @@ Every call fails with `silicon_accounts_client::Error`, which is `#[non_exhausti
 | `Http { message, hint, source }` | no response: DNS, TLS, refused connection, timeout |
 | `Decode { message, hint }` | a response this client doesn't understand |
 | `InvalidInput { message, hint }` | refused before sending |
+| `PayloadTooLarge` | an import over 50 MB, refused before sending |
 | `Token(TokenError)` | local access-token verification failed |
+| `Unavailable { message, hint }` | `TokenChecker` could not ask whether a token is live; the token may be fine |
 | `TimedOut { message, hint }` | a waiting helper gave up (the work continues in the service) |
 
 Helpers on `Error`: `code()`, `message()`, `hint()`, `status()`, `request_id()`, `details()`,
@@ -342,6 +344,87 @@ let rotated = app.refresh(tokens.refresh_token.as_ref().unwrap().expose()).await
 aud=["briefcase"] scopes=["profile", "timezone"]
 active=true
 ```
+
+### Check the token of every request
+
+`TokenChecker` says whether a token is live without asking Silicon Accounts about the same one every time. Make one
+when your app starts and share it: clones are cheap and share everything.
+
+```rust
+use silicon_accounts_client::{AccountsClient, Error, TokenChecker};
+
+let client = AccountsClient::new(backend_url)?;
+let checker = TokenChecker::new(client, "briefcase", app_secret);
+
+// On every request your app receives:
+match checker.check(access_token).await {
+    Ok(token) if token.active => { /* token.sub, kind, membership_id, scope, exp, fid … */ }
+    Ok(_) => { /* 401: forged, expired, signed out, or another app's */ }
+    Err(Error::Unavailable { .. }) => { /* 503: Accounts can't be reached; the token may be fine */ }
+    Err(err) => return Err(err), // such as invalid_client: the app's secret is wrong
+}
+
+// Before something that can't be undone, such as moving money:
+let token = checker.check_live(access_token).await?;
+```
+
+- `check` verifies an access token here first (signature, issuer, audience, expiry), so a forged or expired token costs
+  no request. Then it uses the answer it remembers, or asks once. Callers with the same token share one request.
+- **A sign-out reaches your app normally within a second, and at most 3 minutes later.** The checker keeps one
+  connection open on which Silicon Accounts [tells it about sign-outs](api/oauth.md#hear-about-sign-outs). While it is
+  connected, an answer is used until the token expires or its account signs out. When the connection breaks, for 3 more
+  minutes, so a restart of Silicon Accounts doesn't make your app ask about everybody again.
+  `checker.hears_sign_outs()` says which. What happened meanwhile is told when the connection is back.
+- `check_live` always asks, and updates what `check` remembers.
+- When Silicon Accounts can't be reached and nothing usable is remembered, both return `Error::Unavailable` (code
+  `unavailable`), never an active token.
+- The answer is an `Introspection`, plus `fid`, the sign-in the token belongs to. `id` and `username` are as of when we
+  were asked, so key your data on `sub`.
+- Refresh tokens work too, but an answer is used for 3 minutes at most, because nothing announces that a refresh token
+  was exchanged. If your app never exchanges the ones it checks, set `never_refreshes`: an answer is then used for up to
+  30 minutes while the connection is open.
+- `TokenChecker::with_options(.., TokenCheckerOptions { max_tokens: 50_000, ..Default::default() })` changes a setting:
+  `remember_for` (the 3 minutes), `max_tokens` (how many tokens are remembered, 20,000) and `never_refreshes`. Only
+  hashes of tokens are kept, in memory.
+- It needs a tokio runtime. The connection opens at the first check and closes when the last clone is dropped.
+
+### Receive events
+
+`EventReceiver` receives [events that Silicon Accounts pushes](api/webhooks.md#event-stream): your code handles one,
+then it is acknowledged. What wasn't acknowledged comes again, also after your app or Accounts was down.
+
+```rust
+use silicon_accounts_client::{AccountsClient, EventFeed, EventReceiver, Received};
+
+let client = AccountsClient::new(backend_url)?;
+let receiver = EventReceiver::new(client, "briefcase", app_secret, EventFeed::AccountEvents, "main");
+let stopped = receiver
+    .run(|received| {
+        let db = db.clone();
+        async move {
+            match received {
+                // Returns Ok after its transaction is committed.
+                Received::Event(event) => save(&db, event.id, &event.event_type, &event.data).await,
+                Received::Reset => read_everything_again(&db).await,
+                _ => Ok(()),
+            }
+        }
+    })
+    .await;
+tracing::error!("Silicon Accounts refused: {stopped}");
+```
+
+- The handler gets one event at a time, in order. `Ok` acknowledges it. After an `Err` it comes again, and nothing
+  overtakes it.
+- An event arrives at least once. After a crash between saving and acknowledging it comes again, so save `event.id`
+  in the same transaction and skip an id you have.
+- `"main"` is the receiver's name. Copies that share a database share one name; copies that each keep something in
+  memory need one each.
+- `Received::Reset` means that events before the next one may be missing, because this receiver is new or was away for
+  too long. `.starting_after(id)` says where a new receiver starts instead.
+- `run` connects again by itself. It returns only when Silicon Accounts refuses, for example because the secret is
+  wrong. Drop the future to stop.
+- For sign-outs use [`TokenChecker`](#check-the-token-of-every-request), which does this for you.
 
 ### Send a browser to the hosted sign-in
 
@@ -542,7 +625,7 @@ The wire format is in [Webhook deliveries and events](api/webhooks.md).
 | `pkce_challenge(verifier)`, `random_state()`, `random_nonce()`, `random_token(bytes)` | base64url values from the OS random generator |
 
 Local verification can't see revocation (a sign-out, removed access), and access tokens live at
-most 30 minutes. Call `introspect` when you need to know at once.
+most 30 minutes. [`TokenChecker`](#check-the-token-of-every-request) can.
 
 ## Constants
 

@@ -28,7 +28,7 @@ async fn too_many_slashes_are_redirected() {
     for (asked, location) in [
         ("/v1/me/", "/v1/me"),
         ("/v1//me?x=1&y=%2F", "/v1/me?x=1&y=%2F"),
-        ("//apps//notes/public//", "/v1/apps/notes/public"),
+        ("//v1/apps//notes/public//", "/v1/apps/notes/public"),
         (
             "/.well-known/openid-configuration/",
             "/.well-known/openid-configuration",
@@ -96,11 +96,14 @@ async fn long_text_is_compressed_when_asked() {
 #[tokio::test]
 async fn health_ready_and_meta() {
     let ctx = TestContext::new().await;
-    let r = send(&ctx, Req::get("/healthz")).await;
-    assert_eq!(r.status, 200);
-    assert_eq!(r.body, b"ok");
-    assert_eq!(header(&r, "cache-control"), Some("no-store"));
-    assert!(header(&r, "x-request-id").is_some());
+    // Both are public, so the answer is `ok` and nothing about the server.
+    for path in ["/healthz", "/health"] {
+        let r = send(&ctx, Req::get(path)).await;
+        assert_eq!(r.status, 200, "{path}");
+        assert_eq!(r.body, b"ok", "{path}");
+        assert_eq!(header(&r, "cache-control"), Some("no-store"), "{path}");
+        assert!(header(&r, "x-request-id").is_some(), "{path}");
+    }
 
     let r = send(&ctx, Req::get("/readyz")).await;
     assert_eq!(r.status, 200);
@@ -323,8 +326,8 @@ async fn pages_are_not_served_here() {
         "/silicons/a8K",
         "/device",
         "/assets/app-abc123.js",
-        "/embed/buttons?app_id=briefcase",
-        "/sdk.js",
+        "/embed/v1/buttons?app_id=briefcase",
+        "/sdk/v1.js",
     ] {
         let r = send(&ctx, Req::get(path).header("origin", "https://x.example")).await;
         assert_eq!(

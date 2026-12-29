@@ -12,7 +12,7 @@ related:
 
 # Embed the sign-in buttons in an iframe
 
-The iframe puts your app's sign-in buttons on your own page. It shows one button for each method your app has turned on, in your colours and with your logo, with "Powered by Silicon Accounts" below them.
+The iframe puts your app's sign-in buttons on your own page. It shows one button for each method your app has turned on, in your colours, with "Powered by Silicon Accounts" below them.
 
 You add your site's origin to `allowed_origins`, then embed `/embed/v1/buttons` with the same parameters as an [authorize request](hosted-pages.md#the-authorize-request). When someone clicks a button, the whole window opens our hosted sign-in pages, and after the sign-in the browser comes back to your redirect URI. You handle that callback exactly as you would for the hosted pages.
 
@@ -179,14 +179,14 @@ the frame itself:
 
 | Parameter | Effect |
 |---|---|
-| `buttons` | `methods` (default): one button per enabled method, "Continue with Google", "Continue with Apple", "Continue with email", "Continue with phone number", each opening our pages on that method (Google and Apple through the Opening page). `intents`: a "Sign in" and a "Sign up" button that open our pages with every method. |
-| `intent` | `signup` opens the sign-up version of our pages ("Create your {app} account"). With `buttons=intents` it keeps only the "Sign up" button; `signin` only "Sign in". |
-| `method` | Show only that method's button (`google`, `apple`, `email`, `phone`). Each button adds its own `method=` to `/authorize`. |
+| `buttons` | `methods` (default): one button per enabled method, "Continue with Google", "Continue with Apple", "Continue with email", "Continue with phone number", "Sign in with a passkey", each opening our pages on that method (Google and Apple through the Opening page). `intents`: a "Sign in" and a "Sign up" button that open our pages with every method. |
+| `intent` | `signup` opens the sign-up version of our pages ("Sign up to {app}"). With `buttons=intents` it keeps only the "Sign up" button; `signin` only "Sign in". |
+| `method` | Show only that method's button (`google`, `apple`, `email`, `phone`, `passkey`). Each button adds its own `method=` to `/authorize`. |
 | `theme` | Your page's theme: `light`, `dark` or `auto`. It sets the frame's color scheme so its background stays transparent on your page. The buttons paint in `light` or `dark` when you give one; otherwise in your branding's forced theme, else (with `auto`) the device's theme, else light. Not passed to `/authorize`. |
 
 The buttons follow your app's [branding](branding.md) (colours, corner style, button style,
-font, density) and its method order. Email (else phone) is the one filled button. Google and
-Apple stay neutral, as their own guidelines ask.
+font, density) and its method order. The method buttons all look alike, in neutral
+colours. With `buttons=intents`, the first button is filled with your `primary`.
 
 ## Size the frame
 
@@ -212,8 +212,8 @@ same way. Your page gets the result on the redirect URI, like every other way.
 
 ## When the frame shows an error
 
-A frame that can't show buttons says why in place ("These sign-in buttons are not set up
-correctly"), logs the same text to the console, and marks it with `data-error-code`:
+A frame that can't show buttons shows "Sign-in unavailable" with the reason under
+"Technical details", logs the reason to the console, and marks it with `data-error-code`:
 
 | `data-error-code` | Message |
 |---|---|
@@ -227,5 +227,5 @@ correctly"), logs the same text to the console, and marks it with `data-error-co
 | `no_allowed_origins` | Shown when the embed page is opened on its own and the app lists no allowed origins: other sites can't frame it yet. |
 
 The frame doesn't check `redirect_uri` against your registered list. That happens when a
-button is clicked, and an unregistered one stops at the hosted page with "This sign-in link
-is not set up right". Test a click before you ship.
+button is clicked, and an unregistered one stops at the hosted page with "Can’t verify the
+return address". Test a click before you ship.

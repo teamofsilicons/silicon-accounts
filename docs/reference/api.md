@@ -38,12 +38,14 @@ Using a local development stack? Follow [Run a local development stack](../index
 ```json
 {
   "name": "Silicon Accounts",
-  "version": "0.3.0",
+  "version": "0.7.0",
   "environment": "production",
   "public_url": "https://accounts.teamofsilicons.com",
   "backend_url": "https://backend.accounts.teamofsilicons.com",
   "silicon_apps_url": "https://apps.teamofsilicons.com",
   "docs_url": "https://developers.teamofsilicons.com/docs/accounts",
+  "developer_url": "https://developers.teamofsilicons.com",
+  "organizations_url": "https://organizations.teamofsilicons.com",
   "providers": { "google": true, "apple": true },
   "delivery": "providers"
 }
@@ -61,6 +63,8 @@ curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/me" -H "Authorization: Bearer $TOKEN"
 
 ```json
 {
+  "org": null,
+  "org_custodian": null,
   "uuid": "8559a06f-4c3b-4480-ade8-fde4f7428bba",
   "kind": "silicon",
   "id": "si:scout",
@@ -104,14 +108,17 @@ export APP_SECRET=sa_app_briefcase_AMVzlxdzf7qyZky8KlQdEekYO2kKkq7QhPhqWvWK   # 
 | Production | `https://backend.accounts.teamofsilicons.com` | `https://accounts.teamofsilicons.com` |
 | Local stack (`scripts/dev.sh`) | `http://localhost:8589` | `http://localhost:8590` |
 
-Your app, your server and the CLI call the API address: `/*`, `/openapi.json`, and the probes
+Your app, your server and the CLI call the API address: `/v1/*`, `/openapi.json`, and the probes
 `/healthz` and `/readyz`. Send people to the pages address: `/authorize`, `/device` and the account
-site. The two never swap: the API address serves no pages, and the pages address doesn't answer
-`/*`, except where Google and Apple send a browser back (`/oauth/callback/google` and `/apple`).
+site. The two never swap: the API address serves no pages, and the pages address answers no API call. Our own
+pages call the API address too. Google and Apple return to the pages address at `/oauth/callback/google`
+and `/apple`, which redirects (307) to the backend route.
 
-The token issuer (`iss`) is the pages address, and stays so. `/.well-known/*` answers the same on
-both, because OpenID Connect libraries look for the discovery document at the issuer; that document
-then names the API address for everything a program calls. `GET /v1/meta` returns both addresses, as
+The token issuer (`iss`) is the pages address, and stays so. OpenID Connect libraries look for the
+discovery document at the issuer, so `/.well-known/openid-configuration` (and
+`/.well-known/oauth-authorization-server`) answers the same on both; that document names the API
+address for everything a program calls. The other `/.well-known/*` documents are at the API address, and
+the pages address redirects (307) there. Not every program follows a redirect: use the API address. `GET /v1/meta` returns both addresses, as
 `backend_url` and `public_url`.
 
 `GET /v1/meta` tells you which deployment you reached. When something answers in a way you don't
@@ -128,10 +135,11 @@ Every endpoint in the index names one of these callers. Send what the second col
 | **app** | `Authorization: Basic base64(app_id:app_secret)` | an app with its own credentials |
 | **app or author** | the app's Basic credentials, or the **account** auth of one of the app's authors (its owner or a co-author who accepted an invite in Silicon Apps; Carbon or Silicon) | an app, or one of its authors (`/v1/apps/{app_id}/…` routes) |
 | **OAuth client** | HTTP Basic, or `client_id` + `client_secret` in the form body; `client_id=silicon-accounts` with no secret is the first-party public client, and an app that turned on `public_client` or `device_flow` may send its `client_id` alone for those grants ([public clients](api/oauth.md#public-clients)) | `/v1/oauth/token`, `/revoke`, `/introspect` |
-| **app access token** | `Authorization: Bearer <access token>` issued to any app | `GET`/`POST /v1/userinfo` |
+| **app access token** | `Authorization: Bearer <access token>` issued to any app | `GET`/`POST /v1/userinfo`; a token for the app `silicon-account-management` also works on `/v1/interface-accounts/me…` |
+| **Interface secret** | `Authorization: Bearer <interface secret>`, from your backend only | a registered [Interface](../start/interface-accounts.md) |
 | **flow** | the `sa_flow` cookie set by `POST /v1/flows`, plus an allowed `Origin` | the browser running a hosted sign-in |
 | **request token** | `Authorization: Bearer sarq_…` from `POST /v1/silicons` | a self-created Silicon waiting for its custodian |
-| **internal** | `Authorization: Bearer <ACCOUNTS_INTERNAL_TOKEN>` | Silicon Apps only |
+| **internal** | `Authorization: Bearer <ACCOUNTS_INTERNAL_TOKEN>` | Silicon Apps and Silicon Interfaces only |
 
 **account** needs a first-party access token. Every one has `aud = silicon-accounts` and lasts 30
 minutes, and this is where you get one:
@@ -184,7 +192,7 @@ apply to them. If you are a script, a Silicon or a server, always use a Bearer t
   (`2026-10-07T02:32:20.053Z`). Dates are `YYYY-MM-DD`.
 - Status codes: 200 with a body, 201 when something was created, 202 when work was queued
   (imports, webhook tests), 204 with no body.
-- Every response under `` is `Cache-Control: no-store`, because tokens, codes and personal
+- Every response under `/v1` is `Cache-Control: no-store`, because tokens, codes and personal
   data must never sit in a cache. The exceptions: photos (`public, max-age=31536000, immutable`),
   `GET /v1/apps/{app_id}/public` (`no-cache`), and discovery and the JWKS (`public, max-age=300`).
 - Lists are `{"items": [...], "next_cursor": "…" | null}` (see [Pagination](#pagination)).
@@ -228,7 +236,7 @@ because OAuth libraries read `error` as a string:
 
 The API has dated versions. Pin the one you built against with the request header
 `Accounts-Version: 2026-10-01`. Leave it out and the current version answers, so clients written
-before versions existed keep working unchanged. Every answer under ``, `/.well-known` and
+before versions existed keep working unchanged. Every answer under `/v1`, `/.well-known` and
 `/openapi.json` names the version that served it in its own `Accounts-Version` header (with
 `Vary: Accounts-Version`). Ask for a version this deployment doesn't serve and we refuse before
 anything runs:
@@ -252,7 +260,9 @@ you whether it supports what you need (`?require=sse,subscriptions`). See
 ## Idempotency
 
 Endpoints marked **idempotent** accept an `Idempotency-Key` header, so you can retry them safely.
-The header is optional: without it, a request simply runs. The key is 1 to 200 visible ASCII
+The header is optional, except where the endpoint's page says it is required
+([Interface](../start/interface-accounts.md) registrations and profile changes, and
+`POST /v1/interface-auth/token`: 400 `idempotency_key_required`). Without it, a request simply runs. The key is 1 to 200 visible ASCII
 characters with no spaces (a UUID works well); anything else is 400 `invalid_idempotency_key`. Use
 a fresh key for each operation, and reuse a key only to retry that same operation.
 
@@ -272,7 +282,7 @@ a fresh key for each operation, and reuse a key only to retry that same operatio
   endpoint is a different key.
 
 > [!NOTE]
-> Silicon Apps has its own, stricter rules. There, every change under `` (except `/v1/auth/*`)
+> Silicon Apps has its own, stricter rules. There, every change under `/v1` (except `/v1/auth/*`)
 > needs a key of 8 to 200 characters, a key belongs to the account alone (the same key on another
 > path is 409), and failed package validations are stored and replayed. If you call both services,
 > follow each one's rules: see [the Apps HTTP API](/docs/apps/reference/api#authentication-and-retries).
@@ -304,7 +314,14 @@ Every endpoint that accepts a key, and how long we keep its result:
 | `POST /v1/apps/{app_id}/subscriptions` | 10 min |
 | `PATCH /v1/apps/{app_id}/subscriptions/{subscription_id}`, `POST /v1/apps/{app_id}/subscriptions/{subscription_id}/test` | 24 h |
 | `POST /v1/proofs/user-verification`, `POST /v1/proofs/app-verification`, `POST /v1/apps/{app_id}/proofs/app-verification`, `POST /v1/proofs/refresh` | 10 min |
-| `POST /v1/reports` | 24 h |
+| `POST /v1/apps/{app_id}/account-verification-request`, `POST /v1/reports` | 24 h |
+| `POST /v1/interface-accounts/{interface_id}/registrations`, `PATCH /v1/interface-accounts/me`, `POST /v1/interface-accounts/me/id`, `POST /v1/interface-accounts/me/photo` | 24 h |
+| `POST /v1/interface-accounts/me/silicons`, `POST /v1/interface-accounts/me/silicons/{uuid}/stk` | 10 min |
+| `POST /v1/me/personal-account` | 7 days |
+
+`POST /v1/oauth/token` also takes a key, for its code, short-lived token and refresh grants: see
+[Recoverable token exchange](api/work-accounts.md#recoverable-token-exchange) and
+[OAuth and OIDC](api/oauth.md).
 
 ## Pagination
 
@@ -331,7 +348,7 @@ instead: 423 `verification_locked` / `login_locked`, also with `Retry-After`. Ev
 | Requests | Largest body | Time budget |
 |---|---|---|
 | everything not listed | 64 KB | 30 s |
-| `POST /v1/me/photo`, `POST /v1/me/silicons/{uuid}/photo`, `POST /v1/flows/{id}/signup/photo` | 2 MB | 60 s |
+| `POST /v1/me/photo`, `POST /v1/me/silicons/{uuid}/photo`, `POST /v1/flows/{id}/signup/photo`, `POST /v1/interface-accounts/me/photo` | 2 MB | 60 s |
 | `PATCH /v1/apps/{app_id}/signin-config` | 512 KB | 30 s |
 | `POST /v1/apps/{app_id}/imports` | 50 MB | 5 min |
 | `POST /v1/internal/apps/sync` | 5 MB | 60 s |
@@ -343,18 +360,23 @@ with 503 `request_timeout`.
 ## CORS
 
 Only public resources can be read from other origins. `GET /v1/apps/{app_id}/public`,
-`/.well-known/*` and `/sdk/*` answer `Access-Control-Allow-Origin: *` (and so do their
-preflights). So do the discovery documents `/openapi.json`, `/openapi.json` and
-`/v1/capabilities`, and their `X-Request-Id`, `Accounts-Version` and `Retry-After` headers are
-readable too.
+`GET /v1/photos/{photo_id}`, `/.well-known/*` and `/sdk/*` answer `Access-Control-Allow-Origin: *` (and so do their
+preflights). So do the discovery documents `/openapi.json`, `/v1/openapi.json`,
+`/v1/capabilities` and `/v1/federation/providers`, and the Interface routes that never take a cookie
+(`/v1/interface-auth/token`, `/revoke` and `/introspect`, and `/v1/interface-accounts/me`, `/me/id` and
+`/me/photo`). Their `X-Request-Id`, `Accounts-Version` and `Retry-After` headers are
+readable.
 
-Every other response has no CORS headers at all, so a web page on another origin can't call the
-API with a visitor's credentials. Call the API from your server. In the browser, use the hosted
+The account site's own pages may call the endpoints they use with the visitor's cookie: those answer
+that one origin, with `Access-Control-Allow-Credentials: true`.
+
+No other origin gets that, and every other response has no CORS headers at all, so a web page on another
+origin can't call the API with a visitor's credentials. Call the API from your server. In the browser, use the hosted
 pages, the iframe or the SDK ([Add sign-in to your app](../start/add-sign-in.md)).
 
 ## Endpoint index
 
-Every endpoint, grouped like the pages that describe it. **Idem.** marks the ones that accept an
+Every public endpoint, grouped like the pages that describe it. **Idem.** marks the ones that accept an
 `Idempotency-Key`.
 
 ### OAuth and OIDC · [oauth.md](api/oauth.md)
@@ -384,6 +406,9 @@ Every endpoint, grouped like the pages that describe it. **Idem.** marks the one
 | `POST /v1/flows/{id}/phone` | flow | | 200 flow |
 | `POST /v1/flows/{id}/resend` | flow | | 200 flow |
 | `POST /v1/flows/{id}/verify` | flow | | 200 flow |
+| `POST /v1/flows/{id}/passkey/options` | flow | | 200 passkey request options |
+| `POST /v1/flows/{id}/passkey` | flow | | 200 flow |
+| `POST /v1/flows/{id}/select-account` | flow + account (cookie) | | 200 flow |
 | `POST /v1/flows/{id}/signup` | flow + `sa_signup` | | 200 flow |
 | `POST /v1/flows/{id}/signup/photo` | flow + `sa_signup` | | 201 photo |
 | `POST /v1/flows/{id}/details/add` | flow + account (cookie) | | 200 flow |
@@ -392,10 +417,13 @@ Every endpoint, grouped like the pages that describe it. **Idem.** marks the one
 | `POST /v1/flows/{id}/details/back` | flow + account (cookie) | | 200 flow |
 | `POST /v1/flows/{id}/review` | flow + account (cookie) | | 200 flow |
 | `POST /v1/flows/{id}/oauth/{provider}` | flow | | 200 provider URL |
-| `GET`, `POST /oauth/callback/{provider}` | the starting browser | | 302 / 303 |
+| `GET`, `POST /v1/oauth/callback/{provider}` | the starting browser | | 302 / 303 |
 | `POST /v1/me/identities/{provider}` | account (Carbon, cookie) | | 201 provider URL |
 | `GET /v1/session` | account (cookie) | | 200 session |
+| `GET /v1/session/accounts` | account (cookie) | | 200 the accounts signed in on this browser |
+| `POST /v1/session/accounts/switch` | account (cookie) | | 204 |
 | `POST /v1/session/signout` | account (cookie) | | 204 |
+| `GET /v1/session/return` (a page navigation) | public | | 302 to the site |
 | `GET /v1/device/{user_code}` | account (Carbon) | | 200 device request |
 | `POST /v1/device/{user_code}/approve` | account (Carbon) | | 204 |
 | `POST /v1/device/{user_code}/deny` | account (Carbon) | | 204 |
@@ -429,6 +457,11 @@ Every endpoint, grouped like the pages that describe it. **Idem.** marks the one
 | `DELETE /v1/me/phones/{phone}` | account (Carbon) | | 200 list |
 | `GET /v1/me/identities` | account (Carbon) | | 200 list |
 | `DELETE /v1/me/identities/{provider}/{subject}` | account (Carbon) | | 204 |
+| `GET /v1/me/passkeys` | account (Carbon) | | 200 list |
+| `POST /v1/me/passkeys/options` | account (Carbon, cookie) | | 200 passkey creation options |
+| `POST /v1/me/passkeys` | account (Carbon, cookie) | | 201 passkey |
+| `PATCH /v1/me/passkeys/{id}` | account (Carbon) | | 200 passkey |
+| `DELETE /v1/me/passkeys/{id}` | account (Carbon) | | 204 |
 | `GET /v1/me/apps` | account | | 200 list |
 | `DELETE /v1/me/apps/{app_id}` | account | | 204 |
 | `GET /v1/me/sessions` | account | | 200 list |
@@ -445,6 +478,9 @@ Every endpoint, grouped like the pages that describe it. **Idem.** marks the one
 | `POST /v1/me/short-lived-tokens` | account | | 201 short-lived token |
 | `POST /v1/me/identity-tokens` | account (Silicon) | | 201 identity token |
 | `GET /v1/federation/providers` | public | | 200 the identity providers known by name |
+| `GET /v1/silicons/{id}/keys` | account (the Silicon or its custodian) | | 200 list |
+| `POST /v1/silicons/{id}/keys` | account (the Silicon or its custodian) | | 201 key |
+| `DELETE /v1/silicons/{id}/keys/{key_id}` | account (the Silicon or its custodian) | | 204 |
 | `GET /v1/silicons/{id}/federations` | account (the Silicon or its custodian) | | 200 list |
 | `POST /v1/silicons/{id}/federations` | account (the Silicon or its custodian) | | 201 trust |
 | `DELETE /v1/silicons/{id}/federations/{federation_id}` | account (the Silicon or its custodian) | | 204 |
@@ -460,6 +496,10 @@ Every endpoint, grouped like the pages that describe it. **Idem.** marks the one
 | `POST /v1/me/silicons/{uuid}/stk` | account (Carbon, custodian) | yes | 200 new STK |
 | `POST /v1/me/silicons/{uuid}/transfer` | account (Carbon, custodian) | | 201 request |
 | `DELETE /v1/me/silicons/{uuid}/transfer` | account (Carbon, custodian) | | 204 |
+| `GET /v1/me/silicons/{uuid}/apps` | account (Carbon, custodian) | | 200 list |
+| `DELETE /v1/me/silicons/{uuid}/apps/{app_id}` | account (Carbon, custodian) | | 204 |
+| `GET /v1/me/silicons/{uuid}/signins` | account (Carbon, custodian) | | 200 list |
+| `GET`, `PUT /v1/me/silicons/{uuid}/allowed-apps` | account (Carbon, custodian) | | 200 allowed apps |
 | `GET /v1/me/custodian-requests` | account (Carbon) | | 200 list |
 | `POST /v1/me/custodian-requests/{id}/accept` | account (Carbon) | | 204 |
 | `POST /v1/me/custodian-requests/{id}/decline` | account (Carbon) | | 204 |
@@ -470,8 +510,8 @@ Every endpoint, grouped like the pages that describe it. **Idem.** marks the one
 |---|---|---|---|
 | `GET /v1/apps/{app_id}/public` | public (CORS `*`) | | 200 public config |
 | `GET /v1/apps/{app_id}/account-verification-request` | signed-in manager | | 200 latest own request or null |
-| `POST /v1/apps/{app_id}/account-verification-request` | signed-in manager | optional | 201 queued request, or 200 existing pending request |
-| `GET /v1/me/owned-apps` | account (Carbon) | | 200 list |
+| `POST /v1/apps/{app_id}/account-verification-request` | signed-in manager | yes | 201 queued request, or 200 existing pending request |
+| `GET /v1/me/owned-apps` | account | | 200 list |
 | `GET /v1/apps/{app_id}` | app or author | | 200 app |
 | `PATCH /v1/apps/{app_id}/signin-config` | app or author | yes | 200 app |
 | `GET /v1/apps/{app_id}/signin-config/history` | app or author | | 200 list |
@@ -519,30 +559,67 @@ Every endpoint, grouped like the pages that describe it. **Idem.** marks the one
 
 Webhooks are requests we send to you. That page has the delivery format, the signature and every
 event type. The endpoints that set a webhook and list or replay its deliveries are under
-[Apps](#apps--appsmd) (an app's webhook) and
-[Silicons and custodians](#silicons-and-custodians--siliconsmd) (a Silicon's).
+[Apps](#apps--appsmd).
 
 ### Events · [webhooks.md](api/webhooks.md#event-stream)
 
 | Method and path | Auth | Idem. | Success |
 |---|---|---|---|
-| `GET /v1/events/stream` | app | | 200 Server-Sent Events; account/request callers use Ting (410) |
+| `GET /v1/events/stream` | app | | 200 Server-Sent Events: account events or sign-outs; account/request callers use Ting (410) |
+| `POST /v1/events/ack` | app | | 204; the receiver has every event up to `id` |
+
+### Work accounts and linked accounts · [work-accounts.md](api/work-accounts.md)
+
+| Method and path | Auth | Idem. | Success |
+|---|---|---|---|
+| `GET /v1/me/linked-accounts` | account | | 200 linked accounts |
+| `POST /v1/me/linked-accounts/link`, `…/link/start`, `…/link/complete` | account | | 200 |
+| `POST /v1/me/linked-accounts/switch` | account | | 200 |
+| `GET /v1/me/linked-accounts/requests` | account | | 200 list |
+| `POST /v1/me/linked-accounts/requests/{id}/accept`, `…/decline` | account | | 200 |
+| `POST /v1/me/personal-account` | account (Carbon) | yes | 201 uuid |
+| `GET /v1/work-invitations/{ticket}` | public | | 200 invitation |
+| `POST /v1/work-invitations/{ticket}/email-code`, `POST /v1/work-invitations/{ticket}/verify` | public | | 200 |
+
+### Interfaces · [Interface accounts](../start/interface-accounts.md), [verified sign-in](../start/verified-interface-auth.md)
+
+| Method and path | Auth | Idem. | Success |
+|---|---|---|---|
+| `GET /v1/interface-auth/{id}/info` | public | | 200 Interface |
+| `POST /v1/interface-auth/flows`, `POST /v1/interface-auth/flows/{flow}/decision` | account (cookie) | | 200, for the hosted Interface sign-in page |
+| `POST /v1/interface-auth/token` | the Interface | required | 200 tokens |
+| `POST /v1/interface-auth/revoke`, `POST /v1/interface-auth/introspect` | the Interface | | 200 |
+| `POST /v1/verified-interface-auth/start`, `…/action` | Interface secret | | 200 flow |
+| `POST /v1/interface-accounts/{interface_id}/registrations` | Interface secret | required | 201 registration |
+| `POST /v1/interface-accounts/{interface_id}/registrations/{id}/complete` | Interface secret | required | 201 account (200 on a retry) |
+| `GET /v1/interface-accounts/me` | app access token | | 200 profile |
+| `PATCH /v1/interface-accounts/me`, `POST /v1/interface-accounts/me/id` | app access token | required | 204 |
+| `POST /v1/interface-accounts/me/photo` | app access token | required | 201 photo |
+| `GET /v1/interface-accounts/me/silicons` | app access token | | 200 list |
+| `POST /v1/interface-accounts/me/silicons` | app access token | yes | 201 Silicon + STK |
+| `GET`, `PATCH /v1/interface-accounts/me/silicons/{uuid}` | app access token | | 200 Silicon |
+| `DELETE /v1/interface-accounts/me/silicons/{uuid}` | app access token | | 204 |
+| `POST /v1/interface-accounts/me/silicons/{uuid}/stk` | app access token | yes | 200 new STK |
+| `GET /v1/me/interface-sessions` | account | | 200 list |
+| `DELETE /v1/me/interface-sessions/{session}`, `DELETE /v1/me/interfaces/{id}` | account | | 200 |
 
 ### Service · [service.md](api/service.md)
 
 | Method and path | Auth | Idem. | Success |
 |---|---|---|---|
-| `GET /healthz` | public, on `accounts-api`'s own address only | | 200 `ok` |
-| `GET /readyz` | public, on `accounts-api`'s own address only | | 200 / 503 |
+| `GET /healthz` | public | | 200 `ok` |
+| `GET /health` | public | | 200 `ok` |
+| `GET /readyz` | public | | 200 / 503 |
 | `GET /v1/meta` | public | | 200 deployment |
 | `POST /v1/reports` | public (account optional) | yes | 201 report |
 | `GET /v1/dev/outbox` | public, development only | | 200 list |
 | `GET /v1/capabilities` | public | | 200 capabilities, 422 when a required one is missing |
-| `GET /openapi.json`, `GET /openapi.json` | public | | 200 OpenAPI 3.1 document |
+| `GET /v1/internal/analytics` | app, Silicon Observatory only | | 200 counts |
+| `GET /openapi.json`, `GET /v1/openapi.json` | public | | 200 OpenAPI 3.1 document |
 | `GET /.well-known/agent.json` | public | | 200 A2A agent card |
 | `GET /embed/v1/buttons`, `GET /sdk/v1.js` | public, served by the account site | | the embed page and the SDK |
 
-On the API address, any other path is 404 `route_not_found` (JSON). On the pages address, `/*` is
+On the API address, any other path is 404 `route_not_found` (JSON). On the pages address, `/v1/*` is
 404 with a hint that names the API address, and any other unknown path is the site's HTML 404 page.
 A known path with the wrong method is 405 `method_not_allowed`, with an
 `Allow` header.

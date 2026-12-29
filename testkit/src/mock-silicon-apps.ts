@@ -4,11 +4,11 @@
 //
 // It knows no apps: the signed-in account's list (GET /v1/apps?mine=true) and its invitations are empty, the public
 // catalog is empty, and anything about one app is 404 not_found, the real API's words for an app it does not have.
-// Creating an app (and checking an app ID for it) is 503 dependency_unavailable: run the real Apps API for that. Every API call needs a bearer token,
+// Creating an app (and checking an app ID for it) is 503 dependency_unavailable: run the real Apps API for that. Every /v1 call needs a bearer token,
 // as the real API's authoring routes do (401 authentication_required without one).
 //
 // Tests and journeys steer it:
-//   PUT    /_refuse    {"code"?, "message"?}  every API call answers 401 with that error, as an Apps API answers a
+//   PUT    /_refuse    {"code"?, "message"?}  every /v1 call answers 401 with that error, as an Apps API answers a
 //                                            token it does not trust (default: invalid_token, wrong issuer)
 //   DELETE /_refuse                          back to answering
 //   GET    /_requests                         what it was asked, newest first (method, path, the token's aud and sub)
@@ -41,7 +41,7 @@ export interface MockSiliconApps {
   url: string;
   port: number;
   requests(): SiliconAppsRequest[];
-  /** Every API call answers 401 with this error from now on (null: answer again). */
+  /** Every /v1 call answers 401 with this error from now on (null: answer again). */
   refuse(error: { code: string; message: string } | null): void;
   reset(): void;
   stop(): Promise<void>;
@@ -70,7 +70,7 @@ export async function start(options: MockSiliconAppsOptions = {}): Promise<MockS
   let seq = 0;
   let refusal: { code: string; message: string } | null = null;
 
-  router.on('*', '/*', (ctx) => {
+  router.on('*', '/v1/*', (ctx) => {
     const token = (ctx.header('authorization') ?? '').replace(/^Bearer\s+/i, '').trim();
     const said = token ? claims(token) : {};
     seq += 1;
@@ -114,8 +114,8 @@ export async function start(options: MockSiliconAppsOptions = {}): Promise<MockS
         'GET /v1/apps[?mine=true]': 'no apps (a bearer token is required)',
         'GET /v1/invites': 'no invitations',
         'POST /v1/apps, GET /v1/apps/availability/<id>': '503: the stand-in creates nothing',
-        '* /…': '404 not_found',
-        'PUT /_refuse {code?, message?}': 'every API call answers 401 with that error',
+        '* /v1/…': '404 not_found',
+        'PUT /_refuse {code?, message?}': 'every /v1 call answers 401 with that error',
         'DELETE /_refuse': 'answer again',
         'GET /_requests': 'what it was asked, newest first',
         'DELETE /_requests': 'forget them',

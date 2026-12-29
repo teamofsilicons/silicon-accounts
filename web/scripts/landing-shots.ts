@@ -79,7 +79,7 @@ async function main() {
   const only = process.argv.includes("--only") ? process.argv[process.argv.indexOf("--only") + 1]?.split(",") : null;
   for (const shot of SHOTS.filter(item => !only || only.includes(item.name))) {
     const context = await browser.newContext({ viewport: { width: shot.width ?? 1440, height: shot.height ?? 900 }, deviceScaleFactor: 2, colorScheme: "light", locale: "en-US", timezoneId: "Asia/Kolkata" });
-    if (!shot.signedOut) await context.addCookies([{ name: "sa_session", value: "screens", url: base }]);
+    if (!shot.signedOut) await context.addCookies([{ name: "sa_signed_in", value: "1", url: base }]);
     const page = await context.newPage();
     await mockApi(page, { as: shot.signedOut ? "signed-out" : "carbon", routes: shot.routes });
     await page.goto(base + shot.path, { waitUntil: "networkidle", timeout: 120_000 });

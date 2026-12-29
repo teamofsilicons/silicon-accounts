@@ -1,14 +1,15 @@
-//! `GET|POST /oauth/callback/{provider}`: where Google (redirect, GET) and Apple
-//! (form_post, cross-site POST) send the browser back.
+//! `GET|POST /v1/oauth/callback/{provider}`. Google (redirect, GET) and Apple (form_post,
+//! cross-site POST) send the browser back to `/oauth/callback/{provider}` on the account site,
+//! the address registered with them, which redirects it here (307: same method, same body).
 //!
 //! 1. The `state` names the flow and proves this is the answer to its pending leg.
 //! 2. **Only the browser that started the sign-in may deliver the answer**: the request must
 //!    carry the flow's binding cookie (`sa_flow`). A Google redirect is a top-level GET, so it
 //!    carries the SameSite=Lax cookie. Apple's form_post is a cross-site POST, which doesn't:
-//!    its answer is parked on the leg and the browser is sent (303) to
-//!    `GET /oauth/callback/{provider}?ticket=…`, a same-site GET that carries the cookie and
-//!    is checked the same way. An answer delivered by any other browser is discarded (the leg
-//!    is used up and the flow says why): otherwise a genuine Google or Apple link forwarded to
+//!    its answer is parked on the leg and the browser is sent (303) back here with
+//!    `GET /v1/oauth/callback/{provider}?ticket=…`, which carries the cookie and is checked the
+//!    same way. An answer delivered by any other browser is discarded (the leg is used up and
+//!    the flow says why): otherwise a genuine Google or Apple link forwarded to
 //!    a victim would sign the sender's browser in as the victim.
 //!    An explicitly allowed localhost Accounts frontend uses the same parked-answer
 //!    mechanism for Google too: only a ticket returns to localhost, where the binding
@@ -49,7 +50,9 @@ use sqlx::PgConnection;
 
 use super::id_token::{self, Expectations, ProviderClaims};
 use super::start::{flow_id_of_state, provider_state, unknown_provider};
-use super::{Credential, ProviderClient, apple, callback_url, endpoints, resolve_client};
+use super::{
+    Credential, ProviderClient, apple, callback_path, callback_url, endpoints, resolve_client,
+};
 use crate::flow::model::{
     self, Flow, FlowError, LinkIntent, ParkedAnswer, Pending, PendingSignup, ProviderLeg, Step,
 };
@@ -109,7 +112,7 @@ enum Next {
     Redirect(String),
 }
 
-/// `GET /oauth/callback/{provider}` (Google's redirect, or a parked form_post coming back).
+/// `GET /v1/oauth/callback/{provider}` (Google's redirect, or a parked form_post coming back).
 pub async fn callback_get(
     State(state): State<AppState>,
     meta: ClientMeta,
@@ -122,7 +125,7 @@ pub async fn callback_get(
     handle(&state, &meta, &headers, &provider, params, Via::Get).await
 }
 
-/// `POST /oauth/callback/{provider}` (Apple's form_post).
+/// `POST /v1/oauth/callback/{provider}` (Apple's form_post).
 pub async fn callback_post(
     State(state): State<AppState>,
     meta: ClientMeta,
@@ -234,7 +237,7 @@ async fn receive(
             ));
         }
         // A cross-site form_post carries no SameSite=Lax cookies: park the answer and continue
-        // with a same-site GET, which carries them. A configured local frontend also
+        // with a GET, which carries them. A configured local frontend also
         // keeps its binding cookie on localhost, so park Google GET answers as well.
         // Only an opaque, single-use ticket crosses origins; resume still requires
         // the original browser binding before exchanging any provider code.
@@ -247,8 +250,12 @@ async fn receive(
         model::save(&mut tx, &flow).await?;
         tx.commit().await?;
         let continuation = local_origin.map_or_else(
-            || callback_url(&state.settings, provider),
-            |origin| format!("{origin}/oauth/callback/{}", provider.as_str()),
+            || {
+                state
+                    .settings
+                    .backend(&format!("/v1{}", callback_path(provider)))
+            },
+            |origin| format!("{origin}{}", callback_path(provider)),
         );
         let location = with_query(&continuation, &[("ticket", Some(&ticket))]);
         return Ok(Next::Continue(location));
@@ -1199,8 +1206,8 @@ async fn redirect_to_flow(state: &AppState, flow_id: &str) -> Response {
     }
 }
 
-/// 302 to a URL on the site.
-fn found(location: &str) -> Response {
+/// 302 to `location`.
+pub(crate) fn found(location: &str) -> Response {
     let mut response = StatusCode::FOUND.into_response();
     if let Ok(v) = HeaderValue::from_str(location) {
         response.headers_mut().insert(header::LOCATION, v);
@@ -1232,7 +1239,8 @@ fn escape(s: &str) -> String {
     accounts_core::delivery::templates::escape_html(s)
 }
 
-/// A callback that can't be tied to a flow: an HTML page for browsers (JSON when asked).
+/// A callback that can't be tied to a flow: an HTML page for browsers (JSON when asked). The
+/// browser shows it on this service's address, so its font and picture come from the site.
 fn error_page(settings: &Settings, headers: &HeaderMap, error: ApiError) -> Response {
     if wants_json(headers) {
         return error.into_response();
@@ -1243,10 +1251,10 @@ fn error_page(settings: &Settings, headers: &HeaderMap, error: ApiError) -> Resp
         r#"<!doctype html><html lang="en"><head><meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>Couldn’t finish signing in · Silicon Accounts</title>
-        <link rel="preload" href="/sdk/signin-v1.woff2" as="font" type="font/woff2" crossorigin>
+        <link rel="preload" href="{site}/sdk/signin-v1.woff2" as="font" type="font/woff2" crossorigin>
         <style>
-        @font-face{{font-family:Allo;src:url('/sdk/signin-v1.woff2') format('woff2');font-weight:400 700;font-display:swap}}
-        *{{box-sizing:border-box}}body{{margin:0;padding:min(3vh,24px) 24px 0;height:100vh;height:100dvh;display:grid;grid-template-rows:minmax(0,1fr) auto;place-items:center;overflow:hidden;background:#f4f4f4 url('/banner/bg-110.webp') center/cover;color:#191919;font:14px/1.5 Allo,system-ui,sans-serif}}
+        @font-face{{font-family:Allo;src:url('{site}/sdk/signin-v1.woff2') format('woff2');font-weight:400 700;font-display:swap}}
+        *{{box-sizing:border-box}}body{{margin:0;padding:min(3vh,24px) 24px 0;height:100vh;height:100dvh;display:grid;grid-template-rows:minmax(0,1fr) auto;place-items:center;overflow:hidden;background:#f4f4f4 url('{site}/banner/bg-110.webp') center/cover;color:#191919;font:14px/1.5 Allo,system-ui,sans-serif}}
         main{{--gap:clamp(8px,4vh,40px);--side:48px;display:flex;flex-direction:column;width:min(100%,480px);min-height:0;max-height:100%;overflow:clip;background:white;border-radius:18px;box-shadow:0 8px 40px #0001}}
         header{{display:flex;flex:none;align-items:center;gap:12px;padding:clamp(8px,2vh,16px) 24px;border-bottom:1px solid #eee;font-weight:500}}
         section{{padding:var(--gap) var(--side);overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;text-align:center}}h1{{margin:0;font-size:24px;line-height:1.2;letter-spacing:-.04em}}
@@ -1274,6 +1282,12 @@ fn error_page(settings: &Settings, headers: &HeaderMap, error: ApiError) -> Resp
         header::CONTENT_TYPE,
         HeaderValue::from_static("text/html; charset=utf-8"),
     );
+    let site = &settings.public_origin;
+    if let Ok(csp) = HeaderValue::from_str(&format!(
+        "default-src 'none'; img-src {site}; font-src {site}; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'"
+    )) {
+        h.insert(header::CONTENT_SECURITY_POLICY, csp);
+    }
     no_store(h);
     response
 }

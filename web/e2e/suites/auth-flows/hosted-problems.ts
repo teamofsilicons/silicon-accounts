@@ -12,7 +12,7 @@ const hostedProblems: Journey = {
   title: "hosted problem pages: a flow past 60 minutes (time travel) → \"This sign-in expired\" and Start again works; the flow's link in another browser → \"Finish signing in where you started\"; an unknown flow → \"This sign-in has ended\"; two open sign-ins in one browser both work",
   async run(ctx) {
     const { env, results, browser } = ctx;
-    const expectedErrors = [/status of 410 .*\/flows\//, /status of 403 .*\/flows\//, /status of 404 .*\/flows\//];
+    const expectedErrors = [/status of 410 .*\/v1\/flows\//, /status of 403 .*\/v1\/flows\//, /status of 404 .*\/v1\/flows\//];
 
     // Expired.
     const context = await newContext(browser);

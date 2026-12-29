@@ -26,6 +26,8 @@ curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/me" -H "Authorization: Bearer $TOKEN"
 
 ```json
 {
+  "org": null,
+  "org_custodian": null,
   "uuid": "6667d4b4-7c57-45de-b2c3-94185db3e175",
   "kind": "carbon",
   "id": "c:saket",
@@ -42,6 +44,7 @@ curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/me" -H "Authorization: Bearer $TOKEN"
   ],
   "phones": [],
   "identities": [],
+  "passkeys": [],
   "custodian_of": 0
 }
 ```
@@ -51,13 +54,15 @@ curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/me" -H "Authorization: Bearer $TOKEN"
 **Me** (`GET /v1/me`): `uuid` (permanent), `kind` (`carbon` | `silicon`), `id` (`c:…` / `si:…`,
 null once deleted), `display_name`, `pfp_url`, `dob`, `timezone`, `status` (`active`,
 `unclaimed`, `pending_custodian`, `archived`, `deleted`), `created_at`, `updated_at` and `version` (it bumps
-on every change apps can see).
+on every change apps can see). `org` is the organization of a [work account](work-accounts.md)
+(`org_id`, `name`, `logo_url`), and `org_custodian` the organization that owns a Silicon; both are null
+otherwise.
 
 - Carbons add `emails` (`email`, `is_primary`, `verified_at`, `verified_via`: `code`, `google`
   or `apple`), `phones` (`phone`, `is_primary`, `verified_at`; a phone is only ever verified by
   code, and `GET /v1/me/phones` also lists `verified_via` and `created_at`), `identities` (linked
-  Google/Apple accounts) and `custodian_of` (how many Silicons they are custodian of).
-- Silicons add `custodian` (an account summary or null), `webhook_url` and `stk_rotated_at`.
+  Google/Apple accounts), `passkeys` ([Passkeys](#passkeys)) and `custodian_of` (how many Silicons they are custodian of).
+- Silicons add `custodian` (an account summary or null), `webhook_url` (always null) and `stk_rotated_at`.
 
 **Account summary** (lookups, custodians, lists): `uuid`, `kind`, `id`, `display_name`,
 `pfp_url`, `status`. A looked-up Silicon adds `custodian` (an app's lookup has neither name nor photo, and its `custodian` is `{uuid, id}`).
@@ -148,7 +153,7 @@ curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/accounts/8559a06f-4c3b-4480-ade8-fde4f
 
 By default, an app gets only the public identity, and a Silicon's custodian as `{uuid, id}`, the way apps
 see a custodian everywhere. A display name and photo are details an account shares by signing in
-to your app, so read them from your [user base](apps.md#get-appsapp_idusersuuid):
+to your app, so read them from your [user base](apps.md#get-v1appsapp_idusersuuid):
 
 ```sh
 curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/accounts/8559a06f-4c3b-4480-ade8-fde4f7428bba" -u "$APP_ID:$APP_SECRET"
@@ -215,7 +220,8 @@ The full account (Me, above). Works for Carbons and Silicons.
 
 Change your `display_name`, `timezone`, `dob` (Carbons only) or `pfp_url`. **Idempotent.** Only
 real changes are written, and they bump `version`. Apps that can see a changed field get
-`account.updated` with just those fields, and a Silicon's own webhook gets `silicon.updated`.
+`account.updated` with just those fields, and a Silicon hears `silicon.updated` through
+[Ting](../../start/silicon-notifications.md).
 
 | Field | Rule |
 |---|---|
@@ -230,7 +236,7 @@ real changes are written, and they bump `version`. Apps that can see a changed f
 {
   "error": {
     "code": "validation_failed",
-    "message": "Invalid fields: display_name: The display name is empty; it must be 1 to 100 characters.; dob: The date of birth 1800-01-01 is before 1900-01-01.; email: emails are managed with POST /v1/me/emails (add, then verify the code), POST /v1/me/emails/{email}/primary and DELETE /v1/me/emails/{email}; and 1 more.",
+    "message": "Invalid fields: display_name: The display name is empty; it must be 1 to 100 characters; dob: The date of birth 1800-01-01 is before 1900-01-01; email: emails are managed with POST /v1/me/emails (add, then verify the code), POST /v1/me/emails/{email}/primary and DELETE /v1/me/emails/{email}; and 1 more.",
     "hint": "Fix the fields listed in details.fields and send the request again.",
     "details": {
       "fields": {
@@ -251,14 +257,15 @@ Change your own id. Send `{"id": "c:ada-king"}` (a bare handle gets your prefix)
 
 - Your old id is reserved for you for 10 days. Nobody else can take it, and you can take it
   back, which ends the reservation.
-- Every app you signed into gets `account.id_changed`, and a Silicon's own webhook gets
-  `silicon.id_changed`. Apps key on the uuid, so nothing breaks.
+- Every app you signed into gets `account.id_changed`, and a Silicon hears
+  `silicon.id_changed` through [Ting](../../start/silicon-notifications.md). Apps key on the uuid, so nothing breaks.
 - At most 5 id changes per account in any 24 hours. Reclaims and a custodian's changes count;
   asking for the current id again is a free no-op. Over it you get 429 `rate_limited` with
   `details.limit`, `details.window_seconds` and `details.retry_at`.
 
 Errors: 422 `invalid_id` (`details.reason`), 409 `id_taken` (`details.suggestions`), 409
-`id_reserved` (`details.reserved_until`), 429 `rate_limited`.
+`id_reserved` (`details.reserved_until`), 403 `organization_handle_managed` (a work account: its
+organization manages the id), 429 `rate_limited`.
 
 ```json
 {
@@ -363,7 +370,7 @@ send a 6-digit code (purpose `add_email` / `add_phone`). **Idempotent.** **201**
 }
 ```
 
-Errors: 409 `email_in_use` / `phone_in_use` (another account has it), 409 `email_already_added`
+Errors: 409 `email_in_use` / `phone_in_use` (the email is primary or reserved on another account, or the phone belongs to one), 409 `email_already_added`
 / `phone_already_added`, 422 `email_limit_reached` / `phone_limit_reached` (10 already), 422
 `invalid_email`, `invalid_phone`, `invalid_country`, 429 `rate_limited`. Every add attempt counts
 toward the limit (20 per account and 30 per IP per 10 minutes) before any 409 or 422, so nobody
@@ -411,12 +418,12 @@ Makes a verified address the primary. **200** the updated list. Errors: 404 `ema
 }
 ```
 
-Linking happens in the browser: [`POST /v1/me/identities/{provider}`](sign-in.md#post-meidentitiesprovider).
+Linking happens in the browser: [`POST /v1/me/identities/{provider}`](sign-in.md#post-v1meidentitiesprovider).
 
 ### `DELETE /v1/me/identities/{provider}/{subject}`
 
 **204.** Errors: 400 `invalid_provider`, 404 `identity_not_found`, 409 `last_sign_in_method`
-(no email, phone or passkey would be left to sign in with).
+(no email, phone, passkey or other linked identity would be left to sign in with).
 
 ## Passkeys
 
@@ -442,7 +449,8 @@ Starts adding one: the `PublicKeyCredentialCreationOptionsJSON` for
 `navigator.credentials.create()`, with your passkeys already added excluded. Open for five
 minutes; a newer one replaces it. The account site's session only (400
 `browser_session_required` with an access token), signed in within the last 30 minutes (403
-`reauthentication_required`: sign in again with `prompt=login`). 409 `passkey_limit` at 20.
+`reauthentication_required`: sign in again with `prompt=login`). 409 `passkey_limit` at 20, and 429
+`rate_limited` over 30 starts per hour.
 
 ### `POST /v1/me/passkeys`
 
@@ -539,8 +547,8 @@ first.
 ```
 
 `kind` is `browser`, `cli` or `developer` (a developer-platform sign-in, labelled "Silicon
-Developer (developers.teamofsilicons.com)"). `origin` for CLI sign-ins is `cli_code`, `device` or
-`silicon_login`. `current` marks the session making the request.
+Developer (developers.teamofsilicons.com)"). `origin` for CLI sign-ins is `cli_code`, `device`,
+`silicon_login` or `federated`. `current` marks the session making the request.
 
 ### `DELETE /v1/me/sessions/{id}`
 
@@ -548,6 +556,20 @@ Developer (developers.teamofsilicons.com)"). `origin` for CLI sign-ins is `cli_c
 answers 401 `session_expired`, and a revoked token 401 `token_revoked`. Revoking the session whose
 cookie made the call also clears the cookie. 404 `session_not_found` for an unknown session,
 another account's, or an app's sign-in (you remove apps with `DELETE /v1/me/apps/{app_id}`).
+
+### `GET /v1/me/interface-sessions`
+
+Your live sign-ins to Interfaces, newest first: `{"sessions": [{"session_id", "interface_id",
+"name", "logo_url", "apps", "created_at", "expires_at"}]}`. `apps` are the app ids you approved.
+
+### `DELETE /v1/me/interface-sessions/{session}`
+
+**200** `{"revoked": true}`. Ends that Interface session and the app sign-ins it issued. The apps
+keep their access, and sign-ins made outside the Interface stay. 404 `interface_session_not_found`.
+
+### `DELETE /v1/me/interfaces/{id}`
+
+**200** `{"revoked_sessions": 2}`. The same for every session of that Interface; 0 when there were none.
 
 ## `GET /v1/me/history`
 
@@ -614,7 +636,8 @@ Self-created Silicons still waiting for you to accept are released and told
 Errors: 409 `custodian_of_silicons` while you are custodian of any Silicon (`details.silicons`
 lists them). Every Silicon must have a custodian, so transfer or delete each one first. Also 422
 `confirmation_required` / `confirmation_mismatch`, and 403 `custodian_required` for a Silicon
-(its custodian deletes it with `DELETE /v1/me/silicons/{uuid}`).
+(its custodian deletes it with `DELETE /v1/me/silicons/{uuid}`), and 403
+`organization_account_managed` for a work account (leave the organization instead).
 
 ```json
 {

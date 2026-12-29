@@ -12,7 +12,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Journey } from "../../context";
-import { randomIp, sleep, tag } from "../../lib";
+import { backendAddress, randomIp, sleep, tag } from "../../lib";
 import { ROOT, appCredentials, brief, call, createSilicon, dropDatabase, errorOf, freshDatabase, key32, remember, runBinary, serve, signInWithEmail, siliconLogin, sparePort, stackEnvFile, viaSite, waitReady, type Reply, type Target } from "./_helpers";
 
 interface Delivery {
@@ -99,7 +99,7 @@ export const journeys: Journey[] = [
           ["plain http to a public host", "http://hooks.example.com/silicon-accounts"],
           ["https://localhost", "https://localhost/hook"],
           ["a .localhost name", "https://app.localhost/hook"],
-          ["a .internal name (cloud metadata)", "https://metadata.google.internal/computeMetadata/"],
+          ["a .internal name (cloud metadata)", "https://metadata.google.internal/computeMetadata/v1/"],
           ["127.0.0.1", "https://127.0.0.1/hook"],
           ["127.1 (short form)", "https://127.1/hook"],
           ["2130706433 (decimal 127.0.0.1)", "https://2130706433/hook"],
@@ -158,7 +158,7 @@ export const journeys: Journey[] = [
           ["the custodian setting it later", target => call(`${url}/v1/me/silicons/${bot.uuid}/webhook`, { method: "PUT", json: { url: target }, jar: custodian.jar, origin: publicUrl, ip: prod.ip, headers: idem() }), "url"],
           ["the Silicon itself", target => call(`${url}/v1/me/webhook`, { method: "PUT", json: { url: target }, bearer: botLogin.body.access_token, ip: prod.ip, headers: idem() }), "url"],
         ];
-        const privateTargets = [`${env.apps}/briefcase/webhooks`, "https://169.254.169.254/latest/meta-data/", "https://[::ffff:127.0.0.1]/hook", "https://localhost/hook", "https://10.1.2.3/hook", "https://metadata.google.internal/computeMetadata/", "https://0x7f000001/hook"];
+        const privateTargets = [`${env.apps}/briefcase/webhooks`, "https://169.254.169.254/latest/meta-data/", "https://[::ffff:127.0.0.1]/hook", "https://localhost/hook", "https://10.1.2.3/hook", "https://metadata.google.internal/computeMetadata/v1/", "https://0x7f000001/hook"];
         const siliconHookAccepted: string[] = [];
         for (const [label, setIt, field] of siliconPaths) {
           for (const target of privateTargets) {
@@ -172,7 +172,7 @@ export const journeys: Journey[] = [
 
         // 4. The same local names written as fully qualified names (a trailing dot) are the same hosts.
         const dotted: string[] = [];
-        const dottedNames = ["https://localhost./hook", "https://app.localhost./hook", "https://metadata.google.internal./computeMetadata/"];
+        const dottedNames = ["https://localhost./hook", "https://app.localhost./hook", "https://metadata.google.internal./computeMetadata/v1/"];
         for (const target of dottedNames) {
           const reply = await setHook(target);
           if (reply.status !== 422) dotted.push(`app webhook ${target} → ${brief(reply)}`);
@@ -241,13 +241,13 @@ export const journeys: Journey[] = [
       let siliconBearer = "";
       try {
         // 1. An app's webhook, one redirect status after another.
-        const appDeliveries = async () => ((await call<{ items?: Delivery[] }>(`${env.site}/api/v1/apps/${app}/webhook/deliveries?limit=50`, { basic: creds, ip: ctx.ip })).body.items ?? []);
+        const appDeliveries = async () => ((await call<{ items?: Delivery[] }>(`${backendAddress(env)}/v1/apps/${app}/webhook/deliveries?limit=50`, { basic: creds, ip: ctx.ip })).body.items ?? []);
         const outcomes: string[] = [];
         const followed: string[] = [];
         for (const status of statuses) {
-          const set = await call<{ secret?: string }>(`${env.site}/api/v1/apps/${app}/webhook`, { method: "PUT", json: { url: `${hop.url}/hop/${status}` }, basic: creds, ip: ctx.ip, headers: { "idempotency-key": `sec-${tag()}${tag()}` } });
+          const set = await call<{ secret?: string }>(`${backendAddress(env)}/v1/apps/${app}/webhook`, { method: "PUT", json: { url: `${hop.url}/hop/${status}` }, basic: creds, ip: ctx.ip, headers: { "idempotency-key": `sec-${tag()}${tag()}` } });
           remember(ctx, "webhook secret", set.body.secret);
-          const ping = await call<{ event_id?: string }>(`${env.site}/api/v1/apps/${app}/webhook/test`, { method: "POST", basic: creds, ip: ctx.ip });
+          const ping = await call<{ event_id?: string }>(`${backendAddress(env)}/v1/apps/${app}/webhook/test`, { method: "POST", basic: creds, ip: ctx.ip });
           const delivery = ping.body.event_id ? await waitAttempted(appDeliveries, ping.body.event_id) : null;
           const hopHits = hop.hits.filter(hit => hit.path.startsWith(`/hop/${status}`)).length;
           outcomes.push(`${status}: set ${set.status}, ping ${ping.status}, hop hit ${hopHits}×, ${describe(delivery)}`);
@@ -268,19 +268,19 @@ export const journeys: Journey[] = [
         remember(ctx, "refresh token", login.body.refresh_token);
         const bearer = login.body.access_token;
         siliconBearer = bearer;
-        const setOwn = await call<{ webhook_secret?: string }>(`${env.site}/api/v1/me/webhook`, { method: "PUT", json: { url: `${hop.url}/hop/307` }, bearer, ip: ctx.ip, headers: { "idempotency-key": `sec-${tag()}${tag()}` } });
+        const setOwn = await call<{ webhook_secret?: string }>(`${backendAddress(env)}/v1/me/webhook`, { method: "PUT", json: { url: `${hop.url}/hop/307` }, bearer, ip: ctx.ip, headers: { "idempotency-key": `sec-${tag()}${tag()}` } });
         remember(ctx, "webhook secret", setOwn.body.webhook_secret);
         const before = hop.hits.filter(hit => hit.path.startsWith("/hop/307")).length;
-        const ownPing = await call<{ event_id?: string }>(`${env.site}/api/v1/me/webhook/test`, { method: "POST", bearer, ip: ctx.ip });
-        const ownDeliveries = async () => ((await call<{ items?: Delivery[] }>(`${env.site}/api/v1/me/webhook/deliveries?limit=50`, { bearer, ip: ctx.ip })).body.items ?? []);
+        const ownPing = await call<{ event_id?: string }>(`${backendAddress(env)}/v1/me/webhook/test`, { method: "POST", bearer, ip: ctx.ip });
+        const ownDeliveries = async () => ((await call<{ items?: Delivery[] }>(`${backendAddress(env)}/v1/me/webhook/deliveries?limit=50`, { bearer, ip: ctx.ip })).body.items ?? []);
         const ownDelivery = ownPing.body.event_id ? await waitAttempted(ownDeliveries, ownPing.body.event_id) : null;
         const reached = hop.hits.filter(hit => hit.path.startsWith("/hop/307")).length - before;
         const signed = hop.hits.filter(hit => hit.path.startsWith("/hop/307")).slice(before).some(hit => typeof hit.headers["x-accounts-signature"] === "string");
         results.check("a Silicon's own webhook answering 307 towards an internal address: the signed delivery reaches the webhook, is not followed, is recorded as failed with \"redirects are not followed\", and the internal address is never contacted", setOwn.status === 200 && ownPing.status === 202 && reached > 0 && signed && !!ownDelivery && !ownDelivery.delivered_at && /not followed/i.test(ownDelivery.last_error ?? "") && internalHits() === 0, `set ${brief(setOwn)}; ping ${brief(ownPing)}; webhook reached ${reached}× (signed: ${signed}); ${describe(ownDelivery)}; /internal ${internalHits()}`);
       } finally {
         // No webhook of this journey may keep pointing at the spare port (its retries would reach whatever listens there).
-        await call(`${env.site}/api/v1/apps/${app}/webhook`, { method: "DELETE", basic: creds, ip: ctx.ip }).catch(() => undefined);
-        if (siliconBearer) await call(`${env.site}/api/v1/me/webhook`, { method: "DELETE", bearer: siliconBearer, ip: ctx.ip }).catch(() => undefined);
+        await call(`${backendAddress(env)}/v1/apps/${app}/webhook`, { method: "DELETE", basic: creds, ip: ctx.ip }).catch(() => undefined);
+        if (siliconBearer) await call(`${backendAddress(env)}/v1/me/webhook`, { method: "DELETE", bearer: siliconBearer, ip: ctx.ip }).catch(() => undefined);
         await hop.close();
       }
     },

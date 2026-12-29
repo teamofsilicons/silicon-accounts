@@ -9,7 +9,7 @@
  * stack's database only to read what the API does not say (membership scopes, stored flows) or to move time.
  */
 import type { Browser, BrowserContext, Page } from "@playwright/test";
-import { api, appAccount, appUrl, codeFor, fakeApp, forwardAs, lastSeq, live, randomIp, readFlow, signInWithCode, sleep, sql, tag, type Env, type FlowSeen, type JsonAnswer } from "../../lib";
+import { backendAddress, api, appAccount, appUrl, codeFor, fakeApp, forwardAs, lastSeq, live, randomIp, readFlow, signInWithCode, sleep, sql, tag, type Env, type FlowSeen, type JsonAnswer } from "../../lib";
 
 /* ------------------------------------------------------------------------------------------------------------------ */
 /* Fresh identities                                                                                                    */
@@ -117,7 +117,7 @@ export type FlowAnswer = JsonAnswer<{ flow?: FlowSeen & Record<string, unknown>;
  * API's CSRF guard wants).
  */
 export async function flowApi(env: Env, page: Page, id: string, path: string, body?: unknown, ip?: string): Promise<FlowAnswer> {
-  const url = `${env.site}/api/v1/flows/${id}${path}`;
+  const url = `${backendAddress(env)}/v1/flows/${id}${path}`;
   const headers: Record<string, string> = { origin: env.site, ...(ip ? { "x-forwarded-for": ip } : {}) };
   const response =
     path === ""
@@ -388,7 +388,7 @@ export async function membershipOf(env: Env, appId: string, uuid: string): Promi
  */
 export async function reducedMotionContext(browser: Browser, env: Env): Promise<BrowserContext> {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", timezoneId: "Asia/Kolkata", locale: "en-US", reducedMotion: "reduce" });
-  await forwardAs(context, env.site, randomIp());
+  await forwardAs(context, env, randomIp());
   return context;
 }
 

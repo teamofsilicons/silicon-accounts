@@ -14,7 +14,7 @@
  */
 import type { Page, Route } from "@playwright/test";
 import type { Journey } from "../../context";
-import { live, newContext, shot, sleep, startAtApp, waitForOpening } from "../../lib";
+import { backendAddress, live, newContext, shot, sleep, startAtApp, waitForOpening, type Env } from "../../lib";
 import { fakeApp, literally } from "./_helpers";
 
 /**
@@ -49,9 +49,9 @@ const stoppedNoise = (oidc: string) => new RegExp(`requestfailed GET ${literally
  * The app's public config (GET /v1/apps/<id>/public), whose first answer is a 200 with its body cut short: what a page
  * reads when WebKit cancels the transfer after the headers came. Later reads go through. Returns the reads so far.
  */
-async function cutFirstConfigRead(page: Page, site: string, appId: string): Promise<() => number> {
+async function cutFirstConfigRead(page: Page, env: Env, appId: string): Promise<() => number> {
   let reads = 0;
-  const url = `${site}/api/v1/apps/${appId}/public`;
+  const url = `${backendAddress(env)}/v1/apps/${appId}/public`;
   await page.route(
     candidate => candidate.href.startsWith(url),
     async (route: Route) => {
@@ -153,7 +153,7 @@ const google: Journey = {
     const context = await newContext(browser);
     const page = await context.newPage();
     results.watch(page, "opening-google", [stoppedNoise(env.oidc)]);
-    const reads = await cutFirstConfigRead(page, env.site, "quill-docs");
+    const reads = await cutFirstConfigRead(page, env, "quill-docs");
     const toGoogle = await stopFirstNavigation(page, `${env.oidc}/google/authorize`);
 
     await page.goto(`${env.apps}/quill-docs/?only=sdk`);
@@ -230,7 +230,7 @@ const apple: Journey = {
     const context = await newContext(browser);
     const page = await context.newPage();
     results.watch(page, "opening-apple", [stoppedNoise(env.oidc)]);
-    const reads = await cutFirstConfigRead(page, env.site, "pixel-studio");
+    const reads = await cutFirstConfigRead(page, env, "pixel-studio");
     const toApple = await stopFirstNavigation(page, `${env.oidc}/apple/authorize`);
 
     await page.goto(`${env.apps}/pixel-studio/?only=iframe`);

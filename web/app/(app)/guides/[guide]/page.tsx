@@ -10,7 +10,7 @@ import shared from "@/components/marketing/marketing.module.css";
 import { AUDIENCES, audiences, findTopic, topicPath } from "@/lib/audiences";
 import { JsonLd, pageMetadata } from "@/lib/seo";
 import { developerUrl } from "@/lib/server/meta";
-import { hasSessionCookie } from "@/lib/server/session";
+import { seemsSignedIn } from "@/lib/server/session";
 import { CANONICAL_ORIGIN, SITE_NAME } from "@/lib/site";
 
 export async function generateMetadata({ params }: PageProps<"/guides/[guide]">) {
@@ -26,7 +26,7 @@ export default async function Page({ params }: PageProps<"/guides/[guide]">) {
   const current = audiences.find(key => AUDIENCES[key].guides.some(value => value === slug))!;
   const audience = AUDIENCES[current];
   const guide = topics[slug];
-  const signedIn = hasSessionCookie(await cookies());
+  const signedIn = seemsSignedIn(await cookies());
   const backLabel = current === "home" ? (signedIn ? "Your account" : SITE_NAME) : `${audience.label} guides`;
   const portal = await developerUrl();
   const [label, href] = guide.action;

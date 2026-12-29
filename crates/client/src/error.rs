@@ -66,6 +66,15 @@ pub enum Error {
     /// Local verification of an access token failed (see [`crate::verify_access_token`]).
     #[error("{0}")]
     Token(TokenError),
+    /// Whether a token is live is unknown, because Silicon Accounts could not be asked (see
+    /// [`crate::TokenChecker`]). It says nothing about the token: answer 503, not 401.
+    #[error("{message} Hint: {hint}")]
+    Unavailable {
+        /// What failed and why.
+        message: String,
+        /// What to do next.
+        hint: String,
+    },
     /// A waiting helper (custodian decision, import job, device sign-in) gave up.
     #[error("{message} Hint: {hint}")]
     TimedOut {
@@ -395,7 +404,7 @@ impl Error {
 
     /// Stable machine-readable code: the service's error code, the OAuth error, or a
     /// client-side code (`connection_failed`, `request_timeout`, `unexpected_response`,
-    /// `invalid_input`, `payload_too_large`, `timed_out`, `token_*`).
+    /// `invalid_input`, `payload_too_large`, `unavailable`, `timed_out`, `token_*`).
     pub fn code(&self) -> &str {
         match self {
             Self::Api(e) => &e.code,
@@ -406,6 +415,7 @@ impl Error {
             Self::InvalidInput { .. } => "invalid_input",
             Self::PayloadTooLarge { .. } => "payload_too_large",
             Self::Token(e) => e.code(),
+            Self::Unavailable { .. } => "unavailable",
             Self::TimedOut { .. } => "timed_out",
         }
     }
@@ -419,6 +429,7 @@ impl Error {
             | Self::Decode { message, .. }
             | Self::InvalidInput { message, .. }
             | Self::PayloadTooLarge { message, .. }
+            | Self::Unavailable { message, .. }
             | Self::TimedOut { message, .. } => message.clone(),
             Self::Token(e) => e.message(),
         }
@@ -433,6 +444,7 @@ impl Error {
             | Self::Decode { hint, .. }
             | Self::InvalidInput { hint, .. }
             | Self::PayloadTooLarge { hint, .. }
+            | Self::Unavailable { hint, .. }
             | Self::TimedOut { hint, .. } => Some(hint.clone()),
             Self::Token(e) => Some(e.hint().to_owned()),
         }

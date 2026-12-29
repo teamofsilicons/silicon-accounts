@@ -76,7 +76,7 @@ def new_behaviour():
         status, body = get(base + '/v1/accounts/0199aaaa-0000-7000-8000-000000000000/silicons')
         assert status == 401 and json.loads(body)['error']['code'] == 'app_credentials_required', (base, status,
                                                                                                   body[:300])
-        status, body = get(base + '/openapi.json')
+        status, body = get(base + '/v1/openapi.json')
         assert status == 200 and '/v1/accounts/{uuid}/silicons' in json.loads(body)['paths'], (base, 'openapi',
                                                                                                status)
         # What was there before still is.

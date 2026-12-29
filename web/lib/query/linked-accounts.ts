@@ -1,7 +1,8 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { request } from "@/lib/api/http";
+import { request, sessionReturnUrl } from "@/lib/api/http";
+import { paths } from "@/lib/navigation";
 import type { LinkedAccounts } from "@/lib/api/types";
 import { useIdempotentMutation } from "./idempotency";
 
@@ -29,6 +30,9 @@ export function useBrowserAccounts(enabled = true) {
 }
 
 export const browserProfileChanged = "accounts.active-profile";
+
+/** After switching: Home, as the other account (a full page load). */
+export const openSwitchedAccount = (): void => window.location.assign(sessionReturnUrl({ to: paths.home }));
 
 export function useSwitchBrowserAccount() {
   return useIdempotentMutation(async (body: { account_uuid: string }) => {

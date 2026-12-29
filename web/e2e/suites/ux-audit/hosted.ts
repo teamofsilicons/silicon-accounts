@@ -28,7 +28,7 @@ import { VARIANTS, auditContext, collectConsole, findingsFor, forcedVariants, fr
 import { auditStep, freshPhone, typeCode, walkDetails, type DetailsPlan } from "./_hosted";
 
 /** The browser's own log line for the 422 a wrong code gets. */
-const WRONG_CODE = /status of 422 .*\/flows\/[^/ ]+\/(verify|details\/verify)/;
+const WRONG_CODE = /status of 422 .*\/v1\/flows\/[^/ ]+\/(verify|details\/verify)/;
 
 /** The page the app's link opens: waits for its heading and the morph to settle; returns the heading. */
 async function openHosted(ctx: Ctx, page: Page, app: string, options: { intent?: "signin" | "signup"; method?: SigninMethod; extra?: Record<string, string | null> } = {}): Promise<string> {
@@ -318,7 +318,7 @@ export const journeys: Journey[] = [
       const context = await auditContext(browser);
       const page = await context.newPage();
       // The refusal is a 403 on purpose; the browser logs that response as a console error of its own.
-      const refused = [/status of 403 .*\/flows\/[^/ ]+\/email/];
+      const refused = [/status of 403 .*\/v1\/flows\/[^/ ]+\/email/];
       results.watch(page, "campus", refused);
       collectConsole(page, refused);
       await page.goto(await hostedLink(env, page, "campus-connect"));

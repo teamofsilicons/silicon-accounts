@@ -4,7 +4,7 @@ import time
 import urllib.parse
 
 from _pictures import png
-from api_test import REDIRECT, Browser, Token, story
+from api_test import REDIRECT, SITE, Browser, Token, story
 
 
 def query(url):
@@ -92,6 +92,11 @@ def sessions(t):
     t.flow(b, ada.email)
     t.check(t.call("GET /v1/session", b)["account"]["uuid"] == ada.uuid, "the browser is signed in")
     t.call("GET /v1/session/accounts", b)
+    t.call("GET /v1/session/return", b, query={"to": "/privacy"})
+    t.check(t.last.headers["Location"] == f"{SITE}/privacy", "the browser goes on to the page", t.last.headers["Location"])
+    t.check(t.last.headers.get("Set-Cookie"), "and gets its cookies again")
+    t.call("GET /v1/session/return", b, query={"to": "https://elsewhere.example.test/"}, probe=False)
+    t.check(t.last.headers["Location"] == f"{SITE}/", "but never to another site", t.last.headers["Location"])
     t.call("POST /v1/session/accounts/switch", b, body={"account_uuid": ada.uuid}, mine=True)
     t.call("POST /v1/session/signout", b)
     t.call("GET /v1/session", b, expect=401)

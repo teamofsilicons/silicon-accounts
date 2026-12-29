@@ -54,7 +54,7 @@ export const journey: Journey = {
     const page: Page = await context.newPage();
     results.watch(page, "dev-webhooks", [DEVELOPER_SIGNED_OUT]);
     // Once signed in, the developer site's pages reach Silicon Accounts only through its BFF (/api/accounts/…): no request
-    // from the browser to any / address (the hosted sign-in before that is the account site's own page).
+    // from the browser to any /v1/ address (the hosted sign-in before that is the account site's own page).
     let recording = false;
     const direct: string[] = [];
     let viaBff = 0;

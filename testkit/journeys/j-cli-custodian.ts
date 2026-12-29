@@ -48,7 +48,7 @@ await run('id available --for another Carbon\'s Silicon → exit 4', homeB, ['id
   const dir = mkdtempSync(join(tmpdir(), 'journey-photo-'));
   const png = join(dir, 'si.png');
   writeFileSync(png, pngBytes(80, 80));
-  const up = await run('silicon update --photo uploads its photo', homeA, ['silicon', 'update', `si:${h2}`, '--photo', png], (r) => r.code === 0 && /\\/photos\//.test(r.json?.pfp_url ?? ''));
+  const up = await run('silicon update --photo uploads its photo', homeA, ['silicon', 'update', `si:${h2}`, '--photo', png], (r) => r.code === 0 && /\/v1\/photos\//.test(r.json?.pfp_url ?? ''));
   const served = await fetch(await accounts.toServerUrl(String(up.json?.pfp_url)));
   check(served.status === 200 && served.headers.get('content-type') === 'image/png', `the Silicon's photo is served (${served.status})`);
 }

@@ -229,7 +229,7 @@ async fn every_documented_operation_reaches_a_handler() {
 #[tokio::test]
 async fn openapi_is_served_on_both_paths_to_any_origin() {
     let ctx = TestContext::new().await;
-    for path in ["/openapi.json"] {
+    for path in ["/openapi.json", "/v1/openapi.json"] {
         let r = send(
             &ctx,
             Req::get(path).header("origin", "https://elsewhere.example"),
@@ -383,7 +383,7 @@ async fn capabilities_answer_queries_and_negotiate_versions() {
             "{name}"
         );
     }
-    assert_eq!(r.json["limits"]["streams_per_caller"], 5);
+    assert_eq!(r.json["limits"]["streams_per_caller"], 20);
     assert!(r.json.get("require").is_none());
     // There is no MCP server: no capability and no link for one.
     assert!(r.json["capabilities"].get("mcp").is_none());

@@ -41,7 +41,7 @@ The same green with near-black text (`#0A0A0A`, 8.68:1) is accepted.
 
 ## The pages are ours, the look is yours
 
-Signing in is where a Carbon types a code that proves who they are, and decides what your app may know about them. Those pages have to behave the same everywhere: the code entry, the lockout after ten wrong codes, the set-up page, adding a missing phone number, the what's-shared switches, every error. So we draw them, and your app decides how they look.
+Signing in is where a Carbon types a code that proves who they are, and decides what your app may know about them. Those pages have to behave the same everywhere: the code entry, the lockout after ten wrong codes, the set-up page, adding a missing phone number, the what's-shared checkboxes, every error. So we draw them, and your app decides how they look.
 
 Branding is a set of variables, not your own CSS or HTML, for three reasons:
 
@@ -61,14 +61,14 @@ Each palette has eight colours (`primary`, `primary_foreground`, `background`, `
 
 The two pairs every Carbon has to read to sign in are checked against the WCAG AA level for normal-size text, 4.5:1, in both themes:
 
-- `primary_foreground` on `primary`: the text of "Continue", "Send code", "Finish setup";
+- `primary_foreground` on `primary`: the text of "Continue", "Send Me a Code", "Create Account";
 - `foreground` on `background`: the page's text.
 
 We refuse a patch that would put either one below 4.5:1, and tell you the measured ratio. A sign-in page someone can't read is a sign-in page that doesn't work, for them and for your app. We check the result of the whole patch, so a later change to `primary` can't quietly break a pair that passed before.
 
-Other colours are never refused. `muted` is for secondary text and `border` is for lines, and refusing them would take away choices that are fine to make. The one exception is handled for you: error messages use `danger`, and when `danger` reads below 4.5:1 on your card or page, the pages move it toward your `foreground` just far enough to pass. Everything else is painted exactly as you chose it.
+Other colours are never refused. `muted` is for secondary text and `border` is for lines, and refusing them would take away choices that are fine to make. Two cases are handled for you. Error messages use `danger`, and when `danger` reads below 4.5:1 on your card or page, the pages move it toward your `foreground` just far enough to pass. Links and the text and edges of soft and outline buttons use `primary`, and move the same way. Filled buttons keep your `primary` exactly.
 
-The default palettes pass with room to spare: button text is `#FFFDF9` on `#1F5FB8` (6.10:1) in both themes. The dark palette once used a lighter blue for buttons, `#5B8FE0`. It put button text at 3.20:1, so we replaced it and moved stored setups that still carried it to `#1F5FB8`, with a `system` entry in their history. `#5B8FE0` is still a link colour on dark surfaces, where it reads well, just not a fill.
+The default palettes pass with room to spare: button text on `#1F5FB8` is `#FFFFFF` in light (6.19:1) and `#F7F8FA` in dark (5.83:1).
 
 ## Why fonts are a fixed list
 
@@ -98,17 +98,17 @@ Why it's always there:
 
 ## Defaults
 
-With no branding at all, the pages use the Silicon Accounts look: `Geist`, squircle corners with an 18 px radius, solid buttons, the card layout, a plain background, comfortable spacing, and the palettes below.
+With no branding at all, the pages use the Silicon Accounts look, on our own sign-in card. The stored values are `Geist`, squircle corners with an 18 px radius, solid buttons, the card layout, a plain background, comfortable spacing, and the palettes below.
 
 | colour | light | dark |
 |---|---|---|
 | `primary` | `#1F5FB8` | `#1F5FB8` |
-| `primary_foreground` | `#FFFDF9` | `#FFFDF9` |
-| `background` | `#FFFDF9` | `#2A2927` |
-| `surface` | `#FFFFFF` | `#353432` |
-| `foreground` | `#353432` | `#FFFDF9` |
-| `muted` | `#6F6B66` | `#B5B0A8` |
-| `border` | `#E8E3DA` | `#4A4845` |
+| `primary_foreground` | `#FFFFFF` | `#F7F8FA` |
+| `background` | `#F7F8FA` | `#02040A` |
+| `surface` | `#FFFFFF` | `#0B0F18` |
+| `foreground` | `#292929` | `#F7F8FA` |
+| `muted` | `#5C6370` | `#9BA4B4` |
+| `border` | `#E2E5EB` | `#1F2635` |
 | `danger` | `#B42318` | `#FF8A80` |
 
 A partial palette fills in the colours you leave out from the defaults of its own theme, so `{"dark": {"primary": "#0B6E4F"}}` keeps the dark background, not the light one.

@@ -1,7 +1,7 @@
 //! API version negotiation.
 //!
 //! A caller may pin the API version with the request header `Accounts-Version: 2026-10-01`.
-//! Every answer on an API path (`/`, `/.well-known`, `/openapi.json`, the probes) says which
+//! Every answer on an API path (`/v1`, `/.well-known`, `/openapi.json`, the probes) says which
 //! version served it in the response header `Accounts-Version`. Without the header the current
 //! version serves the request, so every client written before versions existed keeps working.
 //! A version this deployment doesn't serve is refused before anything runs: 400

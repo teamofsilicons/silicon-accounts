@@ -36,7 +36,7 @@ curl -s -u "$APP_ID:$APP_SECRET" -H 'Content-Type: application/json' -d '{
 ROW  OUTCOME  ACCOUNT  MESSAGES
 1    created  c:nadia  info identifiers_not_attached: The new account carries only nadia@example.com: the Carbon proves it when they finish setting up the account, so only its owner can claim it. +14155550190 stays in this app's imported data until the Carbon adds and verifies it themselves.
 2    matched
-3    error             error ambiguous_match: Row 3 can't be imported as one account: its identifiers belong to 2 different accounts (the phone number +14155550163 → account 1; the email kofi@example.com → account 2). Split it into one row per person, or remove the identifier that belongs to someone else.
+3    error             error ambiguous_match: Row 3 can't be imported as one account: its identifiers belong to 2 different accounts (the phone number +14155550163 → account 1; the email kofi@example.com → account 2). Split it into one row per Carbon, or remove the identifier that belongs to someone else.
 ```
 
 - Row 1 creates an account that carries one address, not two.
@@ -96,7 +96,7 @@ Once a member signs in to your app, you see what they chose to share ([What apps
 
 On a later import, a member keeps the `external_id` you gave them first. If the row carries a different one, we keep the old one and the row gets `warning external_id_differs`, because a typo or a reordered export must not quietly point your links at other Carbons. Send `update_existing=true` when you really mean to replace them. An empty `external_id` is filled in by the next import that has one.
 
-Your `external_id` stays on the membership even after the account is deleted, so when your webhook receives `account.deleted` you can still find your record.
+Your `external_id` stays on the membership even after the account is deleted, so when your webhook receives `account.deleted` you can still find your record. A later import may give the same `external_id` to another account (`info external_id_released`).
 
 ## Removed access stays removed
 

@@ -5,8 +5,8 @@ from api_test import story
 
 @story("Health, version and discovery")
 def discovery(t):
-    t.call("GET /health")
     t.check(t.call("GET /healthz") == b"ok", "healthz says ok")
+    t.check(t.call("GET /health") == b"ok", "health says ok, and nothing else")
     t.check(t.call("GET /readyz") == {"database": "ok"}, "the database answers")
     t.call("GET /v1/meta")
     first = t.call("GET /openapi.json")
@@ -17,6 +17,14 @@ def discovery(t):
     t.check(found["issuer"] == t.call("GET /.well-known/oauth-authorization-server")["issuer"], "one issuer")
     t.check(t.call("GET /.well-known/jwks.json")["keys"], "there is a signing key")
     t.call("GET /.well-known/spiffe-bundle.json")
+
+
+@story("Analytics, for Silicon Observatory only")
+def analytics(t):
+    t.carbon("ada")
+    seen = t.call("GET /v1/internal/analytics", t.app("observatory"), query={"hours": 2}, mine=True)
+    t.check(seen["accounts"]["carbons"]["active"] >= 1, "the Carbons are counted", seen["accounts"])
+    t.check(all(len(bars) == 24 for bars in seen["histogram"].values()), "one bar for every five minutes")
 
 
 @story("A bug report")

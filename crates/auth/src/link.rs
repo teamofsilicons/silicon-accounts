@@ -1,8 +1,9 @@
 //! Connecting Google or Apple to a signed-in Carbon (the account site's "Connect Google"):
 //! `POST /v1/me/identities/{provider}` → `201 {"authorize_url","flow_id","provider","expires_at"}`.
 //!
-//! The browser navigates to `authorize_url`. The provider sends it back to the usual callback
-//! (`/oauth/callback/{provider}`), which, for this flow, doesn't sign anyone in: it connects
+//! The browser navigates to `authorize_url`. The provider sends it back to the account site's
+//! callback (`/oauth/callback/{provider}`, forwarded to the backend's `/v1` route), which,
+//! for this flow, doesn't sign anyone in: it connects
 //! the provider account to the Carbon that asked and adds the provider's verified email to it
 //! without a code (UNDERSTANDING.md: an email added via Google or Apple needs no extra
 //! verification), then redirects to `return_to` with `?linked={provider}&email_added=true|false`,
@@ -70,7 +71,7 @@ fn parse_body(raw: &[u8]) -> ApiResult<LinkBody> {
 
 /// The absolute URL to come back to: a path on the public origin, or a URL whose origin is the
 /// public origin (or an extra allowed origin). 422 otherwise.
-fn return_url(settings: &Settings, raw: Option<&str>) -> ApiResult<String> {
+pub(crate) fn return_url(settings: &Settings, raw: Option<&str>) -> ApiResult<String> {
     let raw = raw.map(str::trim).filter(|r| !r.is_empty());
     let candidate = match raw {
         None => settings.page(DEFAULT_RETURN_PATH),

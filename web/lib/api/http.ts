@@ -1,9 +1,11 @@
 /**
- * The fetch wrapper every endpoint goes through: same-origin (this site forwards /api/v1 to the API), cookies included,
- * JSON in and out, errors mapped to ApiError (message + hint), Idempotency-Key support, headers set once for every
+ * The fetch wrapper every endpoint goes through: straight to the backend's own address, with its cookies (another origin
+ * but the same site; the backend lets this site's exact origin in), JSON in and out, errors mapped to ApiError (message + hint), Idempotency-Key support, headers set once for every
  * request (the telemetry opt-out) and a 401 hook so the shell can send people to sign in.
  *
- * Callers name the API's own paths (/v1/me); `apiPath` is the one place that turns them into this site's (/api/v1/me).
+ * Callers name the API's own paths (/v1/me); `apiUrl` is the one place that puts the backend's address before them. The
+ * address comes from the server with the page (Providers), so one build works with any backend. A new kind of route or
+ * request header also needs the backend's leave: crates/server/src/paths.rs `is_site_page_path`, middleware/policy.rs.
  *
  * Framework-free: the TanStack Query hooks (lib/query) and any plain code call these functions.
  */
@@ -32,6 +34,8 @@ export interface RequestOptions {
 }
 
 export interface ApiConfig {
+  /** The backend's address, without a slash at the end. */
+  backendUrl?: string;
   /** Called once per request that fails with 401, unless the call passed `quiet401`. */
   onUnauthenticated?: (error: ApiError) => void;
 }
@@ -51,8 +55,15 @@ export function setApiHeader(name: string, value: string | null): void {
   else globalHeaders.set(name, value);
 }
 
-/** This site's address for an API path. */
-export const apiPath = (path: string): string => `/api${path}`;
+/** The backend's address for an API path: /v1/me → https://backend.…/v1/me. */
+export const apiUrl = (path: string): string => `${config.backendUrl ?? ""}${path}`;
+
+/**
+ * The last step after a page changed who is signed in: the browser itself (never a fetch) goes here and the backend sends
+ * it on, to a finished sign-in's own redirect or to a path of this site. On the way it sets the session cookies again,
+ * because Safari keeps those a fetch from this address received for 7 days only.
+ */
+export const sessionReturnUrl = (onwards: { flow: string } | { to: string }): string => apiUrl(`/v1/session/return${queryString(onwards)}`);
 
 /** A fresh Idempotency-Key (1..200 chars). Keep it for the retries of one logical action. */
 export function newIdempotencyKey(): string {
@@ -119,7 +130,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   }
   if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey === true ? newIdempotencyKey() : options.idempotencyKey;
   if (options.auth) headers.Authorization = "basic" in options.auth ? basic(options.auth.basic.appId, options.auth.basic.secret) : `Bearer ${options.auth.bearer}`;
-  const url = `${apiPath(path)}${queryString(options.query)}`;
+  const url = `${apiUrl(path)}${queryString(options.query)}`;
 
   // Development only: the dev states (lib/dev-states.ts) may answer this read themselves, delay it, fail it, or change
   // the API's answer. Production builds never ask.

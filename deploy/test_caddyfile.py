@@ -74,7 +74,7 @@ class RoutingTests(Running, unittest.TestCase):
                                                 {'127.0.0.1:8589': 'api', '127.0.0.1:18598': 'mail'})
 
     def test_every_path_is_the_api(self):
-        for path in ['/', '/v1/session', '/v1/events/stream', '/oauth/callback/google', '/openapi.json', '/readyz', '/healthz',
+        for path in ['/v1', '/v1/session', '/v1/events/stream', '/v1/oauth/callback/google', '/openapi.json', '/readyz', '/healthz',
                      '/.well-known/jwks.json', '/.well-known/openid-configuration', '/', '/sign-in', '/sdk/v1.js']:
             _, body = self.get(path)
             self.assertEqual(body, f'api {path}|{COOKIES}|Bearer SECRET4|127.0.0.1|203.0.113.7|SECRET5', path)
@@ -87,8 +87,8 @@ class RoutingTests(Running, unittest.TestCase):
         self.assertNotRegex(SOURCE, r'(?m)^accounts\.teamofsilicons\.com')
 
     def test_repeated_and_trailing_slashes_redirect(self):
-        for path, to in [('/v1/meta/', '/v1/meta'), ('/v1/meta/?a=1&b=2', '/v1/meta?a=1&b=2'), ('/', '/'), ('/v1/events/stream/', '/v1/events/stream'),
-                         ('/.well-known/openid-configuration/', '/.well-known/openid-configuration'), ('//meta', '/v1/meta'), ('//sign-in?x=//y', '/sign-in?x=//y')]:
+        for path, to in [('/v1/meta/', '/v1/meta'), ('/v1/meta/?a=1&b=2', '/v1/meta?a=1&b=2'), ('/v1/', '/v1'), ('/v1/events/stream/', '/v1/events/stream'),
+                         ('/.well-known/openid-configuration/', '/.well-known/openid-configuration'), ('//v1/meta', '/v1/meta'), ('//sign-in?x=//y', '/sign-in?x=//y')]:
             response, _ = self.get(path)
             self.assertEqual((response.status, response.getheader('Location')), (308, to), path)
 
@@ -102,9 +102,13 @@ class MovingTests(Running, unittest.TestCase):
                                                 {'127.0.0.1:8589': 'api', '127.0.0.1:18598': 'mail', 'https://silicon-accounts-web.vercel.app': 'site'})
 
     def test_the_pages_calls_reach_the_api_whole(self):
-        for path, there in [('/api/v1/session', '/v1/session'), ('/api/v1/auth/start?x=1', '/v1/auth/start?x=1'), ('/api/v1/me', '/v1/me'),
-                            ('/api/oauth/callback/apple', '/oauth/callback/apple'), ('/.well-known/openid-configuration', '/.well-known/openid-configuration')]:
+        for path, there in [('/api/v1/session', '/v1/session'), ('/api/v1/auth/start?x=1', '/v1/auth/start?x=1'), ('/v1/me', '/v1/me'),
+                            ('/oauth/callback/apple', '/v1/oauth/callback/apple'), ('/.well-known/openid-configuration', '/.well-known/openid-configuration')]:
             self.assertTrue(self.get(path)[1].startswith(f'api {there}|{COOKIES}|Bearer SECRET4|127.0.0.1|'), path)
+
+    def test_old_provider_callback_paths_are_gone(self):
+        for path in ['/v1/oauth/callback/google', '/api/v1/oauth/callback/google']:
+            self.assertEqual(self.get(path)[0].status, 404, path)
 
     def test_pages_come_from_the_site_without_cookie_values(self):
         for path in ['/sign-in', '/security', '/.well-known/security.txt']:

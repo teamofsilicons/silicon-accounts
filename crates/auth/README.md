@@ -40,6 +40,8 @@ CARGO_TARGET_DIR=target/auth cargo test -p silicon-accounts-auth
 Read in `crates/core/src/config.rs`:
 
 - `ACCOUNTS_PUBLIC_URL`: where the sign-in pages and the Google and Apple return addresses are.
+- `SILICON_ACCOUNTS_BACKEND_URL`: this service's own address. The account site redirects the Google and Apple return
+  addresses to `/v1/oauth/callback/{provider}` here.
 - `ACCOUNTS_EXTRA_ALLOWED_ORIGINS`: other sites whose pages may call the cookie routes.
 - `ACCOUNTS_GOOGLE_*` and `ACCOUNTS_APPLE_*`: our own Google and Apple credentials and their addresses. An app may bring
   its own credentials instead.
@@ -87,7 +89,7 @@ let tasks = accounts_auth::spawn_background(state.clone());        // sweep of e
 | `POST /v1/flows/{id}/verify` | flow | `{"code"}` → signs in / sign-up / finishing an import |
 | `POST /v1/flows/{id}/passkey/options` · `/passkey` | flow | passkey request options; then `{"credential"}` → signs the passkey's account in (never signs up; `src/flow/passkey.rs`) |
 | `POST /v1/flows/{id}/oauth/{google\|apple}` | flow | `{"authorize_url"}` |
-| `GET\|POST /oauth/callback/{google\|apple}` | the starting browser | provider answer → 302 `{PUBLIC_URL}/authorize/flow/{id}`; a cookieless form_post → 303 `GET …?ticket=` (see below); a connection (next row) → 302 back to its `return_to` |
+| `GET\|POST /v1/oauth/callback/{google\|apple}` | the starting browser | provider answer → 302 `{PUBLIC_URL}/authorize/flow/{id}`; a cookieless form_post → 303 `GET …?ticket=` (see below); a connection (next row) → 302 back to its `return_to` |
 | `POST /v1/me/identities/{google\|apple}` | session (Carbon, browser cookie + Origin) | connect Google/Apple to the signed-in Carbon (the account site's "Connect Google"): optional `{"return_to":"/sign-in-methods"}` (a path or URL on the site; default `/sign-in-methods`) → 201 `{"authorize_url","flow_id","provider","expires_at"}` + `sa_flow`. The browser navigates to `authorize_url`; the callback connects the provider account to this Carbon and adds its verified email **without a code** (UNDERSTANDING.md), then redirects to `return_to?linked={provider}&email_added=true\|false`, or `return_to?link_error={code}&provider={provider}&flow={flow_id}` (`GET /v1/flows/{flow_id}` → step `complete` with `error{code,message,hint}`). Refusals change nothing: `identity_in_use` (connected to another account), `email_in_use`, `email_limit_reached`, `email_not_verified`, `provider_email_invalid`, `session_changed` (the browser is no longer signed in as that Carbon), `provider_cancelled` / `provider_error` / `provider_token_invalid`. Errors at the start: 400 `browser_session_required` (an access token, not the site's cookie), 403 `method_not_enabled` (no managed Google/Apple credentials), 404 `unknown_provider`, 422 `return_to`, 429 after 30 per hour |
 | `POST /v1/flows/{id}/signup/photo` | flow + `sa_signup` | the photo picked on the sign-up page, before the account exists: raw image, same rules as `POST /v1/me/photo` (≤ 2 MB, PNG/JPEG/WebP/GIF, 20 per sign-up per hour) → 201 `{"pfp_url","photo":{…}}`; replaces the sign-up's earlier upload and becomes `signup.pfp_url` |
 | `POST /v1/flows/{id}/signup` | flow + `sa_signup` | create the Carbon (or finish the imported one) |
@@ -97,6 +99,7 @@ let tasks = accounts_auth::spawn_background(state.clone());        // sweep of e
 | `POST /v1/flows/{id}/details/back` | flow + session | the previous page (from `review`: the last details page); answers kept. 409 `no_previous_page` |
 | `POST /v1/flows/{id}/review` | flow + session | `{"approve": true}` on the review page → code; `{"approve": false}` on any details page or the review page → `error=access_denied`. 409 `requirements_missing` (a required detail went missing: back on its page) |
 | `GET /v1/session`, `POST /v1/session/signout` | session | the browser session; sign-out clears `sa_session` + `sa_signup` (204). Without a live session: 401, and stale cookies are cleared only for the site's own pages (Origin passes the CSRF guard): a cross-site form POST carries no SameSite=Lax cookie, but its browser would apply a clearing Set-Cookie (logout CSRF) |
+| `GET /v1/session/return?flow={flow_id}` or `?to=/path` | public | the browser itself comes here (not a fetch) after a page changed who is signed in: sets its live session cookies again, because Safari keeps those a page's fetch received for 7 days only, then 302 to the finished flow's stored redirect or to that path of the account site |
 | `GET /v1/session/accounts`, `POST /v1/session/accounts/switch` | session (browser cookie) | the accounts signed in on this browser and their linked accounts; `{"account_uuid"}` makes another one active |
 | `GET /v1/device/{user_code}`, `POST …/approve`, `POST …/deny` | session (Carbon) | approve or refuse a sign-in on another device: the CLI's, or the command-line tool of an app that turned on `device_flow` (approving answers 204). For an app's tool the answer names the app and what it will see, and approving checks its rules: 403 `email_domain_not_allowed`, 409 `requirements_missing` |
 | `POST /v1/cli/login/start`, `POST /v1/cli/login/verify` | public | headless code sign-in → token response (aud = `silicon-accounts`) |
@@ -128,7 +131,7 @@ choose_method ──email/phone──▶ verify_code ──┐
 prompt=none that can't sign in silently ─────────────────────────────────────────────▶ failed (error redirect)
 ```
 
-- **The details pages** (`flow::details`) replace the old requirements and consent steps. The
+- **The details pages** (`flow::details`): the
   app's `flow` (sign-in config) lists its steps; `flow: null` is one step with every requested
   detail (the what's-shared page; with no requested details it shows the profile). Every page is
   shown the first time the Carbon signs in to the app on these pages (no active membership, or an
@@ -228,8 +231,7 @@ open that entry field, `google`/`apple` show the opening page first), and
 missing, shared, previously_granted, new}], challenge}` (`new`: the app asks for the detail since
 the Carbon last answered its pages, an optional one never offered or a required one not shared;
 always false on a Carbon's first pages, so the page marks only what is new); `review` (step `review`): `{fields: [{field,
-mode, label, value, shared}]}`, the profile first, then every detail that will be shared. There is
-no `requirements`, `consent` or `login_hint` any more. `state` and `nonce` are stored and echoed
+mode, label, value, shared}]}`, the profile first, then every detail that will be shared. `state` and `nonce` are stored and echoed
 exactly as sent (never trimmed; control characters are refused). Email/phone values are masked
 like code destinations.
 `redirect_to` is set at `complete`/`failed` (the stored copy is keyring-encrypted: it holds a code).
@@ -282,8 +284,8 @@ otherwise let through) ·
 - **Only the browser that started the sign-in can deliver the answer.** The callback request must
   carry the flow's binding cookie (`sa_flow`, SameSite=Lax). A Google redirect is a top-level GET,
   so it does. Apple's form_post is a cross-site POST, which doesn't: its answer is parked on the leg
-  (keyring-encrypted) and the browser is sent `303` to `GET /oauth/callback/apple?ticket=…` (a
-  one-time ticket, only its HMAC stored), a same-site GET that carries the cookie and is checked the
+  (keyring-encrypted) and the browser is sent `303` to `GET /v1/oauth/callback/apple?ticket=…` (a
+  one-time ticket, only its HMAC stored), a GET that carries the cookie and is checked the
   same way. An answer delivered by any other browser is discarded (403 `flow_not_bound` page; the
   leg is used up so it can't be replayed; the flow shows `provider_answer_elsewhere`). Without this
   a genuine Google/Apple link forwarded to a victim would sign the sender in as the victim, and a

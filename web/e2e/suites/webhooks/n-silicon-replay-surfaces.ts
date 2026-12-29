@@ -74,7 +74,7 @@ const cliJourney: Journey = {
     const bundled = await cli(env, home, ["docs", "webhooks"]);
     results.check(
       "CLI docs (`silicon-accounts docs webhooks`): say how a Silicon replays its own failed deliveries",
-      bundled.code === 0 && /accounts webhook replay|\/me\/webhook\/replay/.test(bundled.stdout),
+      bundled.code === 0 && /accounts webhook replay|\/v1\/me\/webhook\/replay/.test(bundled.stdout),
       `exit ${bundled.code}; replay lines: ${short(bundled.stdout.split("\n").filter(line => /replay/i.test(line)).join(" / "), 500)}`,
     );
   },
@@ -101,10 +101,10 @@ const docsJourney: Journey = {
     const pages = await Promise.all(["reference/api", "reference/api/silicons", "reference/api/webhooks"].map(async path => ({ path, ...(await page(path)) })));
     const reference = pages.map(entry => entry.text).join("\n");
     const routes: Array<[string, RegExp]> = [
-      ["GET /v1/me/webhook/deliveries", /GET \/me\/webhook\/deliveries\b/],
-      ["POST /v1/me/webhook/replay", /POST \/me\/webhook\/replay\b/],
-      ["GET /v1/me/silicons/{uuid}/webhook/deliveries", /GET \/me\/silicons\/\{[^}]+\}\/webhook\/deliveries\b/],
-      ["POST /v1/me/silicons/{uuid}/webhook/replay", /POST \/me\/silicons\/\{[^}]+\}\/webhook\/replay\b/],
+      ["GET /v1/me/webhook/deliveries", /GET \/v1\/me\/webhook\/deliveries\b/],
+      ["POST /v1/me/webhook/replay", /POST \/v1\/me\/webhook\/replay\b/],
+      ["GET /v1/me/silicons/{uuid}/webhook/deliveries", /GET \/v1\/me\/silicons\/\{[^}]+\}\/webhook\/deliveries\b/],
+      ["POST /v1/me/silicons/{uuid}/webhook/replay", /POST \/v1\/me\/silicons\/\{[^}]+\}\/webhook\/replay\b/],
     ];
     const missing = routes.filter(([, pattern]) => !pattern.test(reference)).map(([route]) => route);
     results.check("docs site, API reference (reference/api, its Silicons and webhooks pages): documents the Silicon's and the custodian's delivery and replay routes", pages.every(entry => entry.status === 200) && missing.length === 0, `${pages.map(entry => `${entry.path} ${entry.status}`).join(", ")}; missing: ${missing.join(", ") || "none"}`);

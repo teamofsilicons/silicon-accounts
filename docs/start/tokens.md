@@ -28,6 +28,7 @@ curl -s -u "${ACCOUNTS_APP_ID}:${ACCOUNTS_APP_SECRET}" "$SILICON_ACCOUNTS_BACKEN
   "access_token": "eyJ0eXAiOiJKV1QiLCJhbGci…",
   "token_type": "Bearer",
   "expires_in": 1800,
+  "access_token_expires_at": "2026-10-07T03:26:36.117Z",
   "refresh_token": "sar_5320RfvmiC21o0R_lANs…",
   "refresh_token_expires_at": "2029-03-25T02:56:36.117Z",
   "scope": "profile email openid",
@@ -242,15 +243,15 @@ answer is `invalid_grant` with the reason:
 
 ## Check an access token
 
-Your API gets access tokens from your own pages, apps and clients. There are two ways to check
+Your API gets access tokens from your own pages, apps and clients. There are three ways to check
 them:
 
-| | Locally, with the JWKS | Introspection |
-|---|---|---|
-| How | Verify the JWT signature with `/.well-known/jwks.json` | `POST /v1/oauth/introspect` |
-| Cost | No network call per request (the key set is cached) | One call per check |
-| Sees revocation | No: a revoked token stays valid until its `exp`, at most 30 minutes | Yes, at once |
-| Use for | Most requests | Sensitive actions, or right after `membership.signed_out` |
+| | Locally, with the JWKS | Remembered introspection | Introspection |
+|---|---|---|---|
+| How | Verify the JWT signature with `/.well-known/jwks.json` | Introspect a token once, remember the answer, follow the sign-out feed. `TokenChecker` in Rust | `POST /v1/oauth/introspect` |
+| Cost | No network call per request (the key set is cached) | One call per token, one open connection | One call per check |
+| Sees revocation | No: a revoked token stays valid until its `exp`, at most 30 minutes | Yes, normally within a second, at most 3 minutes later | Yes, at once |
+| Use for | Where 30 minutes is soon enough | Every request | What can't be undone, such as moving money |
 
 An access token carries these claims:
 
@@ -305,7 +306,7 @@ A token for another app fails with `JWTClaimValidationFailed: unexpected "aud" c
 an expired one with `JWTExpired: "exp" claim timestamp check failed`.
 
 **Locally in Rust**, `app.verify_access_token_locally(&client.jwks().await?, token)` checks the
-signature, `exp`/`nbf` (with 30 seconds of leeway) and `aud`. See the
+signature, `exp`/`nbf` (with 30 seconds of leeway), `iss` and `aud`. See the
 [Rust example](hosted-pages.md#the-same-flow-in-rust). **From the CLI**, run
 `silicon-accounts app token verify <token>`. It exits 0 when the token is valid and 2 when it
 isn't:
@@ -347,6 +348,17 @@ leeway), revoked or spent, a token of another app, an account that isn't active,
 that isn't active (the account removed your app's access). `id` and `username` are the account's
 current `c:`/`si:` id. Introspection needs your app's own credentials (otherwise you get
 `invalid_client`). We accept `token_type_hint` and ignore it.
+
+**Don't introspect on every request.** Most of those questions are about a token you asked about a
+moment ago. In Rust, share one [`TokenChecker`](../reference/rust-client.md#check-the-token-of-every-request):
+
+```rust
+let checker = TokenChecker::new(client, app_id, app_secret); // once, when your app starts
+let token = checker.check(access_token).await?;              // on every request
+```
+
+In another language, follow the [sign-out feed](../reference/api/oauth.md#hear-about-sign-outs) and
+its rules.
 
 ## Read the account (userinfo)
 

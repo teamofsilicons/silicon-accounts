@@ -117,10 +117,10 @@ impl ClientBuilder {
         self
     }
 
-    /// How many times a request that is safe to repeat is retried after a connection
-    /// failure or a 502/503/504 (default 2). GET requests and requests carrying an
-    /// idempotency key are safe to repeat; others are only retried when the connection
-    /// could not be established at all.
+    /// How many times a request that is safe to repeat is retried after a broken connection,
+    /// a timeout or a 502/503/504 (default 2). GET requests, requests carrying an idempotency
+    /// key and introspection (not after a timeout) are safe to repeat; others are only retried
+    /// when the connection could not be established at all.
     pub fn max_retries(mut self, retries: u32) -> Self {
         self.max_retries = retries;
         self
@@ -296,12 +296,6 @@ impl AccountsClient {
         let mut url = self.base.clone();
         if let Ok(mut path) = url.path_segments_mut() {
             path.pop_if_empty();
-            // API resources are versioned under `/v1`. Discovery documents remain
-            // at the backend root, so callers can use the same endpoint helper for
-            // both resource and discovery URLs.
-            if segments.first().copied() != Some(".well-known") {
-                path.push("v1");
-            }
             path.extend(segments);
         }
         url
@@ -329,7 +323,9 @@ impl AccountsClient {
 
     pub(crate) async fn execute(&self, request: Request<'_>) -> Result<Response> {
         let what = format!("{} {}", request.method, request.url.path());
-        let repeatable = request.method == Method::GET || request.idempotency_key.is_some();
+        let repeatable = request.method == Method::GET
+            || request.idempotency_key.is_some()
+            || request.changes_nothing;
         let timeout = request.timeout.unwrap_or(self.timeout);
         let mut attempt: u32 = 0;
         loop {
@@ -354,8 +350,12 @@ impl AccountsClient {
                     return Err(error_from_response(status, &headers, &body, &what));
                 }
                 Err(err) => {
+                    // The connection broke before the answer arrived.
+                    let broke = err.is_request() && !err.is_timeout();
+                    // Whoever asks about a token has a caller waiting, so that waits for one timeout only.
+                    let waits = err.is_timeout() && !request.changes_nothing;
                     let retry = attempt < self.max_retries
-                        && (err.is_connect() || (repeatable && err.is_timeout()));
+                        && (err.is_connect() || (repeatable && (broke || waits)));
                     if retry {
                         tokio::time::sleep(backoff(attempt)).await;
                         attempt += 1;
@@ -398,6 +398,20 @@ impl AccountsClient {
                 .header(header::CONTENT_TYPE, content_type.as_str())
                 .body(bytes.clone()),
         }
+    }
+
+    /// A request for a stream of events, which lasts longer than any timeout: the caller watches it.
+    pub(crate) fn event_stream(
+        &self,
+        url: Url,
+        username: &str,
+        password: &str,
+    ) -> reqwest::RequestBuilder {
+        self.http
+            .get(url)
+            .basic_auth(username, Some(password))
+            .header(header::ACCEPT, "text/event-stream")
+            .header(OPT_OUT_HEADER, "off")
     }
 
     fn transport_error(&self, err: reqwest::Error, what: &str, timeout: Duration) -> Error {
@@ -504,6 +518,8 @@ pub(crate) struct Request<'a> {
     pub(crate) body: Body,
     pub(crate) idempotency_key: Option<&'a str>,
     pub(crate) timeout: Option<Duration>,
+    /// Safe to send again although it is a POST without an idempotency key.
+    pub(crate) changes_nothing: bool,
 }
 
 impl<'a> Request<'a> {
@@ -515,6 +531,7 @@ impl<'a> Request<'a> {
             body: Body::Empty,
             idempotency_key: None,
             timeout: None,
+            changes_nothing: false,
         }
     }
 
@@ -556,6 +573,11 @@ impl<'a> Request<'a> {
 
     pub(crate) fn timeout(mut self, timeout: Duration) -> Self {
         self.timeout = Some(timeout);
+        self
+    }
+
+    pub(crate) fn changes_nothing(mut self) -> Self {
+        self.changes_nothing = true;
         self
     }
 
@@ -819,23 +841,23 @@ mod tests {
     #[test]
     fn endpoint_encodes_segments() {
         let client = AccountsClient::new("https://example.com/prefix").unwrap();
-        let url = client.endpoint(&["me", "emails", "a+b@x.com"]);
+        let url = client.endpoint(&["v1", "me", "emails", "a+b@x.com"]);
         assert_eq!(
             url.as_str(),
             "https://example.com/prefix/v1/me/emails/a+b@x.com"
         );
-        let url = client.endpoint(&["accounts", "by-id", "c:saket"]);
+        let url = client.endpoint(&["v1", "accounts", "by-id", "c:saket"]);
         assert_eq!(
             url.as_str(),
             "https://example.com/prefix/v1/accounts/by-id/c:saket"
         );
-        let url = client.endpoint(&["x", "a/b?c#d"]);
+        let url = client.endpoint(&["v1", "x", "a/b?c#d"]);
         assert_eq!(
             url.as_str(),
             "https://example.com/prefix/v1/x/a%2Fb%3Fc%23d"
         );
         let url = client.endpoint_with_query(
-            &["ids", "available"],
+            &["v1", "ids", "available"],
             &[("id", Some("c:a b".into())), ("x", None)],
         );
         assert_eq!(
@@ -853,7 +875,7 @@ mod tests {
             .max_retries(0)
             .build()
             .unwrap();
-        let request = Request::new(Method::GET, client.endpoint(&["me"]), Auth::None)
+        let request = Request::new(Method::GET, client.endpoint(&["v1", "me"]), Auth::None)
             .timeout(Duration::from_secs(1));
         let Err(err) = client.execute(request).await else {
             panic!("expected a timeout");

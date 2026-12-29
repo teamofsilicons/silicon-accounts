@@ -18,7 +18,7 @@ export const ACCOUNTS = "https://accounts.teamofsilicons.com";
 export const ADDRESSES = {
   /** This site: canonical links, Open Graph, the agent files and "Powered by Silicon Accounts". */
   accounts: ACCOUNTS,
-  /** The API of Silicon Accounts. The browser never calls it from this site (lib/server/backend.ts forwards). */
+  /** The API of Silicon Accounts. Pages call it themselves, with the browser's cookies (lib/api/http.ts). */
   accountsBackend: "https://backend.accounts.teamofsilicons.com",
   teamOfSilicons: "https://teamofsilicons.com",
   products: "https://teamofsilicons.com/products",
@@ -31,8 +31,9 @@ export const ADDRESSES = {
 /** An address without its scheme, for showing: developers.teamofsilicons.com. */
 export const hostOf = (address: string): string => new URL(address).host;
 
-/** Where the API listens on a development machine (scripts/dev.sh). */
-const LOCAL_BACKEND = "http://127.0.0.1:8589";
+/** Where the API listens on a development machine (scripts/dev.sh). On localhost, like the pages: to a browser 127.0.0.1 is
+ *  another site, and it would keep the session cookie from the pages' calls. */
+const LOCAL_BACKEND = "http://localhost:8589";
 
 /** A clean http(s) address without a trailing slash, or null. */
 export function cleanUrl(value: unknown): string | null {

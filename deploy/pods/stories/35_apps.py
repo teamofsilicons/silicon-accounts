@@ -112,15 +112,16 @@ def subscriptions(t):
     t.call("DELETE /v1/apps/{app_id}/subscriptions/{subscription_id}", app, **one)
 
     made = t.call("POST /v1/apps/{app_id}/subscriptions", app, **path, body={"delivery": "stream"})
-    t.probe("GET /v1/events/stream", app, dict(path={}, query=None, body=None, form=None, data=None, kind=None))
+    t.probe("GET /v1/events/stream", app, dict(path={}, query={"receiver": "main"}, body=None, form=None, data=None, kind=None))
     stream = Stream(t.copies[0], (app.id, app.secret))
     t.normal.add("GET /v1/events/stream")
     time.sleep(1)
     ping = t.call("POST /v1/apps/{app_id}/subscriptions/{subscription_id}/test", app, app_id="lab", subscription_id=made["id"])
     t.wait("the ping is on the stream", 10, lambda: any(ping["event_id"] in e.get("data", "") for _, e in stream.events))
+    last = int(stream.happened("ping")[-1]["id"])
+    t.call("POST /v1/events/ack", app, body={"receiver": "main", "id": last})
     t.call("DELETE /v1/apps/{app_id}/subscriptions/{subscription_id}", app, app_id="lab", subscription_id=made["id"])
-    # The server looks every 30 s whether a stream may go on.
-    t.wait("the stream ends", 40, stream.closed.is_set)
+    t.wait("the stream ends", 10, stream.closed.is_set)
     t.check("subscription_deleted" in stream.events[-1][1].get("data", ""), "and says why", stream.events[-1][1])
 
 

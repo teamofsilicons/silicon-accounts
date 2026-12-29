@@ -51,7 +51,7 @@ impl<'a> AccountSession<'a> {
     /// Explicitly allow Silicon Accounts notifications through Ting for this Silicon.
     pub async fn enable_ting_notifications(&self) -> Result<serde_json::Value> {
         self.post(
-            &["me", "notifications", "ting"],
+            &["v1", "me", "notifications", "ting"],
             &serde_json::json!({}),
             None,
         )
@@ -120,7 +120,7 @@ impl<'a> AccountSession<'a> {
 
     /// `GET /v1/me`: the full account.
     pub async fn me(&self) -> Result<Me> {
-        self.get(&["me"]).await
+        self.get(&["v1", "me"]).await
     }
 
     /// `PATCH /v1/me`: change display name, timezone, dob (Carbons) or photo URL. Apps that
@@ -133,7 +133,7 @@ impl<'a> AccountSession<'a> {
             ));
         }
         let body = serde_json::to_value(update).unwrap_or(Value::Null);
-        let response = self.send(Method::PATCH, &["me"], Some(&body)).await?;
+        let response = self.send(Method::PATCH, &["v1", "me"], Some(&body)).await?;
         self.me_or_refetch(&response).await
     }
 
@@ -142,7 +142,7 @@ impl<'a> AccountSession<'a> {
     pub async fn change_id(&self, new_id: &str) -> Result<Me> {
         let body = json!({ "id": new_id.trim() });
         let response = self
-            .send(Method::POST, &["me", "id"], Some(&body))
+            .send(Method::POST, &["v1", "me", "id"], Some(&body))
             .await?;
         self.me_or_refetch(&response).await
     }
@@ -151,7 +151,7 @@ impl<'a> AccountSession<'a> {
     /// change is reported `available: true, reclaimable: true`.
     pub async fn id_available(&self, id: &str) -> Result<IdAvailability> {
         let url = self.client.endpoint_with_query(
-            &["ids", "available"],
+            &["v1", "ids", "available"],
             &[("id", Some(id.trim().to_owned()))],
         );
         self.client.get(url, self.auth()).await
@@ -162,7 +162,7 @@ impl<'a> AccountSession<'a> {
     /// Silicon (one of its recent ids) is `available: true, reclaimable: true`.
     pub async fn silicon_id_available(&self, silicon: &str, id: &str) -> Result<IdAvailability> {
         let url = self.client.endpoint_with_query(
-            &["ids", "available"],
+            &["v1", "ids", "available"],
             &[
                 ("id", Some(id.trim().to_owned())),
                 ("for", Some(silicon.trim().to_owned())),
@@ -178,7 +178,7 @@ impl<'a> AccountSession<'a> {
         content_type: &str,
     ) -> Result<PhotoUploaded> {
         let bytes = check_photo(bytes.into(), content_type)?;
-        let request = Request::new(Method::POST, self.url(&["me", "photo"]), self.auth())
+        let request = Request::new(Method::POST, self.url(&["v1", "me", "photo"]), self.auth())
             .raw(bytes, content_type);
         self.client.execute(request).await?.json()
     }
@@ -186,7 +186,7 @@ impl<'a> AccountSession<'a> {
     /// `DELETE /v1/me/photo`: back to the default profile photo. Returns the account.
     pub async fn remove_photo(&self) -> Result<Me> {
         let response = self
-            .send(Method::DELETE, &["me", "photo"], None)
+            .send(Method::DELETE, &["v1", "me", "photo"], None)
             .await?;
         self.me_or_refetch(&response).await
     }
@@ -204,7 +204,7 @@ impl<'a> AccountSession<'a> {
     /// `GET /v1/me/emails`.
     pub async fn emails(&self) -> Result<Vec<EmailAddress>> {
         let response = self
-            .send(Method::GET, &["me", "emails"], None)
+            .send(Method::GET, &["v1", "me", "emails"], None)
             .await?;
         list_field(&response, "emails")
     }
@@ -212,7 +212,7 @@ impl<'a> AccountSession<'a> {
     /// `POST /v1/me/emails`: sends a code to a new email address (up to 10 per account).
     pub async fn add_email(&self, email: &str) -> Result<ContactChallenge> {
         let body = json!({ "email": email.trim() });
-        self.send(Method::POST, &["me", "emails"], Some(&body))
+        self.send(Method::POST, &["v1", "me", "emails"], Some(&body))
             .await?
             .json()
     }
@@ -221,7 +221,7 @@ impl<'a> AccountSession<'a> {
     pub async fn verify_email(&self, challenge_id: &str, code: &str) -> Result<Vec<EmailAddress>> {
         let body = json!({ "challenge_id": challenge_id, "code": code.trim() });
         let response = self
-            .send(Method::POST, &["me", "emails", "verify"], Some(&body))
+            .send(Method::POST, &["v1", "me", "emails", "verify"], Some(&body))
             .await?;
         self.emails_or_refetch(&response).await
     }
@@ -231,7 +231,7 @@ impl<'a> AccountSession<'a> {
         let response = self
             .send(
                 Method::POST,
-                &["me", "emails", email.trim(), "primary"],
+                &["v1", "me", "emails", email.trim(), "primary"],
                 None,
             )
             .await?;
@@ -242,7 +242,7 @@ impl<'a> AccountSession<'a> {
     /// one primary first.
     pub async fn remove_email(&self, email: &str) -> Result<Vec<EmailAddress>> {
         let response = self
-            .send(Method::DELETE, &["me", "emails", email.trim()], None)
+            .send(Method::DELETE, &["v1", "me", "emails", email.trim()], None)
             .await?;
         self.emails_or_refetch(&response).await
     }
@@ -257,7 +257,7 @@ impl<'a> AccountSession<'a> {
     /// `GET /v1/me/phones`.
     pub async fn phones(&self) -> Result<Vec<PhoneNumber>> {
         let response = self
-            .send(Method::GET, &["me", "phones"], None)
+            .send(Method::GET, &["v1", "me", "phones"], None)
             .await?;
         list_field(&response, "phones")
     }
@@ -271,7 +271,7 @@ impl<'a> AccountSession<'a> {
         };
         self.send(
             Method::POST,
-            &["me", "phones"],
+            &["v1", "me", "phones"],
             Some(&contact.to_json()),
         )
         .await?
@@ -282,7 +282,7 @@ impl<'a> AccountSession<'a> {
     pub async fn verify_phone(&self, challenge_id: &str, code: &str) -> Result<Vec<PhoneNumber>> {
         let body = json!({ "challenge_id": challenge_id, "code": code.trim() });
         let response = self
-            .send(Method::POST, &["me", "phones", "verify"], Some(&body))
+            .send(Method::POST, &["v1", "me", "phones", "verify"], Some(&body))
             .await?;
         self.phones_or_refetch(&response).await
     }
@@ -292,7 +292,7 @@ impl<'a> AccountSession<'a> {
         let response = self
             .send(
                 Method::POST,
-                &["me", "phones", phone.trim(), "primary"],
+                &["v1", "me", "phones", phone.trim(), "primary"],
                 None,
             )
             .await?;
@@ -302,7 +302,7 @@ impl<'a> AccountSession<'a> {
     /// `DELETE /v1/me/phones/{phone}`.
     pub async fn remove_phone(&self, phone: &str) -> Result<Vec<PhoneNumber>> {
         let response = self
-            .send(Method::DELETE, &["me", "phones", phone.trim()], None)
+            .send(Method::DELETE, &["v1", "me", "phones", phone.trim()], None)
             .await?;
         self.phones_or_refetch(&response).await
     }
@@ -319,7 +319,7 @@ impl<'a> AccountSession<'a> {
     /// `GET /v1/me/identities`: linked Google / Apple identities.
     pub async fn identities(&self) -> Result<Vec<Identity>> {
         let response = self
-            .send(Method::GET, &["me", "identities"], None)
+            .send(Method::GET, &["v1", "me", "identities"], None)
             .await?;
         list_field(&response, "identities")
     }
@@ -328,7 +328,7 @@ impl<'a> AccountSession<'a> {
     pub async fn remove_identity(&self, provider: &str, subject: &str) -> Result<()> {
         self.send(
             Method::DELETE,
-            &["me", "identities", provider, subject],
+            &["v1", "me", "identities", provider, subject],
             None,
         )
         .await
@@ -337,13 +337,13 @@ impl<'a> AccountSession<'a> {
 
     /// `GET /v1/me/apps`: apps this account signed into.
     pub async fn apps(&self) -> Result<Vec<MyApp>> {
-        self.all(&["me", "apps"]).await
+        self.all(&["v1", "me", "apps"]).await
     }
 
     /// `DELETE /v1/me/apps/{app_id}`: removes the app's access (its tokens and the User verification
     /// proofs it issued about you are revoked; it gets `membership.access_removed`).
     pub async fn remove_app_access(&self, app_id: &str) -> Result<()> {
-        self.send(Method::DELETE, &["me", "apps", app_id], None)
+        self.send(Method::DELETE, &["v1", "me", "apps", app_id], None)
             .await
             .map(|_| ())
     }
@@ -354,7 +354,7 @@ impl<'a> AccountSession<'a> {
         struct Response {
             sessions: Vec<crate::InterfaceSessionInfo>,
         }
-        let result: Response = self.get(&["me", "interface-sessions"]).await?;
+        let result: Response = self.get(&["v1", "me", "interface-sessions"]).await?;
         Ok(result.sessions)
     }
 
@@ -362,7 +362,7 @@ impl<'a> AccountSession<'a> {
     pub async fn revoke_interface_session(&self, id: &str) -> Result<()> {
         self.send(
             Method::DELETE,
-            &["me", "interface-sessions", id],
+            &["v1", "me", "interface-sessions", id],
             None,
         )
         .await
@@ -371,19 +371,19 @@ impl<'a> AccountSession<'a> {
 
     /// End every session for this Interface without removing independent app sign-ins.
     pub async fn remove_interface_access(&self, id: &str) -> Result<()> {
-        self.send(Method::DELETE, &["me", "interfaces", id], None)
+        self.send(Method::DELETE, &["v1", "me", "interfaces", id], None)
             .await
             .map(|_| ())
     }
 
     /// `GET /v1/me/sessions`: browser sessions and CLI sign-ins.
     pub async fn sessions(&self) -> Result<Vec<SessionInfo>> {
-        self.all(&["me", "sessions"]).await
+        self.all(&["v1", "me", "sessions"]).await
     }
 
     /// `DELETE /v1/me/sessions/{id}`.
     pub async fn revoke_session(&self, id: &str) -> Result<()> {
-        self.send(Method::DELETE, &["me", "sessions", id], None)
+        self.send(Method::DELETE, &["v1", "me", "sessions", id], None)
             .await
             .map(|_| ())
     }
@@ -391,7 +391,7 @@ impl<'a> AccountSession<'a> {
     /// `GET /v1/me/history`.
     pub async fn history(&self, query: &HistoryQuery) -> Result<Page<HistoryItem>> {
         let url = self.client.endpoint_with_query(
-            &["me", "history"],
+            &["v1", "me", "history"],
             &[
                 ("kind", query.kind.clone()),
                 ("limit", query.limit.map(|l| l.to_string())),
@@ -405,7 +405,7 @@ impl<'a> AccountSession<'a> {
     /// with `custodian_of_silicons` while you are custodian of any Silicon.
     pub async fn delete_account(&self, confirm: &str) -> Result<()> {
         let body = json!({ "confirm": confirm.trim() });
-        self.send(Method::DELETE, &["me"], Some(&body))
+        self.send(Method::DELETE, &["v1", "me"], Some(&body))
             .await
             .map(|_| ())
     }
@@ -434,16 +434,16 @@ impl<'a> AccountSession<'a> {
     }
     /// List the main account and the personal/work accounts you control.
     pub async fn linked_accounts(&self) -> Result<Value> {
-        self.get(&["me", "linked-accounts"]).await
+        self.get(&["v1", "me", "linked-accounts"]).await
     }
     /// Pending organization Silicon links requiring this Silicon or its custodian's consent.
     pub async fn link_requests(&self) -> Result<Value> {
-        self.get(&["me", "linked-accounts", "requests"]).await
+        self.get(&["v1", "me", "linked-accounts", "requests"]).await
     }
     /// Accept a pending link only as the personal Silicon or its current custodian.
     pub async fn accept_link_request(&self, id: &str) -> Result<Value> {
         self.post(
-            &["me", "linked-accounts", "requests", id, "accept"],
+            &["v1", "me", "linked-accounts", "requests", id, "accept"],
             &json!({}),
             None,
         )
@@ -452,7 +452,7 @@ impl<'a> AccountSession<'a> {
     /// Decline a pending link only as its recipient or current custodian.
     pub async fn decline_link_request(&self, id: &str) -> Result<Value> {
         self.post(
-            &["me", "linked-accounts", "requests", id, "decline"],
+            &["v1", "me", "linked-accounts", "requests", id, "decline"],
             &json!({}),
             None,
         )
@@ -465,7 +465,7 @@ impl<'a> AccountSession<'a> {
         key: Option<&str>,
     ) -> Result<Value> {
         self.post(
-            &["me", "linked-accounts", "link"],
+            &["v1", "me", "linked-accounts", "link"],
             &json!({"target_access_token":target_access_token}),
             key,
         )
@@ -474,7 +474,7 @@ impl<'a> AccountSession<'a> {
     /// Switch this session to a linked account. Returns a fresh first-party token pair.
     pub async fn switch_account(&self, uuid: &str) -> Result<Value> {
         self.post(
-            &["me", "linked-accounts", "switch"],
+            &["v1", "me", "linked-accounts", "switch"],
             &json!({"account_uuid":uuid}),
             None,
         )
@@ -488,7 +488,7 @@ impl<'a> AccountSession<'a> {
         key: Option<&str>,
     ) -> Result<Value> {
         self.post(
-            &["me", "personal-account"],
+            &["v1", "me", "personal-account"],
             &json!({"id":id,"display_name":display_name}),
             key,
         )
@@ -501,7 +501,7 @@ impl<'a> AccountSession<'a> {
         account_uuid: &str,
     ) -> Result<ShortLivedToken> {
         self.post(
-            &["me", "short-lived-tokens"],
+            &["v1", "me", "short-lived-tokens"],
             &json!({"app_id":app_id,"account_uuid":account_uuid}),
             None,
         )
@@ -513,7 +513,7 @@ impl<'a> AccountSession<'a> {
         let body = json!({ "app_id": app_id.trim() });
         self.send(
             Method::POST,
-            &["me", "short-lived-tokens"],
+            &["v1", "me", "short-lived-tokens"],
             Some(&body),
         )
         .await?
@@ -522,12 +522,12 @@ impl<'a> AccountSession<'a> {
 
     /// `GET /v1/me/proofs`: User verification proofs apps issued on your behalf.
     pub async fn proofs(&self) -> Result<Vec<MyProof>> {
-        self.all(&["me", "proofs"]).await
+        self.all(&["v1", "me", "proofs"]).await
     }
 
     /// `DELETE /v1/me/proofs/{proof_id}`.
     pub async fn revoke_proof(&self, proof_id: &str) -> Result<()> {
-        self.send(Method::DELETE, &["me", "proofs", proof_id], None)
+        self.send(Method::DELETE, &["v1", "me", "proofs", proof_id], None)
             .await
             .map(|_| ())
     }
@@ -538,14 +538,14 @@ impl<'a> AccountSession<'a> {
     /// new signing secret, shown once.
     pub async fn set_my_webhook(&self, url: &str) -> Result<SiliconWebhook> {
         let body = json!({ "url": url.trim() });
-        self.send(Method::PUT, &["me", "webhook"], Some(&body))
+        self.send(Method::PUT, &["v1", "me", "webhook"], Some(&body))
             .await?
             .json()
     }
 
     /// `DELETE /v1/me/webhook` (Silicon).
     pub async fn remove_my_webhook(&self) -> Result<()> {
-        self.send(Method::DELETE, &["me", "webhook"], None)
+        self.send(Method::DELETE, &["v1", "me", "webhook"], None)
             .await
             .map(|_| ())
     }
@@ -553,7 +553,7 @@ impl<'a> AccountSession<'a> {
     /// `POST /v1/me/webhook/test` (Silicon): queues a `ping`.
     pub async fn test_my_webhook(&self) -> Result<WebhookTestResult> {
         let response = self
-            .send(Method::POST, &["me", "webhook", "test"], None)
+            .send(Method::POST, &["v1", "me", "webhook", "test"], None)
             .await?;
         Ok(serde_json::from_value(response.value()?).unwrap_or_default())
     }
@@ -566,7 +566,7 @@ impl<'a> AccountSession<'a> {
     ) -> Result<Page<WebhookDelivery>> {
         self.page(deliveries_url(
             self.client,
-            &["me", "webhook", "deliveries"],
+            &["v1", "me", "webhook", "deliveries"],
             query,
         ))
         .await
@@ -575,7 +575,7 @@ impl<'a> AccountSession<'a> {
     /// `GET /v1/me/webhook/deliveries/{id}` (Silicon): one delivery with its attempts and the
     /// exact payload that was signed.
     pub async fn my_webhook_delivery(&self, delivery_id: &str) -> Result<DeliveryDetail> {
-        self.get(&["me", "webhook", "deliveries", delivery_id.trim()])
+        self.get(&["v1", "me", "webhook", "deliveries", delivery_id.trim()])
             .await
     }
 
@@ -588,7 +588,7 @@ impl<'a> AccountSession<'a> {
         request: &ReplayRequest,
         idempotency_key: Option<&str>,
     ) -> Result<ReplayResult> {
-        self.replay(&["me", "webhook", "replay"], request, idempotency_key)
+        self.replay(&["v1", "me", "webhook", "replay"], request, idempotency_key)
             .await
     }
 
@@ -611,7 +611,7 @@ impl<'a> AccountSession<'a> {
 
     /// `GET /v1/me/silicons`: Silicons you are custodian of.
     pub async fn silicons(&self) -> Result<Vec<ManagedSilicon>> {
-        self.all(&["me", "silicons"]).await
+        self.all(&["v1", "me", "silicons"]).await
     }
 
     /// `POST /v1/me/silicons`: create a Silicon with you as its custodian. The generated
@@ -624,7 +624,7 @@ impl<'a> AccountSession<'a> {
         self.client
             .send_json(
                 Method::POST,
-                self.url(&["me", "silicons"]),
+                self.url(&["v1", "me", "silicons"]),
                 self.auth(),
                 request,
                 idempotency_key,
@@ -635,7 +635,7 @@ impl<'a> AccountSession<'a> {
     /// `GET /v1/me/silicons/{uuid}`.
     pub async fn get_silicon(&self, uuid: &str) -> Result<ManagedSilicon> {
         let response = self
-            .send(Method::GET, &["me", "silicons", uuid], None)
+            .send(Method::GET, &["v1", "me", "silicons", uuid], None)
             .await?;
         response.json()
     }
@@ -650,7 +650,7 @@ impl<'a> AccountSession<'a> {
         }
         let body = serde_json::to_value(update).unwrap_or(Value::Null);
         let response = self
-            .send(Method::PATCH, &["me", "silicons", uuid], Some(&body))
+            .send(Method::PATCH, &["v1", "me", "silicons", uuid], Some(&body))
             .await?;
         self.silicon_or_refetch(&response, uuid).await
     }
@@ -668,7 +668,7 @@ impl<'a> AccountSession<'a> {
         let bytes = check_photo(bytes.into(), content_type)?;
         let request = Request::new(
             Method::POST,
-            self.url(&["me", "silicons", uuid, "photo"]),
+            self.url(&["v1", "me", "silicons", uuid, "photo"]),
             self.auth(),
         )
         .raw(bytes, content_type)
@@ -682,7 +682,7 @@ impl<'a> AccountSession<'a> {
         let response = self
             .send(
                 Method::POST,
-                &["me", "silicons", uuid, "id"],
+                &["v1", "me", "silicons", uuid, "id"],
                 Some(&body),
             )
             .await?;
@@ -707,7 +707,7 @@ impl<'a> AccountSession<'a> {
         };
         self.send(
             Method::POST,
-            &["me", "silicons", uuid, "stk"],
+            &["v1", "me", "silicons", uuid, "stk"],
             Some(&body),
         )
         .await?
@@ -719,7 +719,7 @@ impl<'a> AccountSession<'a> {
         let body = json!({ "url": url.trim() });
         self.send(
             Method::PUT,
-            &["me", "silicons", uuid, "webhook"],
+            &["v1", "me", "silicons", uuid, "webhook"],
             Some(&body),
         )
         .await?
@@ -730,7 +730,7 @@ impl<'a> AccountSession<'a> {
     pub async fn remove_silicon_webhook(&self, uuid: &str) -> Result<()> {
         self.send(
             Method::DELETE,
-            &["me", "silicons", uuid, "webhook"],
+            &["v1", "me", "silicons", uuid, "webhook"],
             None,
         )
         .await
@@ -746,7 +746,7 @@ impl<'a> AccountSession<'a> {
     ) -> Result<Page<WebhookDelivery>> {
         self.page(deliveries_url(
             self.client,
-            &["me", "silicons", uuid, "webhook", "deliveries"],
+            &["v1", "me", "silicons", uuid, "webhook", "deliveries"],
             query,
         ))
         .await
@@ -760,6 +760,7 @@ impl<'a> AccountSession<'a> {
         delivery_id: &str,
     ) -> Result<DeliveryDetail> {
         self.get(&[
+            "v1",
             "me",
             "silicons",
             uuid,
@@ -779,7 +780,7 @@ impl<'a> AccountSession<'a> {
         idempotency_key: Option<&str>,
     ) -> Result<ReplayResult> {
         self.replay(
-            &["me", "silicons", uuid, "webhook", "replay"],
+            &["v1", "me", "silicons", uuid, "webhook", "replay"],
             request,
             idempotency_key,
         )
@@ -793,7 +794,7 @@ impl<'a> AccountSession<'a> {
         let response = self
             .send(
                 Method::POST,
-                &["me", "silicons", uuid, "transfer"],
+                &["v1", "me", "silicons", uuid, "transfer"],
                 Some(&body),
             )
             .await?;
@@ -807,7 +808,7 @@ impl<'a> AccountSession<'a> {
         let mut cursor: Option<String> = None;
         for _ in 0..100 {
             let url = self.client.endpoint_with_query(
-                &["me", "silicons", uuid.trim(), "apps"],
+                &["v1", "me", "silicons", uuid.trim(), "apps"],
                 &[
                     ("status", status.map(str::to_owned)),
                     ("limit", Some("200".to_owned())),
@@ -829,7 +830,7 @@ impl<'a> AccountSession<'a> {
     pub async fn remove_silicon_app(&self, uuid: &str, app_id: &str) -> Result<()> {
         self.send(
             Method::DELETE,
-            &["me", "silicons", uuid.trim(), "apps", app_id.trim()],
+            &["v1", "me", "silicons", uuid.trim(), "apps", app_id.trim()],
             None,
         )
         .await
@@ -844,7 +845,7 @@ impl<'a> AccountSession<'a> {
         page: &PageRequest,
     ) -> Result<Page<SiliconSignin>> {
         let url = self.client.endpoint_with_query(
-            &["me", "silicons", uuid.trim(), "signins"],
+            &["v1", "me", "silicons", uuid.trim(), "signins"],
             &[
                 ("limit", page.limit.map(|l| l.to_string())),
                 ("cursor", page.cursor.clone()),
@@ -855,7 +856,7 @@ impl<'a> AccountSession<'a> {
 
     /// `GET /v1/me/silicons/{uuid}/allowed-apps` (custodian).
     pub async fn silicon_allowed_apps(&self, uuid: &str) -> Result<AllowedApps> {
-        self.get(&["me", "silicons", uuid.trim(), "allowed-apps"])
+        self.get(&["v1", "me", "silicons", uuid.trim(), "allowed-apps"])
             .await
     }
 
@@ -869,7 +870,7 @@ impl<'a> AccountSession<'a> {
         let body = json!({ "allowed_apps": apps });
         self.send(
             Method::PUT,
-            &["me", "silicons", uuid.trim(), "allowed-apps"],
+            &["v1", "me", "silicons", uuid.trim(), "allowed-apps"],
             Some(&body),
         )
         .await?
@@ -890,7 +891,7 @@ impl<'a> AccountSession<'a> {
         }
         self.send(
             Method::POST,
-            &["silicons", silicon.trim(), "keys"],
+            &["v1", "silicons", silicon.trim(), "keys"],
             Some(&body),
         )
         .await?
@@ -900,7 +901,7 @@ impl<'a> AccountSession<'a> {
     /// `GET /v1/silicons/{id}/keys`: the Silicon's keys, live ones first, then revoked ones, each newest first.
     pub async fn silicon_keys(&self, silicon: &str) -> Result<Vec<SiliconKeyInfo>> {
         let page: Page<SiliconKeyInfo> = self
-            .get(&["silicons", silicon.trim(), "keys"])
+            .get(&["v1", "silicons", silicon.trim(), "keys"])
             .await?;
         Ok(page.items)
     }
@@ -910,7 +911,7 @@ impl<'a> AccountSession<'a> {
     pub async fn revoke_silicon_key(&self, silicon: &str, key_id: &str) -> Result<()> {
         self.send(
             Method::DELETE,
-            &["silicons", silicon.trim(), "keys", key_id.trim()],
+            &["v1", "silicons", silicon.trim(), "keys", key_id.trim()],
             None,
         )
         .await
@@ -934,7 +935,7 @@ impl<'a> AccountSession<'a> {
         })?;
         self.send(
             Method::POST,
-            &["silicons", silicon.trim(), "federations"],
+            &["v1", "silicons", silicon.trim(), "federations"],
             Some(&body),
         )
         .await?
@@ -945,7 +946,7 @@ impl<'a> AccountSession<'a> {
     /// too.
     pub async fn federations(&self, silicon: &str) -> Result<Vec<crate::types::Federation>> {
         let page: Page<crate::types::Federation> = self
-            .get(&["silicons", silicon.trim(), "federations"])
+            .get(&["v1", "silicons", silicon.trim(), "federations"])
             .await?;
         Ok(page.items)
     }
@@ -956,6 +957,7 @@ impl<'a> AccountSession<'a> {
         self.send(
             Method::DELETE,
             &[
+                "v1",
                 "silicons",
                 silicon.trim(),
                 "federations",
@@ -973,7 +975,7 @@ impl<'a> AccountSession<'a> {
         &self,
         silicon: &str,
     ) -> Result<crate::types::IdentityAudiences> {
-        self.get(&["silicons", silicon.trim(), "identity-audiences"])
+        self.get(&["v1", "silicons", silicon.trim(), "identity-audiences"])
             .await
     }
 
@@ -986,7 +988,7 @@ impl<'a> AccountSession<'a> {
         let body = json!({ "audiences": audiences });
         self.send(
             Method::PUT,
-            &["silicons", silicon.trim(), "identity-audiences"],
+            &["v1", "silicons", silicon.trim(), "identity-audiences"],
             Some(&body),
         )
         .await?
@@ -1005,7 +1007,7 @@ impl<'a> AccountSession<'a> {
         if let Some(ttl) = ttl_seconds {
             body["ttl_seconds"] = json!(ttl);
         }
-        self.send(Method::POST, &["me", "identity-tokens"], Some(&body))
+        self.send(Method::POST, &["v1", "me", "identity-tokens"], Some(&body))
             .await?
             .json()
     }
@@ -1025,7 +1027,7 @@ impl<'a> AccountSession<'a> {
         if let Some(ttl) = ttl_seconds {
             body["ttl_seconds"] = json!(ttl);
         }
-        self.send(Method::POST, &["me", "identity-tokens"], Some(&body))
+        self.send(Method::POST, &["v1", "me", "identity-tokens"], Some(&body))
             .await?
             .json()
     }
@@ -1034,7 +1036,7 @@ impl<'a> AccountSession<'a> {
     pub async fn cancel_transfer(&self, uuid: &str) -> Result<()> {
         self.send(
             Method::DELETE,
-            &["me", "silicons", uuid, "transfer"],
+            &["v1", "me", "silicons", uuid, "transfer"],
             None,
         )
         .await
@@ -1045,21 +1047,21 @@ impl<'a> AccountSession<'a> {
     /// current si:id.
     pub async fn delete_silicon(&self, uuid: &str, confirm: &str) -> Result<()> {
         let body = json!({ "confirm": confirm.trim() });
-        self.send(Method::DELETE, &["me", "silicons", uuid], Some(&body))
+        self.send(Method::DELETE, &["v1", "me", "silicons", uuid], Some(&body))
             .await
             .map(|_| ())
     }
 
     /// `GET /v1/me/custodian-requests`: requests waiting for you (initial or transfer).
     pub async fn custodian_requests(&self) -> Result<Vec<CustodianRequest>> {
-        self.all(&["me", "custodian-requests"]).await
+        self.all(&["v1", "me", "custodian-requests"]).await
     }
 
     /// `POST /v1/me/custodian-requests/{id}/accept`.
     pub async fn accept_custodian_request(&self, id: &str) -> Result<()> {
         self.send(
             Method::POST,
-            &["me", "custodian-requests", id, "accept"],
+            &["v1", "me", "custodian-requests", id, "accept"],
             None,
         )
         .await
@@ -1070,7 +1072,7 @@ impl<'a> AccountSession<'a> {
     pub async fn decline_custodian_request(&self, id: &str) -> Result<()> {
         self.send(
             Method::POST,
-            &["me", "custodian-requests", id, "decline"],
+            &["v1", "me", "custodian-requests", id, "decline"],
             None,
         )
         .await
@@ -1081,7 +1083,7 @@ impl<'a> AccountSession<'a> {
 
     /// `GET /v1/me/owned-apps`: apps you own (created in Silicon Apps).
     pub async fn owned_apps(&self) -> Result<Vec<OwnedApp>> {
-        self.all(&["me", "owned-apps"]).await
+        self.all(&["v1", "me", "owned-apps"]).await
     }
 
     /// Manage an app you own with this session instead of the app's credentials. Calls
@@ -1094,13 +1096,13 @@ impl<'a> AccountSession<'a> {
     /// `GET /v1/device/{user_code}`: a pending CLI sign-in you are asked to approve.
     pub async fn device_request(&self, user_code: &str) -> Result<DeviceRequest> {
         let code = normalize_user_code(user_code);
-        self.get(&["device", &code]).await
+        self.get(&["v1", "device", &code]).await
     }
 
     /// `POST /v1/device/{user_code}/approve`: approve a CLI sign-in as yourself.
     pub async fn approve_device(&self, user_code: &str) -> Result<()> {
         let code = normalize_user_code(user_code);
-        self.send(Method::POST, &["device", &code, "approve"], None)
+        self.send(Method::POST, &["v1", "device", &code, "approve"], None)
             .await
             .map(|_| ())
     }
@@ -1108,7 +1110,7 @@ impl<'a> AccountSession<'a> {
     /// `POST /v1/device/{user_code}/deny`.
     pub async fn deny_device(&self, user_code: &str) -> Result<()> {
         let code = normalize_user_code(user_code);
-        self.send(Method::POST, &["device", &code, "deny"], None)
+        self.send(Method::POST, &["v1", "device", &code, "deny"], None)
             .await
             .map(|_| ())
     }
@@ -1117,12 +1119,12 @@ impl<'a> AccountSession<'a> {
 
     /// `GET /v1/accounts/{uuid}`.
     pub async fn lookup(&self, uuid: &str) -> Result<AccountSummary> {
-        self.get(&["accounts", uuid.trim()]).await
+        self.get(&["v1", "accounts", uuid.trim()]).await
     }
 
     /// `GET /v1/accounts/by-id/{id}` (`c:saket`, `si:scout`; current ids only).
     pub async fn lookup_by_id(&self, id: &str) -> Result<AccountSummary> {
-        self.get(&["accounts", "by-id", &id.trim().to_ascii_lowercase()])
+        self.get(&["v1", "accounts", "by-id", &id.trim().to_ascii_lowercase()])
             .await
     }
 

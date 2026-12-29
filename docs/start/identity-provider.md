@@ -51,8 +51,8 @@ Everything another system needs to trust us is public:
 | The issuer | `https://accounts.teamofsilicons.com` |
 | OpenID Connect discovery | `https://accounts.teamofsilicons.com/.well-known/openid-configuration` |
 | The same as OAuth 2.0 authorization server metadata (RFC 8414) | `https://accounts.teamofsilicons.com/.well-known/oauth-authorization-server` |
-| The signing keys (JWKS) | `https://accounts.teamofsilicons.com/.well-known/jwks.json` |
-| The SPIFFE bundle | `https://accounts.teamofsilicons.com/.well-known/spiffe-bundle.json` |
+| The signing keys (JWKS) | `https://backend.accounts.teamofsilicons.com/.well-known/jwks.json` |
+| The SPIFFE bundle | `https://backend.accounts.teamofsilicons.com/.well-known/spiffe-bundle.json` |
 | The SPIFFE trust domain | `accounts.teamofsilicons.com` |
 
 An identity token is an RS256 JWT. It names the Silicon in `sub` by its uuid, which never changes:
@@ -125,7 +125,7 @@ be the blueprint's credential:
 
 ```sh
 az rest --method POST \
-  --uri "https://graph.microsoft.com.0/applications/BLUEPRINT_OBJECT_ID/federatedIdentityCredentials" \
+  --uri "https://graph.microsoft.com/v1.0/applications/BLUEPRINT_OBJECT_ID/federatedIdentityCredentials" \
   --headers 'Content-Type=application/json' 'OData-Version=4.0' \
   --body '{
     "name": "si-scout",
@@ -198,14 +198,14 @@ In the Admin Console, under **Security > Identity Providers > SPIFFE providers**
 | Field | Value |
 |---|---|
 | Trust domain | `accounts.teamofsilicons.com` |
-| Bundle URL | `https://accounts.teamofsilicons.com/.well-known/spiffe-bundle.json` |
+| Bundle URL | `https://backend.accounts.teamofsilicons.com/.well-known/spiffe-bundle.json` |
 
 Or with Okta's API:
 
 ```sh
-curl -s -X POST "https://acme.okta.com/spiffe/api/trust-domains" \
+curl -s -X POST "https://acme.okta.com/spiffe/api/v1/trust-domains" \
   -H "Authorization: SSWS $OKTA_API_TOKEN" -H 'Content-Type: application/json' \
-  -d '{"trustDomain":"accounts.teamofsilicons.com","bundleUrl":"https://accounts.teamofsilicons.com/.well-known/spiffe-bundle.json"}'
+  -d '{"trustDomain":"accounts.teamofsilicons.com","bundleUrl":"https://backend.accounts.teamofsilicons.com/.well-known/spiffe-bundle.json"}'
 ```
 
 ### 2. Give the agent or app the Silicon's SPIFFE ID
@@ -235,7 +235,7 @@ Tokens subscription, and a custom scope and an access policy rule on the authori
 ([the same preparation as for signing in from Okta](agent-identity-providers.md#okta)).
 
 ```sh
-curl -s -X POST https://acme.okta.com/oauth2/default/token \
+curl -s -X POST https://acme.okta.com/oauth2/default/v1/token \
   -d grant_type=client_credentials \
   -d client_id="$OKTA_CLIENT_ID" \
   -d scope=your.scope \

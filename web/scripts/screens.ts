@@ -203,7 +203,7 @@ async function shoot(browser: Browser, base: string, spec: ScreenSpec, theme: "l
   const context = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 }, colorScheme: theme, deviceScaleFactor: width < 600 ? 2 : 1, locale: "en-US", timezoneId: "Asia/Kolkata" });
   const signedIn = (spec.as ?? "carbon") === "carbon";
   // The root layout decides "signed out for sure" from the absence of a session cookie, like it does in production.
-  if (signedIn && !options.live) await context.addCookies([{ name: "sa_session", value: "screens", url: base }]);
+  if (signedIn && !options.live) await context.addCookies([{ name: "sa_signed_in", value: "1", url: base }]);
   const page: Page = await context.newPage();
   const problems: string[] = [];
   page.on("console", message => {

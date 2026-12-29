@@ -14,7 +14,7 @@
  * window to /authorize?…&method=<method> (or &intent=signup). `intent=signup` opens the sign-up version of our pages.
  * An email or phone in the query (login_hint) is never passed on: the Carbon types it on our pages. The page
  * reports its height to the parent as {type: "silicon-accounts:resize", height} so the iframe can fit it exactly
- * (sdk.js resizes every such frame on the page). A broken embed URL or app shows a configuration error inside the
+ * (sdk/v1.js resizes every such frame on the page). A broken embed URL or app shows a configuration error inside the
  * frame, in the server's own words, with a data-error-code.
  *
  * proxy.ts sends `frame-ancestors 'self' <the app's allowed_origins>` with this page ('none' when the app lists none),
@@ -30,7 +30,7 @@
  */
 import { useEffect, useMemo, useRef, useSyncExternalStore, type CSSProperties } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { apiPath } from "@/lib/api/http";
+import { apiUrl } from "@/lib/api/http";
 import type { AppPublic } from "@/lib/api/types";
 import { brandingAttributes, brandingVariables, resolveBrandTheme, type PaintTheme } from "@/lib/branding/apply";
 import { isSiliconLook, normalizeBranding } from "@/lib/branding/defaults";
@@ -90,11 +90,10 @@ async function readConfig(url: string): Promise<ConfigRead> {
 }
 
 /**
- * GET /v1/apps/{app_id}/public with a plain fetch, through this site like every call its pages make (the frame is this
- * site's own page); errors keep the server's own code, message and hint.
+ * GET /v1/apps/{app_id}/public with a plain fetch, without cookies (the frame is in another site's page); errors keep the server's own code, message and hint.
  */
 async function loadApp(id: string): Promise<AppPublic> {
-  const url = apiPath(`/v1/apps/${encodeURIComponent(id)}/public`);
+  const url = apiUrl(`/v1/apps/${encodeURIComponent(id)}/public`);
   let read = await readConfig(url);
   for (const wait of NETWORK_RETRY_MS) {
     if (!read.cut) break;

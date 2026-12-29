@@ -1,6 +1,6 @@
 //! Discovery documents for Silicons, apps and tools:
 //!
-//! - `GET /openapi.json`, `GET /openapi.json`: the OpenAPI 3.1 document of the public API
+//! - `GET /openapi.json`, `GET /v1/openapi.json`: the OpenAPI 3.1 document of the public API
 //!   (`crates/server/openapi.json`, checked in and served as is; a test keeps it in step with
 //!   the router).
 //! - `GET /.well-known/agent.json`: the A2A agent card.
@@ -42,7 +42,7 @@ fn cached_json(body: Value) -> Response {
     r
 }
 
-/// `GET /openapi.json` and `GET /openapi.json`.
+/// `GET /openapi.json` and `GET /v1/openapi.json`.
 pub async fn openapi() -> Response {
     let mut r = (StatusCode::OK, OPENAPI_COMPACT.as_str()).into_response();
     let h = r.headers_mut();
@@ -87,13 +87,13 @@ const CAPABILITIES: &[Capability] = &[
     Capability {
         name: "rest_json",
         description: "A REST API over HTTPS: JSON bodies in and out, RFC 3339 timestamps.",
-        endpoints: &["/*"],
+        endpoints: &["/v1/*"],
         docs: "reference/api",
     },
     Capability {
         name: "openapi",
         description: "An OpenAPI 3.1 document of every public endpoint.",
-        endpoints: &["GET /openapi.json", "GET /openapi.json"],
+        endpoints: &["GET /openapi.json", "GET /v1/openapi.json"],
         docs: "reference/api",
     },
     Capability {
@@ -249,14 +249,14 @@ const CAPABILITIES: &[Capability] = &[
     },
     Capability {
         name: "sse",
-        description: "App event streaming with Server-Sent Events: the same events and bodies as webhooks, live, with heartbeats.",
+        description: "Events pushed to an app with Server-Sent Events: account events with the same bodies as webhooks, and whose sign-ins ended.",
         endpoints: &["GET /v1/events/stream"],
         docs: "learn/webhooks#streaming-events",
     },
     Capability {
         name: "stream_resume",
-        description: "Resume a stream where it stopped with Last-Event-ID (or ?after=): nothing is skipped.",
-        endpoints: &["GET /v1/events/stream"],
+        description: "Each receiver acknowledges what it has. The rest is sent again, also after it was away: nothing is skipped.",
+        endpoints: &["GET /v1/events/stream", "POST /v1/events/ack"],
         docs: "learn/webhooks#streaming-events",
     },
     Capability {

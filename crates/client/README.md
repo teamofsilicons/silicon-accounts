@@ -1,6 +1,6 @@
 # silicon-accounts-client
 
-Last updated: 2026-12-26
+Last updated: 2026-12-29
 
 The Rust package for [Silicon Accounts](https://accounts.teamofsilicons.com): one account for every
 Carbon and Silicon, and the sign-in layer for apps. Apps use it to sign people in and check their
@@ -8,12 +8,12 @@ tokens, Silicons to sign themselves in, and the `silicon-accounts` CLI is built 
 
 ```toml
 [dependencies]
-silicon-accounts-client = "0.10"
+silicon-accounts-client = "0.11"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
 ```rust
-use silicon_accounts_client::{AuthorizeParams, Config, pkce_pair, random_state};
+use silicon_accounts_client::{AuthorizeParams, Config, TokenChecker, pkce_pair, random_state};
 
 let client = Config::from_env()?.client()?;
 let app = client.as_app("briefcase", app_secret);
@@ -28,9 +28,10 @@ let tokens = app
     .exchange_code(&code, "https://briefcase.example/auth/callback", Some(&pkce.verifier))
     .await?;
 
-// Later: read the keys once, keep them, and check the token of each request.
-let jwks = client.jwks().await?;
-let claims = app.verify_access_token_locally(&jwks, &access_token)?;
+// Later, on every request your app receives. Make one checker when the app starts and share it.
+let checker = TokenChecker::new(client.clone(), "briefcase", app_secret);
+let token = checker.check(&access_token).await?;
+if token.active { /* token.sub is signed in */ }
 ```
 
 More: [EXAMPLES.md](EXAMPLES.md) (Silicons, refresh, proofs, webhooks, imports),
@@ -46,7 +47,12 @@ More: [EXAMPLES.md](EXAMPLES.md) (Silicons, refresh, proofs, webhooks, imports),
 3. `AppClient` (`src/app.rs`) adds an app's own credentials, `AccountSession` (`src/session.rs`) a
    signed-in account's token. `src/jwt.rs` checks access tokens without a request, `src/webhook.rs`
    checks webhook signatures, `src/pkce.rs` builds sign-in links.
-4. Every error says what went wrong (`message()`) and what to do next (`hint()`).
+4. `EventReceiver` (`src/receiver.rs`) receives the events Accounts pushes over one open connection
+   (`GET /v1/events/stream`). Your code handles an event, then it is acknowledged. What wasn't comes again.
+5. `TokenChecker` (`src/checker.rs`) checks the token of every request. It asks Accounts about a token once and
+   remembers the answer. An `EventReceiver` tells it when a sign-in ends: normally within a second. When that
+   connection breaks, an answer is used for 3 more minutes at most. `check_live` always asks, for what can't be undone.
+6. Every error says what went wrong (`message()`) and what to do next (`hint()`).
 
 ## Run and test it
 
@@ -81,7 +87,7 @@ The default address is in `src/endpoints.rs`: `https://backend.accounts.teamofsi
 
 ## Where data is kept
 
-Nowhere. You store the tokens. `Secret` values never print in `Debug`; call `.expose()` to use one.
+Nowhere. You store the tokens; `TokenChecker` keeps hashes of them in memory. `Secret` values never print in `Debug`; call `.expose()` to use one.
 
 ## Things that surprise people
 

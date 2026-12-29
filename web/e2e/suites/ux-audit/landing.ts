@@ -6,7 +6,7 @@
  * Each page: theme, no sideways scroll, axe, squircles, console, broken images, vocabulary, screenshots.
  */
 import type { Journey } from "../../context";
-import { codeFor, json, lastSeq } from "../../lib";
+import { backendAddress, codeFor, json, lastSeq } from "../../lib";
 import { POWERED_HREF, VARIANTS, auditContext, auditVariants, collectConsole, findingsFor, freshEmail, poweredBy, saveFindings, settle, stepReady } from "./_audit";
 
 export const journeys: Journey[] = [
@@ -20,10 +20,10 @@ export const journeys: Journey[] = [
       const context = await auditContext(browser);
       const page = await context.newPage();
       // Asked for on purpose: the 404 of /no-such-page, the 422 of a wrong code and the 400 of a link that cannot start.
-      const expected = [/status of 404 .*\/no-such-page/, /status of 422 .*\/flows\/[^/ ]+\/verify/, /status of 400 .*\/flows\b/];
+      const expected = [/status of 404 .*\/no-such-page/, /status of 422 .*\/v1\/flows\/[^/ ]+\/verify/, /status of 400 .*\/v1\/flows\b/];
       results.watch(page, "landing", expected);
       collectConsole(page, expected);
-      const meta = await json<{ developer_url?: string }>(`${env.site}/api/v1/meta`);
+      const meta = await json<{ developer_url?: string }>(`${backendAddress(env)}/v1/meta`);
       results.check("meta: GET /v1/meta names this stack's developer site (developer_url)", meta.body.developer_url?.replace(/\/+$/, "") === env.developer, String(meta.body.developer_url));
 
       // The landing page (signed out).

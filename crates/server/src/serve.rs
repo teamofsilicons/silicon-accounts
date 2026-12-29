@@ -4,11 +4,10 @@
 //! once), connects to Postgres, refuses a database with pending migrations, loads the phone-number
 //! metadata and the identity-token key, starts the background tasks when ACCOUNTS_WORKER_ENABLED,
 //! and serves on ACCOUNTS_BIND_ADDR until Ctrl-C / SIGTERM. [`crate::migrate`]
-//! prepares the database once, before new copies start; the start itself changes nothing, unless the
-//! data was moved to another Postgres in between ([`accounts_core::repo::feed`]).
+//! prepares the database once, before new copies start; the start itself changes nothing.
 //!
 //! **Stopping.** Several copies run behind a load balancer. At once, `/readyz` answers 503, event
-//! streams end with `server_restarting` (clients reconnect elsewhere with Last-Event-ID), and the
+//! streams end with `server_restarting` (clients reconnect elsewhere), and the
 //! background tasks stop claiming work and finish what they have in flight. After SIGTERM, new
 //! requests are still answered for [`LEAVE`], while the load balancer notices and sends them to another copy. Then the
 //! service stops accepting connections and lets running requests finish. All of it takes at most
@@ -112,22 +111,6 @@ async fn run(settings: Settings) -> Result<(), (u8, String)> {
             ),
         ));
     }
-    // `migrate` does this too. Here for a database that was moved without a new version.
-    match accounts_core::repo::feed::notice_move(&pool).await {
-        Ok(None) => {}
-        Ok(Some(era)) => {
-            tracing::warn!(
-                era,
-                "the data came from another Postgres; event feeds go on in a new era"
-            )
-        }
-        Err(e) => {
-            return Err((
-                1,
-                format!("error: could not check the event feeds of {db_url}: {e}"),
-            ));
-        }
-    }
     // The phone-number metadata loads on the first number parsed (about 1 s unoptimized, far longer
     // on a busy machine): load it before listening, so readiness means no request waits for it.
     if let Err(e) =
@@ -183,7 +166,7 @@ async fn run(settings: Settings) -> Result<(), (u8, String)> {
     tokio::spawn(async move {
         let signal = crate::shutdown_signal().await;
         // Event streams never end on their own: close them now so the drain doesn't wait on
-        // them (clients reconnect elsewhere with Last-Event-ID). From now on /readyz answers 503.
+        // them (clients reconnect elsewhere). From now on /readyz answers 503.
         streams.close_all();
         let _ = stop_tx.send(Some(match signal {
             crate::StopSignal::Terminate => LEAVE,

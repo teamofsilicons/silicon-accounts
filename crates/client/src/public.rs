@@ -53,14 +53,14 @@ impl AccountsClient {
 
     /// `GET /v1/meta`: service name, version, environment and configured providers.
     pub async fn meta(&self) -> Result<Meta> {
-        self.get(self.endpoint(&["meta"]), Auth::None).await
+        self.get(self.endpoint(&["v1", "meta"]), Auth::None).await
     }
 
     /// `GET /v1/ids/available`: whether a `c:` or `si:` id can be taken. Invalid ids are
     /// reported as unavailable with reason `invalid` and a precise message.
     pub async fn id_available(&self, id: &str) -> Result<IdAvailability> {
         let url = self.endpoint_with_query(
-            &["ids", "available"],
+            &["v1", "ids", "available"],
             &[("id", Some(id.trim().to_owned()))],
         );
         self.get(url, Auth::None).await
@@ -68,7 +68,7 @@ impl AccountsClient {
 
     /// `GET /v1/apps/{app_id}/public`: an app's public sign-in configuration.
     pub async fn app_public(&self, app_id: &str) -> Result<AppPublic> {
-        self.get(self.endpoint(&["apps", app_id, "public"]), Auth::None)
+        self.get(self.endpoint(&["v1", "apps", app_id, "public"]), Auth::None)
             .await
     }
 
@@ -90,7 +90,7 @@ impl AccountsClient {
     /// how its workloads get a token. Any other https OIDC issuer can be trusted too.
     pub async fn federation_providers(&self) -> Result<crate::types::FederationProviders> {
         self.get(
-            self.endpoint(&["federation", "providers"]),
+            self.endpoint(&["v1", "federation", "providers"]),
             Auth::None,
         )
         .await
@@ -122,7 +122,7 @@ impl AccountsClient {
         }
         self.send_json(
             Method::POST,
-            self.endpoint(&["silicons", "login"]),
+            self.endpoint(&["v1", "silicons", "login"]),
             Auth::None,
             &body,
             None,
@@ -159,7 +159,7 @@ impl AccountsClient {
         }
         self.send_json(
             Method::POST,
-            self.endpoint(&["silicons", "login"]),
+            self.endpoint(&["v1", "silicons", "login"]),
             Auth::None,
             &body,
             None,
@@ -192,7 +192,7 @@ impl AccountsClient {
         }
         let request = Request::new(
             Method::POST,
-            self.endpoint(&["oauth", "token"]),
+            self.endpoint(&["v1", "oauth", "token"]),
             Auth::None,
         )
         .form(&[
@@ -216,7 +216,7 @@ impl AccountsClient {
     ) -> Result<SiliconSelfCreated> {
         self.send_json(
             Method::POST,
-            self.endpoint(&["silicons"]),
+            self.endpoint(&["v1", "silicons"]),
             Auth::None,
             request,
             idempotency_key,
@@ -233,7 +233,7 @@ impl AccountsClient {
     ) -> Result<serde_json::Value> {
         self.send_json(
             Method::PUT,
-            self.endpoint(&["silicons", "requests", request_id, "ting-session"]),
+            self.endpoint(&["v1", "silicons", "requests", request_id, "ting-session"]),
             Auth::Bearer(request_token),
             &serde_json::json!({"session_id":session_id}),
             None,
@@ -249,7 +249,7 @@ impl AccountsClient {
         request_token: &str,
     ) -> Result<CustodianRequestStatus> {
         self.get(
-            self.endpoint(&["silicons", "requests", request_id]),
+            self.endpoint(&["v1", "silicons", "requests", request_id]),
             Auth::Bearer(request_token),
         )
         .await
@@ -289,7 +289,7 @@ impl AccountsClient {
         }
         self.send_json(
             Method::POST,
-            self.endpoint(&["device", "authorize"]),
+            self.endpoint(&["v1", "device", "authorize"]),
             Auth::None,
             &body,
             None,
@@ -354,7 +354,7 @@ impl AccountsClient {
     ) -> Result<TokenResponse> {
         let request = Request::new(
             Method::POST,
-            self.endpoint(&["oauth", "token"]),
+            self.endpoint(&["v1", "oauth", "token"]),
             Auth::None,
         )
         .form(&[
@@ -378,7 +378,7 @@ impl AccountsClient {
     ) -> Result<TokenResponse> {
         let request = Request::new(
             Method::POST,
-            self.endpoint(&["oauth", "token"]),
+            self.endpoint(&["v1", "oauth", "token"]),
             Auth::None,
         )
         .form(&[
@@ -392,7 +392,7 @@ impl AccountsClient {
     async fn device_poll_as(&self, client_id: &str, device_code: &str) -> Result<DevicePoll> {
         let request = Request::new(
             Method::POST,
-            self.endpoint(&["oauth", "token"]),
+            self.endpoint(&["v1", "oauth", "token"]),
             Auth::None,
         )
         .form(&[
@@ -424,7 +424,7 @@ impl AccountsClient {
         }
         self.send_json(
             Method::POST,
-            self.endpoint(&["cli", "login", "start"]),
+            self.endpoint(&["v1", "cli", "login", "start"]),
             Auth::None,
             &contact.to_json(),
             None,
@@ -454,7 +454,7 @@ impl AccountsClient {
         }
         self.send_json(
             Method::POST,
-            self.endpoint(&["cli", "login", "verify"]),
+            self.endpoint(&["v1", "cli", "login", "verify"]),
             Auth::None,
             &body,
             None,
@@ -526,7 +526,7 @@ impl AccountsClient {
         };
         let request = Request::new(
             Method::POST,
-            self.endpoint(&["oauth", "revoke"]),
+            self.endpoint(&["v1", "oauth", "revoke"]),
             Auth::None,
         )
         .form(&[
@@ -557,7 +557,7 @@ impl AccountsClient {
         }
         let request = Request::new(
             Method::POST,
-            self.endpoint(&["oauth", "token"]),
+            self.endpoint(&["v1", "oauth", "token"]),
             Auth::None,
         )
         .form(&[
@@ -605,7 +605,7 @@ impl AccountsClient {
         let auth = access_token.map_or(Auth::None, Auth::Bearer);
         self.send_json(
             Method::POST,
-            self.endpoint(&["reports"]),
+            self.endpoint(&["v1", "reports"]),
             auth,
             &body,
             idempotency_key,

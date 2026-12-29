@@ -10,7 +10,7 @@
  */
 import type { Page } from "@playwright/test";
 import type { Ctx, Journey } from "../../context";
-import { api, codeFor, completeDetails, json, lastSeq, postJson, sleep, tag } from "../../lib";
+import { backendAddress, api, codeFor, completeDetails, json, lastSeq, postJson, sleep, tag } from "../../lib";
 import { VARIANTS, auditPage, auditVariants, checkDock, collectConsole, findingsFor, hostedLink, openAccountPage, pageFetch, saveFindings, signedInCarbon, type Findings } from "./_audit";
 
 export const ACCOUNT_PAGES: Array<{ path: string; name: string; ready: RegExp }> = [
@@ -62,7 +62,7 @@ export const journeys: Journey[] = [
 
       // v2: building apps lives on the developer site. The dock's Developer item (1440) and the phone sheet lead there,
       // named as the site they open; the apps page says where apps are set up.
-      const meta = await json<{ developer_url?: string }>(`${ctx.env.site}/api/v1/meta`);
+      const meta = await json<{ developer_url?: string }>(`${backendAddress(ctx.env)}/v1/meta`);
       const developerUrl = (meta.body.developer_url ?? "").replace(/\/+$/, "");
       await openAccountPage(ctx, carbon.page, "/", /./);
       await carbon.page.setViewportSize({ width: 1440, height: 900 });
@@ -156,8 +156,8 @@ export const journeys: Journey[] = [
       const carbon = await signedInCarbon(ctx, "uxa.states");
       const { page } = carbon;
       // A taken id is answered "not available"; the browser logs nothing for 200s, but a 409 on a taken id would show.
-      results.watch(page, "account-states", [/status of 4\d\d .*\/ids\/available/]);
-      collectConsole(page, [/status of 4\d\d .*\/ids\/available/]);
+      results.watch(page, "account-states", [/status of 4\d\d .*\/v1\/ids\/available/]);
+      collectConsole(page, [/status of 4\d\d .*\/v1\/ids\/available/]);
       const t = tag();
       // Something to remove and revoke: briefcase and dm (dm holds a user verification proof), a second email, a Silicon.
       await signIntoApp(ctx, page, "briefcase");

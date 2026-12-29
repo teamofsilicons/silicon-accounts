@@ -196,7 +196,7 @@ const domains: Journey = {
     const context = await newContext(browser);
     const page = await context.newPage();
     // The refused address is the API's 403 (Chromium logs every 4xx a page's fetch gets as a console error).
-    results.watch(page, "domains", [/status of 403 .*\/flows\/[\w-]+\/email/]);
+    results.watch(page, "domains", [/status of 403 .*\/v1\/flows\/[\w-]+\/email/]);
     await startAtApp(env, page, "campus-connect");
     const field = page.getByRole("textbox", { name: /^(Email or phone|Email)$/ });
     await field.waitFor({ timeout: 30_000 });
@@ -271,7 +271,7 @@ const closedSignup: Journey = {
     // In the browser: the refusal for a new address, and an imported Carbon's "Finish setup".
     const context = await newContext(browser);
     const page = await context.newPage();
-    results.watch(page, "closed", [/status of 403 .*\/flows\/[\w-]+\/verify/]);
+    results.watch(page, "closed", [/status of 403 .*\/v1\/flows\/[\w-]+\/verify/]);
     await startAtApp(env, page, "legacy-crm");
     const field = page.getByRole("textbox", { name: /^(Email or phone|Email)$/ });
     await field.waitFor({ timeout: 30_000 });

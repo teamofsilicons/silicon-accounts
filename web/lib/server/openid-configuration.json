@@ -1,0 +1,38 @@
+{
+  "issuer": "{site}",
+  "authorization_endpoint": "{site}/authorize",
+  "token_endpoint": "{backend}/v1/oauth/token",
+  "userinfo_endpoint": "{backend}/v1/userinfo",
+  "jwks_uri": "{backend}/.well-known/jwks.json",
+  "revocation_endpoint": "{backend}/v1/oauth/revoke",
+  "introspection_endpoint": "{backend}/v1/oauth/introspect",
+  "device_authorization_endpoint": "{backend}/v1/device/authorize",
+  "service_documentation": "https://developers.teamofsilicons.com/docs/accounts",
+  "response_types_supported": ["code"],
+  "response_modes_supported": ["query"],
+  "grant_types_supported": [
+    "authorization_code",
+    "refresh_token",
+    "urn:ietf:params:oauth:grant-type:device_code",
+    "urn:silicon:params:oauth:grant-type:slt",
+    "urn:ietf:params:oauth:grant-type:jwt-bearer",
+    "urn:ietf:params:oauth:grant-type:token-exchange"
+  ],
+  "subject_types_supported": ["public"],
+  "id_token_signing_alg_values_supported": ["EdDSA", "RS256"],
+  "scopes_supported": ["profile", "account_profile.write", "silicons.manage", "email", "phone", "dob", "timezone", "openid", "offline_access"],
+  "claims_supported": [
+    "iss", "sub", "aud", "exp", "iat", "auth_time", "nonce",
+    "name", "picture", "preferred_username",
+    "email", "email_verified", "phone_number", "phone_number_verified",
+    "zoneinfo", "birthdate"
+  ],
+  "token_endpoint_auth_methods_supported": ["client_secret_basic", "client_secret_post", "none"],
+  "revocation_endpoint_auth_methods_supported": ["client_secret_basic", "client_secret_post", "none"],
+  "introspection_endpoint_auth_methods_supported": ["client_secret_basic", "client_secret_post"],
+  "code_challenge_methods_supported": ["S256", "plain"],
+  "prompt_values_supported": ["none", "login", "consent", "select_account"],
+  "claims_parameter_supported": false,
+  "request_parameter_supported": false,
+  "request_uri_parameter_supported": false
+}

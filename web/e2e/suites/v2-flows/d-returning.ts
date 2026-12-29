@@ -14,13 +14,13 @@
  */
 import type { Page } from "@playwright/test";
 import type { Journey } from "../../context";
-import { hostedTitle, newContext, signInWithCode, startAtApp, type Env } from "../../lib";
+import { backendAddress, hostedTitle, newContext, signInWithCode, startAtApp, type Env } from "../../lib";
 import { addOnPage, appErrorPage, backAtApp, button, detailRows, freshEmail, freshPhone, membershipOf, progressText, reviewFields, setTicked, uuidByEmail, waitForDetailsPage, waitForReviewPage, withConfig, type AppOutcome } from "./_helpers";
 
 /** From the app's own sign-in link (with `extra` query parameters): "Continue as …", then what the server answered. */
 async function continueAs(env: Env, page: Page, app: string, extra?: Record<string, string>): Promise<{ step: string | null }> {
   await startAtApp(env, page, app, extra ? { extra } : {});
-  const answered = page.waitForResponse(response => response.request().method() === "POST" && /\/flows\/[^/]+\/continue$/.test(new URL(response.url()).pathname), { timeout: 30_000 });
+  const answered = page.waitForResponse(response => response.request().method() === "POST" && /\/v1\/flows\/[^/]+\/continue$/.test(new URL(response.url()).pathname), { timeout: 30_000 });
   await page.getByRole("button", { name: /^Continue as / }).click({ timeout: 30_000 });
   const body = (await (await answered).json().catch(() => null)) as { flow?: { step?: string } } | null;
   return { step: body?.flow?.step ?? null };
@@ -108,7 +108,7 @@ const returning: Journey = {
     results.check("…unticking the timezone there stops sharing it", untick.account?.timezone === undefined && !(await membershipOf(env, "briefcase", uuid))?.scopes.includes("timezone"), JSON.stringify(untick.account).slice(0, 200));
 
     // Access removed on the account: the next sign-in is a first one again.
-    const removed = await page.request.delete(`${env.site}/api/v1/me/apps/briefcase`, { headers: { origin: env.site } });
+    const removed = await page.request.delete(`${backendAddress(env)}/v1/me/apps/briefcase`, { headers: { origin: env.site } });
     results.check("the Carbon removes briefcase's access (DELETE /v1/me/apps/briefcase → 204)", removed.status() === 204, `${removed.status()} ${(await removed.text()).slice(0, 200)}`);
     const back = await continueAs(env, page, "briefcase");
     const backFlow = await waitForDetailsPage(page);

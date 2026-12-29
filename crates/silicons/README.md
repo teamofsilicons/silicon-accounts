@@ -60,7 +60,7 @@ seconds. Identity tokens live 1 to 60 minutes.
 
 ## Where data is kept
 
-In Postgres: `accounts`, `custodian_requests`, `custodian_history`, `silicon_keys`, `silicon_key_sessions`,
+In Postgres: `accounts`, `custodian_requests`, `custodian_history`, `silicon_keys`, `silicon_key_assertions`, `silicon_key_sessions`,
 `silicon_federations`, `silicon_federation_sessions`, `silicon_ting_requests`, `silicon_tings` and `short_lived_tokens`.
 STKs are stored as hashes, and only the public half of a Silicon's key is stored.
 

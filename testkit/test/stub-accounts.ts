@@ -580,8 +580,8 @@ export async function startStubAccounts(options: StubOptions): Promise<StubAccou
     ctx.redirect(`${url}/authorize/flow/${flow.id}`);
   }
 
-  router.get('/oauth/callback/google', (ctx) => providerCallback(ctx, 'google', ctx.query));
-  router.post('/oauth/callback/apple', async (ctx) => providerCallback(ctx, 'apple', await ctx.form()));
+  router.get('/v1/oauth/callback/google', (ctx) => providerCallback(ctx, 'google', ctx.query));
+  router.post('/v1/oauth/callback/apple', async (ctx) => providerCallback(ctx, 'apple', await ctx.form()));
 
   const running = await serve(router, { name: 'stub-accounts', port: 0 });
   url = running.url;

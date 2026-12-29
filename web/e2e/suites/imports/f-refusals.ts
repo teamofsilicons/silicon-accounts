@@ -8,7 +8,7 @@
  */
 import { randomUUID } from "node:crypto";
 import type { Journey } from "../../context";
-import { newContext, signInOnSite, sleep, tag } from "../../lib";
+import { backendAddress, newContext, signInOnSite, sleep, tag } from "../../lib";
 import {
   allRows,
   appCall,
@@ -112,15 +112,15 @@ export const journeys: Journey[] = [
       const hugeDirect = await postExpectContinue(`${env.api}/v1/apps/legacy-crm/imports?dry_run=true`, hugeHeaders, huge);
       const directError = errorOf(hugeDirect.text);
       results.check("a 51 MB body straight to the API: 413 payload_too_large from the headers alone (the body is never sent)", hugeDirect.status === 413 && directError?.code === "payload_too_large" && !hugeDirect.sent && /50 MB/.test(directError.message ?? ""), `${hugeDirect.status} sent=${hugeDirect.sent} ${hugeDirect.text.slice(0, 240)}`);
-      // Through the public origin (the account site's /api rewrite, as apps and the CLI call it): three tries, since
+      // Through the public origin (the account site's /v1 rewrite, as apps and the CLI call it): three tries, since
       // what comes back can depend on how far the upload got when the API answered.
       const viaSite: string[] = [];
       for (let attempt = 0; attempt < 3; attempt++) {
-        const hugeSite = await postExpectContinue(`${env.site}/api/v1/apps/legacy-crm/imports?dry_run=true`, hugeHeaders, huge);
+        const hugeSite = await postExpectContinue(`${backendAddress(env)}/v1/apps/legacy-crm/imports?dry_run=true`, hugeHeaders, huge);
         const siteError = errorOf(hugeSite.text);
         viaSite.push(siteError?.code === "payload_too_large" && hugeSite.status === 413 ? "413 payload_too_large" : `${hugeSite.status} ${hugeSite.text.replace(/\s+/g, " ").slice(0, 80)}`);
       }
-      results.check("a 51 MB body through the account site's /api gets the API's own 413 payload_too_large (3 of 3 tries)", viaSite.every(answer => answer === "413 payload_too_large"), viaSite.join(" | "));
+      results.check("a 51 MB body through the account site's /v1 gets the API's own 413 payload_too_large (3 of 3 tries)", viaSite.every(answer => answer === "413 payload_too_large"), viaSite.join(" | "));
 
       // Without Expect: 100-continue, the way fetch, browsers, proxies and the CLI upload: the whole body is on its way
       // when the API refuses it from the headers, and the client must still read the 413 (not a reset connection).
@@ -129,21 +129,21 @@ export const journeys: Journey[] = [
       const plainSite: RawAnswer[] = [];
       for (let attempt = 0; attempt < 3; attempt++) {
         plainDirect.push(await postPlain(`${env.api}/v1/apps/legacy-crm/imports?dry_run=true`, hugeHeaders, huge));
-        plainSite.push(await postPlain(`${env.site}/api/v1/apps/legacy-crm/imports?dry_run=true`, hugeHeaders, huge));
+        plainSite.push(await postPlain(`${backendAddress(env)}/v1/apps/legacy-crm/imports?dry_run=true`, hugeHeaders, huge));
       }
       results.check("a 51 MB body sent whole (no Expect) straight to the API: 413 payload_too_large every time (3 of 3), never a reset", plainDirect.every(tooLarge), plainDirect.map(describeRaw).join(" | "));
-      results.check("…and through the account site's /api: the API's own 413 every time (3 of 3), never the proxy's 500", plainSite.every(tooLarge), plainSite.map(describeRaw).join(" | "));
+      results.check("…and through the account site's /v1: the API's own 413 every time (3 of 3), never the proxy's 500", plainSite.every(tooLarge), plainSite.map(describeRaw).join(" | "));
       for (const [i, answer] of plainSite.entries()) results.metric(`51 MB refused through the site, no Expect (try ${i + 1})`, answer.ms, "ms");
       // Chunked: no Content-Length, so only the body stream itself can be found too large.
       const chunkedHeaders = { authorization: basicAuth(crm), "content-type": "text/csv", "x-forwarded-for": ctx.ip };
       const chunkedDirect = await postPlain(`${env.api}/v1/apps/legacy-crm/imports?dry_run=true`, chunkedHeaders, huge, { chunked: true });
-      const chunkedSite = await postPlain(`${env.site}/api/v1/apps/legacy-crm/imports?dry_run=true`, chunkedHeaders, huge, { chunked: true });
+      const chunkedSite = await postPlain(`${backendAddress(env)}/v1/apps/legacy-crm/imports?dry_run=true`, chunkedHeaders, huge, { chunked: true });
       results.check("a chunked 51 MB body (no length declared) is refused while it streams: 413 payload_too_large, straight and through the site", tooLarge(chunkedDirect) && tooLarge(chunkedSite), `direct ${describeRaw(chunkedDirect)} | site ${describeRaw(chunkedSite)}`);
       // 60 MB: more than the site's rewrite forwards (52 MB), declared far over the limit.
       const sixty = Buffer.alloc(60 * 1024 * 1024, 0x61);
       sixty.write("email,display_name\n", 0);
       const sixtyDirect = await postPlain(`${env.api}/v1/apps/legacy-crm/imports?dry_run=true`, hugeHeaders, sixty, { timeoutMs: 90_000 });
-      const sixtySite = await postPlain(`${env.site}/api/v1/apps/legacy-crm/imports?dry_run=true`, hugeHeaders, sixty, { timeoutMs: 90_000 });
+      const sixtySite = await postPlain(`${backendAddress(env)}/v1/apps/legacy-crm/imports?dry_run=true`, hugeHeaders, sixty, { timeoutMs: 90_000 });
       results.check("a 60 MB body (more than the site's rewrite forwards) still gets the API's 413, straight and through the site", tooLarge(sixtyDirect) && tooLarge(sixtySite), `direct ${describeRaw(sixtyDirect)} | site ${describeRaw(sixtySite)}`);
       results.metric("60 MB refused through the site (no Expect)", sixtySite.ms, "ms");
 
@@ -276,18 +276,18 @@ export const journeys: Journey[] = [
       const ownerPage = await ownerContext.newPage();
       results.watch(ownerPage, "imports-access-owner", [/status of 403/]);
       await signInOnSite(env, ownerPage, crm.owner_email);
-      const ownerList = await ownerPage.evaluate(async () => (await fetch("/api/v1/apps/legacy-crm/imports")).status);
+      // Not from the page's own scripts: the site has no import page, so CORS leaves these routes out.
+      const imports = `${backendAddress(env)}/v1/apps/legacy-crm/imports`;
+      const ownerList = (await ownerContext.request.get(imports)).status();
       results.check("the owner's session lists legacy-crm's imports", ownerList === 200, String(ownerList));
-      const ownerImport = await ownerPage.evaluate(async body => {
-        const response = await fetch("/api/v1/apps/legacy-crm/imports?dry_run=true", { method: "POST", headers: { "content-type": "text/csv", "idempotency-key": crypto.randomUUID() }, body });
-        return { status: response.status, body: (await response.json()) as { job?: { id: string; created_by: string } } };
-      }, `email,display_name\nowner.${t}@legacy-crm.test,Owner Row\n`);
+      const ownerAnswer = await ownerContext.request.post(`${imports}?dry_run=true`, { headers: { "content-type": "text/csv", "idempotency-key": `owner-${t}`, origin: env.site }, data: `email,display_name\nowner.${t}@legacy-crm.test,Owner Row\n` });
+      const ownerImport = { status: ownerAnswer.status(), body: (await ownerAnswer.json()) as { job?: { id: string; created_by: string } } };
       const ownerUuid = await psql(env, `select uuid from accounts where handle = ${lit(crm.owner_id)}`);
       results.check("the owner's session imports from the site (202), and the job says the owner started it", ownerImport.status === 202 && ownerImport.body.job?.created_by === ownerUuid, `${ownerImport.status} created_by=${ownerImport.body.job?.created_by} owner=${ownerUuid}`);
-      const forged = await ownerContext.request.post(`${env.site}/api/v1/apps/legacy-crm/imports?dry_run=true`, { headers: { "content-type": "text/csv", origin: "https://evil.example" }, data: csv });
+      const forged = await ownerContext.request.post(`${backendAddress(env)}/v1/apps/legacy-crm/imports?dry_run=true`, { headers: { "content-type": "text/csv", origin: "https://evil.example" }, data: csv });
       const forgedBody = (await forged.json().catch(() => ({}))) as ApiErrorBody;
       results.check("the owner's cookie from another origin is refused: 403 origin_not_allowed (CSRF)", forged.status() === 403 && forgedBody.error?.code === "origin_not_allowed", `${forged.status()} ${forgedBody.error?.code}`);
-      const noOrigin = await ownerContext.request.post(`${env.site}/api/v1/apps/legacy-crm/imports?dry_run=true`, { headers: { "content-type": "text/csv" }, data: csv });
+      const noOrigin = await ownerContext.request.post(`${backendAddress(env)}/v1/apps/legacy-crm/imports?dry_run=true`, { headers: { "content-type": "text/csv" }, data: csv });
       results.check("…and without an Origin header (403)", noOrigin.status() === 403, String(noOrigin.status()));
       await ownerContext.close();
 
@@ -295,11 +295,10 @@ export const journeys: Journey[] = [
       const strangerPage = await strangerContext.newPage();
       results.watch(strangerPage, "imports-access-stranger", [/status of 403/]);
       await signInOnSite(env, strangerPage, `stranger.${t}@example.test`);
-      const strangerTries = await strangerPage.evaluate(async body => {
-        const list = await fetch("/api/v1/apps/legacy-crm/imports");
-        const post = await fetch("/api/v1/apps/legacy-crm/imports?dry_run=true", { method: "POST", headers: { "content-type": "text/csv" }, body });
-        return { list: list.status, listCode: ((await list.json()) as { error?: { code?: string } }).error?.code, post: post.status, postCode: ((await post.json()) as { error?: { code?: string } }).error?.code };
-      }, csv);
+      const list = await strangerContext.request.get(imports);
+      const post = await strangerContext.request.post(`${imports}?dry_run=true`, { headers: { "content-type": "text/csv", origin: env.site }, data: csv });
+      const codeOf = async (answer: typeof list) => ((await answer.json()) as ApiErrorBody).error?.code;
+      const strangerTries = { list: list.status(), listCode: await codeOf(list), post: post.status(), postCode: await codeOf(post) };
       results.check("another Carbon's session: 403 not_app_owner, to list and to import", strangerTries.list === 403 && strangerTries.listCode === "not_app_owner" && strangerTries.post === 403 && strangerTries.postCode === "not_app_owner", JSON.stringify(strangerTries));
       await strangerContext.close();
       const leaked = await psql(env, `select count(*) from account_emails where email in ('acc.${t}@legacy-crm.test', 'owner.${t}@legacy-crm.test')`);

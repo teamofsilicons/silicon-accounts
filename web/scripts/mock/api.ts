@@ -1,9 +1,9 @@
 /**
  * A Playwright-side mock of the Silicon Accounts API for screenshots and page work without the Rust server.
- * `mockApi(page, options)` answers the API's paths inside the browser from the fixtures, wherever they are called: on
- * the site (/api/v1/*, /.well-known/*) and on the backend's own address (/*, for the SDK). Routes name the API's
- * paths (/v1/me); add or override them per screen with `routes`. Unknown routes answer 404 with an API error body, like
- * the server.
+ * `mockApi(page, options)` answers the API's paths (/v1/*, /.well-known/*) inside the browser from the fixtures, at
+ * whichever address the page calls them, with the CORS answer the server gives the site's own pages. Routes name the
+ * API's paths (/v1/me); add or override them per screen with `routes`. Unknown routes answer 404 with an API error body,
+ * like the server.
  *
  *   await mockApi(page, { as: "carbon", routes: [["GET /v1/me/apps", () => ({ json: { items: [], next_cursor: null } })]] });
  *
@@ -117,7 +117,7 @@ export async function mockApi(page: Page, options: MockOptions = {}): Promise<vo
   const handle = async (route: Route) => {
     const request = route.request();
     const url = new URL(request.url());
-    const path = url.pathname.replace(/^\/api(?=\/)/, "");
+    const path = url.pathname;
     let body: unknown = null;
     try {
       body = request.postDataJSON();
@@ -125,6 +125,12 @@ export async function mockApi(page: Page, options: MockOptions = {}): Promise<vo
       body = request.postData();
     }
     const method = request.method().toUpperCase();
+    // Like the server for the site's own pages: the exact origin, with credentials.
+    const origin = request.headers().origin;
+    const cors: Record<string, string> = origin ? { "access-control-allow-origin": origin, "access-control-allow-credentials": "true", "access-control-expose-headers": "x-request-id, retry-after" } : {};
+    if (method === "OPTIONS") {
+      return route.fulfill({ status: 204, headers: { ...cors, "access-control-allow-methods": "GET, POST, PATCH, DELETE", "access-control-allow-headers": request.headers()["access-control-request-headers"] ?? "" } });
+    }
     // Later entries win: search from the end.
     for (let index = table.length - 1; index >= 0; index--) {
       const entry = table[index];
@@ -138,16 +144,16 @@ export async function mockApi(page: Page, options: MockOptions = {}): Promise<vo
       if (!reply) continue;
       if (reply.delay) await new Promise(resolve => setTimeout(resolve, reply.delay));
       const status = reply.status ?? 200;
-      if (status === 204) return route.fulfill({ status, headers: { "x-request-id": "mock" } });
+      if (status === 204) return route.fulfill({ status, headers: { "x-request-id": "mock", ...cors } });
       return route.fulfill({
         status,
-        headers: { "content-type": reply.text !== undefined ? "text/plain" : "application/json", "x-request-id": "mock", ...reply.headers },
+        headers: { "content-type": reply.text !== undefined ? "text/plain" : "application/json", "x-request-id": "mock", ...cors, ...reply.headers },
         body: reply.text ?? JSON.stringify(reply.json ?? null),
       });
     }
     const reply = apiError(404, "not_found", `${method} ${path} is not part of the mock API.`, "Add a route to the screen's mocks (see web/README.md).");
-    return route.fulfill({ status: 404, headers: { "content-type": "application/json", "x-request-id": "mock" }, body: JSON.stringify(reply.json) });
+    return route.fulfill({ status: 404, headers: { "content-type": "application/json", "x-request-id": "mock", ...cors }, body: JSON.stringify(reply.json) });
   };
 
-  await page.route(url => /^\/((api\/)?v1|healthz|readyz|\.well-known)(\/|$)/.test(new URL(url).pathname), handle);
+  await page.route(url => /^\/(v1|healthz|readyz|\.well-known)(\/|$)/.test(new URL(url).pathname), handle);
 }

@@ -23,16 +23,19 @@ This page walks through those steps and the rules behind each one. To build the 
 
 ```text
 choose_method ──email/phone──▶ verify_code ──┐
-      │  └──Google/Apple─────────────────────┼──▶ signup (first time, or finishing an import)
+      │  ├──Google/Apple─────────────────────┼──▶ signup (first time, or finishing an import)
+      │  └──passkey──────────────────────────┤        │
       └──Continue as the browser's Carbon ───┤        │
+                                             ├──▶ select_account (several accounts to choose from)
                                              ▼        ▼
                        details[0] ──▶ details[1] … ──▶ review ──▶ complete: redirect_uri?code=…&state=…
                        (Back between pages; Cancel anywhere)       (or error=access_denied)
 prompt=none that can't sign in silently ──────────────────────▶ failed:   redirect_uri?error=…&state=…
 ```
 
-- **choose_method**: your app's enabled methods in your order (Google, Apple, email, phone by default), plus "Continue as …" when the browser is already signed in with us. It's the sign-up version when your app sent `intent=signup`. A direct button on your app opens one method: `email`/`phone` on its empty field, and `google`/`apple` on the Opening page ("Opening Google to sign you in to {app}…"), which moves on to the provider by itself.
+- **choose_method**: your app's enabled methods in your order (Google, Apple, email, phone, passkey by default; a passkey only signs in), plus "Continue as …" when the browser is already signed in with us. It's the sign-up version when your app sent `intent=signup`. A direct button on your app opens one method: `email`/`phone` on its empty field, and `google`/`apple` on the Opening page ("Opening Google to sign you in to {app}…"), which moves on to the provider by itself.
 - **verify_code**: a 6-digit code went to the email or phone.
+- **select_account**: the Carbon picks one of several accounts: linked personal and work accounts, or the accounts signed in in this browser.
 - **signup**: the email, phone or Google/Apple identity belongs to nobody yet, so this is the Carbon signing up.
 - **details**: the pages of your app's flow, each with the details it asks for. Required ones come first (a missing email or phone is added right on the page, with a code), then optional checkboxes, which stay unticked until the Carbon ticks them. There's one page when your app has no flow of its own.
 - **review**: everything that will be shared, when your flow turns the review page on.
@@ -54,9 +57,9 @@ Each one covers a different attack:
 
 - **`state` stops login CSRF.** Without it, an attacker could start a sign-in with their own account, stop before the callback, and send the callback link to your user. Your app would sign your user in as the attacker, and whatever your user saves would land in the attacker's account. A state your server issued to *this* browser (in a cookie), and checks once, makes such a link fail. We return `state` byte for byte, but we can't check it for you: only your app knows which browser it gave it to.
 - **PKCE makes a stolen code useless.** Codes travel in URLs, and URLs end up in browser history, logs and `Referer` headers. With a `code_challenge` on `/authorize`, the exchange needs the matching `code_verifier`, which never left your server. Once you send a challenge the verifier is required. The reverse is refused too: a verifier for a request that had no challenge is a sign of a downgrade attack (RFC 9700), so that exchange fails.
-- **Codes are single use and live 2 minutes.** Any refused exchange burns the code. If a code comes in a second time, we revoke every token issued from the first exchange and your app hears `membership.signed_out` with reason `authorization_code_reuse`, because whoever exchanged first may not have been you.
+- **Codes are single use and live 2 minutes.** An exchange refused with `invalid_grant` burns the code. If a code comes in a second time, we revoke every token issued from the first exchange and your app hears `membership.signed_out` with reason `authorization_code_reuse`, because whoever exchanged first may not have been you.
 
-Every app authenticates with its secret, and PKCE still matters: the secret proves *which app* is exchanging, and PKCE proves it's *the same sign-in your app started*.
+Every app authenticates with its secret (unless it turned on `public_client` for its own tool, where PKCE is required), and PKCE still matters: the secret proves *which app* is exchanging, and PKCE proves it's *the same sign-in your app started*.
 
 ## A flow belongs to one browser
 
@@ -92,7 +95,7 @@ A few rules decide who becomes what:
 
 ## Continue as …
 
-We keep our own session in the browser (an HttpOnly cookie on `accounts.teamofsilicons.com`, up to 900 days). When a flow starts in a browser that's signed in, `choose_method` offers "Continue as Grace Hopper": one click, no code. This is what makes one account across many apps pleasant, and it only ever works in the browser that holds the session.
+We keep our own session in the browser (an HttpOnly cookie on `backend.accounts.teamofsilicons.com`, up to 900 days). When a flow starts in a browser that's signed in, `choose_method` offers "Continue as Grace Hopper": one click, no code. This is what makes one account across many apps pleasant, and it only ever works in the browser that holds the session.
 
 Your app can turn it off with `remember_browser: false`, for shared computers or if you want a fresh proof every time. The chooser goes away and `prompt=none` always fails with `login_required`. `prompt=login` does the same for a single sign-in. "Not you?" forgets the offered account for that flow.
 
@@ -111,19 +114,19 @@ Our session and your app's sign-in are separate on purpose. Signing out of your 
 
 **Managed or your own.** With `managed`, sign-in uses our Google and Apple setup, and their consent screens show Silicon Accounts. With `byo`, you bring your own Google OAuth client or Apple Services ID. Their screens then show your app's name and logo, and you look after their quotas and reviews.
 
-Either way, Google or Apple sends the Carbon back to our callback (`/oauth/callback/google` or `/apple`). We finish the sign-in and send the browser back to your app. So you register our callback with the provider, and your app's redirect URI with us.
+Either way, Google or Apple sends the Carbon back to our callback (`/oauth/callback/google` or `/apple`), which redirects to our API. We finish the sign-in and send the browser back to your app. So you register our callback with the provider, and your app's redirect URI with us.
 
 Creating accounts, linking and the details pages work the same in both modes. Even a direct "Continue with Google" button opens one of our pages first, in your app's style, so the Carbon sees which app is asking before they reach Google.
 
 **What is checked.** We verify the provider's `id_token` against the provider's keys: signature, issuer, audience (the client that was used), expiry, the nonce we sent, and `email_verified`. With a Google `hosted_domain`, the Workspace domain must match. Google gets PKCE as well; Apple answers with a form post.
 
-**Only the browser that started can finish.** We accept the provider's answer only from the browser that holds the flow's binding cookie. Apple posts its answer cross-site, which carries no such cookie, so we park the answer and send the browser (303) to a same-site address that does carry it. An answer delivered by any other browser is thrown away and can't be replayed. Without this rule, a genuine Google link forwarded to someone else would sign the sender in as that Carbon.
+**Only the browser that started can finish.** We accept the provider's answer only from the browser that holds the flow's binding cookie. Apple posts its answer cross-site, which carries no such cookie, so we park the answer and send the browser (303) on with a GET, which does carry it. An answer delivered by any other browser is thrown away and can't be replayed. Without this rule, a genuine Google link forwarded to someone else would sign the sender in as that Carbon.
 
 **Who signs in.** A Google or Apple identity we've seen before signs in to its account. A new one whose verified email belongs to an account is linked to that account. Anything else signs up.
 
 ## Where a sign-in is recorded
 
-Every completed (or refused) sign-in goes into the account's sign-in history with its method (`email`, `phone`, `google`, `apple`, `session` for "Continue as", `device` for your tool's device sign-in, and `slt` for a Silicon, or `slt_public_client` when your own tool exchanged its token without a secret) and outcome. It also goes into your user base: `GET /v1/apps/{app_id}/users/{uuid}` lists an account's last 20 sign-ins to your app (time, method, outcome, never an IP address). See [What your app sees about an account](what-apps-see.md#your-user-base).
+Every completed (or refused) sign-in goes into the account's sign-in history with its method (`email`, `phone`, `google`, `apple`, `passkey`, `session` for "Continue as", `device` for your tool's device sign-in, and `slt` for a Silicon, or `slt_public_client` when your own tool exchanged its token without a secret) and outcome. It also goes into your user base: `GET /v1/apps/{app_id}/users/{uuid}` lists an account's last 20 sign-ins to your app (time, method, outcome, never an IP address). See [What your app sees about an account](what-apps-see.md#your-user-base).
 
 ## Silicons never come here
 

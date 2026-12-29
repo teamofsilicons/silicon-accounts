@@ -3,7 +3,7 @@
   "info": {
     "title": "Silicon Accounts API",
     "version": "0.3.0",
-    "description": "Silicon Accounts gives every Carbon (a person) and every Silicon (an agent) one account. Apps use it to sign them in, to prove who is acting for whom (App verification and User verification proofs), and to hear about changes through webhooks or an event stream.\n\n**Start here.** `GET /v1/capabilities` says what this server supports (send `?require=sse,subscriptions` to check a list at once); `GET /v1/meta` says which deployment answered.\n\n**Versions.** Every response carries `Accounts-Version`, the API version that served it (today `2026-10-01`). Send the same header to pin a version; an unknown one is 400 `unsupported_version`.\n\n**Request ids.** Every response carries `X-Request-Id`. Send your own (1 to 128 characters of `A-Z a-z 0-9 - _ . :`) or let the server make one, and quote it when you report a problem.\n\n**Errors.** One shape everywhere: `{\"error\": {\"code\", \"message\", \"hint\", \"details\"}}`. Branch on `code`, never on the message. The three OAuth endpoints (`/v1/oauth/token`, `/v1/oauth/revoke`, `/v1/oauth/introspect`) answer RFC 6749 bodies instead: `{\"error\", \"error_description\"}`.\n\n**Limits.** Over a rate limit the answer is 429 `rate_limited`; too many wrong codes or STKs lock with 423. Both carry `Retry-After` (seconds) and `details.retry_after_seconds`: wait that long.\n\n**Lists** are `{\"items\": [...], \"next_cursor\": \"...\" | null}`; pass `next_cursor` back as `cursor`. **Writes** that take an `Idempotency-Key` replay their first answer on a retry, with `Idempotent-Replayed: true`.\n\nTimestamps are RFC 3339 in UTC with milliseconds. Every API response is `Cache-Control: no-store` unless an operation says otherwise.",
+    "description": "Silicon Accounts gives every Carbon (a person) and every Silicon (an agent) one account. Apps use it to sign them in, to prove who is acting for whom (App verification and User verification proofs), and to hear about changes through webhooks or an event stream.\n\n**Start here.** `GET /v1/capabilities` says what this server supports (send `?require=sse,subscriptions` to check a list at once); `GET /v1/meta` says which deployment answered.\n\n**Versions.** Every response carries `Accounts-Version`, the API version that served it (today `2026-10-01`). Send the same header to pin a version; an unknown one is 400 `unsupported_version`.\n\n**Request ids.** Every response carries `X-Request-Id`. Send your own (1 to 128 characters of `A-Z a-z 0-9 - _ . :`) or let the server make one, and quote it when you report a problem.\n\n**Errors.** One shape everywhere: `{\"error\": {\"code\", \"message\", \"hint\", \"details\"}}`. Branch on `code`, never on the message. The three OAuth endpoints (`/v1/oauth/token`, `/v1/oauth/revoke`, `/v1/oauth/introspect`) answer RFC 6749 bodies instead: `{\"error\", \"error_description\"}`.\n\n**Limits.** Over a rate limit the answer is 429 `rate_limited`; too many wrong codes or STKs lock with 423. Both carry `Retry-After` (seconds) and `details.retry_after_seconds`: wait that long.\n\n**Lists** are `{\"items\": [...], \"next_cursor\": \"...\" | null}`; pass `next_cursor` back as `cursor`. **Writes** that take an `Idempotency-Key` replay their first answer on a retry, with `Idempotent-Replayed: true`.\n\nTimestamps are RFC 3339 in UTC with milliseconds. Every `/v1` response is `Cache-Control: no-store` unless an operation says otherwise.",
     "contact": {
       "name": "Team of Silicons",
       "url": "https://teamofsilicons.com"
@@ -78,51 +78,12 @@
     }
   ],
   "paths": {
-    "/health": {
-      "get": {
-        "tags": [
-          "Service"
-        ],
-        "operationId": "health",
-        "summary": "Process health snapshot",
-        "description": "A dependency-free process snapshot for load balancers and operators.",
-        "security": [],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/AccountsVersionHeader"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The process is healthy.",
-            "headers": {
-              "X-Request-Id": {
-                "$ref": "#/components/headers/RequestId"
-              },
-              "Accounts-Version": {
-                "$ref": "#/components/headers/AccountsVersion"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          }
-        }
-      }
-    },
-    "/v1/openapi.json": {
+    "/openapi.json": {
       "get": {
         "tags": [
           "Discovery"
         ],
-        "operationId": "getVersionedOpenApiDocument",
+        "operationId": "getOpenApiDocument",
         "summary": "This OpenAPI document",
         "description": "The OpenAPI 3.1 description of the whole API, served verbatim. Cacheable for 5 minutes.",
         "security": [],
@@ -168,12 +129,12 @@
         }
       }
     },
-    "/openapi.json": {
+    "/v1/openapi.json": {
       "get": {
         "tags": [
           "Discovery"
         ],
-        "operationId": "getOpenApiDocument",
+        "operationId": "getOpenApiDocumentV1",
         "summary": "This OpenAPI document",
         "description": "The OpenAPI 3.1 description of the whole API, served verbatim. Cacheable for 5 minutes.",
         "security": [],
@@ -796,7 +757,7 @@
         ],
         "operationId": "introspectToken",
         "summary": "Is this token live (RFC 7662)",
-        "description": "Needs the app's own credentials (the public clients get 401 `invalid_client`). Only the calling app's tokens are ever reported active. Use it when you must know about a sign-out at once; a local JWT check can't see revocation.",
+        "description": "Needs the app's own credentials (the public clients get 401 `invalid_client`). Only the calling app's tokens are ever reported active. A local JWT check can't see revocation; this can. Don't ask on every request: remember the answer and follow `GET /v1/events/stream?feed=sign_outs`.",
         "security": [
           {
             "oauthClient": []
@@ -4461,7 +4422,7 @@
         }
       }
     },
-    "/oauth/callback/{provider}": {
+    "/v1/oauth/callback/{provider}": {
       "get": {
         "tags": [
           "Sign-in"
@@ -4656,7 +4617,7 @@
         ],
         "operationId": "providerCallbackPost",
         "summary": "Apple's form_post returns here",
-        "description": "Apple's `form_post` is a cross-site POST without cookies, so it is answered 303 to `GET /oauth/callback/apple?ticket=...`, a same-site request that carries the binding cookie.",
+        "description": "Apple's `form_post` is a cross-site POST without cookies, so it is answered 303 to `GET /v1/oauth/callback/apple?ticket=...`, which carries the binding cookie.",
         "security": [
           {
             "flowCookie": []
@@ -4699,7 +4660,7 @@
         },
         "responses": {
           "303": {
-            "description": "To `GET /oauth/callback/{provider}?ticket=...`.",
+            "description": "To `GET /v1/oauth/callback/{provider}?ticket=...`.",
             "headers": {
               "X-Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -5080,6 +5041,72 @@
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/session/return": {
+      "get": {
+        "tags": [
+          "Sign-in"
+        ],
+        "operationId": "returnFromSession",
+        "summary": "Keep this browser's session cookies, then go on",
+        "description": "For the account site's own pages, which send the browser itself here (a navigation, not a fetch) after a sign-in, a profile switch or a sign-out. Sets the session cookies this browser sent again for their full lifetime, because Safari keeps a cookie set by a page's fetch to another address for 7 days only, and redirects. It creates, revokes and extends no session. `flow` goes only to the redirect stored in that finished sign-in, in the browser that ran it (otherwise to the sign-in's own page); `to` goes only to a path of the account site. Anything else goes to the account site's home.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "flow",
+            "in": "query",
+            "description": "A finished sign-in's `flow_id`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "A path of the account site, such as `/privacy`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/AccountsVersionHeader"
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "On to the finished sign-in's redirect or the page.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              },
+              "Location": {
+                "description": "Where the browser goes on to.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Set-Cookie": {
+                "description": "The live session cookies this browser sent, set again.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
           },
           "500": {
             "$ref": "#/components/responses/InternalError"
@@ -20220,8 +20247,8 @@
           "Events"
         ],
         "operationId": "streamEvents",
-        "summary": "Stream events as they happen (SSE)",
-        "description": "App-authenticated SSE for an app stream subscription. Dedupe by event_id and resume with Last-Event-ID. Account, custodian and request-token callers receive 410 silicon_notifications_moved and use Ting instead.",
+        "summary": "Receive events as they happen (SSE)",
+        "description": "For apps. A stream starts with everything its receiver hasn't acknowledged, oldest first, then sends `ready`, then what happens. Acknowledge with `POST /v1/events/ack`; an event that isn't acknowledged within 10 seconds is sent again, at longer and longer intervals, so drop an id you have. Account, custodian and request-token callers receive 410 silicon_notifications_moved and use Ting instead.",
         "security": [
           {
             "appBasic": []
@@ -20229,13 +20256,38 @@
         ],
         "parameters": [
           {
+            "name": "receiver",
+            "in": "query",
+            "required": true,
+            "description": "Who receives, a name you pick. We remember what each name acknowledged. Copies of your app that each keep something in memory need a name each; copies that share a database share one. A newer stream with the same name replaces the older.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:-]{1,64}$"
+            }
+          },
+          {
+            "name": "feed",
+            "in": "query",
+            "required": false,
+            "description": "`account_events`: the events of the app's stream subscription. `sign_outs`: whose sign-ins at the app ended. `work_events`: for Silicon Organizations only.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "account_events",
+                "sign_outs",
+                "work_events"
+              ],
+              "default": "account_events"
+            }
+          },
+          {
             "name": "after",
             "in": "query",
             "required": false,
-            "description": "Resume after this event_id. `Last-Event-ID` wins when both are sent.",
+            "description": "Where a receiver starts that we don't know yet: after the event with this id, 0 for the first one we have. Without it, with what happens next.",
             "schema": {
-              "type": "string",
-              "format": "uuid"
+              "type": "integer",
+              "format": "int64"
             }
           },
           {
@@ -20243,15 +20295,6 @@
             "in": "query",
             "required": false,
             "description": "Comma-separated event types to keep, like `account.updated,account.deleted`.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "Last-Event-ID",
-            "in": "header",
-            "required": false,
-            "description": "An event_id: resume after it.",
             "schema": {
               "type": "string"
             }
@@ -20281,14 +20324,14 @@
               "text/event-stream": {
                 "schema": {
                   "type": "string",
-                  "description": "Server-Sent Events. The first frame is `retry: 5000`. Then one frame per event:\n\n```\nid: <event_id>\nevent: <type>\ndata: <the webhook body JSON>\n```\n\nA comment line `: heartbeat` arrives after 15 seconds without events. Before the server ends the stream it sends `event: stream.closed` with data `{\"reason\", \"message\"}`, reason `token_expired`, `access_removed`, `subscription_deleted`, `request_decided`, `max_duration` or `server_restarting`. Reconnect with `Last-Event-ID`. Delivery is at least once: dedupe on `event_id`."
+                  "description": "Server-Sent Events. The first frame is `retry: 5000`. Then one frame per event:\n\n```\nevent: <type>\ndata: <JSON>\nid: <number>\n```\n\n`data` of an account event is the webhook body; of `signed_out` it is `{\"account_uuid\"}`. `reset` (with an id; acknowledge it like an event) means that events before it may be missing: the receiver is new, or was away for too long. `ready` comes once everything from before was sent. A comment line `: heartbeat` arrives after 15 seconds without events. Before the server ends the stream it sends `event: stream.closed` with data `{\"reason\", \"message\"}`, reason `max_duration`, `server_restarting`, `events_unavailable`, `replaced`, `access_removed` or `subscription_deleted`."
                 },
-                "example": "retry: 5000\n\nid: 01a11437-b515-70c4-9a30-c372fb435334\nevent: account.updated\ndata: {\"app_id\":\"briefcase\",\"type\":\"account.updated\",\"event_id\":\"01a11437-b515-70c4-9a30-c372fb435334\",\"occurred_at\":\"2026-10-07T02:35:57.589Z\",\"silicon\":null,\"data\":{\"uuid\":\"8HV\",\"membership_id\":\"briefcase:8HV\",\"changed\":[\"pfp_url\"]}}\n\n: heartbeat\n\n"
+                "example": "retry: 5000\n\nevent: reset\ndata: {}\nid: 80\n\nevent: ready\ndata: {}\n\nevent: signed_out\ndata: {\"account_uuid\":\"4143123f-b494-481c-adbf-c14b14cfccc0\"}\nid: 81\n\n: heartbeat\n\n"
               }
             }
           },
           "400": {
-            "description": "Bad request.\n\n- `invalid_query`: a query parameter is missing, has the wrong type or an unknown value (named)\n- `unknown_event_id`: the resume cursor (`Last-Event-ID` or `after`) is not an event of this feed; reconnect without it\n- `unsupported_version`: the `Accounts-Version` header names a version this server doesn't serve; `details.supported` lists the versions it does",
+            "description": "Bad request.\n\n- `invalid_receiver`: `receiver` is missing, or isn't 1 to 64 letters, digits, `-`, `_`, `.` or `:`\n- `invalid_query`: a query parameter has the wrong type or an unknown value (named)\n- `unsupported_version`: the `Accounts-Version` header names a version this server doesn't serve; `details.supported` lists the versions it does",
             "headers": {
               "X-Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -20304,20 +20347,47 @@
                 },
                 "example": {
                   "error": {
-                    "code": "invalid_query",
-                    "message": "A query parameter is missing, has the wrong type or an unknown value (named)."
+                    "code": "invalid_receiver",
+                    "message": "`receiver is missing, or isn't 1 to 64 letters, digits, -, _, . or :."
                   }
                 }
               }
             },
             "x-error-codes": [
+              "invalid_receiver",
               "invalid_query",
-              "unknown_event_id",
               "unsupported_version"
             ]
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden.\n\n- `organizations_service_required`: only Silicon Organizations receives work events",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "organizations_service_required",
+                    "message": "Only Silicon Organizations receives work events."
+                  }
+                }
+              }
+            },
+            "x-error-codes": [
+              "organizations_service_required"
+            ]
           },
           "409": {
             "description": "Conflict.\n\n- `stream_subscription_required`: the app has no stream subscription; create one with `POST /v1/apps/{app_id}/subscriptions` and `delivery: stream`",
@@ -20346,8 +20416,18 @@
               "stream_subscription_required"
             ]
           },
+          "410": {
+            "description": "410 silicon_notifications_moved: Silicon account notifications use Ting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "429": {
-            "description": "Rate limited.\n\n- `too_many_streams`: at most 5 event streams may be open per app or account; close one, or wait `Retry-After` seconds",
+            "description": "Rate limited.\n\n- `too_many_streams`: an app may have 20 event streams open on each server; close one, or wait `Retry-After` seconds",
             "headers": {
               "X-Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -20367,9 +20447,9 @@
                 "example": {
                   "error": {
                     "code": "too_many_streams",
-                    "message": "This app already has 5 open event streams.",
+                    "message": "An app may have 20 event streams open on each server; close one, or wait Retry-After seconds.",
                     "details": {
-                      "retry_after_seconds": 30
+                      "retry_after_seconds": 5
                     }
                   }
                 }
@@ -20383,7 +20463,7 @@
             "$ref": "#/components/responses/InternalError"
           },
           "503": {
-            "description": "Service unavailable.\n\n- `stream_capacity_reached`: this server is full or restarting; reconnect after `Retry-After` seconds with `Last-Event-ID`",
+            "description": "Service unavailable.\n\n- `events_unavailable`: the server can't follow its database right now; reconnect after `Retry-After` seconds, nothing is lost\n- `stream_capacity_reached`: this server is full or restarting; reconnect after `Retry-After` seconds",
             "headers": {
               "X-Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -20402,25 +20482,207 @@
                 },
                 "example": {
                   "error": {
-                    "code": "stream_capacity_reached",
-                    "message": "This server is full or restarting; reconnect after Retry-After seconds with Last-Event-ID."
+                    "code": "events_unavailable",
+                    "message": "The server can't follow its database right now; reconnect after Retry-After seconds, nothing is lost.",
+                    "details": {
+                      "retry_after_seconds": 5
+                    }
                   }
                 }
               }
             },
             "x-error-codes": [
+              "events_unavailable",
               "stream_capacity_reached"
             ]
+          }
+        }
+      }
+    },
+    "/v1/events/ack": {
+      "post": {
+        "tags": [
+          "Events"
+        ],
+        "operationId": "acknowledgeEvents",
+        "summary": "Acknowledge events",
+        "description": "The receiver has every event up to `id`, so one call can acknowledge many. Do it after the work is saved. Saying it twice, or with an older id, changes nothing.",
+        "security": [
+          {
+            "appBasic": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AccountsVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "receiver",
+                  "id"
+                ],
+                "properties": {
+                  "feed": {
+                    "type": "string",
+                    "enum": [
+                      "account_events",
+                      "sign_outs",
+                      "work_events"
+                    ],
+                    "default": "account_events"
+                  },
+                  "receiver": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9._:-]{1,64}$"
+                  },
+                  "id": {
+                    "type": "integer",
+                    "format": "int64",
+                    "description": "The id of the last event you saved."
+                  }
+                }
+              },
+              "example": {
+                "feed": "sign_outs",
+                "receiver": "copy-1",
+                "id": 81
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Noted.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              }
+            }
           },
-          "410": {
-            "description": "410 silicon_notifications_moved: Silicon account notifications use Ting.",
+          "400": {
+            "description": "Bad request.\n\n- `invalid_receiver`: `receiver` is missing, or isn't 1 to 64 letters, digits, `-`, `_`, `.` or `:`\n- `invalid_query`: there is no such feed\n- `unsupported_version`: the `Accounts-Version` header names a version this server doesn't serve; `details.supported` lists the versions it does",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "invalid_receiver",
+                    "message": "`receiver is missing, or isn't 1 to 64 letters, digits, -, _, . or :."
+                  }
                 }
               }
-            }
+            },
+            "x-error-codes": [
+              "invalid_receiver",
+              "invalid_query",
+              "unsupported_version"
+            ]
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden.\n\n- `organizations_service_required`: only Silicon Organizations receives work events",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "organizations_service_required",
+                    "message": "Only Silicon Organizations receives work events."
+                  }
+                }
+              }
+            },
+            "x-error-codes": [
+              "organizations_service_required"
+            ]
+          },
+          "404": {
+            "description": "Not found.\n\n- `receiver_not_found`: this receiver never opened the feed, or was forgotten; open the stream",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "receiver_not_found",
+                    "message": "This receiver never opened the feed, or was forgotten; open the stream."
+                  }
+                }
+              }
+            },
+            "x-error-codes": [
+              "receiver_not_found"
+            ]
+          },
+          "422": {
+            "description": "Unprocessable.\n\n- `unknown_event_id`: no event of this feed has this id yet",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "unknown_event_id",
+                    "message": "No event of this feed has this id yet."
+                  }
+                }
+              }
+            },
+            "x-error-codes": [
+              "unknown_event_id"
+            ]
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
           }
         }
       }
@@ -23486,6 +23748,47 @@
         }
       }
     },
+    "/health": {
+      "get": {
+        "tags": [
+          "Service"
+        ],
+        "operationId": "health",
+        "summary": "Health",
+        "description": "The same answer as GET /healthz. It never says more than ok.",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AccountsVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Alive.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              }
+            },
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string",
+                  "const": "ok"
+                },
+                "example": "ok"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        }
+      }
+    },
     "/healthz": {
       "get": {
         "tags": [
@@ -23839,6 +24142,699 @@
           }
         },
         "x-internal": true
+      }
+    },
+    "/v1/internal/analytics": {
+      "get": {
+        "tags": [
+          "Internal"
+        ],
+        "operationId": "readAnalytics",
+        "summary": "Analytics for Silicon Observatory",
+        "description": "Silicon Observatory only. Counts of accounts, sign-ins, issued tokens and proofs, interface sessions, webhooks and messages, with a histogram in bars of 5 minutes. Counted when asked, from the history Silicon Accounts keeps anyway: nothing is recorded for it, and the answer names no account.",
+        "security": [
+          {
+            "appBasic": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hours",
+            "in": "query",
+            "required": false,
+            "description": "How far back the window goes: 1 to 168 hours. It ends at the last full bar.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 168,
+              "default": 72
+            }
+          },
+          {
+            "$ref": "#/components/parameters/AccountsVersionHeader"
+          }
+        ],
+        "x-internal": true,
+        "responses": {
+          "200": {
+            "description": "The counts.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "generated_at",
+                    "window",
+                    "accounts",
+                    "totals",
+                    "signins",
+                    "apps",
+                    "interfaces",
+                    "cross_app",
+                    "deliveries",
+                    "histogram"
+                  ],
+                  "properties": {
+                    "generated_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "window": {
+                      "type": "object",
+                      "required": [
+                        "from",
+                        "to",
+                        "bucket_seconds",
+                        "buckets"
+                      ],
+                      "properties": {
+                        "from": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "to": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "bucket_seconds": {
+                          "type": "integer"
+                        },
+                        "buckets": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "accounts": {
+                      "type": "object",
+                      "required": [
+                        "carbons",
+                        "silicons"
+                      ],
+                      "properties": {
+                        "carbons": {
+                          "type": "object",
+                          "required": [
+                            "active",
+                            "work",
+                            "unclaimed",
+                            "pending_custodian",
+                            "archived",
+                            "deleted",
+                            "created_last_day",
+                            "created_last_7_days",
+                            "created_last_30_days",
+                            "used_last_hour",
+                            "used_last_day",
+                            "used_last_7_days",
+                            "used_last_30_days"
+                          ],
+                          "properties": {
+                            "active": {
+                              "type": "integer"
+                            },
+                            "work": {
+                              "type": "integer"
+                            },
+                            "unclaimed": {
+                              "type": "integer"
+                            },
+                            "pending_custodian": {
+                              "type": "integer"
+                            },
+                            "archived": {
+                              "type": "integer"
+                            },
+                            "deleted": {
+                              "type": "integer"
+                            },
+                            "created_last_day": {
+                              "type": "integer"
+                            },
+                            "created_last_7_days": {
+                              "type": "integer"
+                            },
+                            "created_last_30_days": {
+                              "type": "integer"
+                            },
+                            "used_last_hour": {
+                              "type": "integer"
+                            },
+                            "used_last_day": {
+                              "type": "integer"
+                            },
+                            "used_last_7_days": {
+                              "type": "integer"
+                            },
+                            "used_last_30_days": {
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        "silicons": {
+                          "type": "object",
+                          "required": [
+                            "active",
+                            "work",
+                            "unclaimed",
+                            "pending_custodian",
+                            "archived",
+                            "deleted",
+                            "created_last_day",
+                            "created_last_7_days",
+                            "created_last_30_days",
+                            "used_last_hour",
+                            "used_last_day",
+                            "used_last_7_days",
+                            "used_last_30_days"
+                          ],
+                          "properties": {
+                            "active": {
+                              "type": "integer"
+                            },
+                            "work": {
+                              "type": "integer"
+                            },
+                            "unclaimed": {
+                              "type": "integer"
+                            },
+                            "pending_custodian": {
+                              "type": "integer"
+                            },
+                            "archived": {
+                              "type": "integer"
+                            },
+                            "deleted": {
+                              "type": "integer"
+                            },
+                            "created_last_day": {
+                              "type": "integer"
+                            },
+                            "created_last_7_days": {
+                              "type": "integer"
+                            },
+                            "created_last_30_days": {
+                              "type": "integer"
+                            },
+                            "used_last_hour": {
+                              "type": "integer"
+                            },
+                            "used_last_day": {
+                              "type": "integer"
+                            },
+                            "used_last_7_days": {
+                              "type": "integer"
+                            },
+                            "used_last_30_days": {
+                              "type": "integer"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "totals": {
+                      "type": "object",
+                      "required": [
+                        "signins",
+                        "signins_failed",
+                        "tokens_issued",
+                        "short_lived_tokens_issued",
+                        "proofs_issued",
+                        "interface_sessions",
+                        "interface_tokens_issued",
+                        "carbons_created",
+                        "silicons_created",
+                        "webhooks_created",
+                        "webhooks_failed",
+                        "messages_created",
+                        "messages_failed",
+                        "apps",
+                        "interfaces"
+                      ],
+                      "properties": {
+                        "signins": {
+                          "type": "integer"
+                        },
+                        "signins_failed": {
+                          "type": "integer"
+                        },
+                        "tokens_issued": {
+                          "type": "integer"
+                        },
+                        "short_lived_tokens_issued": {
+                          "type": "integer"
+                        },
+                        "proofs_issued": {
+                          "type": "integer"
+                        },
+                        "interface_sessions": {
+                          "type": "integer"
+                        },
+                        "interface_tokens_issued": {
+                          "type": "integer"
+                        },
+                        "carbons_created": {
+                          "type": "integer"
+                        },
+                        "silicons_created": {
+                          "type": "integer"
+                        },
+                        "webhooks_created": {
+                          "type": "integer"
+                        },
+                        "webhooks_failed": {
+                          "type": "integer"
+                        },
+                        "messages_created": {
+                          "type": "integer"
+                        },
+                        "messages_failed": {
+                          "type": "integer"
+                        },
+                        "apps": {
+                          "type": "integer"
+                        },
+                        "interfaces": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "signins": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "method",
+                          "outcome",
+                          "count"
+                        ],
+                        "properties": {
+                          "method": {
+                            "type": "string"
+                          },
+                          "outcome": {
+                            "type": "string",
+                            "enum": [
+                              "success",
+                              "new_account",
+                              "failed"
+                            ]
+                          },
+                          "count": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    },
+                    "apps": {
+                      "type": "array",
+                      "maxItems": 100,
+                      "description": "The apps Accounts issued the most to come first.",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "app_id",
+                          "users",
+                          "signed_in_accounts",
+                          "signins",
+                          "signins_failed",
+                          "tokens_issued",
+                          "short_lived_tokens_issued",
+                          "proofs_issued",
+                          "histogram"
+                        ],
+                        "properties": {
+                          "app_id": {
+                            "type": "string"
+                          },
+                          "users": {
+                            "type": "integer"
+                          },
+                          "signed_in_accounts": {
+                            "type": "integer"
+                          },
+                          "signins": {
+                            "type": "integer"
+                          },
+                          "signins_failed": {
+                            "type": "integer"
+                          },
+                          "tokens_issued": {
+                            "type": "integer"
+                          },
+                          "short_lived_tokens_issued": {
+                            "type": "integer"
+                          },
+                          "proofs_issued": {
+                            "type": "integer"
+                          },
+                          "histogram": {
+                            "type": "array",
+                            "items": {
+                              "type": "integer"
+                            },
+                            "description": "One number for each bar, the oldest first."
+                          }
+                        }
+                      }
+                    },
+                    "interfaces": {
+                      "type": "array",
+                      "maxItems": 100,
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "interface_id",
+                          "live_sessions",
+                          "sessions",
+                          "tokens_issued",
+                          "app_tokens_issued",
+                          "histogram"
+                        ],
+                        "properties": {
+                          "interface_id": {
+                            "type": "string"
+                          },
+                          "live_sessions": {
+                            "type": "integer"
+                          },
+                          "sessions": {
+                            "type": "integer"
+                          },
+                          "tokens_issued": {
+                            "type": "integer"
+                          },
+                          "app_tokens_issued": {
+                            "type": "integer"
+                          },
+                          "histogram": {
+                            "type": "array",
+                            "items": {
+                              "type": "integer"
+                            },
+                            "description": "One number for each bar, the oldest first."
+                          }
+                        }
+                      }
+                    },
+                    "cross_app": {
+                      "type": "array",
+                      "maxItems": 100,
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "from",
+                          "to",
+                          "kind",
+                          "proofs"
+                        ],
+                        "properties": {
+                          "from": {
+                            "type": "string"
+                          },
+                          "to": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "app_verification",
+                              "user_verification"
+                            ]
+                          },
+                          "proofs": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    },
+                    "deliveries": {
+                      "type": "object",
+                      "required": [
+                        "webhooks",
+                        "messages"
+                      ],
+                      "properties": {
+                        "webhooks": {
+                          "type": "object",
+                          "required": [
+                            "delivered",
+                            "failed",
+                            "waiting",
+                            "median_ms",
+                            "p95_ms",
+                            "oldest_waiting_seconds"
+                          ],
+                          "properties": {
+                            "delivered": {
+                              "type": "integer"
+                            },
+                            "failed": {
+                              "type": "integer"
+                            },
+                            "waiting": {
+                              "type": "integer"
+                            },
+                            "median_ms": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            },
+                            "p95_ms": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            },
+                            "oldest_waiting_seconds": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            }
+                          }
+                        },
+                        "messages": {
+                          "type": "object",
+                          "required": [
+                            "sent",
+                            "failed",
+                            "emails",
+                            "texts",
+                            "waiting",
+                            "median_ms",
+                            "p95_ms",
+                            "oldest_waiting_seconds"
+                          ],
+                          "properties": {
+                            "sent": {
+                              "type": "integer"
+                            },
+                            "failed": {
+                              "type": "integer"
+                            },
+                            "emails": {
+                              "type": "integer"
+                            },
+                            "texts": {
+                              "type": "integer"
+                            },
+                            "waiting": {
+                              "type": "integer"
+                            },
+                            "median_ms": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            },
+                            "p95_ms": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            },
+                            "oldest_waiting_seconds": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "histogram": {
+                      "type": "object",
+                      "required": [
+                        "signins",
+                        "signins_failed",
+                        "tokens_issued",
+                        "short_lived_tokens_issued",
+                        "proofs_issued",
+                        "interface_sessions",
+                        "interface_tokens_issued",
+                        "carbons_created",
+                        "silicons_created",
+                        "webhooks_created",
+                        "webhooks_failed",
+                        "messages_created",
+                        "messages_failed"
+                      ],
+                      "properties": {
+                        "signins": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer"
+                          },
+                          "description": "One number for each bar, the oldest first."
+                        },
+                        "signins_failed": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer"
+                          },
+                          "description": "One number for each bar, the oldest first."
+                        },
+                        "tokens_issued": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer"
+                          },
+                          "description": "One number for each bar, the oldest first."
+                        },
+                        "short_lived_tokens_issued": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer"
+                          },
+                          "description": "One number for each bar, the oldest first."
+                        },
+                        "proofs_issued": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer"
+                          },
+                          "description": "One number for each bar, the oldest first."
+                        },
+                        "interface_sessions": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer"
+                          },
+                          "description": "One number for each bar, the oldest first."
+                        },
+                        "interface_tokens_issued": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer"
+                          },
+                          "description": "One number for each bar, the oldest first."
+                        },
+                        "carbons_created": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer"
+                          },
+                          "description": "One number for each bar, the oldest first."
+                        },
+                        "silicons_created": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer"
+                          },
+                          "description": "One number for each bar, the oldest first."
+                        },
+                        "webhooks_created": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer"
+                          },
+                          "description": "One number for each bar, the oldest first."
+                        },
+                        "webhooks_failed": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer"
+                          },
+                          "description": "One number for each bar, the oldest first."
+                        },
+                        "messages_created": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer"
+                          },
+                          "description": "One number for each bar, the oldest first."
+                        },
+                        "messages_failed": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer"
+                          },
+                          "description": "One number for each bar, the oldest first."
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/AppUnauthorized"
+          },
+          "403": {
+            "description": "Not allowed.\n\n- `observatory_required`: the credentials are another app's: only Silicon Observatory may read this\n- `app_disabled`: the app is disabled",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Accounts-Version": {
+                "$ref": "#/components/headers/AccountsVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "observatory_required",
+                    "message": "Only Silicon Observatory may read the analytics of Silicon Accounts."
+                  }
+                }
+              }
+            },
+            "x-error-codes": [
+              "organizations_service_required",
+              "app_disabled"
+            ]
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
       }
     },
     "/v1/internal/apps": {

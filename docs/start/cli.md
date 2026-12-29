@@ -183,9 +183,10 @@ SILICON_HOME=/srv/silicons/scout silicon-accounts config home
 ```
 
 ```text
-home    /srv/silicons/scout
-source  SILICON_HOME
-state   /srv/silicons/scout/.accounts
+home          /srv/silicons/scout
+source        SILICON_HOME
+state         /srv/silicons/scout/.accounts
+sign-in file  /srv/silicons/scout/.accounts/backends/backend.accounts.teamofsilicons.com/session.json
 ```
 
 Whatever names the home has to point at an existing directory. Anything else stops the command

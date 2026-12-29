@@ -43,7 +43,7 @@ async fn google_callback(ctx: &TestContext, b: &mut Browser, code: &str, state: 
     .expect("qs");
     b.call(
         ctx,
-        Req::get(&format!("/oauth/callback/google?{qs}")).header("accept", "text/html"),
+        Req::get(&format!("/v1/oauth/callback/google?{qs}")).header("accept", "text/html"),
     )
     .await
 }
@@ -52,7 +52,7 @@ async fn google_callback(ctx: &TestContext, b: &mut Browser, code: &str, state: 
 async fn apple_post(ctx: &TestContext, mock: &MockOidc, fields: &[(&str, &str)]) -> Resp {
     ctx.call(
         router(),
-        Req::post("/oauth/callback/apple")
+        Req::post("/v1/oauth/callback/apple")
             .form(fields)
             .header("origin", &mock.base)
             .header("accept", "text/html"),
@@ -60,7 +60,7 @@ async fn apple_post(ctx: &TestContext, mock: &MockOidc, fields: &[(&str, &str)])
     .await
 }
 
-/// The same-site path a parked form_post continues at (the 303's Location).
+/// The path on this service a parked form_post continues at (the 303's Location).
 fn continue_path(ctx: &TestContext, r: &Resp) -> String {
     assert_eq!(r.status, 303, "{}", String::from_utf8_lossy(&r.body));
     assert!(
@@ -70,10 +70,10 @@ fn continue_path(ctx: &TestContext, r: &Resp) -> String {
     assert_eq!(r.headers["cache-control"], "no-store");
     let location = r.headers["location"].to_str().expect("location");
     let path = location
-        .strip_prefix(&ctx.state.settings.public_url)
-        .unwrap_or_else(|| panic!("{location} is not on the site"));
+        .strip_prefix(&ctx.state.settings.backend_url)
+        .unwrap_or_else(|| panic!("{location} is not on this service"));
     assert!(
-        path.starts_with("/oauth/callback/apple?ticket="),
+        path.starts_with("/v1/oauth/callback/apple?ticket="),
         "{path}"
     );
     path.to_string()
@@ -503,7 +503,7 @@ async fn provider_failures_are_carried_on_the_flow() {
     let qs = serde_urlencoded::to_string([("error", "access_denied"), ("state", state.as_str())])
         .expect("qs");
     let r = b
-        .call(&ctx, Req::get(&format!("/oauth/callback/google?{qs}")))
+        .call(&ctx, Req::get(&format!("/v1/oauth/callback/google?{qs}")))
         .await;
     assert_redirect_to_flow(&ctx, &r, &id);
     assert_eq!(
@@ -567,21 +567,21 @@ async fn forged_or_foreign_states_are_refused_without_touching_the_flow() {
     let r = ctx
         .call(
             router(),
-            Req::get("/oauth/callback/google?code=x&state=nonsense")
+            Req::get("/v1/oauth/callback/google?code=x&state=nonsense")
                 .header("accept", "application/json"),
         )
         .await;
     assert_eq!(r.status, 400);
     assert_eq!(r.error_code(), Some("invalid_state"));
     let r = ctx
-        .call(router(), Req::get("/oauth/callback/google?code=x"))
+        .call(router(), Req::get("/v1/oauth/callback/google?code=x"))
         .await;
     assert_eq!(r.status, 400);
     assert!(String::from_utf8_lossy(&r.body).contains("invalid_state"));
     let r = ctx
         .call(
             router(),
-            Req::get("/oauth/callback/github?code=x&state=y"),
+            Req::get("/v1/oauth/callback/github?code=x&state=y"),
         )
         .await;
     assert_eq!(r.status, 404);
@@ -591,7 +591,7 @@ async fn forged_or_foreign_states_are_refused_without_touching_the_flow() {
     let r = ctx
         .call(
             router(),
-            Req::get(&format!("/oauth/callback/google?code=x&state={forged}"))
+            Req::get(&format!("/v1/oauth/callback/google?code=x&state={forged}"))
                 .header("accept", "application/json"),
         )
         .await;
@@ -601,7 +601,7 @@ async fn forged_or_foreign_states_are_refused_without_touching_the_flow() {
     let r = ctx
         .call(
             router(),
-            Req::post("/oauth/callback/apple")
+            Req::post("/v1/oauth/callback/apple")
                 .form(&[("code", "x"), ("state", &state)])
                 .header("accept", "application/json"),
         )
@@ -763,7 +763,7 @@ async fn parked_form_post_answers_need_their_ticket_once() {
     let r = apple_post(&ctx, &mock, &[("code", &code), ("state", &state)]).await;
     assert_eq!(r.status, 400);
     // A forged ticket for the flow is refused and leaves the parked answer alone.
-    let forged = format!("/oauth/callback/apple?ticket={id}.{}", "B".repeat(43));
+    let forged = format!("/v1/oauth/callback/apple?ticket={id}.{}", "B".repeat(43));
     let r = b
         .call(&ctx, Req::get(&forged).header("accept", "application/json"))
         .await;
@@ -772,7 +772,7 @@ async fn parked_form_post_answers_need_their_ticket_once() {
     let r = ctx
         .call(
             router(),
-            Req::post("/oauth/callback/apple")
+            Req::post("/v1/oauth/callback/apple")
                 .form(&[("ticket", path.split("ticket=").nth(1).expect("ticket"))])
                 .header("accept", "application/json"),
         )
@@ -813,7 +813,7 @@ async fn a_same_site_form_post_with_its_cookies_is_taken_directly() {
     let r = b
         .call(
             &ctx,
-            Req::post("/oauth/callback/apple")
+            Req::post("/v1/oauth/callback/apple")
                 .form(&[("code", code.as_str()), ("state", state.as_str())])
                 .header("accept", "text/html"),
         )

@@ -16,7 +16,7 @@ impl AccountsClient {
     ) -> Result<Value> {
         let request = Request::new(
             Method::POST,
-            self.endpoint(&["internal", "apps", "mail"]),
+            self.endpoint(&["v1", "internal", "apps", "mail"]),
             Auth::Bearer(token),
         )
         .json(&serde_json::json!({"kind":kind,"body":body}))?
@@ -29,7 +29,7 @@ impl AccountsClient {
     pub async fn service_sync_apps(&self, token: &str, document: &Value) -> Result<Value> {
         let request = Request::new(
             Method::POST,
-            self.endpoint(&["internal", "apps", "sync"]),
+            self.endpoint(&["v1", "internal", "apps", "sync"]),
             Auth::Bearer(token),
         )
         .json(document)?;
@@ -39,7 +39,7 @@ impl AccountsClient {
     /// Reads registry identities for migration into Silicon Apps, without secrets or user data.
     pub async fn service_list_apps(&self, token: &str) -> Result<Value> {
         self.get(
-            self.endpoint(&["internal", "apps"]),
+            self.endpoint(&["v1", "internal", "apps"]),
             Auth::Bearer(token),
         )
         .await

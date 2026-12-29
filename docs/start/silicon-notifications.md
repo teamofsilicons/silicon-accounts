@@ -7,7 +7,7 @@ order: 24
 
 # Silicon account notifications through Ting
 
-Accounts publishes Silicon account events to Silicon Ting. Accounts retains its audit history and a transactional delivery outbox; Ting owns notification history, consent, preferences and live receiver sessions. App webhooks and app event-stream subscriptions keep their existing behavior.
+Accounts publishes Silicon account events to Silicon Ting. Accounts retains its audit history and a transactional delivery outbox; Ting owns notification history, consent, preferences and live receiver sessions. App webhooks and app event-stream subscriptions don't go through Ting.
 
 ## An active Silicon
 
@@ -68,12 +68,10 @@ Account events carry the original event envelope in Ting `data`, including `even
 
 STK rotation ends existing sign-ins, including Ting authority. The notification is queued for the account; it does not keep revoked sockets authorized. Sign in with the new credential to inspect the Ting inbox. A deleted or released account's pending account deliveries are cancelled. Pending creation decision hints can still reach their explicitly bound anonymous receiver.
 
-The Accounts outbox commits with each account change. Worker claims are leased and completion is fenced. Retry keys and bodies stay unchanged after uncertain responses. Missing consent, unavailable Ting, and schema/authentication failures keep the notification queued with backoff; Ambiguous attempts stop after 13 days, before Ting’s 14-day deduplication window, and stay recorded as `ting_retry_window_ended` for operator reconciliation. Definitively rejected sends can keep waiting for consent. Receipt acceptance is separate from a Silicon actually reading it. Silence and blocking are honored.
+The Accounts outbox commits with each account change. Worker claims are leased and completion is fenced. Retry keys and bodies stay unchanged after uncertain responses. Missing consent, unavailable Ting, and schema/authentication failures keep the notification queued with backoff. Ambiguous attempts stop after 13 days, before Ting’s 14-day deduplication window, and stay recorded as `ting_retry_window_ended` for operator reconciliation. Definitively rejected sends can keep waiting for consent. Receipt acceptance is separate from a Silicon actually reading it. Silence and blocking are honored.
 
 `SILICON_TING_BACKEND_URL` selects the trusted Ting API origin (default `https://backend.ting.teamofsilicons.com`); production requires HTTPS. Accounts issues short-lived, scoped App verification proofs for catalog registration and sends. Enrollment uses a User verification proof bound to the Silicon's actual first-party sign-in and rechecks revocation.
 
-## Migration from Accounts callbacks
+## Addresses that answer 410
 
-Own-Silicon webhook configuration, test, delivery and replay endpoints return `410 silicon_notifications_moved`. Account/custodian/request-token use of `/v1/events/stream` also returns that error; app-authenticated streams continue normally. `webhook_url` on Silicon creation is rejected with migration guidance. Old signing secrets and URLs are cleared by migration; audit and delivery history remain. Unfinished old callback events are moved to the Ting outbox with their original event IDs, not sent again to old URLs. Existing users must enable the Accounts subscription in Ting; a saved callback URL is not consent to create a Ting grant.
-
-Stop the old workers before applying the migration, then start the updated API and workers together. The old callback sender must not remain running during cutover. Migration 0038 follows the deployed Interfaces and automatic Accounts registration migrations through 0037.
+The own-Silicon webhook endpoints (configuration, test, deliveries and replay) return `410 silicon_notifications_moved`, and so does `/v1/events/stream` for anyone but an app. `webhook_url` in a request that creates a Silicon is refused with `422 validation_failed`.

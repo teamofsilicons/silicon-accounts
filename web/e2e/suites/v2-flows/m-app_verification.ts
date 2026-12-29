@@ -60,7 +60,7 @@ export const journey: Journey = {
       const error = answer.body.error;
       results.check(
         `POST /v1/proofs/app-verification with ${name} → 422 app_verification_single_app, "${ATA_MESSAGE}", the hint naming {"receiving_app": …} on POST /v1/proofs/app-verification`,
-        answer.status === 422 && error?.code === "app_verification_single_app" && error.message === ATA_MESSAGE && /"receiving_app"/.test(error.hint ?? "") && /POST \/proofs\/app-verification/.test(error.hint ?? ""),
+        answer.status === 422 && error?.code === "app_verification_single_app" && error.message === ATA_MESSAGE && /"receiving_app"/.test(error.hint ?? "") && /POST \/v1\/proofs\/app-verification/.test(error.hint ?? ""),
         `${answer.status} ${JSON.stringify(answer.body).slice(0, 400)}`,
       );
     }

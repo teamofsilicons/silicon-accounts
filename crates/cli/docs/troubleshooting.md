@@ -34,8 +34,8 @@ on stdout instead. Quote the request id when you report a bug.
 | `id_taken` / `id_reserved` | someone has the id, or it is held for 10 days after a change | pick another (`details.suggestions`) |
 | `requirements_missing` | the app needs a detail you haven't added (e.g. phone) | add it (`silicon-accounts phone add`) and retry |
 | `not a directory: …` | the home setting points at something that isn't a directory | create it, or `silicon-accounts config home --reset` |
-| `connection_failed` | the URL is wrong or the service is unreachable | check `silicon-accounts config get url` and your network |
-| `app_credentials_required` | an `silicon-accounts app` command has no secret and you aren't the owner | `silicon-accounts app use <app_id> --secret-stdin` |
+| `connection_failed` | the URL is wrong or the service is unreachable | check `silicon-accounts config get accounts-backend-url` and your network |
+| `app_credentials_required` | a `silicon-accounts app` command has no secret and you aren't the owner | `silicon-accounts app use <app_id> --secret-stdin` |
 | `invalid_grant` | a code/refresh token/SLT was used, expired or belongs to another app | start the sign-in again |
 | `token_wrong_audience` | the access token was issued to another app; a developer platform token (aud `developer`) only reads your account and manages the apps you own | use a token issued to `silicon-accounts` (`silicon-accounts login`) |
 | `app_verification_single_app` | an app verification proof request named several apps (`audiences`) | one proof per app: `silicon-accounts app proof app-verification --to <app>` for each |
@@ -48,8 +48,8 @@ silicon-accounts login status --json
 ```
 
 A session belongs to the address it was created at (`accounts-backend-url`). Another address means
-signing in there too; both sessions are kept. `--url`, `ACCOUNTS_URL` and the setting `url` are no
-longer used: the new names are `--accounts-backend-url`, `SILICON_ACCOUNTS_BACKEND_URL` and
+signing in there too; both sessions are kept. `--url`, `ACCOUNTS_URL` and the setting `url` don't
+set the address: use `--accounts-backend-url`, `SILICON_ACCOUNTS_BACKEND_URL` or
 `accounts-backend-url`.
 
 ## Several processes at once

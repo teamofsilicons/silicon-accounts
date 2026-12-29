@@ -8,7 +8,7 @@
  * brand-new account (a uuid is never reused).
  */
 import type { Journey } from "../../context";
-import { api, codeFor, developerApi, lastSeq, newContext, postJson, shot, signInOnDeveloper, signInOnSite, sleep, sql, tag } from "../../lib";
+import { backendAddress, api, codeFor, developerApi, lastSeq, newContext, postJson, shot, signInOnDeveloper, signInOnSite, sleep, sql, tag } from "../../lib";
 import { DEVELOPER_SESSION_ENDED, appAuth, appRefresh, appUserinfo, call, codeOf, deliveredAfter, getMe, inbox, messageOf, newCarbon, probePage, queuedEvents, requestSent, signInAgain, signIntoApp, timelineRows, until, waitEvent } from "./_helpers";
 
 interface Created {
@@ -173,10 +173,10 @@ const deletion: Journey = {
     const failing: string[] = [];
     const signouts: string[] = [];
     leaver.page.on("response", response => {
-      if (response.url().startsWith(`${env.site}/api/v1/`) && response.status() >= 400) failing.push(`${response.request().method()} ${new URL(response.url()).pathname} ${response.status()}`);
+      if (response.url().startsWith(`${backendAddress(env)}/v1/`) && response.status() >= 400) failing.push(`${response.request().method()} ${new URL(response.url()).pathname} ${response.status()}`);
     });
     leaver.page.on("request", request => {
-      if (request.url().startsWith(`${env.site}/api/v1/session/signout`)) signouts.push(request.method());
+      if (request.url().startsWith(`${backendAddress(env)}/v1/session/signout`)) signouts.push(request.method());
     });
     const deleteSent = requestSent(leaver.page, "DELETE", "/v1/me");
     await button.click();

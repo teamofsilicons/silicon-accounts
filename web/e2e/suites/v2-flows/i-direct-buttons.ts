@@ -39,7 +39,7 @@ export const journey: Journey = {
     const { env, results, browser } = ctx;
     const context = await newContext(browser);
     const page = await context.newPage();
-    results.watch(page, "direct", [/status of 400 \(Bad Request\) @ https?:\/\/[^ ]+\/flows\b/]);
+    results.watch(page, "direct", [/status of 400 \(Bad Request\) @ https?:\/\/[^ ]+\/v1\/flows\b/]);
 
     // briefcase's own page: its buttons, in its method order.
     await page.goto(`${env.apps}/briefcase/`);

@@ -12,7 +12,7 @@
  */
 import type { Frame, Page } from "@playwright/test";
 import type { Ctx, Journey } from "../../context";
-import { hostedTitle, json, sleep } from "../../lib";
+import { backendAddress, hostedTitle, json, sleep } from "../../lib";
 import { KIT_SOURCE } from "./_kit";
 import { POWERED_HREF, VARIANTS, auditContext, axeScript, collectConsole, drainProblems, findingsFor, forcedVariants, saveFindings, settle, tabKey, type Findings, type Theme, type Variant } from "./_audit";
 
@@ -24,7 +24,7 @@ interface AppInfo {
 
 /** The app's public sign-in config: its name, methods and forced theme. */
 async function appInfo(ctx: Ctx, app: string): Promise<AppInfo> {
-  const answer = await json<{ name?: string; methods?: string[]; branding?: { theme?: string } }>(`${ctx.env.site}/api/v1/apps/${app}/public`);
+  const answer = await json<{ name?: string; methods?: string[]; branding?: { theme?: string } }>(`${backendAddress(ctx.env)}/v1/apps/${app}/public`);
   return { name: answer.body.name ?? app, methods: answer.body.methods ?? [], theme: answer.body.branding?.theme ?? null };
 }
 

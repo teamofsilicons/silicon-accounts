@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Local Accounts frontend with the production API and real data.
+# Local Accounts frontend with the production API. Signed-out pages only: the pages call
+# backend.accounts.teamofsilicons.com, which is another site than localhost, so the browser sends no session cookie.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export PORT=9100

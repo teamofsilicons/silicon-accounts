@@ -13,7 +13,7 @@
  *
  *   privacy-delete    deleting the account on Delete your account (/privacy/delete) lands on Account deletion requested (/goodbye) without calling
  *                     POST /v1/session/signout (the deletion already ended every session, so it could only answer 401,
- *                     which browsers log as a failed request) or any other  call that fails
+ *                     which browsers log as a failed request) or any other /v1 call that fails
  *   silicon-tiles     every word a Silicon tile's button shows is part of its accessible name (WCAG 2.5.3, axe
  *                     label-content-name-mismatch), the name still starts "Manage <si:id>", a click anywhere on the tile
  *                     opens the Silicon, and keyboard focus on the button shows on the whole tile
@@ -31,6 +31,8 @@ import { chromium, webkit, type Browser, type BrowserContext, type Locator, type
 
 interface Env {
   base: string;
+  /** Where the pages call the API (accounts-api's own address). */
+  backend: string;
   browser: Browser;
   /** axe-core's browser build, installed in every document of every context. */
   axe: string;
@@ -89,6 +91,9 @@ async function axe(page: Page, rules: string[]): Promise<Violation[]> {
 
 const describeViolations = (violations: Violation[]) => violations.map(item => `${item.id} (${item.impact}) ${item.nodes.join(" | ")}`).join("; ");
 
+/** Where the pages call the API (main sets it). */
+let backend = "";
+
 /** A call to the API from the page (its cookie, its forwarded address, the site's origin). */
 async function call<T>(page: Page, path: string, init: { method?: string; body?: unknown } = {}): Promise<{ status: number; body: T }> {
   return page.evaluate(async ({ path, method, body }) => {
@@ -104,7 +109,7 @@ async function call<T>(page: Page, path: string, init: { method?: string; body?:
       parsed = text;
     }
     return { status: response.status, body: parsed as T };
-  }, { path: `/api${path}`, method: init.method, body: init.body });
+  }, { path: `${backend}${path}`, method: init.method, body: init.body });
 }
 
 /**
@@ -124,9 +129,9 @@ function watch(page: Page, label: string): void {
 }
 
 /** The newest code sent to `email` after `after` (ms since the epoch), from the dev outbox. */
-async function outboxCode(base: string, email: string, after: number): Promise<string> {
+async function outboxCode(backend: string, email: string, after: number): Promise<string> {
   for (let attempt = 0; attempt < 80; attempt++) {
-    const response = await fetch(`${base}/api/v1/dev/outbox?to=${encodeURIComponent(email)}&limit=5`);
+    const response = await fetch(`${backend}/v1/dev/outbox?to=${encodeURIComponent(email)}&limit=5`);
     if (!response.ok) throw new Error(`GET /v1/dev/outbox answered ${response.status}: start the API with ACCOUNTS_EXPOSE_DEV_OUTBOX=true.`);
     const body = (await response.json()) as { items: Array<{ code: string | null; created_at: string }> };
     const code = body.items.find(item => item.code && Date.parse(item.created_at) > after)?.code;
@@ -140,9 +145,9 @@ async function outboxCode(base: string, email: string, after: number): Promise<s
 async function newCarbon(env: Env, label: string, viewport = { width: 1440, height: 900 }): Promise<Carbon> {
   const context = await env.browser.newContext({ viewport, locale: "en-US", timezoneId: "Asia/Kolkata" });
   await context.addInitScript({ content: env.axe });
-  // Its own forwarded address on the site's  (the stacks trust it), so the per-network limits are its own.
+  // Its own forwarded address on its calls to the API (the stacks trust it), so the per-network limits are its own.
   const ip = `10.${byte()}.${byte()}.${byte()}`;
-  await context.route(`${env.base}/api/v1/**`, route => route.continue({ headers: { ...route.request().headers(), "x-forwarded-for": ip } }));
+  await context.route(`${env.backend}/v1/**`, route => route.continue({ headers: { ...route.request().headers(), "x-forwarded-for": ip } }));
   const page = await context.newPage();
   watch(page, label);
   const email = `chk.${label}.${env.run}.${Math.random().toString(36).slice(2, 7)}@example.test`;
@@ -150,7 +155,7 @@ async function newCarbon(env: Env, label: string, viewport = { width: 1440, heig
   await page.getByRole("textbox", { name: "Email" }).fill(email);
   const sentAfter = Date.now() - 2_000;
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  const code = await outboxCode(env.base, email, sentAfter);
+  const code = await outboxCode(env.backend, email, sentAfter);
   await page.getByRole("textbox", { name: /digit 1 of 6/ }).first().click();
   await page.keyboard.type(code, { delay: 25 });
   await page.getByRole("button", { name: "Create account" }).click({ timeout: 30_000 });
@@ -220,12 +225,12 @@ const checks: Check[] = [
         const signouts: string[] = [];
         const failing: string[] = [];
         page.on("request", request => {
-          if (new URL(request.url()).pathname === "/api/v1/session/signout") signouts.push(`${request.method()} ${request.url()}`);
+          if (new URL(request.url()).pathname === "/v1/session/signout") signouts.push(`${request.method()} ${request.url()}`);
         });
         page.on("response", response => {
-          if (response.url().startsWith(`${env.base}/api/v1/`) && response.status() >= 400) failing.push(`${response.request().method()} ${new URL(response.url()).pathname} ${response.status()}`);
+          if (response.url().startsWith(`${env.backend}/v1/`) && response.status() >= 400) failing.push(`${response.request().method()} ${new URL(response.url()).pathname} ${response.status()}`);
         });
-        const deleted = page.waitForResponse(response => new URL(response.url()).pathname === "/api/v1/me" && response.request().method() === "DELETE", { timeout: 20_000 });
+        const deleted = page.waitForResponse(response => new URL(response.url()).pathname === "/v1/me" && response.request().method() === "DELETE", { timeout: 20_000 });
         await dialog.getByRole("button", { name: "Delete Account" }).click();
         const answer = await deleted;
         expect(answer.status() === 204, `DELETE /v1/me answered ${answer.status()}, not 204`);
@@ -236,7 +241,7 @@ const checks: Check[] = [
         await sleep(1_500);
         expect(signouts.length === 0, `the site signed out a session the deletion had already ended: ${signouts.join(", ")}`);
         expect(failing.length === 0, `requests failed after the deletion: ${failing.join(", ")}`);
-        const session = await leaver.context.request.get(`${env.base}/api/v1/session`);
+        const session = await leaver.context.request.get(`${env.backend}/v1/session`);
         expect(session.status() === 401, `GET /v1/session answered ${session.status()} after the deletion, not 401`);
       } finally {
         await leaver.context.close();
@@ -406,7 +411,10 @@ async function main(argv: string[]): Promise<void> {
 
   console.log(`Live checks of the account pages against ${base} (${argv.includes("--webkit") ? "WebKit" : "Chromium"})`);
   const browser = await engine.launch();
-  const env: Env = { base, browser, axe: axeSource(), run: Date.now().toString(36).slice(-5) };
+  // As every client learns it: the discovery document at the issuer names the backend.
+  const discovery = (await (await fetch(`${base}/.well-known/openid-configuration`)).json()) as { token_endpoint: string };
+  backend = new URL(discovery.token_endpoint).origin;
+  const env: Env = { base, backend, browser, axe: axeSource(), run: Date.now().toString(36).slice(-5) };
   let failures = 0;
   try {
     for (const check of selected) {

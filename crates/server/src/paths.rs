@@ -8,14 +8,14 @@ use axum::http::Method;
 /// Path prefixes the service owns. Everything else is unknown here: pages are on the account site.
 pub const API_PREFIXES: [&str; 6] = [
     "/v1",
-    "/health",
     "/.well-known",
+    "/health",
     "/healthz",
     "/readyz",
     "/openapi.json",
 ];
 
-/// True for `/v1`, `/v1/…`, `/.well-known/…`, `/healthz`, `/readyz`,
+/// True for `/v1`, `/v1/…`, `/.well-known/…`, `/health`, `/healthz`, `/readyz`,
 /// `/openapi.json`.
 pub fn is_api_path(path: &str) -> bool {
     API_PREFIXES.iter().any(|prefix| {
@@ -28,47 +28,12 @@ pub fn is_api_path(path: &str) -> bool {
 
 /// The one address of a path: without repeated slashes and, in the API, without a slash at the end.
 /// `None` when it already is.
-const LEGACY_API_PREFIXES: [&str; 21] = [
-    "/meta",
-    "/reports",
-    "/dev",
-    "/capabilities",
-    "/events",
-    "/federation",
-    "/accounts",
-    "/apps",
-    "/me",
-    "/ids",
-    "/flows",
-    "/oauth",
-    "/userinfo",
-    "/session",
-    "/cli",
-    "/proofs",
-    "/interface-accounts",
-    "/interface-auth",
-    "/verified-interface-auth",
-    "/internal",
-    "/work-invitations",
-];
-
-/// The one address of a path: without repeated slashes and, in the API, without a slash at the end.
-/// Legacy unversioned API paths are redirected to their `/v1` address during the convention
-/// migration. A path is only versioned when its first segment is a known API resource, so a
-/// protocol-relative-looking path such as `//evil.example/x` remains a same-origin redirect.
 pub fn one_address(path: &str) -> Option<String> {
     let mut clean = String::with_capacity(path.len());
     for c in path.chars() {
         if c != '/' || !clean.ends_with('/') {
             clean.push(c);
         }
-    }
-    if !clean.starts_with("/v1/")
-        && LEGACY_API_PREFIXES
-            .iter()
-            .any(|prefix| clean == *prefix || clean.starts_with(&format!("{prefix}/")))
-    {
-        clean.insert_str(0, "/v1");
     }
     if clean.ends_with('/') && (clean.starts_with("/v1/") || clean.starts_with("/.well-known/")) {
         clean.pop();
@@ -91,14 +56,63 @@ pub const DISCOVERY_PATHS: [&str; 4] = [
 ];
 
 /// Resources any origin may read (`Access-Control-Allow-Origin: *`): an app's public sign-in
-/// config, Interface public-client token operations and discovery documents.
-/// Cookie-bound flows and verified backend credentials never receive CORS headers.
+/// config, profile photos, Interface public-client token operations and discovery documents.
+/// Cookie-bound flows ([`is_site_page_path`]) answer only the account site's own pages, and
+/// verified backend credentials never receive CORS headers.
 pub fn is_public_cors_path(path: &str) -> bool {
     is_interface_public_token_path(path)
+        || is_photo_path(path)
         || interface_profile_methods(path).is_some()
         || path.starts_with("/.well-known/")
         || DISCOVERY_PATHS.contains(&path)
         || is_app_public_config(path)
+}
+
+/// `/v1/photos/{id}`: pages read a photo's pixels, never with a cookie.
+fn is_photo_path(path: &str) -> bool {
+    path.strip_prefix("/v1/photos/")
+        .is_some_and(|id| !id.is_empty() && !id.contains('/'))
+}
+
+/// The routes the account site's own pages call from the browser with its session, sign-in or
+/// sign-up cookie. Only the site's exact origins get CORS access to them, with credentials.
+/// A page that needs another route adds it here.
+pub fn is_site_page_path(path: &str) -> bool {
+    let below = |prefix: &str| {
+        path.strip_prefix(prefix)
+            .is_some_and(|rest| !rest.is_empty())
+    };
+    matches!(
+        path,
+        "/v1/meta"
+            | "/v1/ids/available"
+            | "/v1/reports"
+            | "/v1/flows"
+            | "/v1/session"
+            | "/v1/session/accounts"
+            | "/v1/session/accounts/switch"
+            | "/v1/session/signout"
+            | "/v1/me"
+            | "/v1/interface-auth/flows"
+    ) || below("/v1/flows/")
+        || below("/v1/me/")
+        || below("/v1/interface-auth/flows/")
+        || below("/v1/work-invitations/")
+        || (below("/v1/device/") && path != "/v1/device/authorize")
+        || path
+            .strip_prefix("/v1/accounts/")
+            .is_some_and(|uuid| !uuid.is_empty() && !uuid.contains('/'))
+}
+
+/// True where the account site's own origin is answered by name and with credentials: its pages'
+/// routes, and the public ones its pages may ask with a cookie (a browser refuses `*` there).
+/// Photos and the Interface token operations never take a cookie, so they stay `*` for everybody.
+pub fn is_site_cors_path(path: &str) -> bool {
+    is_site_page_path(path)
+        || (is_public_cors_path(path)
+            && !is_photo_path(path)
+            && !is_interface_public_token_path(path)
+            && interface_profile_methods(path).is_none())
 }
 
 /// Cross-origin profile operations authenticate only with a delegated app bearer.

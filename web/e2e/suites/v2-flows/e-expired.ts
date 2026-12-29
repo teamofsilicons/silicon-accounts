@@ -15,7 +15,7 @@ export const journey: Journey = {
     const { env, results, browser } = ctx;
     const context = await newContext(browser);
     const page = await context.newPage();
-    results.watch(page, "expired", [refusal(410, "details/continue"), refusal(404, "details/continue"), /status of 410 \(Gone\) @ https?:\/\/[^ ]+\/flows\/[^/ ]+$/]);
+    results.watch(page, "expired", [refusal(410, "details/continue"), refusal(404, "details/continue"), /status of 410 \(Gone\) @ https?:\/\/[^ ]+\/v1\/flows\/[^/ ]+$/]);
     const email = freshEmail("expired");
     const phone = await freshPhone(env);
 

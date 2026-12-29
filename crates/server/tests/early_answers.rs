@@ -5,7 +5,7 @@
 //!
 //! The client must be able to send its whole body and then read the answer. An answer followed
 //! by closing the connection while the client still uploads makes the client's TCP stack reset
-//! the connection: the client (or a proxy in front of the API, such as the account site's /api
+//! the connection: the client (or a proxy in front of the API, such as the account site's /v1
 //! rewrite) then gets EPIPE / ECONNRESET instead of the answer.
 
 use std::net::SocketAddr;
@@ -343,7 +343,7 @@ async fn expect_100_continue_gets_the_413_without_being_asked_for_the_body() {
 
 #[tokio::test]
 async fn expect_100_continue_from_a_proxy_that_sends_the_body_anyway() {
-    // Proxies such as the account site's /api rewrite forward `Expect: 100-continue` but stream
+    // Proxies such as the account site's /v1 rewrite forward `Expect: 100-continue` but stream
     // the body at once without waiting for 100 Continue.
     let ctx = TestContext::new().await;
     let addr = serve(&ctx).await;

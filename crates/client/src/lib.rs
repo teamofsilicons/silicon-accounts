@@ -48,6 +48,7 @@
 #![warn(missing_docs)]
 
 mod app;
+mod checker;
 mod client;
 mod config;
 mod discovery;
@@ -58,6 +59,7 @@ mod interface;
 mod jwt;
 mod pkce;
 mod public;
+mod receiver;
 mod secret;
 mod serde_util;
 mod service;
@@ -68,6 +70,7 @@ mod wait;
 mod webhook;
 
 pub use app::{AppClient, MAX_IMPORT_BYTES};
+pub use checker::{TokenChecker, TokenCheckerOptions};
 #[allow(deprecated)]
 pub use client::TELEMETRY_HEADER;
 pub use client::{
@@ -87,6 +90,7 @@ pub use pkce::{
     AuthorizeParams, PkcePair, pkce_challenge, pkce_pair, random_nonce, random_state, random_token,
 };
 pub use public::{DEVICE_CODE_GRANT_TYPE, SLT_GRANT_TYPE};
+pub use receiver::{AccountsEvent, EventFeed, EventReceiver, Received};
 pub use secret::Secret;
 pub use session::AccountSession;
 pub use silicon_key::SiliconSigningKey;

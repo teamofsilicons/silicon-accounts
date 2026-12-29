@@ -18,7 +18,7 @@ import { createServer, request as httpRequest, type IncomingHttpHeaders, type In
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { Ctx } from "../../context";
-import { E2E_DIR, codeFor, lastSeq, sleep, sql, tag, type Env } from "../../lib";
+import { E2E_DIR, backendAddress, codeFor, lastSeq, sleep, sql, tag, type Env } from "../../lib";
 
 /** The repository root. */
 export const ROOT = resolve(E2E_DIR, "../..");
@@ -146,6 +146,9 @@ export async function call<T = unknown>(url: string, options: CallOptions = {}):
     redirect: options.redirect ?? "manual",
     signal: AbortSignal.timeout(options.timeoutMs ?? 60_000),
   });
+  // The site sends a provider's answer on to the API: a 307, which a browser follows with the same method and body.
+  const onward = response.status === 307 && /^\/oauth\/callback\//.test(new URL(url).pathname) ? response.headers.get("location") : null;
+  if (onward) return call<T>(onward, options);
   const text = await response.text();
   const ms = performance.now() - started;
   const setCookies = options.jar ? options.jar.absorb(response.headers) : response.headers.getSetCookie().map(parseSetCookie);
@@ -346,7 +349,7 @@ export interface FlowView {
   app: { app_id: string; name?: string };
 }
 
-/** Where a client talks to Silicon Accounts: `url` + `/…` receives the requests, `origin` is the public origin (Origin header). */
+/** Where a client talks to Silicon Accounts: `url` + `/v1/…` receives the requests, `origin` is the public origin (Origin header). */
 export interface Target {
   env: Env;
   url: string;
@@ -354,8 +357,8 @@ export interface Target {
   ip: string;
 }
 
-/** The stack's site (the page address, which forwards /api/v1 to accounts-api) as the journey's own client address. */
-export const viaSite = (ctx: Pick<Ctx, "env" | "ip">): Target => ({ env: ctx.env, url: `${ctx.env.site}/api`, origin: ctx.env.site, ip: ctx.ip });
+/** The API as the site's pages call it: at the backend's address, with the site's Origin and the journey's own client address. */
+export const viaSite = (ctx: Pick<Ctx, "env" | "ip">): Target => ({ env: ctx.env, url: backendAddress(ctx.env), origin: ctx.env.site, ip: ctx.ip });
 
 export interface FlowStart {
   app_id: string;

@@ -73,7 +73,7 @@ The responses on this page were recorded from a local Silicon Accounts stack; ac
 | field | required | rules |
 |---|---|---|
 | `subject_token` | yes | The account's **access** token issued to your app (it starts with `eyJ`). Not its refresh token, and not a token another app received. |
-| `receiving_app` | yes | The app that will verify the proof: an app id of 3 to 30 characters of `a-z`, `0-9`, `-` and `_` as Silicon Apps creates them, or an older id of 2 to 40 characters of `a-z`, `0-9` and `-` starting with a letter (it is trimmed and lowercased). Not your own app, and not `silicon-accounts`. |
+| `receiving_app` | yes | The app that will verify the proof: an app id of 3 to 30 characters of `a-z`, `0-9`, `-` and `_` as Silicon Apps creates them, or an older id of 2 to 40 characters of `a-z`, `0-9` and `-` starting with a letter (it is trimmed and lowercased). Not your own app, and not Silicon Accounts itself (`silicon-accounts`, `developer`). |
 | `scopes` | no | Up to 20 distinct strings, each 1 to 100 characters of `A-Z a-z 0-9 _ . : / -`. Duplicates are dropped; the order is kept. |
 | `access_ttl_seconds` | no | How long each proof token lives: 60 to 1800 seconds, default 1800 (30 minutes). |
 
@@ -345,7 +345,7 @@ $ silicon-accounts app proof revoke 01a1143d-7cf0-72cb-a6aa-92936511127a
 $ silicon-accounts app proof list --kind user_verification
 ```
 
-`--scope` can be repeated, and `--json` prints our answer as it is. `silicon-accounts app proof revoke` also takes `--token` or `--refresh-token` instead of the id. `user_verification` sends a random `Idempotency-Key` unless you pass `--idempotency-key`.
+`--scope` can be repeated, and `--json` prints our answer as it is. `silicon-accounts app proof revoke` also takes `--token` or `--refresh-token` instead of the id. `user-verification` sends a random `Idempotency-Key` unless you pass `--idempotency-key`.
 
 ## Errors
 
@@ -358,8 +358,9 @@ Every error is `{"error": {"code", "message", "hint", "details"?}}`, and the mes
 | 403 | `account_not_active` | The account isn't active (`details.status`). | Nothing to do until it is. |
 | 403 | `membership_inactive` | The account has no active membership with your app (`details.membership_id`). | The account must sign into your app again. |
 | 400 | `unknown_receiving_app` | No app has that id (`details.app_ids`). | Check the id. |
-| 400 | `invalid_receiving_app` | The receiving app is your own app, or `silicon-accounts` (Silicon Accounts itself). | Name the other app. |
+| 400 | `invalid_receiving_app` | The receiving app is your own app, or Silicon Accounts itself (`silicon-accounts`, `developer`). | Name the other app. |
 | 403 | `receiving_app_disabled` | The receiving app is disabled (`details.app_ids`). | Try later, or ask its authors. |
+| 403 | `organization_app_not_allowed` | Issue or refresh: the account is an organization's work account, and the organization doesn't allow it at your app or the receiving app (`details.org`, `details.app_id`). | The account asks an owner or admin of its organization. |
 | 422 | `validation_failed` | Field rules, all listed in `details.fields`: e.g. `scopes[1]`, `access_ttl_seconds`, `receiving_app`, or an unknown field. | Fix the named fields. |
 | 409 | `idempotency_key_reused` | The `Idempotency-Key` was used for a different body. | Use a new key. |
 | 400 | `invalid_proof_refresh_token` | Refresh: not a `sapr_…` token (a proof token, a wrapped `Bearer sapr_…`), or unknown: mistyped, another environment, or its proof ended more than 30 days ago. | Send the newest refresh token; issue a new proof if the old one ended. |

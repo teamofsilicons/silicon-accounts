@@ -2,7 +2,7 @@
 
 /**
  * The embed page and the SDK, each on a stand-in for an app's page. The iframe loads /embed/v1/buttons (same origin,
- * so frame-ancestors 'self' lets the style guide frame it); the SDK is the built /sdk.js, loaded once with a script
+ * so frame-ancestors 'self' lets the style guide frame it); the SDK is the built /sdk/v1.js, loaded once with a script
  * element (trusted through the page's nonce and 'strict-dynamic'), rendering through window.SiliconAccounts.
  */
 import { useEffect, useRef } from "react";
@@ -36,10 +36,10 @@ function loadSdk(): Promise<Sdk> {
     };
     if ((window as unknown as { SiliconAccounts?: Sdk }).SiliconAccounts) return ready();
     const script = document.createElement("script");
-    script.src = "/sdk.js";
+    script.src = "/sdk/v1.js";
     script.async = true;
     script.onload = ready;
-    script.onerror = () => reject(new Error("/sdk.js could not be loaded (run pnpm build:sdk)."));
+    script.onerror = () => reject(new Error("/sdk/v1.js could not be loaded (run pnpm build:sdk)."));
     document.head.append(script);
   });
   return sdkLoad;

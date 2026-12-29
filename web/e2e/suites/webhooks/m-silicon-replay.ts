@@ -165,7 +165,7 @@ export const journey: Journey = {
       const notFound: string[] = [];
       for (const [label, id] of [["unknown", randomUUID()], ["not a uuid", "nope"], ["another Silicon's", siblingDelivery], ["an app's", appDelivery]] as const) {
         const answer = await own<ErrorBody>("GET", `/deliveries/${id}`);
-        notFound.push(`${label}: ${answer.status} ${codeOf(answer.body)} ${/GET \/me\/webhook\/deliveries/.test(answer.body.error?.hint ?? "") ? "hint" : "no hint"}`);
+        notFound.push(`${label}: ${answer.status} ${codeOf(answer.body)} ${/GET \/v1\/me\/webhook\/deliveries/.test(answer.body.error?.hint ?? "") ? "hint" : "no hint"}`);
       }
       results.check("one delivery: an unknown id, a non-uuid, another Silicon's and an app's delivery are all 404 delivery_not_found, the hint naming the list", notFound.every(line => / 404 delivery_not_found hint$/.test(line)), notFound.join(" | "));
       const crossed = await appCall<ErrorBody>(env, "briefcase", "GET", `/v1/apps/briefcase/webhook/deliveries/${e1.delivery_id}`);
@@ -193,7 +193,7 @@ export const journey: Journey = {
       const pingReplay = must("the Silicon replays the failed ping", await own<ReplayAnswer>("POST", "/replay", { json: { delivery_ids: [ping.delivery_id] }, idempotencyKey: randomUUID() }), 200).body;
       results.check(
         "a failed test ping is not replayed: skipped test_ping (send a new one with POST /v1/me/webhook/test), not_replayable 1",
-        pingReplay.replayed.length === 0 && pingReplay.skipped.length === 1 && pingReplay.skipped[0]?.delivery_id === ping.delivery_id && pingReplay.skipped[0]?.reason === "test_ping" && /POST \/me\/webhook\/test/.test(pingReplay.skipped[0]?.message ?? "") && pingReplay.not_replayable === 1,
+        pingReplay.replayed.length === 0 && pingReplay.skipped.length === 1 && pingReplay.skipped[0]?.delivery_id === ping.delivery_id && pingReplay.skipped[0]?.reason === "test_ping" && /POST \/v1\/me\/webhook\/test/.test(pingReplay.skipped[0]?.message ?? "") && pingReplay.not_replayable === 1,
         short(pingReplay),
       );
 
@@ -275,7 +275,7 @@ export const journey: Journey = {
       const noHookKeeper = await byKeeper<ErrorBody>("POST", "/replay", { json: { status: "failed" }, idempotencyKey: randomUUID() });
       results.check(
         "replay without a webhook: 409 webhook_not_set, each hint naming the caller's own route to set one",
-        noHookOwn.status === 409 && codeOf(noHookOwn.body) === "webhook_not_set" && /PUT \/me\/webhook\b/.test(noHookOwn.body.error?.hint ?? "") && noHookKeeper.status === 409 && codeOf(noHookKeeper.body) === "webhook_not_set" && (noHookKeeper.body.error?.hint ?? "").includes(`PUT /v1/me/silicons/${silicon.uuid}/webhook`),
+        noHookOwn.status === 409 && codeOf(noHookOwn.body) === "webhook_not_set" && /PUT \/v1\/me\/webhook\b/.test(noHookOwn.body.error?.hint ?? "") && noHookKeeper.status === 409 && codeOf(noHookKeeper.body) === "webhook_not_set" && (noHookKeeper.body.error?.hint ?? "").includes(`PUT /v1/me/silicons/${silicon.uuid}/webhook`),
         `${noHookOwn.status} ${short(noHookOwn.body.error?.hint)} | ${noHookKeeper.status} ${short(noHookKeeper.body.error?.hint)}`,
       );
       const back = must("the custodian sets the webhook again", await keeper.visitor.call<{ webhook_url: string; webhook_secret: string }>("PUT", `/v1/me/silicons/${silicon.uuid}/webhook`, { json: { url: `${env.apps}/${sinkC}` } }), 200).body;

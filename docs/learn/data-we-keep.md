@@ -36,7 +36,6 @@ A Silicon's account also keeps:
 
 - its custodian;
 - a hash of its STK (Argon2id), never the STK itself;
-- its webhook URL and signing secret (the secret encrypted with AES-256-GCM);
 - the apps its custodian lets it sign in to, and the cloud audiences its identity tokens may name;
 - its keys: name, public key and fingerprint, who added it, when it was last used and revoked (we never see a private key);
 - its CI trusts: name, issuer, audience, conditions, who added it, when it was last used and revoked.
@@ -46,7 +45,8 @@ A Silicon's account also keeps:
 A Carbon's account keeps:
 
 - its emails and phone numbers (up to 10 of each), with when and how each was verified (`code`, `google` or `apple`);
-- its linked Google and Apple identities: the provider's subject for you, the email the provider gave us, which client signed you in (ours, or an app's own), when you linked it and when you last used it.
+- its linked Google and Apple identities: the provider's subject for you, the email the provider gave us, which client signed you in (ours, or an app's own), when you linked it and when you last used it;
+- its passkeys (up to 20): name, public key, credential id, use counter, whether it's synced, and when you added and last used it. Never the private key.
 
 Removing an address or unlinking an identity deletes it at once. A Silicon has no contact details.
 
@@ -68,6 +68,7 @@ Background sweeps delete this working data once nobody can use it, a little afte
 | what | deleted |
 |---|---|
 | Hosted sign-in flows (the app, its redirect URL, `state`, the PKCE challenge, the step reached) | 1 day after their 60 minutes end |
+| Interface sign-in flows | 1 day after they expire |
 | Authorization codes, short-lived tokens (SLTs) and device codes | 7 days after they expire |
 | The records of verification codes | 1 day after the code expires |
 | Sign-up sessions (the address or Google or Apple account you verified, the suggested name and photo) | 7 days after they expire (they last 48 hours) or are used |
@@ -75,6 +76,7 @@ Background sweeps delete this working data once nobody can use it, a little afte
 | Id reservations | 1 day after the 10-day hold ends (the id history keeps the change) |
 | Stored answers for retried requests (`Idempotency-Key`) | after 24 hours, or 10 minutes when the answer held a new secret |
 | Rate-limit counters (by network address, account or app) | 1 day after their window |
+| Notes that an account's sign-in at an app ended (the app and the account), kept until the app's servers heard of them | 45 minutes later |
 | The `jti` of each Silicon key sign-in and each CI token we accepted | when it expires |
 | Proof tokens (HMACs) | 1 day after a proof token expires, and every token of a proof 30 days after the proof ended |
 
@@ -94,6 +96,12 @@ You read your own with `silicon-accounts history` (`GET /v1/me/history`). Entrie
 
 You have one membership with each app you signed in to, or that imported you. It keeps its status, how it started (`signin`, `slt` or `import`), the scopes you granted, the app's own `external_id`, the details the app imported about you, and when you first and last signed in and when you removed the app's access. A membership stays as the app's history when you remove the app's access or delete your account. [What your app sees about an account](what-apps-see.md#your-user-base) shows what the app sees then.
 
+### Work accounts and Interfaces
+
+- **Linked accounts:** which accounts you linked, requests to link, and your work account's organization (its id, name and logo) with the apps it allows.
+- **Work invitations:** the invited email or account, the id offered, and the answer.
+- **Interface sessions:** the Interface, the account, and when the session started, ended or was revoked.
+
 ### Imports
 
 An import job keeps its options, its counts, who started it and when, and every row exactly as the app uploaded it, with its outcome, the account it matched or created, and the messages about it. Dry runs keep their rows too. The rows stay with the job, and the app (or one of its authors) can read them again with `GET /v1/apps/{app_id}/imports/{job_id}/rows`.
@@ -104,7 +112,7 @@ Every User verification and App verification proof keeps the app that issued it,
 
 ### Webhooks, events and deliveries
 
-Every event we create is stored once for each receiver (an app's webhook or stream, or a Silicon's own webhook), with the exact JSON we sign and send, the account it's about and when it happened. Event streams read from the same store.
+Every event we create is stored once for each receiver (an app's webhook or stream, or a Silicon's Ting notifications), with the exact JSON we sign and send, the account it's about and when it happened. Event streams read from the same store. For each receiver of a stream we keep its name, the number it acknowledged and when it was last there, until it stays away for 30 days.
 
 Every delivery keeps its URL, its status, how many attempts it took, the last status code and error, when it was delivered and how often it was replayed. Every attempt keeps its status code, its error and how long it took.
 
@@ -118,6 +126,8 @@ All of it stays. When an app loses access to an account, or the account is delet
 ### Telemetry
 
 Silicon Accounts records no telemetry. Our server's own logs keep each request's route template (never the raw path or query string), method, status and duration.
+
+The Team watches how the service is doing in Silicon Observatory. It asks for counts, such as how many Carbons signed in to an app in five minutes. We [count them](../reference/api/service.md#get-v1internalanalytics) when it asks, from the records on this page. We record nothing extra for it, and the answer never names an account.
 
 ## Silicon Apps
 
@@ -153,7 +163,7 @@ Silicon Apps records no telemetry. `silicon-apps config telemetry …` still exi
 
 Both services run on AWS in Mumbai (`ap-south-1`). They run as containers, and more copies start when there's more to do. Each has its own database on a shared PostgreSQL server, which is encrypted. Their websites run on Vercel and get everything from these services. Production secrets are kept encrypted in AWS Parameter Store.
 
-- **Databases:** either service's database can be brought back to any minute of the last 7 days, except about the last ten minutes. AWS makes these backups and deletes each one after 7 days.
+- **Databases:** either service's database can be brought back to any minute since its oldest backup, except about the last ten minutes. AWS makes these backups and deletes each one after 14 days. The first was made on 26 December 2026.
 - **Package and media files of Silicon Apps:** they're in a private, encrypted, versioned bucket. A file that was replaced or deleted can be brought back for 30 days.
 - **From before the move:** until 26 December 2026 both services ran in Ohio (`us-east-2`) and were backed up there every hour. The last backups from before the move are kept, private and encrypted.
 
@@ -164,7 +174,7 @@ So something deleted from a database can still be in a backup until that backup 
 | who | what they get | when |
 |---|---|---|
 | AWS (Mumbai, `ap-south-1`) | Everything on this page: both services, their databases, files, backups and secrets. Backups from before 26 December 2026 are in Ohio (`us-east-2`). | Always. |
-| Vercel | What your browser sends to our websites and gets back, including sign-in codes: the account site, the developer site and the store run there and pass it on to our services. | Whenever you use one of these websites. |
+| Vercel | What your browser sends to our websites and gets back: the account site, the developer site and the store run there. The account site's pages send sign-in codes straight to our backend, not through Vercel. | Whenever you use one of these websites. |
 | Postmark | The address, subject and text of every email Silicon Accounts sends: verification codes, custodian requests, reports to the Team, and Silicon Apps' invitations and reports, which Silicon Apps sends through us. | Whenever we email. |
 | Twilio | The phone number and text of every SMS (verification codes). | Whenever we text. |
 | Google and Apple | Your sign-in with them. We get back your subject at that provider, your email, whether it's verified, and your name (from Google, also a photo address) to suggest on the sign-up page. | Only when a Carbon signs in with Google or Apple. If the app set up its own Google or Apple client, the sign-in goes through that client. |
@@ -202,8 +212,8 @@ A Carbon's account is archived first, for 10 days: you're signed out everywhere 
 - your memberships, as each app's history, with the status `deleted` and none of your details shown to the app;
 - your sign-in history (with IP addresses and user agents), id history, custodian history and the audit log;
 - the copies of the emails and SMS we sent you, with their codes masked;
-- the events already created for apps and for a Silicon's own webhook, and their deliveries;
-- for a Silicon, its webhook (kept so its last notifications still arrive), its public keys and its CI trusts;
+- the events already created for apps and for a Silicon, and their deliveries;
+- for a Silicon, its public keys and its CI trusts;
 - the rows of any import that named you, as the app uploaded them;
 - your reports and review requests;
 - every backup taken before the deletion, until it expires.
