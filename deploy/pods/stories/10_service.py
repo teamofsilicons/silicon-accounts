@@ -19,6 +19,14 @@ def discovery(t):
     t.call("GET /.well-known/spiffe-bundle.json")
 
 
+@story("Analytics, for Silicon Observatory only")
+def analytics(t):
+    t.carbon("ada")
+    seen = t.call("GET /v1/internal/analytics", t.app("observatory"), query={"hours": 2}, mine=True)
+    t.check(seen["accounts"]["carbons"]["active"] >= 1, "the Carbons are counted", seen["accounts"])
+    t.check(all(len(bars) == 24 for bars in seen["histogram"].values()), "one bar for every five minutes")
+
+
 @story("A bug report")
 def report(t):
     ada = t.carbon("ada")
