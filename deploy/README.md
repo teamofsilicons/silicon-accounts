@@ -39,8 +39,8 @@ last ten minutes.
 
 ## Things that surprise people
 
-- A merge to `main` releases the server when `SILICON_DEPLOYS` is `on`, but never a web site: its finished build waits
-  until somebody promotes it (see "Front ends on Vercel"). Release the server first when a page needs a new API route.
+- A merge to `main` releases the server and the account site together, when `SILICON_DEPLOYS` is `on` (see "Front ends on
+  Vercel"). The developer site is another repository: release this one first when a page there needs a new API route.
 - The old version keeps answering while `migrate` runs and the new copies start, so a migration may only add things.
 - `production.json`, `install.py`, `package.py`, `stack.json` and both `Caddyfile`s belong to the old host.
 - The dated sections below say what was true on that day.
@@ -89,10 +89,10 @@ Since 2026-12-26. Vercel team `shubham-guptas-projects-7ecb7811`, functions in `
 
 Both addresses point at Vercel in DNS (Namecheap). `backend.accounts` points at the server.
 
-**A merge to `main` is not live yet.** Vercel builds `main` and keeps the finished build as "Staged": since 28 December
-2026 it publishes nothing by itself. When the server it needs is live, promote it in the project's Deployments, or with
-`vercel promote <the build's address> --scope shubham-guptas-projects-7ecb7811`. Every other pushed branch gets a preview
-address.
+**The account site goes live with the server.** Its Vercel project builds the branch `website` and nothing else, and puts
+every build live. The run of a merge to `main` moves that branch when the new copies of the server are ready, and moves it
+back when the server fails its 15-minute watch. Nobody pushes to `website` by hand. The developer site has no server of its
+own: Vercel builds its `main` and puts it live.
 
 **How the pages reach the API.** The browser calls the server itself, at `backend.accounts`, and the sign-in cookies are that address's. The
 site passes nothing on. It redirects (307) two kinds of address there (`web/lib/server/backend.ts`):
@@ -105,7 +105,8 @@ site passes nothing on. It redirects (307) two kinds of address there (`web/lib/
 It answers `/.well-known/openid-configuration` and `/.well-known/oauth-authorization-server` itself, because clients look for them at the issuer. Any `/v1/*`
 there is a 404 that names `backend.accounts`.
 
-**Order of release.** The API first, then the site: a page can only call what the API already answers.
+**Order of release.** The API first, then the site, about two minutes later: a page can only call what the API already
+answers. In between, and after going back, the old pages meet the new API or the other way round, so both must work.
 
 **Visitors' addresses.** Pages of the account site call the server themselves, so it sees the visitor's address. The
 developer site's server calls for its visitors, so it sends the visitor's address in `X-Accounts-Visitor-Address`, and
@@ -116,8 +117,9 @@ Each project's variables are in its Vercel settings. The developer site keeps se
 `silicon-developers-uploads-234951665042` (files go after a day); it reaches both through the role `silicon-developers-web`,
 which only that project's production can take. `https://developers.teamofsilicons.com/api/ready` checks both.
 
-**Undo a bad release:** in Vercel, open the project's Deployments and promote the previous one, or
-`vercel rollback --scope shubham-guptas-projects-7ecb7811`.
+**Undo a bad release** after the watch: `deploys/back.sh accounts` in silicon-infrastructure for the server, and for a site
+its Deployments in Vercel ("Promote" on the one before) or `vercel rollback --scope shubham-guptas-projects-7ecb7811`.
+After a rollback there Vercel puts no new build live until somebody promotes one ("Undo Rollback").
 
 **There is no way back to the old host.** The server is gone, and its address `3.138.98.112` belongs to another company
 now. Never point a DNS record at it and never trust it in a setting.

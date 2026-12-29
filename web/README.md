@@ -37,7 +37,7 @@ pnpm build               # then: pnpm test:production-routing
 ../scripts/e2e.sh        # the browser tests on a stack of their own (guide: e2e/README.md)
 ```
 
-GitHub runs these checks when someone starts them by hand under Actions (`.github/workflows/web.yml`): `pnpm typecheck`,
+GitHub runs these checks for every pull request into `staging` and every push to it (`.github/workflows/web.yml`): `pnpm typecheck`,
 `pnpm lint`, `pnpm test`, `pnpm build` and `pnpm test:production-routing`. It does not run the browser tests, which need a
 whole local stack: run those yourself.
 
@@ -62,7 +62,7 @@ code cannot read, and a few display choices in local storage.
 
 ## Things that surprise people
 
-- **Merging to `main` publishes this site.** The Rust server is released by hand, so release a new API route first.
+- **Merging to `main` publishes this site together with the server**, first the server, then the site ([deploy/README.md](../deploy/README.md)).
 - The sign-in cookies belong to the API's address, so this site's server never sees them. It gets one hint,
   `sa_signed_in=1`, which only decides the page to draw first. Never decide access with it.
 - A sign-in, a sign-out and a switch of profile end with a visit to the API's `/v1/session/return` (`sessionReturnUrl`).
