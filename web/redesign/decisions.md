@@ -570,7 +570,7 @@ undone.
 ## 2026-11-12: Data & privacy's Delete account is a quiet row (/__delete-entry A)
 
 Anil kept A after trying B: one row in the page's own list look, only the bin (on a light red tile) and the title red,
-"Remove your account and everything in it", opening /privacy/delete. It says nothing about Silicons; that is the delete
+"End your account and sign out everywhere" (until 2027-01-02 "Remove your account and everything in it", which was not true: the name, date of birth and timezone stay in our records), opening /privacy/delete. It says nothing about Silicons; that is the delete
 page's job ("this is about deleting the account"). Not kept: the red-outlined danger box, a heading with a button (B), a
 footer link (C), a row with a Delete… button (D), and opening in place (ExpandableCard).
 

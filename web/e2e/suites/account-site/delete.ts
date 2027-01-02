@@ -42,7 +42,7 @@ const blocked: Journey = {
     await sleep(800);
     await shot(env, keeper.page, "acct-delete-01-blocked", true);
     const text = (await section.innerText()).replace(/\s+/g, " ");
-    results.check("Data & privacy's Delete account is about the account, not the Silicons", !text.includes("Silicon") && text.includes("Remove your account and everything in it"), text.slice(0, 260));
+    results.check("Data & privacy's Delete account is about the account, not the Silicons", !text.includes("Silicon") && text.includes("End your account and sign out everywhere"), text.slice(0, 260));
     results.check("…and its row opens Delete your account", (await section.getByRole("link", { name: /Delete account/ }).getAttribute("href")) === "/privacy/delete");
     // Delete your account: each Silicon as a check, and Delete Account off until they're done.
     const box = keeper.page.getByRole("region", { name: "Delete your account" });
