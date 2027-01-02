@@ -458,7 +458,7 @@ pub struct ProfileSetArgs {
     /// New timezone (IANA name, e.g. Asia/Kolkata).
     #[arg(long, value_name = "TZ")]
     pub timezone: Option<String>,
-    /// New date of birth, YYYY-MM-DD (Carbons only).
+    /// Your date of birth, YYYY-MM-DD (Carbons only). Check it: you can't always change it afterwards.
     #[arg(long, value_name = "YYYY-MM-DD")]
     pub dob: Option<String>,
     /// New profile photo URL (https).

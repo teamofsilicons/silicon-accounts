@@ -300,6 +300,10 @@ pub struct SigninConfig {
     /// Details the account may choose to share.
     #[serde(default, deserialize_with = "lenient_vec")]
     pub optional_fields: Vec<String>,
+    /// How old a Carbon has to be to sign in, in years (1 to 21); `None` is any age. Needs `dob`
+    /// in `required_fields`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_age: Option<u8>,
     /// When non-empty, only these email domains may sign in.
     #[serde(default, deserialize_with = "lenient_vec")]
     pub allowed_email_domains: Vec<String>,
@@ -555,6 +559,9 @@ pub struct AppUser {
         skip_serializing_if = "Option::is_none"
     )]
     pub dob: Option<String>,
+    /// Whether somebody gave `dob`; `Some(false)`: it is made up, so don't count an age from it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dob_given: Option<bool>,
     /// Timezone (within granted scopes, or as imported).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timezone: Option<String>,

@@ -8,7 +8,7 @@ tokens, Silicons to sign themselves in, and the `silicon-accounts` CLI is built 
 
 ```toml
 [dependencies]
-silicon-accounts-client = "0.11"
+silicon-accounts-client = "0.12"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 

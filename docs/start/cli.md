@@ -225,7 +225,7 @@ home                  /srv/silicons/scout  (from SILICON_HOME)
 state dir             /srv/silicons/scout/.accounts
 app                   none
 signed in             si:scout at https://backend.accounts.teamofsilicons.com
-version               0.9.0
+version               0.10.0
 ```
 
 | command | does |

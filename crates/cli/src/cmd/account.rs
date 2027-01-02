@@ -18,6 +18,17 @@ use crate::output::{Outcome, kv, stamp, table, to_json, when};
 use crate::util;
 use crate::with_session;
 
+/// The date of birth, and when nobody ever gave it, how to.
+fn dob_line(me: &Me) -> String {
+    match (me.dob, me.dob_given) {
+        (Some(_), Some(false)) => {
+            "not given yet (`silicon-accounts profile set --dob YYYY-MM-DD`)".to_owned()
+        }
+        (Some(dob), _) => dob.to_string(),
+        (None, _) => String::new(),
+    }
+}
+
 /// Plain-text rendering of an account.
 pub fn render_me(me: &Me) -> String {
     let mut text = format!("{} · {} ({})\n", me.id, me.display_name, me.kind.title());
@@ -25,7 +36,7 @@ pub fn render_me(me: &Me) -> String {
         ("uuid", me.uuid.clone()),
         ("status", me.status.clone()),
         ("timezone", me.timezone.clone()),
-        ("dob", me.dob.map(|d| d.to_string()).unwrap_or_default()),
+        ("dob", dob_line(me)),
         ("photo", me.pfp_url.clone()),
         ("created", stamp(me.created_at)),
     ];
@@ -919,4 +930,29 @@ pub async fn linked_accounts(
     };
     let text = serde_json::to_string_pretty(&value).unwrap_or_default();
     Ok(Outcome::new(value, text))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_date_nobody_gave_is_not_shown_as_theirs() {
+        let me = |given: serde_json::Value| -> Me {
+            serde_json::from_value(serde_json::json!({
+                "uuid": "a8K", "kind": "carbon", "id": "c:saket", "dob": "2000-01-01",
+                "dob_given": given,
+            }))
+            .expect("me")
+        };
+        assert_eq!(dob_line(&me(true.into())), "2000-01-01");
+        assert_eq!(
+            dob_line(&me(serde_json::Value::Null)),
+            "2000-01-01",
+            "an older server"
+        );
+        let missing = dob_line(&me(false.into()));
+        assert!(missing.starts_with("not given yet"), "{missing}");
+        assert!(missing.contains("profile set --dob"), "{missing}");
+    }
 }
