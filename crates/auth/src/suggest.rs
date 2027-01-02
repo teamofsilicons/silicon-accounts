@@ -5,17 +5,15 @@
 //! - id: from the email's local part, then from the display name, with `-2`, `-3`… (random
 //!   digits after 20 tries) until available (`repo::accounts::suggest_id`);
 //! - timezone: the first valid IANA timezone from the IP headers, else the browser's, else UTC;
-//! - date of birth: exactly 18 years ago (Feb 29 → Feb 28);
+//! - date of birth: never suggested. The page asks for it;
 //! - photo: our default Carbon photo from Iris (a Google picture is only offered alongside it,
 //!   `signup.provider_pfp_url`).
 
 use accounts_core::Settings;
 use accounts_core::models::AccountKind;
 use accounts_core::normalize::{
-    default_dob, display_name_from_email, display_name_from_phone, normalize_timezone,
-    validate_display_name,
+    display_name_from_email, display_name_from_phone, normalize_timezone, validate_display_name,
 };
-use time::Date;
 
 /// The suggested display name.
 pub fn display_name(
@@ -43,11 +41,6 @@ pub fn timezone(ip_timezone: Option<&str>, browser_timezone: Option<&str>) -> St
         .unwrap_or_else(|| "UTC".to_string())
 }
 
-/// The suggested date of birth: the Carbon's today (in their timezone) minus 18 years.
-pub fn dob(today: Date) -> Date {
-    default_dob(today)
-}
-
 /// Seeds for the id suggestion, in order: the email's local part, then the display name.
 pub fn id_seeds<'a>(email: Option<&'a str>, display_name: &'a str) -> Vec<&'a str> {
     let mut seeds = Vec::with_capacity(2);
@@ -71,7 +64,6 @@ pub fn default_pfp_preview(settings: &Settings) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use time::macros::date;
 
     #[test]
     fn display_names() {
@@ -101,12 +93,6 @@ mod tests {
             "Europe/Paris"
         );
         assert_eq!(timezone(None, Some("nope")), "UTC");
-    }
-
-    #[test]
-    fn dob_is_exactly_18_years_ago() {
-        assert_eq!(dob(date!(2026 - 10 - 06)), date!(2008 - 10 - 06));
-        assert_eq!(dob(date!(2028 - 02 - 29)), date!(2010 - 02 - 28));
     }
 
     #[test]

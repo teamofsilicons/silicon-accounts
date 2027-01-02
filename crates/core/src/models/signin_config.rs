@@ -12,6 +12,9 @@
 //!
 //! ## Details and flows
 //!
+//! `min_age` is how old a Carbon has to be to sign in, counted from the date of birth they gave
+//! (`crate::birth_date`), so it needs `dob` in `required_fields`. `null` (the default) is any age.
+//!
 //! An app asks for details (`required_fields`, `optional_fields`: disjoint subsets of email,
 //! phone, dob, timezone). Its optional `flow` decides on which pages they are asked: an ordered
 //! list of steps, each with the details it shows (every requested detail on exactly one step),
@@ -32,6 +35,7 @@ use serde_json::{Map, Value};
 use url::Url;
 
 use super::{ContactField, Method, text_enum};
+use crate::birth_date::{OLDEST_LIMIT, YOUNGEST_LIMIT};
 use crate::config::Settings;
 use crate::error::FieldErrors;
 
@@ -552,6 +556,9 @@ pub struct SigninConfig {
     pub allowed_origins: Vec<String>,
     pub required_fields: Vec<ContactField>,
     pub optional_fields: Vec<ContactField>,
+    /// How old a Carbon has to be to sign in, in years; `null` = any age. Needs `dob` in
+    /// `required_fields`. Silicons are never held to it.
+    pub min_age: Option<u8>,
     /// `[]` = any domain; else only these may sign in via email/Google/Apple.
     pub allowed_email_domains: Vec<String>,
     /// `false` = only existing (or imported) accounts may sign in.
@@ -590,6 +597,7 @@ impl Default for SigninConfig {
             allowed_origins: Vec::new(),
             required_fields: Vec::new(),
             optional_fields: Vec::new(),
+            min_age: None,
             allowed_email_domains: Vec::new(),
             allow_signup: true,
             remember_browser: true,
@@ -985,6 +993,24 @@ impl SigninConfig {
             }
         }
 
+        // Age
+        if let Some(age) = self.min_age {
+            if !(YOUNGEST_LIMIT..=OLDEST_LIMIT).contains(&age) {
+                e.add(
+                    "min_age",
+                    format!(
+                        "must be a whole number from {YOUNGEST_LIMIT} to {OLDEST_LIMIT}, or null for any age"
+                    ),
+                );
+            }
+            if !self.required_fields.contains(&ContactField::Dob) {
+                e.add(
+                    "min_age",
+                    "needs \"dob\" in required_fields: nobody's age can be checked without their date of birth",
+                );
+            }
+        }
+
         // Domains
         if self.allowed_email_domains.len() > MAX_EMAIL_DOMAINS {
             e.add(
@@ -1069,6 +1095,7 @@ impl SigninConfig {
             };
             self.required_fields.clear();
             self.optional_fields.clear();
+            self.min_age = None;
             self.flow = None;
             self.allowed_email_domains.clear();
             self.allow_signup = true;
@@ -1375,6 +1402,7 @@ fn describe_unexpected(got: &str) -> String {
 fn whole_number_range(path: &str) -> Option<&'static str> {
     match path {
         "branding.radius" => Some("from 0 to 40 (pixels)"),
+        "min_age" => Some("from 1 to 21 (years), or null for any age"),
         "branding.logo_height" => Some("from 16 to 96 (pixels)"),
         _ => None,
     }

@@ -34,6 +34,20 @@ pub async fn run_once(pool: &PgPool) -> Result<SweepReport, sqlx::Error> {
     sqlx::query("delete from interface_login_flows where expires_at < now() - interval '1 day'")
         .execute(pool)
         .await?;
+    sqlx::query("delete from signup_refusals where until <= now()")
+        .execute(pool)
+        .await?;
+    // A linked account the server before this one made takes over the date of the account it was
+    // made from, also a made-up one. Only the age of the other account shows that (migration 0050).
+    sqlx::query(
+        "update accounts a set dob_made_up = a.dob from account_links mine \
+         where mine.account_uuid = a.uuid and a.kind = 'carbon' and a.dob_given_at is null and a.dob_made_up is null \
+           and exists (select 1 from account_links other join accounts o on o.uuid = other.account_uuid \
+             where other.main_uuid = mine.main_uuid and o.uuid <> a.uuid and o.kind = 'carbon' and o.dob = a.dob \
+               and abs(o.dob - ((o.created_at at time zone 'UTC')::date - interval '18 years')::date) <= 1)",
+    )
+    .execute(pool)
+    .await?;
     let flows = sqlx::query("delete from signin_flows where expires_at < now() - interval '1 day'")
         .execute(pool)
         .await?

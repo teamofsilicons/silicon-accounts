@@ -76,7 +76,7 @@ async fn taken_ids_and_used_emails_are_refused_precisely() {
         id: carbon_id(id),
         display_name: "X".into(),
         pfp_url: None,
-        dob: date!(2000 - 01 - 01),
+        dob: Some(date!(2000 - 01 - 01)),
         timezone: "UTC".into(),
         status: AccountStatus::Active,
         emails: vec![NewContact {
@@ -713,7 +713,7 @@ async fn create_carbon_refuses_more_than_ten_emails() {
             id: carbon_id("many-mails"),
             display_name: "Many".into(),
             pfp_url: None,
-            dob: date!(2000 - 01 - 01),
+            dob: Some(date!(2000 - 01 - 01)),
             timezone: "UTC".into(),
             status: AccountStatus::Unclaimed,
             emails,
@@ -898,7 +898,7 @@ async fn finishing_an_import_drops_the_addresses_nobody_proved() {
             id: carbon_id("imported-one"),
             display_name: "Imported".into(),
             pfp_url: None,
-            dob: date!(2000 - 01 - 01),
+            dob: Some(date!(2000 - 01 - 01)),
             timezone: "UTC".into(),
             status: AccountStatus::Unclaimed,
             emails: vec![

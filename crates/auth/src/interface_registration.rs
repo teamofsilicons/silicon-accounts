@@ -1,9 +1,13 @@
 //! Registration proves a contact for one new Carbon. It cannot authenticate,
 //! restore or edit an existing account, and never returns a session credential.
-use crate::{interfaces::registration_client, suggest};
+use crate::{
+    interfaces::registration_client,
+    refusals::{self, Proven},
+    suggest,
+};
 use accounts_core::repo::audit::{self, AuditEntry};
 use accounts_core::{
-    ApiError, ApiResult, AppState, delivery,
+    ApiError, ApiResult, AppState, birth_date, delivery,
     http::{ClientMeta, IdempotencyKey, Json, Path},
     ids::AccountId,
     models::{AccountKind, AccountStatus, OtpChannel, OtpPurpose, VerifiedVia},
@@ -55,7 +59,10 @@ struct Profile {
     display_name: String,
     id: String,
     timezone: String,
+    /// The made-up date when nobody gave one (`dob_given: false`).
     dob: String,
+    #[serde(default)]
+    dob_given: bool,
 }
 
 async fn start(
@@ -124,10 +131,17 @@ async fn create_registration(
         .map_err(ApiError::invalid_request)?;
     let today = timefmt::today_in(&timezone);
     let dob = match &body.dob {
-        Some(d) => timefmt::parse_date(d)
-            .and_then(|d| normalize::validate_dob(d, today))
-            .map_err(ApiError::invalid_request)?,
-        None => normalize::default_dob(today),
+        Some(d) => Some(
+            timefmt::parse_date(d)
+                .and_then(|d| normalize::validate_dob(d, today))
+                .map_err(ApiError::invalid_request)?,
+        ),
+        None if state.settings.min_age.is_some() => {
+            return Err(ApiError::invalid_request(
+                "dob is required: ask for the date of birth and send it as YYYY-MM-DD.",
+            ));
+        }
+        None => None,
     };
     let id = match &body.id {
         Some(id) => AccountId::parse_for_kind(id, AccountKind::Carbon)
@@ -161,7 +175,8 @@ async fn create_registration(
         display_name,
         id: id.to_string(),
         timezone,
-        dob: timefmt::format_date(dob),
+        dob: timefmt::format_date(dob.unwrap_or_else(|| birth_date::made_up(today))),
+        dob_given: dob.is_some(),
     };
     let sent = otp::send(
         &mut tx,
@@ -253,6 +268,39 @@ async fn complete(
         }
     };
     check_domain(&policy, stored.channel, &stored.destination)?;
+    let dob = timefmt::parse_date(&profile.dob).map_err(ApiError::invalid_request)?;
+    // A registration the server before this one started doesn't say whether the date was sent.
+    let given_dob = (profile.dob_given
+        || (dob - birth_date::made_up(timefmt::today_utc()))
+            .whole_days()
+            .abs()
+            > 1)
+    .then_some(dob);
+    if let Some(min_age) = state.settings.min_age {
+        let proven = match stored.channel {
+            OtpChannel::Email => Proven {
+                emails: [Some(&stored.destination), None],
+                ..Default::default()
+            },
+            OtpChannel::Phone => Proven {
+                phone: Some(&stored.destination),
+                ..Default::default()
+            },
+        };
+        let today = timefmt::today_in(&profile.timezone);
+        let old_enough = given_dob.is_some_and(|dob| birth_date::is_at_least(dob, min_age, today));
+        let retry_at = match refusals::until(&mut tx, &state, proven).await? {
+            Some(until) => Some(until),
+            None if old_enough => None,
+            None => Some(refusals::remember(&mut tx, &state, proven).await?),
+        };
+        if let Some(retry_at) = retry_at {
+            // The registration goes with its code.
+            refusals::forget_codes(&mut tx, &[&stored.destination]).await?;
+            tx.commit().await?;
+            return Err(refusals::too_young(min_age, retry_at));
+        }
+    }
     let contact = NewContact {
         value: stored.destination,
         verified_via: Some(VerifiedVia::Code),
@@ -269,7 +317,7 @@ async fn complete(
                 .map_err(|e| accounts::invalid_id_error(&e))?,
             display_name: profile.display_name,
             timezone: profile.timezone,
-            dob: timefmt::parse_date(&profile.dob).map_err(ApiError::invalid_request)?,
+            dob: given_dob,
             pfp_url: None,
             status: AccountStatus::Active,
             emails,

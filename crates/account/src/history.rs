@@ -1128,6 +1128,10 @@ fn describe(r: Row, me: &Account, l: &Lookups) -> HistoryItem {
                     "Profile updated".to_string(),
                     field_names(details).map(|f| format!("Changed: {f}")),
                 ),
+                "account.dob.corrected" => (
+                    "Date of birth corrected".to_string(),
+                    Some("By Silicon Accounts support, which can do it once".to_string()),
+                ),
                 "account.photo.uploaded" => ("Profile photo uploaded".to_string(), None),
                 "account.photo.removed" => ("Profile photo removed".to_string(), None),
                 "account.email.added" => (

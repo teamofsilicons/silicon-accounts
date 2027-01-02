@@ -678,7 +678,7 @@ pub fn prepare(stored: &Value, options: &ImportOptions, today: Date) -> Prepared
                 format!(
                     "{}. It was left out; a new account gets the default date of birth ({}).",
                     strip_period(&shorten(&why, &raw)),
-                    accounts_core::timefmt::format_date(normalize::default_dob(today))
+                    accounts_core::timefmt::format_date(accounts_core::birth_date::made_up(today))
                 ),
                 Some("dob"),
             )),

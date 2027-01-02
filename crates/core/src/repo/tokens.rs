@@ -416,6 +416,7 @@ async fn build_response(
         }
         c.zoneinfo = view.timezone.clone();
         c.birthdate = view.dob.map(crate::timefmt::format_date);
+        c.dob_given = view.dob_given;
         Some(keys.jwt.sign_id_token(&c)?)
     } else {
         None

@@ -912,7 +912,7 @@ async fn resolve_owner(
             id: id.clone(),
             display_name: title_case_handle(id.handle()),
             pfp_url: None,
-            dob: normalize::default_dob(accounts_core::timefmt::today_utc()),
+            dob: None,
             timezone: "UTC".into(),
             status: AccountStatus::Active,
             emails: vec![NewContact {

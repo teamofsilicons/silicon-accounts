@@ -16,7 +16,7 @@ use uuid::Uuid;
 use super::FlowApp;
 use super::browser::BrowserAccount;
 use super::details::{self, DetailsView, ReviewView};
-use super::model::{Flow, FlowError, Intent, Step};
+use super::model::{AgeLimit, Flow, FlowError, Intent, Step, TurnedAway};
 use super::signup;
 use crate::util::decrypt_text;
 
@@ -41,6 +41,9 @@ pub struct FlowView {
     pub details: Option<DetailsView>,
     /// Everything that will be shared (step `review`).
     pub review: Option<ReviewView>,
+    /// Who doesn't let the Carbon in for their age (step `turned_away`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub turned_away: Option<TurnedAway>,
     /// Where to send the browser (steps `complete` and `failed`).
     pub redirect_to: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -219,6 +222,15 @@ pub async fn build(
         signup,
         details,
         review,
+        turned_away: match flow.step {
+            Step::TurnedAway => flow.extras.turned_away.clone().map(|mut why| {
+                if why.by == AgeLimit::App {
+                    why.support_email = state.settings.support_email.clone();
+                }
+                why
+            }),
+            _ => None,
+        },
         redirect_to,
         shared_scopes: flow.extras.shared_scopes.clone(),
         error: flow.extras.error.clone(),

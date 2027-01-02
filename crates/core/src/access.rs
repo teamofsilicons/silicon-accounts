@@ -7,9 +7,61 @@ use crate::models::{Account, ContactField, SigninConfig};
 use crate::repo::contacts;
 use sqlx::PgConnection;
 
+/// Whether the account has a detail an app asks for: a verified primary email or phone, a date of
+/// birth somebody gave (see [`crate::birth_date`]); every account has a timezone.
+pub async fn has_detail(
+    conn: &mut PgConnection,
+    account: &Account,
+    field: ContactField,
+) -> ApiResult<bool> {
+    Ok(match field {
+        ContactField::Email => contacts::primary_email(conn, &account.uuid)
+            .await?
+            .is_some_and(|c| c.verified),
+        ContactField::Phone => contacts::primary_phone(conn, &account.uuid)
+            .await?
+            .is_some_and(|c| c.verified),
+        ContactField::Dob => account.dob_given(),
+        ContactField::Timezone => true,
+    })
+}
+
+/// The command that adds a missing detail (`silicon-accounts email add …`).
+pub fn command_to_add(field: ContactField) -> String {
+    match field {
+        ContactField::Dob => "silicon-accounts profile set --dob <YYYY-MM-DD>".into(),
+        ContactField::Timezone => "silicon-accounts profile set --timezone <zone>".into(),
+        other => format!("silicon-accounts {} add …", other.as_str()),
+    }
+}
+
+/// 403 `too_young`: by the date of birth they gave, the Carbon is younger than `name` lets in.
+pub fn too_young(name: &str, min_age: u8, account: &Account) -> ApiError {
+    ApiError::forbidden(
+        "too_young",
+        format!("{name} is for people who are {min_age} or older."),
+    )
+    .hint(format!(
+        "If the date of birth on {} is wrong, Silicon Accounts support can correct it once.",
+        account.display_id()
+    ))
+    .detail("min_age", min_age)
+}
+
+/// [`too_young`] when the app or Interface called `name` has a `min_age` and this account doesn't
+/// reach it. A Silicon always passes, and so does a Carbon who never gave a date: a date that is
+/// missing is asked for, not judged.
+pub fn check_age(name: &str, min_age: Option<u8>, account: &Account) -> ApiResult<()> {
+    match min_age {
+        Some(years) if account.is_younger_than(years) => Err(too_young(name, years, account)),
+        _ => Ok(()),
+    }
+}
+
 /// `Ok(())` when `carbon` may sign into the app as it is now; else 403
-/// `email_domain_not_allowed` (no verified email at the app's `allowed_email_domains`) or 409
-/// `requirements_missing` (`details.missing`: a required email or phone it doesn't have yet).
+/// `email_domain_not_allowed` (no verified email at the app's `allowed_email_domains`), 409
+/// `requirements_missing` (`details.missing`: a required email, phone or date of birth it doesn't
+/// have yet) or 403 `too_young` (the app's `min_age`).
 pub async fn carbon_may_sign_in(
     conn: &mut PgConnection,
     config: &SigninConfig,
@@ -33,17 +85,7 @@ pub async fn carbon_may_sign_in(
     }
     let mut missing: Vec<&'static str> = Vec::new();
     for f in &config.required_fields {
-        let present = match f {
-            ContactField::Email => contacts::primary_email(conn, &carbon.uuid)
-                .await?
-                .is_some_and(|c| c.verified),
-            ContactField::Phone => contacts::primary_phone(conn, &carbon.uuid)
-                .await?
-                .is_some_and(|c| c.verified),
-            // Every Carbon has a date of birth and a timezone.
-            ContactField::Dob | ContactField::Timezone => true,
-        };
-        if !present {
+        if !has_detail(conn, carbon, *f).await? {
             missing.push(f.as_str());
         }
     }
@@ -60,8 +102,16 @@ pub async fn carbon_may_sign_in(
                 labels.join(" and ")
             ),
         )
-        .hint("Add it on the account site (or with `silicon-accounts email add` / `phone add`), then try again.")
+        .hint(format!(
+            "Add it on the account site (or with {}), then try again.",
+            missing
+                .iter()
+                .filter_map(|m| ContactField::parse(m))
+                .map(|f| format!("`{}`", command_to_add(f)))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ))
         .detail("missing", missing));
     }
-    Ok(())
+    check_age(app_name, config.min_age, carbon)
 }

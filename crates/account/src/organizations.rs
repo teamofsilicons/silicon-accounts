@@ -328,16 +328,21 @@ async fn create(
                 linked_to=Some(actor.uuid.clone());
                 if profile.get("display_name").is_none(){profile["display_name"]=json!(actor.display_name);}
                 if profile.get("timezone").is_none(){profile["timezone"]=json!(actor.timezone);}
-                if profile.get("dob").is_none(){profile["dob"]=json!(accounts_core::timefmt::format_date(actor.dob));}
+                // Organizations may send back the date it read from the personal account.
+                let of_actor=json!(accounts_core::timefmt::format_date(actor.dob));
+                if profile.get("dob").is_none_or(|dob|*dob==of_actor){profile["dob"]=of_actor;profile["dob_given"]=json!(actor.dob_given());}
             }
         }else if kind==AccountKind::Carbon{return Err(ApiError::forbidden("invitation_required","Creating a Carbon work account requires an accepted invitation or the personal creator's proof."))}
         let display_name=profile.get("display_name").and_then(Value::as_str).unwrap_or(&handle).trim();accounts_core::normalize::validate_display_name(display_name).map_err(|e|ApiError::unprocessable("invalid_display_name",e))?;
         let timezone=accounts_core::normalize::normalize_timezone(profile.get("timezone").and_then(Value::as_str).unwrap_or("UTC")).map_err(|e|ApiError::unprocessable("invalid_timezone",e))?;
         let uuid=accounts_core::ids::new_account_uuid();let id=format!("{}{handle}.{org}",kind.prefix());
         let dob=profile.get("dob").and_then(Value::as_str).map(accounts_core::timefmt::parse_date).transpose().map_err(|_|ApiError::unprocessable("invalid_dob","dob must be YYYY-MM-DD."))?;
+        // A date nobody gave stays one (accounts_core::birth_date); a Silicon's is the day it is made.
+        let dob_given=dob.is_some()&&profile.get("dob_given").and_then(Value::as_bool).unwrap_or(true);
+        let dob=match kind{AccountKind::Carbon=>dob.or_else(||Some(accounts_core::birth_date::made_up(accounts_core::timefmt::today_in(&timezone)))),AccountKind::Silicon=>dob};
         let pfp=accounts_core::pfp::default_pfp_url(&state.settings.iris_base_url,kind,&uuid);
-        sqlx::query("insert into accounts(uuid,number,kind,handle,status,display_name,pfp_url,dob,timezone,stk_hash,stk_rotated_at,org_id) values($1,nextval('account_number_seq'),$2,$3,'active',$4,$5,coalesce($6,(now() at time zone 'utc')::date),$7,$8,case when $8::text is null then null else now() end,$9)")
-            .bind(&uuid).bind(kind).bind(&id).bind(display_name).bind(pfp).bind(dob).bind(timezone).bind(hash).bind(&org).execute(&mut *tx).await?;
+        sqlx::query("insert into accounts(uuid,number,kind,handle,status,display_name,pfp_url,dob,timezone,stk_hash,stk_rotated_at,org_id,dob_given_at,dob_made_up) values($1,nextval('account_number_seq'),$2,$3,'active',$4,$5,coalesce($6,(now() at time zone 'utc')::date),$7,$8,case when $8::text is null then null else now() end,$9,case when $2='carbon' and $10 then now() end,case when $2='carbon' and not $10 then $6::date end)")
+            .bind(&uuid).bind(kind).bind(&id).bind(display_name).bind(pfp).bind(dob).bind(timezone).bind(hash).bind(&org).bind(dob_given).execute(&mut *tx).await?;
         let initial_policy:orgs::Policy=match body.get("initial_policy"){Some(policy)=>serde_json::from_value(policy.clone()).map_err(|e|ApiError::unprocessable("invalid_policy",e.to_string()))?,None=>orgs::Policy{version:1,mode:"everywhere".into(),apps:vec![],extra_apps:vec![],excluded_apps:vec![]}};
         orgs::update_policy(&mut tx,&uuid,&initial_policy).await?;
         if let Some(email)=email{contacts::add_verified_email(&mut tx,&uuid,&email,accounts_core::models::VerifiedVia::Code).await?;}
@@ -795,7 +800,7 @@ async fn personal(
                     id,
                     display_name: name,
                     pfp_url: None,
-                    dob: auth.account.dob,
+                    dob: auth.account.dob_given().then_some(auth.account.dob),
                     timezone: auth.account.timezone.clone(),
                     status: AccountStatus::Active,
                     emails: vec![],

@@ -218,10 +218,12 @@ pub async fn claim_pending(
             Ok(signed.cookies)
         }
         Pending::Signup(p) => {
-            let (session, cookie) = signup::create_session(
+            let method = p.provider.as_str();
+            let opened = signup::open(
                 conn,
                 state,
                 headers,
+                flow,
                 &NewSignupSession {
                     provider: Some(p.provider),
                     provider_subject: Some(p.subject),
@@ -232,13 +234,10 @@ pub async fn claim_pending(
                     claim_account_uuid: p.claim_account_uuid,
                     ..Default::default()
                 },
+                method,
             )
             .await?;
-            flow.reset_to_choose_method();
-            flow.step = Step::Signup;
-            flow.signup_session_id = Some(session.id);
-            flow.extras.auth_method = Some(p.provider.as_str().to_string());
-            Ok(vec![cookie])
+            Ok(opened.into_iter().collect())
         }
     }
 }
@@ -720,18 +719,16 @@ pub async fn verify_code(
                 let e = next::emailless_signup_not_allowed(&fa, "a phone number");
                 return persist_failure(tx, &mut flow, e).await;
             }
-            let (session, cookie) = signup::create_session(
+            let opened = signup::open(
                 &mut tx,
                 &state,
                 &headers,
+                &mut flow,
                 &contact_session(kind, &destination, Some(a.uuid.clone())),
+                method,
             )
             .await?;
-            flow.reset_to_choose_method();
-            flow.step = Step::Signup;
-            flow.signup_session_id = Some(session.id);
-            flow.extras.auth_method = Some(method.to_string());
-            cookies.push(cookie);
+            cookies.extend(opened);
         }
         Holder::Unavailable(a) => {
             let e = ApiError::conflict(
@@ -754,18 +751,16 @@ pub async fn verify_code(
                 let e = next::emailless_signup_not_allowed(&fa, "a phone number");
                 return persist_failure(tx, &mut flow, e).await;
             }
-            let (session, cookie) = signup::create_session(
+            let opened = signup::open(
                 &mut tx,
                 &state,
                 &headers,
+                &mut flow,
                 &contact_session(kind, &destination, None),
+                method,
             )
             .await?;
-            flow.reset_to_choose_method();
-            flow.step = Step::Signup;
-            flow.signup_session_id = Some(session.id);
-            flow.extras.auth_method = Some(method.to_string());
-            cookies.push(cookie);
+            cookies.extend(opened);
         }
     }
     model::save(&mut tx, &flow).await?;

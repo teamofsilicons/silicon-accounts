@@ -33,7 +33,7 @@ use sqlx::PgConnection;
 
 use super::FlowApp;
 use super::details;
-use super::model::{Flow, FlowError, Step};
+use super::model::{AgeLimit, Flow, FlowError, Step, TurnedAway};
 use crate::util::{encrypt_text, with_query};
 
 /// What a returning Carbon's grant must cover without showing a page: profile + required
@@ -227,6 +227,63 @@ pub async fn complete(
     Ok(())
 }
 
+/// What an app is told when the Carbon didn't go through with the sign-in, whatever the reason.
+pub const DECLINED: &str = "The Carbon declined to share their details with the app.";
+
+/// The Carbon is younger than the app's or Interface's `min_age`: the flow stops on the page that
+/// tells them so, before anything is shared. It is in their own sign-in history; the app hears
+/// nothing.
+pub async fn turn_away(
+    conn: &mut PgConnection,
+    meta: &ClientMeta,
+    flow: &mut Flow,
+    fa: &FlowApp,
+    account: &Account,
+    min_age: u8,
+) -> ApiResult<()> {
+    audit::signin(
+        conn,
+        &SigninRecord {
+            account_uuid: Some(&account.uuid),
+            app_id: Some(&fa.app.app_id),
+            method: flow
+                .extras
+                .auth_method
+                .as_deref()
+                .unwrap_or(audit::method::SESSION),
+            outcome: audit::outcome::FAILED,
+            ip: meta.ip.as_deref(),
+            user_agent: meta.user_agent.as_deref(),
+        },
+    )
+    .await?;
+    stop_for_age(
+        flow,
+        TurnedAway {
+            by: AgeLimit::App,
+            min_age,
+            retry_at: None,
+            support_email: None,
+        },
+    );
+    Ok(())
+}
+
+/// Puts the flow on the page for somebody who is too young.
+pub fn stop_for_age(flow: &mut Flow, why: TurnedAway) {
+    flow.step = Step::TurnedAway;
+    flow.challenge_id = None;
+    flow.signup_session_id = None;
+    flow.extras.error = None;
+    flow.extras.turned_away = Some(why);
+}
+
+/// The Carbon leaves that page: the app hears what it hears when somebody declines.
+pub fn leave(state: &AppState, flow: &mut Flow) -> ApiResult<()> {
+    let redirect = error_redirect(flow, "access_denied", DECLINED);
+    finish(state, flow, Step::Complete, &redirect)
+}
+
 /// The Carbon cancelled on a details page or the review page:
 /// `redirect_uri?error=access_denied&state=…`.
 pub async fn decline(
@@ -253,13 +310,7 @@ pub async fn decline(
         },
     )
     .await?;
-    let redirect = error_redirect(
-        flow,
-        "access_denied",
-        "The Carbon declined to share their details with the app.",
-    );
-    finish(state, flow, Step::Complete, &redirect)?;
-    Ok(())
+    leave(state, flow)
 }
 
 /// Ends the flow without a sign-in (`prompt=none` that can't sign in silently): step

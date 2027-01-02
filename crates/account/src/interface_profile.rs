@@ -33,8 +33,12 @@ fn operation(grant: &Grant, name: &str) -> String {
 }
 
 async fn view(grant: &Grant, conn: &mut PgConnection, account: &Account) -> ApiResult<Value> {
+    let mut scopes = grant.scopes.clone();
+    if grant.shares_dob && !scopes.contains(&Scope::Dob) {
+        scopes.push(Scope::Dob);
+    }
     Ok(serde_json::to_value(
-        views::load_account_for_app(conn, account, PROFILE_APP_ID, &grant.scopes).await?,
+        views::load_account_for_app(conn, account, PROFILE_APP_ID, &scopes).await?,
     )?)
 }
 

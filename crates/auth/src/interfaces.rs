@@ -1,7 +1,7 @@
 //! Interface authorization. The authenticated Accounts browser session owns
 //! each approval; the interface itself never receives a Carbon's credentials.
 use accounts_core::{
-    ApiError, ApiResult, AppState,
+    ApiError, ApiResult, AppState, access, birth_date,
     crypto::{self, pkce},
     http::{AccountAuth, IdempotencyKey, Json},
     models::{Account, ContactField, MembershipSource, Scope, TokenOrigin},
@@ -14,7 +14,7 @@ use accounts_core::{
 };
 use axum::{
     Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -145,6 +145,9 @@ pub(crate) fn binding_hash(state: &AppState, binding: &InterfaceBinding) -> Stri
             .hash(&serde_json::to_string(binding).unwrap_or_default()),
     )
 }
+/// The sign-in settings a session was made under. A change of one ends it ([`policy_holds`]).
+/// `min_age` isn't among them: it counts from the next sign-in on, and while it is set, a given
+/// date below it ends the session ([`validate_existing_session`]).
 fn signin_policy(config: &Value) -> Value {
     let mut policy = serde_json::Map::new();
     for key in [
@@ -161,6 +164,78 @@ fn signin_policy(config: &Value) -> Value {
     }
     Value::Object(policy)
 }
+
+/// Whether a session made under `had` goes on under `now`: when they are the same, or when all
+/// that is new is that a date of birth is required. Who signed in before that keeps what they
+/// approved then (the Interface doesn't get the date, which they never agreed to share), and is
+/// asked at their next sign-in. Everything else ends the session.
+fn policy_holds(had: &Value, now: &Value) -> bool {
+    if had == now {
+        return true;
+    }
+    let requires_dob = |policy: &Value| {
+        policy["required_fields"]
+            .as_array()
+            .is_some_and(|fields| fields.iter().any(|f| f == "dob"))
+    };
+    requires_dob(now) && !requires_dob(had) && without_dob(had) == without_dob(now)
+}
+
+/// A sign-in policy as if it never mentioned the date of birth. What that leaves empty is dropped,
+/// so "no list" and "an empty list" are the same.
+fn without_dob(policy: &Value) -> Value {
+    fn strip(fields: &mut Value) -> bool {
+        match fields.as_array_mut() {
+            Some(list) => {
+                list.retain(|f| f != "dob");
+                !list.is_empty()
+            }
+            None => false,
+        }
+    }
+    let mut policy = policy.clone();
+    let Some(map) = policy.as_object_mut() else {
+        return policy;
+    };
+    for key in ["required_fields", "optional_fields"] {
+        if map.get_mut(key).is_some_and(|fields| !strip(fields)) {
+            map.remove(key);
+        }
+    }
+    let mut flow_left = false;
+    if let Some(flow) = map.get_mut("flow") {
+        let review = flow.get("review") == Some(&json!(true));
+        let steps = flow.get_mut("steps").and_then(Value::as_array_mut);
+        let steps_left = steps.is_some_and(|steps| {
+            steps.retain_mut(|step| step.get_mut("fields").is_some_and(strip));
+            !steps.is_empty()
+        });
+        flow_left = review || steps_left;
+    }
+    if !flow_left {
+        map.remove("flow");
+    }
+    policy
+}
+
+fn min_age(config: &Value) -> Option<u8> {
+    config
+        .get("min_age")
+        .and_then(Value::as_u64)
+        .and_then(|age| u8::try_from(age).ok())
+}
+
+/// [`access::check_age`], with where to write about a wrong date.
+fn check_age(
+    state: &AppState,
+    name: &str,
+    min_age: Option<u8>,
+    account: &Account,
+) -> ApiResult<()> {
+    access::check_age(name, min_age, account)
+        .map_err(|e| birth_date::with_support(e, &state.settings))
+}
+
 fn requires_interface_signin(config: &Value) -> bool {
     [
         "required_fields",
@@ -197,14 +272,29 @@ fn delegation_forbidden() -> ApiError {
     )
 }
 
+/// Where [`descriptors`] are read, which decides what a date of birth nobody gave means.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reading {
+    /// Somebody signs in, on a page that can ask for the date.
+    AsksDob,
+    /// Somebody signs in, on a page from before dates were asked for (or an Interface's own). The
+    /// app gets the made-up date as it did, with `dob_given: false`; only an app with a `min_age`
+    /// can't go on without a real one.
+    SigningIn,
+    /// A session that exists. It goes on without one: nobody is there to ask.
+    Session,
+}
+
 /// Builds precisely what the Carbon is asked to authorize, including target app
-/// details. A missing required email/phone or a work policy denial fails closed.
+/// details. A missing required detail, an age below the app's `min_age` or a work policy denial
+/// fails closed.
 async fn descriptors(
     conn: &mut PgConnection,
     state: &AppState,
     c: &Client,
     account: &Account,
     ids: &[String],
+    reading: Reading,
 ) -> ApiResult<Vec<Value>> {
     let mut result = Vec::with_capacity(ids.len());
     for id in ids {
@@ -223,14 +313,10 @@ async fn descriptors(
             ));
         }
         for field in &config.required_fields {
-            let present = match field {
-                ContactField::Email => contacts::primary_email(conn, &account.uuid)
-                    .await?
-                    .is_some_and(|c| c.verified),
-                ContactField::Phone => contacts::primary_phone(conn, &account.uuid)
-                    .await?
-                    .is_some_and(|c| c.verified),
-                ContactField::Dob | ContactField::Timezone => true,
+            let present = match (field, reading) {
+                (ContactField::Dob, Reading::Session) => true,
+                (ContactField::Dob, Reading::SigningIn) if config.min_age.is_none() => true,
+                _ => access::has_detail(conn, account, *field).await?,
             };
             if !present {
                 return Err(ApiError::forbidden(
@@ -245,6 +331,8 @@ async fn descriptors(
                 .detail("app_id", id.as_str()));
             }
         }
+        check_age(state, &app.name, config.min_age, account)
+            .map_err(|e| e.detail("app_id", id.as_str()))?;
         let scopes: Vec<&str> = std::iter::once("profile")
             .chain(config.required_fields.iter().map(|f| f.scope().as_str()))
             .collect();
@@ -266,12 +354,26 @@ async fn descriptors(
     Ok(result)
 }
 
+#[derive(Deserialize)]
+struct StartQuery {
+    /// The page can ask for a date of birth an app requires. In the query, where a server that
+    /// doesn't know it ignores it.
+    #[serde(default)]
+    asks_dob: bool,
+}
+
 async fn start(
     State(state): State<AppState>,
     who: AccountAuth,
+    Query(query): Query<StartQuery>,
     Json(input): Json<Start>,
 ) -> ApiResult<Response> {
-    begin_interface(state, who, input, None).await
+    let reading = if query.asks_dob {
+        Reading::AsksDob
+    } else {
+        Reading::SigningIn
+    };
+    begin_interface(state, who, input, None, reading).await
 }
 
 /// Internal verified flows supply their already authenticated scope grant.
@@ -280,6 +382,7 @@ async fn begin_interface(
     who: AccountAuth,
     input: Start,
     verified_scopes: Option<Vec<String>>,
+    reading: Reading,
 ) -> ApiResult<Response> {
     let session_id = who.session_id().ok_or_else(|| {
         ApiError::forbidden(
@@ -381,7 +484,8 @@ async fn begin_interface(
             proof_hash = Some(hash);
         }
     }
-    let display = descriptors(&mut tx, &state, &c, &who.account, &c.app_ids).await?;
+    check_age(&state, &c.name, min_age(&c.signin_config), &who.account)?;
+    let display = descriptors(&mut tx, &state, &c, &who.account, &c.app_ids, reading).await?;
     let flow = crypto::random_token("siflow_");
     sqlx::query("insert into interface_login_flows(id,interface_id,interface_revision,account_uuid,browser_session_id,redirect_uri,state,code_challenge,app_ids,app_descriptors,kind,signin_code_hash,interface_scopes,signin_policy) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)")
         .bind(&flow).bind(&c.interface_id).bind(c.revision).bind(who.uuid()).bind(session_id).bind(&input.redirect_uri).bind(&input.state).bind(&input.code_challenge).bind(&c.app_ids).bind(json!(display)).bind(&c.kind).bind(&proof_hash).bind(&interface_scopes).bind(signin_policy(&c.signin_config)).execute(&mut *tx).await?;
@@ -555,7 +659,16 @@ async fn decide(
         return Ok(response(json!({"redirect_to":url})));
     }
     if input.approve {
-        let current = descriptors(&mut tx, &state, &c, &who.account, &app_ids).await?;
+        check_age(&state, &c.name, min_age(&c.signin_config), &who.account)?;
+        let current = descriptors(
+            &mut tx,
+            &state,
+            &c,
+            &who.account,
+            &app_ids,
+            Reading::SigningIn,
+        )
+        .await?;
         if json!(current) != base_descriptors(&reviewed) {
             return Err(ApiError::conflict(
                 "app_requirements_changed",
@@ -693,7 +806,24 @@ async fn issue_apps(
     first: bool,
     new_app: Option<&str>,
 ) -> ApiResult<Value> {
-    let display = descriptors(conn, state, c, account, &session.approved_apps).await?;
+    // An app that joins the session now is signed in to for the first time.
+    if let Some(app_id) = new_app {
+        descriptors(
+            conn,
+            state,
+            c,
+            account,
+            &[app_id.to_owned()],
+            Reading::SigningIn,
+        )
+        .await?;
+    }
+    let reading = if first {
+        Reading::SigningIn
+    } else {
+        Reading::Session
+    };
+    let display = descriptors(conn, state, c, account, &session.approved_apps, reading).await?;
     if session.kind != "trusted"
         && json!(display) != base_descriptors(&session.approved_descriptors)
     {
@@ -820,6 +950,7 @@ async fn interface_account_view(
     }
     if scopes.iter().any(|s| s == "dob") {
         view["dob"] = json!(accounts_core::timefmt::format_date(account.dob));
+        view["dob_given"] = json!(account.dob_given());
     }
     if scopes.iter().any(|s| s == "timezone") {
         view["timezone"] = json!(account.timezone);
@@ -960,9 +1091,17 @@ async fn token(
             ));
         }
         let account = active_subject(&mut tx, &flow.account_uuid).await?;
-        if json!(descriptors(&mut tx, &state, &c, &account, &flow.app_ids).await?)
-            != base_descriptors(&flow.app_descriptors)
-        {
+        check_age(&state, &c.name, min_age(&c.signin_config), &account)?;
+        let current = descriptors(
+            &mut tx,
+            &state,
+            &c,
+            &account,
+            &flow.app_ids,
+            Reading::SigningIn,
+        )
+        .await?;
+        if json!(current) != base_descriptors(&flow.app_descriptors) {
             return Err(ApiError::conflict(
                 "app_requirements_changed",
                 "An app's sign-in requirements changed. Sign in again.",
@@ -1111,7 +1250,7 @@ async fn validate_existing_session(
     if !session.live
         || session.interface_id != c.interface_id
         || session.kind != c.kind
-        || session.signin_policy != signin_policy(&c.signin_config)
+        || !policy_holds(&session.signin_policy, &signin_policy(&c.signin_config))
         || (session.kind != "trusted"
             && session
                 .approved_apps
@@ -1149,7 +1288,26 @@ async fn validate_existing_session(
             "The Interface's allowed email domains no longer permit this account.",
         ));
     }
-    let current = descriptors(conn, state, c, account, &session.approved_apps).await?;
+    let too_young = |_| {
+        ApiError::unauthenticated(
+            "invalid_grant",
+            "The account can no longer use this Interface or one of its apps.",
+        )
+    };
+    access::check_age(&c.name, min_age(&c.signin_config), account).map_err(too_young)?;
+    let current = match descriptors(
+        conn,
+        state,
+        c,
+        account,
+        &session.approved_apps,
+        Reading::Session,
+    )
+    .await
+    {
+        Err(e) if e.code == "too_young" => return Err(too_young(e)),
+        other => other?,
+    };
     if session.kind != "trusted"
         && json!(current) != base_descriptors(&session.approved_descriptors)
     {
@@ -1414,6 +1572,9 @@ struct VerifiedStart {
     state: String,
     code_challenge: String,
     code_challenge_method: String,
+    /// The Interface's own pages can ask for a date of birth (`details_add {"dob": …}`).
+    #[serde(default)]
+    asks_dob: bool,
 }
 async fn verified_start(
     State(state): State<AppState>,
@@ -1464,6 +1625,7 @@ async fn verified_start(
             state.settings.public_origin.trim_end_matches('/')
         )),
         state: Some(crypto::random_token("")),
+        asks_dob: input.asks_dob,
         ..Default::default()
     };
     let started =
@@ -1949,6 +2111,11 @@ async fn verified_action(
                     signin_proof: None,
                 },
                 Some(proved_flow.extras.interface_scopes),
+                if proved_flow.extras.asks_dob {
+                    Reading::AsksDob
+                } else {
+                    Reading::SigningIn
+                },
             )
             .await?,
         )

@@ -9,12 +9,13 @@
 //!   ([`middleware`]: request ids, logging, security headers, CORS, JSON errors, body limits,
 //!   time budgets, panic recovery). Silicon Accounts records no telemetry.
 //! - [`spawn_background`]: every crate's background tasks, with a graceful stop for the worker.
-//! - [`serve`] and [`migrate`]: the two commands of the service.
+//! - [`serve`] and [`migrate`]: the two commands of the service, and [`correct_birth_date`], for
+//!   support.
 //! - [`first_party::sync_developer_app`]: when migrating, the stored redirect URI of the developer
 //!   platform's first-party app follows `SILICON_DEVELOPERS_URL`.
 //! - [`shutdown_signal`]: Ctrl-C / SIGTERM.
 //!
-//! The binaries live in `src/bin/`: `server` (`serve` and `migrate` in one, for the container
+//! The binaries live in `src/bin/`: `server` (every command in one, for the container
 //! image), `accounts-api` and `accounts-migrate` (the same two on a server without containers) and
 //! `accounts-seed` (loads the fake apps).
 
@@ -22,6 +23,7 @@ use accounts_core::AppState;
 use axum::Router;
 
 pub mod background;
+pub mod correct_birth_date;
 pub mod first_party;
 pub mod middleware;
 pub mod migrate;

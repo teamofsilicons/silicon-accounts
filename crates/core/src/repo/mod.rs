@@ -26,6 +26,7 @@ pub mod photos;
 pub mod publishing;
 pub mod rate_limit;
 pub mod refresh_recovery;
+pub mod refusals;
 pub mod sessions;
 pub mod subscriptions;
 pub mod tokens;

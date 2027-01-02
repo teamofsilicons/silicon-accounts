@@ -389,7 +389,7 @@ pub async fn unclaimed_import(ctx: &TestContext, emails: &[&str], phones: &[&str
             .expect("id"),
             display_name: "Imported Person".into(),
             pfp_url: None,
-            dob: time::macros::date!(1991 - 02 - 03),
+            dob: Some(time::macros::date!(1991 - 02 - 03)),
             timezone: "America/Chicago".into(),
             status: AccountStatus::Unclaimed,
             emails: emails.iter().map(contact).collect(),

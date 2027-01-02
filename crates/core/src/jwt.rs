@@ -184,6 +184,9 @@ pub struct IdTokenClaims {
     pub zoneinfo: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub birthdate: Option<String>,
+    /// Beside `birthdate`: whether somebody gave it. False = it is made up.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dob_given: Option<bool>,
 }
 
 /// The service's signing key, its id and its issuer, and the public keys that count besides it.

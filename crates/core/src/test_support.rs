@@ -360,7 +360,7 @@ impl TestContext {
                 id,
                 display_name: spec.display_name.unwrap_or_else(|| "Test Carbon".into()),
                 pfp_url: None,
-                dob: date!(2000 - 01 - 01),
+                dob: Some(date!(2000 - 01 - 01)),
                 timezone: spec.timezone.unwrap_or_else(|| "UTC".into()),
                 status,
                 emails: email

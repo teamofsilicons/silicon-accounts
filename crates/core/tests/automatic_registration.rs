@@ -40,9 +40,9 @@ async fn backfill_preserves_accounts_memberships_and_signin_history() {
     let report = accounts_core::db::migrate(&db.pool).await.unwrap();
     // Later additive migrations may also run; registration remains the first.
     assert_eq!(report.applied_now[0].version, 37);
-    // Without the columns later migrations add (0039: archived_at, null for every existing row).
+    // Without the columns later migrations add (0039: archived_at, 0050: the birth date's; all null here).
     let after: serde_json::Value = sqlx::query_scalar(
-        "select jsonb_agg(to_jsonb(a) - 'archived_at' order by uuid) from accounts a",
+        "select jsonb_agg(to_jsonb(a) - '{archived_at,dob_given_at,dob_made_up,dob_corrected_at}'::text[] order by uuid) from accounts a",
     )
     .fetch_one(&db.pool)
     .await

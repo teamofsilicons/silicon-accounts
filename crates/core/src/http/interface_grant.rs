@@ -28,6 +28,9 @@ pub struct InterfaceGrant {
     /// The token family of the grant.
     pub family: Uuid,
     pub scopes: Vec<Scope>,
+    /// The Interface requires a date of birth and got this Carbon's when they signed in: it may
+    /// read it here too. Changing it still needs the `dob` scope.
+    pub shares_dob: bool,
     pub claims: AccessClaims,
 }
 
@@ -54,8 +57,10 @@ where
         let mut conn = state.db.acquire().await?;
         let v = tokens::verify_access_token(&mut conn, &state.keys, token, Some(PROFILE_APP_ID))
             .await?;
-        let granted: Option<Vec<String>> = sqlx::query_scalar(
-            "select m.granted_scopes from interface_app_token_families f
+        let granted: Option<(Vec<String>, bool)> = sqlx::query_as(
+            "select m.granted_scopes,
+                    'dob'=any(s.interface_scopes) and coalesce(c.signin_config->'required_fields' ? 'dob', false)
+             from interface_app_token_families f
              join interface_sessions s on s.id=f.session_id
              join interface_auth_clients c on c.interface_id=s.interface_id
              join memberships m on m.account_uuid=s.account_uuid and m.app_id=f.app_id
@@ -69,7 +74,7 @@ where
         .bind(&v.account.uuid)
         .fetch_optional(&mut *conn)
         .await?;
-        let granted = granted.filter(|_| v.account.is_active()).ok_or_else(|| {
+        let (granted, shares_dob) = granted.filter(|_| v.account.is_active()).ok_or_else(|| {
             ApiError::forbidden(
                 "interface_grant_required",
                 "Authorize the account management app in this interface.",
@@ -89,6 +94,7 @@ where
             account: v.account,
             family: v.family.id,
             scopes,
+            shares_dob,
             claims: v.claims,
         })
     }

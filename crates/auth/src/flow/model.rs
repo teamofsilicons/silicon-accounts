@@ -32,6 +32,9 @@ pub enum Step {
     Details,
     /// The last page of a flow with `review: true`: everything that will be shared.
     Review,
+    /// Too young for the app, the Interface or an account at all (see [`TurnedAway`]). Nothing was
+    /// shared; leaving ends the flow with `error=access_denied`.
+    TurnedAway,
     /// Done: `redirect_to` carries the code (or `error=access_denied`).
     Complete,
     /// Ended without a sign-in (`prompt=none` couldn't sign in silently).
@@ -48,6 +51,7 @@ impl Step {
             Step::Signup => "signup",
             Step::Details => "details",
             Step::Review => "review",
+            Step::TurnedAway => "turned_away",
             Step::Complete => "complete",
             Step::Failed => "failed",
         }
@@ -62,6 +66,7 @@ impl Step {
             "signup" => Step::Signup,
             "details" => Step::Details,
             "review" => Step::Review,
+            "turned_away" => Step::TurnedAway,
             "complete" => Step::Complete,
             "failed" => Step::Failed,
             _ => return None,
@@ -234,6 +239,31 @@ impl FlowError {
     }
 }
 
+/// Who doesn't let the Carbon in for their age.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AgeLimit {
+    /// The app's or the Interface's `min_age`. The Carbon has an account and keeps it.
+    App,
+    /// Silicon Accounts' own (`ACCOUNTS_MIN_AGE`): no account was made.
+    Service,
+}
+
+/// Why a flow is at `turned_away` (also `FlowView.turned_away`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TurnedAway {
+    pub by: AgeLimit,
+    /// How old somebody has to be.
+    pub min_age: u8,
+    /// With `by: service`: when the same email, phone or Google or Apple account can try again.
+    #[serde(default, with = "accounts_core::timefmt::rfc3339_ms_option")]
+    pub retry_at: Option<OffsetDateTime>,
+    /// With `by: app`: where to write about a wrong date, when there is such an address. Filled in
+    /// for the view, never stored.
+    #[serde(default)]
+    pub support_email: Option<String>,
+}
+
 /// The Google/Apple leg in progress: what the callback must match.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProviderLeg {
@@ -340,6 +370,13 @@ pub struct FlowExtras {
     pub link_request_id: Option<Uuid>,
     /// The browser's `Intl` timezone sent at flow creation (sign-up suggestion fallback).
     pub browser_timezone: Option<String>,
+    /// The pages of this flow can ask for a date of birth (`asks_dob` at creation). Pages that
+    /// can't, such as an open tab from before they could, keep working without one.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub asks_dob: bool,
+    /// Set at `step = turned_away`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub turned_away: Option<TurnedAway>,
     /// The Google/Apple leg in progress.
     pub provider: Option<ProviderLeg>,
     /// A provider outcome waiting to be claimed by the bound browser.

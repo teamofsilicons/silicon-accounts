@@ -59,6 +59,10 @@ pub struct CreateFlowBody {
     pub method: Option<String>,
     /// The browser's `Intl` timezone (sign-up suggestion fallback).
     pub timezone: Option<String>,
+    /// The page can ask for a date of birth: sign-up then needs one, and an app that requires
+    /// `dob` has it asked for where nobody ever gave one. Without it both go on without asking,
+    /// unless there is an age to check.
+    pub asks_dob: bool,
 }
 
 fn clean(v: &Option<String>) -> Option<&str> {
@@ -470,6 +474,7 @@ pub async fn create_flow(
         flow.extras.interface_revision = Some(revision);
     }
     flow.extras.intent = intent;
+    flow.extras.asks_dob = body.asks_dob;
     flow.extras.browser_timezone = clean(&body.timezone).and_then(|t| normalize_timezone(t).ok());
 
     if fa.config.remember_browser && !prompt.login && flow.extras.link_request_id.is_none() {
@@ -619,7 +624,7 @@ async fn silent_sign_in(
         );
     }
     if !fa.bypass_account_policies() {
-        let standing = Standing::load(conn, &fa.app.app_id, &b.account).await?;
+        let standing = Standing::load(conn, flow, fa, &b.account).await?;
         if !details::missing_required_fields(&fa.config, &standing).is_empty() {
             return next::fail(
                 state,
@@ -648,6 +653,14 @@ async fn silent_sign_in(
                 ),
             );
         }
+    }
+    if accounts_core::access::check_age(&fa.app.name, fa.config.min_age, &b.account).is_err() {
+        // The app isn't told that it is their age.
+        return next::fail(
+            state,
+            flow,
+            FlowError::new("access_denied", next::DECLINED, sign_in_hint),
+        );
     }
     flow.account_uuid = Some(b.account.uuid.clone());
     flow.extras.auth_method = Some(accounts_core::repo::audit::method::SESSION.to_string());
