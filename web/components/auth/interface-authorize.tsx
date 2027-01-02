@@ -9,9 +9,12 @@ import { AppMark } from "@/components/account/parts/app-mark";
 import { DecodedImageProvider } from "@/components/foundation/ready-image";
 import { Complete, type Completion } from "./steps/complete";
 import { ApiError } from "@/lib/api/errors";
+import { useUpdateProfile } from "@/lib/query/account";
 import { useSession } from "@/lib/query/session";
 import { useInterfaceAuth, type InterfaceFlow } from "@/lib/query/interface-auth";
+import { BirthDateStep, TooYoung } from "./flow/birth-date";
 import { HostedFrame, StepActions } from "./flow/hosted-frame";
+import { safeRedirect } from "./flow/model";
 import { AccountRow, StepHeading } from "./flow/parts";
 import { LoadingCard } from "./flow/problem";
 import flowStyles from "./flow/flow.module.css";
@@ -95,6 +98,7 @@ export function InterfaceAuthorize({ query }: { query: Record<string, string> })
   const router = useRouter();
   const { status, session } = useSession();
   const { start, decide } = useInterfaceAuth();
+  const profile = useUpdateProfile();
   const [flow, setFlow] = useState<InterfaceFlow | null>(null);
   const [actionError, setError] = useState<ApiError | null>(null);
   const initialError = query.proof_error === "storage"
@@ -167,6 +171,25 @@ export function InterfaceAuthorize({ query }: { query: Record<string, string> })
       setError(failure);
     }
   };
+  /** An app needs a date of birth nobody gave: it is asked for here, kept in the account, and the sign-in goes on. */
+  const giveBorn = async (dob: string) => {
+    try {
+      await profile.mutateAsync({ dob });
+    } catch (reason) {
+      return ApiError.from(reason);
+    }
+    setError(null);
+    setFlow(null);
+    await begin();
+    return null;
+  };
+  /** Too young: back to the Interface, which hears that the sign-in was declined. */
+  const leave = (failure: ApiError) => {
+    const back = safeRedirect(typeof failure.details.redirect_to === "string" ? failure.details.redirect_to : null);
+    if (back) window.location.replace(back);
+    else if (flow) choose(false);
+    else router.replace("/");
+  };
   const arrive = useEffectEvent(() => {
     if (started.current || status === "loading") return;
     if (query.proof_error === "storage" || status === "error" || REQUIRED.some(key => !query[key]) || (!!query.method && !["google", "apple"].includes(query.method))) return;
@@ -184,11 +207,19 @@ export function InterfaceAuthorize({ query }: { query: Record<string, string> })
   const count = Object.keys(selected).length;
   const all = flow?.apps.every(app => Object.hasOwn(selected, app.app_id) && selected[app.app_id]?.length === app.optional_scopes.length);
   const frame = flow ? { app_id: flow.interface.interface_id, name: flow.interface.name, logo_url: flow.interface.logo_url, branding: flow.interface.branding } : null;
+  const asking = typeof error?.details.app_name === "string" ? error.details.app_name : "This app";
   const title = flow ? `Sign in to ${flow.interface.name}` : "Sign in to an Interface";
   return (
     <HostedFrame app={frame} title={title} step={completion ? "complete" : error ? "error" : "review"} busy={pending || (!flow && !error)}>
       <DecodedImageProvider>
-        {completion ? <Complete flow={completion} /> : !error && !flow?.consent_required ? <LoadingCard shape="interface" /> : error ? (
+        {completion ? <Complete flow={completion} /> : !error && !flow?.consent_required ? <LoadingCard shape="interface" /> : error?.code === "required_detail_missing" && error.details.field === "dob" ? (
+          <BirthDateStep key="born" app={asking} onGive={giveBorn} onCancel={() => leave(error)} />
+        ) : error?.code === "too_young" ? (
+          <div className={flowStyles.step}>
+            <TooYoung minAge={Number(error.details.min_age)} app={asking} support={typeof error.details.support_email === "string" ? error.details.support_email : null}
+              id={session?.account.id} pending={pending} onLeave={() => leave(error)} />
+          </div>
+        ) : error ? (
           <div className={flowStyles.step} role="alert">
             <StepHeading title="Couldn’t sign in" description={error.code === "invalid_signin_proof" ? "Please sign in again." : error.message} noFocus />
             <StepActions>

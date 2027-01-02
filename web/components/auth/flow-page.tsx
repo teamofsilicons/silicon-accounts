@@ -5,7 +5,7 @@
  *
  *   (opening, for method=google|apple) → choose_method → verify_code → signup (new) → details (each page of the app's
  *   flow; missing required emails and phones are added there) → review (when the app's flow has one) → complete
- *   (or failed, for prompt=none)
+ *   (or failed, for prompt=none; or turned_away, for who is too young)
  *
  * The card morphs between steps. The page never decides where a sign-in goes next: the server answers every action
  * with the new FlowView. What the page owns is the moment-to-moment: the typed email or phone (so "Change" can bring
@@ -35,11 +35,12 @@ import { Opening } from "./steps/opening";
 import { Review } from "./steps/review";
 import { Signup } from "./steps/signup";
 import { SelectAccount } from "./steps/select-account";
+import { TurnedAway } from "./steps/turned-away";
 import { VerifyCode } from "./steps/verify-code";
 import styles from "./flow/flow.module.css";
 
 /** Views in their usual order (sub-views sort just after their step) for the direction of the morph. */
-const VIEW_ORDER = ["loading", "opening", "choose_method", "verify_code", "signup", "select_account", "details", "review", "complete", "failed"] as const;
+const VIEW_ORDER = ["loading", "opening", "choose_method", "verify_code", "signup", "select_account", "details", "review", "turned_away", "complete", "failed"] as const;
 
 export function Flow({ id }: { id: string }) {
   const hydrated = useHydrated();
@@ -152,6 +153,8 @@ function FlowPage({ id }: { id: string }) {
         return <Details flow={flow} ctl={ctl} notice={ctl.notice} />;
       case "review":
         return <Review flow={flow} ctl={ctl} notice={ctl.notice} />;
+      case "turned_away":
+        return <TurnedAway flow={flow} ctl={ctl} />;
       case "complete":
       case "failed":
         return <Complete flow={flow} through={sessionReturnUrl({ flow: flow.id })} />;

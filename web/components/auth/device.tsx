@@ -20,7 +20,9 @@ import { ApiError } from "@/lib/api/errors";
 import type { AccountSummary, DeviceRequest } from "@/lib/api/types";
 import { paths } from "@/lib/navigation";
 import { useDecideDevice, useDeviceRequest } from "@/lib/query/auth";
+import { useUpdateProfile } from "@/lib/query/account";
 import { useSession } from "@/lib/query/session";
+import { BirthDateStep, TooYoung } from "./flow/birth-date";
 import { describe } from "./flow/errors";
 import { useHydrated, useNow } from "./flow/hooks";
 import { HostedFrame, StepActions } from "./flow/hosted-frame";
@@ -71,7 +73,15 @@ export function deviceApp(request: DeviceRequest | null | undefined): FrameApp |
   return { app_id: app.app_id, name: app.name, logo_url: app.logo_url ?? null, logo_dark_url: app.logo_dark_url ?? null, branding: app.branding ?? null, copy: app.copy ?? null };
 }
 
-const VIEWS = ["loading", "enter", "review", "approved", "already-approved", "denied", "expired", "used", "unknown", "failed", "silicon", "offline"] as const;
+/** The app waits for a date of birth and nothing else, so this page can ask for it. */
+function needsOnlyBorn(error: ApiError | null): boolean {
+  const missing = error?.code === "requirements_missing" ? error.details.missing : null;
+  return Array.isArray(missing) && missing.length === 1 && missing[0] === "dob";
+}
+
+const supportOf = (error: ApiError | null) => (typeof error?.details.support_email === "string" ? error.details.support_email : null);
+
+const VIEWS = ["loading", "enter", "review", "born", "too-young", "approved", "already-approved", "denied", "expired", "used", "unknown", "failed", "silicon", "offline"] as const;
 
 export function Device() {
   const hydrated = useHydrated();
@@ -104,6 +114,7 @@ function DeviceApproval() {
   const now = useNow(1000);
   const request = useDeviceRequest(status === "signed_in" && account?.kind === "carbon" && code ? code : null);
   const decide = useDecideDevice();
+  const profile = useUpdateProfile();
   const acting = decide.isPending ? (decide.variables?.approve ? "approve" : "deny") : null;
 
   useEffect(() => {
@@ -140,6 +151,17 @@ function DeviceApproval() {
     }
   };
 
+  /** The app needs a date of birth nobody gave: kept in the account, then the sign-in is approved as asked. */
+  const giveBorn = async (dob: string) => {
+    try {
+      await profile.mutateAsync({ dob });
+    } catch (raw) {
+      return ApiError.from(raw);
+    }
+    await answer(true);
+    return null;
+  };
+
   const enterAnother = () => {
     setTyped("");
     setOutcome(null);
@@ -171,7 +193,9 @@ function DeviceApproval() {
     }
     switch (request.data?.status) {
       case "pending":
-        return ranOut ? "expired" : "review";
+        if (ranOut) return "expired";
+        if (actionError?.code === "too_young") return "too-young";
+        return needsOnlyBorn(actionError) ? "born" : "review";
       // Answered before this page did anything: say so without claiming it was this Carbon's doing (the code says
       // nothing about who approved it).
       case "approved":
@@ -253,6 +277,10 @@ function DeviceApproval() {
             </StepActions>
           </>
         ) : <LoadingCard shape="device" label="Loading the sign-in request" />;
+      case "born":
+        return <BirthDateStep app={app?.name ?? "This app"} onGive={giveBorn} onCancel={() => void answer(false)} cancelLabel="Deny" />;
+      case "too-young":
+        return <TooYoung minAge={Number(actionError?.details.min_age)} app={app?.name ?? "This app"} support={supportOf(actionError)} id={account?.id} pending={acting === "deny"} onLeave={() => void answer(false)} />;
       case "approved":
         // Only after this page's own approval: then the terminal signs in as exactly this account.
         return (

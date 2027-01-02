@@ -1,0 +1,9 @@
+/* The three parts of a date of birth. Inside an app's pages the tokens are that app's (BrandingScope). */
+.field { display: grid; min-width: 0; gap: var(--space-related); margin: 0; border: 0; padding: 0; }
+.legend { padding: 0; color: var(--foreground); font: var(--label); letter-spacing: var(--label-tracking); }
+/* The legend for screen readers only, where the page's or dialog's title already asks. */
+.quiet { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.help { margin: 0; color: var(--text-secondary); font: var(--small); letter-spacing: var(--small-tracking); text-wrap: pretty; }
+/* The month needs room for "September"; day and year for their digits. */
+.parts { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 4fr) minmax(0, 3fr); align-items: start; gap: var(--space-related); }
+.error { margin: 0; color: var(--danger); font: var(--small); letter-spacing: var(--small-tracking); overflow-wrap: anywhere; }

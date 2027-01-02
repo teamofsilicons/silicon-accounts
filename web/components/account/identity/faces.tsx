@@ -16,6 +16,7 @@ import { TextMorph } from "@teamofsilicons/silicon-ui/text-morph";
 import { SkeletonBlock } from "@/components/foundation/feedback/skeleton-block";
 import { StampRow, useIdentityCard, type StampProps } from "@/components/foundation/identity/identity-card";
 import type { AccountStatus, Me } from "@/lib/api/types";
+import { birthDateInWords } from "@/lib/birth-date";
 import { formatDate, formatPhone, kindNoun, plural } from "@/lib/format";
 import { paths } from "@/lib/navigation";
 import { asCarbon, asSilicon, stkRotatedAt } from "../parts/common";
@@ -182,7 +183,7 @@ export function BackFace({ me, dobAction, manageLink = false }: BackFaceProps) {
         {carbon ? (
           <Field label="Date of birth">
             <span className={styles.valueLine}>
-              <span>{formatDate(me.dob)}</span>
+              <span>{me.dob_given === false ? "Not added" : birthDateInWords(me.dob)}</span>
               {dobAction}
             </span>
           </Field>

@@ -45,6 +45,8 @@ export interface StepHeadingProps {
   description?: ReactNode;
   /** The step focuses a field itself; the heading does not take focus. */
   noFocus?: boolean;
+  /** The description belongs to the title: a screen reader says both when the heading takes focus. */
+  readDescription?: boolean;
   /** The app's own title: hidden visually in the split layout, where it already stands large beside the form. */
   appTitle?: boolean;
   /** What heads the form instead in the split layout ("Sign in", or "Sign up" on the sign-up page). */
@@ -54,8 +56,9 @@ export interface StepHeadingProps {
 }
 
 /** The step's h1. When a step arrives after the first, focus moves here so screen readers hear the new step. */
-export function StepHeading({ title, description, noFocus, appTitle, splitLabel = "Sign in", section }: StepHeadingProps) {
+export function StepHeading({ title, description, noFocus, readDescription, appTitle, splitLabel = "Sign in", section }: StepHeadingProps) {
   const heading = useRef<HTMLHeadingElement>(null);
+  const descriptionId = useId();
   const arrivalRef = useContext(ArrivalContext);
   const skipFocus = useRef(noFocus);
   useEffect(() => {
@@ -71,8 +74,8 @@ export function StepHeading({ title, description, noFocus, appTitle, splitLabel 
   return (
     <div className={[styles.heading, appTitle ? styles.appTitle : ""].filter(Boolean).join(" ")}>
       {appTitle ? <p className={styles.splitLabel} aria-hidden="true">{splitLabel}</p> : null}
-      <h1 ref={heading} tabIndex={-1} className={section ? styles.sectionTitle : styles.title}>{title}</h1>
-      {description ? <p className={styles.description}>{description}</p> : null}
+      <h1 ref={heading} tabIndex={-1} className={section ? styles.sectionTitle : styles.title} aria-describedby={readDescription && description ? descriptionId : undefined}>{title}</h1>
+      {description ? <p id={descriptionId} className={styles.description}>{description}</p> : null}
     </div>
   );
 }

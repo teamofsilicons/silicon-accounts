@@ -2,23 +2,20 @@
 
 /**
  * Editors for one detail at a time: the timezone (Sky bands over a searchable list of every IANA zone, as Create a
- * Silicon picks one), the date of birth (the year,
- * then the day in a calendar) and a Silicon's photo by link. Each saves with one press; a failure stays in the editor
+ * Silicon picks one) and a Silicon's photo by link. Each saves with one press; a failure stays in the editor
  * with the server's reason (the save hooks also toast it).
  *
- * On a page they open in a popover from a small "Change" button (TimezoneEditor, DobEditor). Inside a modal drawer they
+ * On a page they open in a popover from a small "Change" button (TimezoneEditor). Inside a modal drawer they
  * are shown inline instead (InlineEditor with TimezoneForm or PhotoUrlForm): a phone-wide drawer has no room beside the
- * row, and a layer opened from a modal layer is easy to lose. Escape in an open timezone list or calendar closes just
- * that list or calendar; the next Escape closes the popover (components/silicon-ui/lib/escape.ts).
+ * row, and a layer opened from a modal layer is easy to lose. Escape in an open timezone list closes just
+ * that list; the next Escape closes the popover (components/silicon-ui/lib/escape.ts).
  */
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Avatar } from "@teamofsilicons/silicon-ui/avatar";
 import { Button } from "@teamofsilicons/silicon-ui/button";
 import { Combobox } from "@teamofsilicons/silicon-ui/combobox";
-import { DatePicker } from "@teamofsilicons/silicon-ui/date-picker";
 import { Input } from "@teamofsilicons/silicon-ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@teamofsilicons/silicon-ui/popover";
-import { Select } from "@teamofsilicons/silicon-ui/select";
 import { useMeta } from "@/lib/query/session";
 import { timezoneOptions } from "@/lib/timezones";
 import { SkyBands } from "../silicons/sky-bands";
@@ -151,99 +148,6 @@ export function TimezoneEditor({ value, onSave, owner = "your" }: { value: strin
     >
       {/* The panel's content mounts each time it opens, so the form starts from the current timezone. */}
       <TimezoneForm value={value} onSave={onSave} onDone={() => setOpen(false)} />
-    </EditorShell>
-  );
-}
-
-/* ------------------------------------------------------------------------------------------------------------------ */
-/* Date of birth                                                                                                       */
-/* ------------------------------------------------------------------------------------------------------------------ */
-
-/** "1998-03-14" → a local Date at midnight; undefined for anything else. */
-function fromDateKey(value: string | null | undefined): Date | undefined {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value ?? "");
-  if (!match) return undefined;
-  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-}
-
-/** A local Date → "YYYY-MM-DD". */
-function dateKey(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
-
-/** The same day in another year (February 29 becomes the 28th in a common year). */
-function withYear(date: Date, year: number): Date {
-  const last = new Date(year, date.getMonth() + 1, 0).getDate();
-  return new Date(year, date.getMonth(), Math.min(date.getDate(), last));
-}
-
-/** The API accepts dates after 1900-01-01 and before today. */
-const MIN_DOB = new Date(1900, 0, 2);
-
-/** The date of birth's year list and calendar with Save and Cancel (in a popover, or in Personal info's dialog). */
-export function DobForm({ value, onSave, onDone }: { value: string; onSave: (dob: string) => Promise<unknown>; onDone: () => void }) {
-  const [bounds] = useState(() => {
-    const today = new Date();
-    return { max: new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1), year: today.getFullYear() };
-  });
-  const [draft, setDraft] = useState<Date | undefined>(() => fromDateKey(value));
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const years = useMemo(() => Array.from({ length: bounds.year - 1900 }, (_, index) => {
-    const year = String(bounds.year - 1 - index);
-    return { value: year, label: year };
-  }), [bounds.year]);
-  const changed = !!draft && dateKey(draft) !== value;
-  const save = async () => {
-    if (!draft || !changed) return onDone();
-    setPending(true);
-    setError(null);
-    try {
-      await onSave(dateKey(draft));
-      onDone();
-    } catch (raw) {
-      setError(describeError(raw));
-    } finally {
-      setPending(false);
-    }
-  };
-  const pickYear = (raw: string) => {
-    const year = Number(raw);
-    if (!Number.isFinite(year)) return;
-    let next = withYear(draft ?? new Date(year, 0, 1), year);
-    if (next > bounds.max) next = bounds.max;
-    if (next < MIN_DOB) next = MIN_DOB;
-    setDraft(next);
-    setError(null);
-  };
-  return (
-    <div className={styles.form}>
-      <div className={styles.dobRow}>
-        <Select label="Year" options={years} value={draft ? String(draft.getFullYear()) : ""} onValueChange={pickYear} placeholder="Year" />
-        <DatePicker label="Day" value={draft} onChange={date => { setDraft(date); setError(null); }} minDate={MIN_DOB} maxDate={bounds.max} />
-      </div>
-      {error ? <p className={styles.error} role="alert">{error}</p> : draft && !changed ? <span className={styles.hint}>Pick a different date to save it.</span> : null}
-      <div className={styles.actions}>
-        <Button variant="ghost" size="sm" onClick={onDone} disabled={pending}>Cancel</Button>
-        <Button size="sm" onClick={() => void save()} loading={pending} disabled={!changed}>Save Date</Button>
-      </div>
-    </div>
-  );
-}
-
-/** Your date of birth in a popover: the year from a list, then the day in the calendar it opens on. */
-export function DobEditor({ value, onSave }: { value: string; onSave: (dob: string) => Promise<unknown> }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <EditorShell
-      title="Date of birth"
-      description="Apps you let see your date of birth get it. Pick the year first, then the day."
-      trigger="Change"
-      triggerLabel="Change your date of birth"
-      open={open}
-      onOpenChange={setOpen}
-    >
-      <DobForm value={value} onSave={onSave} onDone={() => setOpen(false)} />
     </EditorShell>
   );
 }

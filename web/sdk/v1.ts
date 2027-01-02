@@ -794,7 +794,7 @@ async function renderButtons(target: Element | string, options?: RenderOptions):
 /** A browser Interface sign-in. Its state, verifier and exchange key stay in this tab. */
 export interface InterfaceSignInOptions { interfaceId: string; redirectUri: string; method?: "google" | "apple" }
 export interface InterfaceCallback { interfaceId: string; redirectUri: string; state: string; code: string; codeVerifier: string; operationKey: string }
-export interface InterfaceAccount { uuid: string; id: string | null; kind: "carbon" | "silicon"; display_name: string; email?: string | null; phone?: string | null; dob?: string; timezone?: string }
+export interface InterfaceAccount { uuid: string; id: string | null; kind: "carbon" | "silicon"; display_name: string; email?: string | null; phone?: string | null; dob?: string; dob_given?: boolean; timezone?: string }
 export interface InterfaceAppAccess { access_token: string; token_type: string; expires_in: number; access_token_expires_at: string; scope: string; account: Record<string, unknown> }
 export interface InterfaceTokens { interface_id: string; session_id: string; expires_at: string; account: InterfaceAccount; refresh_token: string; apps: Record<string, InterfaceAppAccess> }
 export interface InterfaceIntrospection { active: boolean; interface_id?: string; session_id?: string; expires_at?: string; account?: InterfaceAccount }

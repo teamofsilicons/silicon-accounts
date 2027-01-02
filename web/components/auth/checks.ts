@@ -32,7 +32,7 @@ import type { FlowView } from "../../lib/api/types";
 import { mockApi, type MockRequest } from "../../scripts/mock/api";
 import type { MockRoute } from "../../scripts/screens-types";
 import { SAMPLE_ACCOUNT, sampleFlow } from "./mocks/flows";
-import { apiError, appOf, deviceRoutes, flowJson, flowPath, flowRoutes } from "./screens";
+import { apiError, appOf, deviceRoutes, flowJson, flowPath, flowRoutes, typeBirthDate } from "./screens";
 
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 /** The fake apps' registered origin (their redirect URIs and allowed_origins). */
@@ -80,6 +80,21 @@ const doc = (body: string, style = "margin:0;padding:24px;background:#ffffff") =
 const rand = () => Math.random().toString(36).slice(2, 8);
 const digits = (count: number) => Array.from({ length: count }, () => Math.floor(Math.random() * 10)).join("");
 const flowIdOf = (page: Page) => decodeURIComponent(new URL(page.url()).pathname.split("/").pop() ?? "");
+/** An Interface's sign-in: what it asks for, for two apps. */
+const INTERFACE_PATH = "/interface-authorize?interface_id=potato&redirect_uri=https%3A%2F%2Fpotato.example%2Fcallback&state=s1&code_challenge=sample&code_challenge_method=S256";
+const INTERFACE_FLOW = {
+  flow_id: "if_sample", interface: { interface_id: "potato", name: "Potato", logo_url: null, branding: {} },
+  apps: [
+    { app_id: "profile", name: "Profile", logo_url: null, description: "Manage your account and keep your profile up to date across every app.", scopes: ["profile"], optional_scopes: ["email", "phone", "account_profile.write", "silicons.manage"] },
+    { app_id: "dm", name: "DM", logo_url: "/icons/dm/web/icon-192-maskable.png", scopes: ["profile", "dob"], optional_scopes: [] },
+  ], consent_required: true,
+};
+/** Creates the account on the sign-up page: the date of birth, the look back, yes. */
+async function createAccount(page: Page): Promise<void> {
+  await typeBirthDate(page);
+  await page.getByRole("button", { name: "Create Account" }).click();
+  await page.getByRole("button", { name: "Yes, That’s Right" }).click();
+}
 /** The key that moves keyboard focus on: WebKit, like Safari on macOS, reaches buttons and links with Option+Tab only. */
 const tabKey = (page: Page) => (page.context().browser()?.browserType().name() === "webkit" ? "Alt+Tab" : "Tab");
 
@@ -360,15 +375,9 @@ const hostedChecks: MockCheck[] = [
   {
     name: "interface: collapsed permissions, critical actions, partial selection and a limited handoff",
     as: "carbon", width: 320,
-    path: "/interface-authorize?interface_id=potato&redirect_uri=https%3A%2F%2Fpotato.example%2Fcallback&state=s1&code_challenge=sample&code_challenge_method=S256",
+    path: INTERFACE_PATH,
     routes: [
-      ["POST /v1/interface-auth/flows", () => ({ json: {
-        flow_id: "if_sample", interface: { interface_id: "potato", name: "Potato", logo_url: null, branding: {} },
-        apps: [
-          { app_id: "profile", name: "Profile", logo_url: null, description: "Manage your account and keep your profile up to date across every app.", scopes: ["profile"], optional_scopes: ["email", "phone", "account_profile.write", "silicons.manage"] },
-          { app_id: "dm", name: "DM", logo_url: "/icons/dm/web/icon-192-maskable.png", scopes: ["profile", "dob"], optional_scopes: [] },
-        ], consent_required: true,
-      } })],
+      ["POST /v1/interface-auth/flows", () => ({ json: INTERFACE_FLOW })],
       ["POST /v1/interface-auth/flows/:id/decision", () => ({ json: { redirect_to: "https://potato.example/callback?code=sample" } })],
     ],
     run: async ({ page }) => {
@@ -892,7 +901,7 @@ const hostedChecks: MockCheck[] = [
       ];
     },
     run: async ({ page }) => {
-      await page.getByRole("button", { name: "Create account" }).click();
+      await createAccount(page);
       const alert = page.locator('[data-error-code="signup_expired"]').first();
       await expect(alert).toContainText("Your sign-up expired");
       await expect(page.getByRole("textbox", { name: "Email" })).toBeVisible();
@@ -972,8 +981,157 @@ const hostedChecks: MockCheck[] = [
       await chip.click();
       await expect(field).toHaveValue(chosen.replace(/^c:/, ""));
       const sent = nextPost(page, "/signup");
-      await page.getByRole("button", { name: "Create Account" }).click();
+      await createAccount(page);
       expect((await sent).id).toBe(`c:${chosen.replace(/^c:/, "")}`);
+    },
+  },
+  {
+    name: "sign-up: asks when somebody was born without a hint, looks back in words, and sends what was typed",
+    path: flowPath("briefcase", "signup"),
+    run: async ({ page }) => {
+      const [day, month, year] = [page.getByRole("textbox", { name: "Day you were born" }), page.getByRole("combobox", { name: "Month" }), page.getByRole("textbox", { name: "Year you were born" })];
+      const create = page.getByRole("button", { name: "Create Account" });
+      await expect(page.getByRole("group", { name: "When were you born?" })).toBeVisible();
+      await expect(day).toHaveValue("");
+      await expect(month).toContainText("Choose");
+      await expect(year).toHaveValue("");
+      await page.getByRole("button", { name: "Why do you ask?" }).click();
+      await expect(page.getByText("The law has different rules for different ages")).toBeVisible();
+      const words = await page.locator("main").innerText();
+      expect(words, "no age and no example year on the page").not.toMatch(/\b(1[3-9]|2[01]|19\d\d|20\d\d)\b/);
+      // Nothing typed, then the month left out: the message, and the keyboard goes to the first part missing.
+      await create.click();
+      await expect(page.getByText("Please fill in the day, the month and the year.")).toBeVisible();
+      await expect(day).toBeFocused();
+      await day.fill("31");
+      await year.fill("1990");
+      await create.click();
+      await expect(month).toBeFocused();
+      await typeBirthDate(page, "31", "February", "1990");
+      await create.click();
+      await expect(page.getByText("That date doesn’t fit. Please check the day, the month and the year.")).toBeVisible();
+      await typeBirthDate(page, "4", "March", "1990");
+      await create.click();
+      // The date in words. Changing it goes back to the fields with everything still in them.
+      await expect(heading(page, "Born on 4 March 1990?")).toBeFocused();
+      await page.getByRole("button", { name: "Change It" }).click();
+      await expect(day).toBeFocused();
+      await expect(day).toHaveValue("4");
+      await expect(month).toContainText("March");
+      await expect(page.getByRole("textbox", { name: "Your name" })).toHaveValue("Saket Dev");
+      // A second look back and change puts the keyboard there again.
+      await create.click();
+      await page.getByRole("button", { name: "Change It" }).click();
+      await expect(day).toBeFocused();
+      await year.fill("1991");
+      await create.click();
+      await expect(heading(page, "Born on 4 March 1991?")).toBeVisible();
+      const sent = nextPost(page, "/signup");
+      await page.getByRole("button", { name: "Yes, That’s Right" }).click();
+      expect((await sent).dob).toBe("1991-03-04");
+    },
+  },
+  {
+    name: "sign-up: a date the server refuses comes back to the fields with its words",
+    path: flowPath("briefcase", "signup"),
+    routes: [["POST /v1/flows/:id/signup", () => apiError(422, "validation_failed", "Some fields are not valid.", "Fix them and send the request again.", { fields: { dob: "That date of birth can’t be right." } })]],
+    allowConsole: [/422/],
+    run: async ({ page }) => {
+      await createAccount(page);
+      await expect(page.getByText("That date of birth can’t be right.")).toBeVisible();
+      await expect(page.getByRole("textbox", { name: "Day you were born" })).toBeFocused();
+    },
+  },
+  {
+    name: "details: a date of birth nobody gave is asked for, looked back at, saved, then shared",
+    path: flowPath("briefcase", "details_born"),
+    run: async ({ page, requests }) => {
+      await expect(page.getByText("Briefcase asks for your date of birth. We keep it in your account, and Briefcase sees it if you continue.")).toBeVisible();
+      await page.getByRole("button", { name: "Share and continue" }).click();
+      await expect(page.getByText("Please fill in the day, the month and the year.")).toBeVisible();
+      await typeBirthDate(page);
+      await page.getByRole("button", { name: "Share and continue" }).click();
+      await expect(heading(page, "Born on 4 March 1990?")).toBeFocused();
+      expect(requests.filter(request => request.method === "POST"), "nothing is saved before the look back").toEqual([]);
+      const [added, shared] = [nextPost(page, "/details/add"), nextPost(page, "/details/continue")];
+      await page.getByRole("button", { name: "Yes, That’s Right" }).click();
+      expect(await added).toEqual({ dob: "1990-03-04" });
+      expect(await shared).toEqual({ share: [] });
+      await expect(heading(page, "Securely signed into Briefcase")).toBeVisible();
+    },
+  },
+  {
+    name: "details: who is too young for an app is turned away after the date, and OK goes back with access_denied",
+    path: flowPath("briefcase", "details_born"),
+    routes: [["POST /v1/flows/:id/details/add", () => flowJson(sampleFlow(appOf("briefcase"), "turned_away"))]],
+    run: async ({ page, requests }) => {
+      await typeBirthDate(page, "4", "March", String(new Date().getFullYear() - 10));
+      await page.getByRole("button", { name: "Share and continue" }).click();
+      await page.getByRole("button", { name: "Yes, That’s Right" }).click();
+      await expect(heading(page, "See you when you’re 18")).toBeFocused();
+      await expect(page.getByText("Typed the wrong date? Write to support@example.test with your id, c:saket. We can correct it once.")).toBeVisible();
+      expect(requests.some(request => request.path.endsWith("/details/continue")), "nothing was shared").toBe(false);
+      const left = nextPost(page, "/review");
+      await page.getByRole("button", { name: "OK" }).click();
+      expect(await left).toEqual({ approve: false });
+    },
+  },
+  {
+    name: "turned away: without a support address nothing is said about a wrong date",
+    path: flowPath("briefcase", "turned_away"),
+    routes: [routeFlow(() => sampleFlow(appOf("briefcase"), "turned_away", { turned_away: { by: "app", min_age: 18, retry_at: null, support_email: null } }))],
+    run: async ({ page }) => {
+      await expect(heading(page, "See you when you’re 18")).toBeVisible();
+      await expect(page.getByText("Typed the wrong date?")).toHaveCount(0);
+    },
+  },
+  {
+    name: "turned away: the service's own age says no account was made, when to try again, and nothing about support",
+    path: flowPath("briefcase", "turned_away_service"),
+    run: async ({ page }) => {
+      await expect(heading(page, "See you when you’re 13")).toBeVisible();
+      await expect(page.getByText("We’ve deleted what you typed here, your date of birth too.")).toBeVisible();
+      await expect(page.getByText(/^Typed the wrong date\? You can try again after /)).toBeVisible();
+    },
+  },
+  {
+    name: "interface: an app's date of birth nobody gave is asked for in place, and the sign-in goes on",
+    path: INTERFACE_PATH,
+    as: "carbon",
+    routes: () => {
+      let given: string | null = null;
+      return [
+        ["POST /v1/interface-auth/flows", () => given ? { json: INTERFACE_FLOW } : apiError(403, "required_detail_missing", "Commit needs a date of birth.", "Add it, then start again.", { field: "dob", app_id: "commit", app_name: "Commit" })],
+        ["PATCH /v1/me", ({ body }) => {
+          given = (body as { dob: string }).dob;
+          return { json: {} };
+        }],
+      ];
+    },
+    allowConsole: [/403/],
+    run: async ({ page, requests }) => {
+      await expect(heading(page, "When were you born?")).toBeVisible();
+      await expect(page.getByText("Commit asks for your date of birth.")).toBeVisible();
+      await typeBirthDate(page);
+      await page.getByRole("button", { name: "Continue" }).click();
+      await page.getByRole("button", { name: "Yes, That’s Right" }).click();
+      await expect(heading(page, "Continue to Potato")).toBeVisible();
+      expect(requests.find(request => request.method === "PATCH")?.body).toEqual({ dob: "1990-03-04" });
+    },
+  },
+  {
+    name: "interface: who is too young for an app behind it goes back with access_denied",
+    path: INTERFACE_PATH,
+    as: "carbon",
+    routes: [["POST /v1/interface-auth/flows", () => apiError(403, "too_young", "Commit is for people who are 18 or older.", "", { min_age: 18, app_id: "commit", app_name: "Commit", redirect_to: "https://potato.example/callback?error=access_denied&state=s1" })]],
+    allowConsole: [/403/],
+    run: async ({ page }) => {
+      await page.route("https://potato.example/**", route => route.fulfill({ contentType: "text/html", body: doc("back") }));
+      await expect(heading(page, "See you when you’re 18")).toBeVisible();
+      await expect(page.getByText("Commit is for people who are 18 or older, so you can’t use it yet.")).toBeVisible();
+      await expect(page.getByText("Typed the wrong date?")).toHaveCount(0);
+      await page.getByRole("button", { name: "OK" }).click();
+      await page.waitForURL("https://potato.example/callback?error=access_denied&state=s1");
     },
   },
   {

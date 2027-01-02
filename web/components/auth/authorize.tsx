@@ -62,7 +62,7 @@ function AuthorizeStart({ query }: AuthorizeProps) {
   const [error, setError] = useState<ApiError | null>(null);
   const started = useRef(false);
 
-  const bodyOf = (): FlowCreate => ({ ...Object.fromEntries(new URLSearchParams(search)), timezone: modernTimezone(browserTimezone()) }) as unknown as FlowCreate;
+  const bodyOf = (): FlowCreate => ({ ...Object.fromEntries(new URLSearchParams(search)), timezone: modernTimezone(browserTimezone()), asks_dob: true }) as unknown as FlowCreate;
   const run = async () => {
     try {
       const flow = await create.mutateAsync(bodyOf());

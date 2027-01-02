@@ -21,6 +21,7 @@ import { EmptyState } from "@teamofsilicons/silicon-ui/empty-state";
 import { Skeleton } from "@teamofsilicons/silicon-ui/skeleton";
 import { Page } from "@/components/foundation/layout/layout";
 import type { Me, MyApp, MyProof, Scope } from "@/lib/api/types";
+import { birthDateInWords } from "@/lib/birth-date";
 import { formatDate, formatPhone, plural } from "@/lib/format";
 import { paths } from "@/lib/navigation";
 import { useMe } from "@/lib/query/session";
@@ -54,7 +55,7 @@ export function seen(scope: Scope, me: Me | undefined): { icon: ReactNode; label
       return { icon: <Phone size={16} strokeWidth={2} />, label: "Phone number", value: phone ? formatPhone(phone) : null };
     }
     case "dob":
-      return { icon: <Cake size={16} strokeWidth={2} />, label: "Date of birth", value: me?.dob ? formatDate(me.dob) : null };
+      return { icon: <Cake size={16} strokeWidth={2} />, label: "Date of birth", value: me?.dob && me.dob_given !== false ? birthDateInWords(me.dob) : null };
     case "timezone":
       return { icon: <Clock size={16} strokeWidth={2} />, label: "Timezone", value: me ? timezoneLabel(me.timezone) : null };
     default:

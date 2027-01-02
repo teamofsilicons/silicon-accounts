@@ -18,7 +18,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/endpoints";
 import { ApiError } from "@/lib/api/errors";
-import type { ContactField, FlowView, SignupPhoto, SignupSubmit } from "@/lib/api/types";
+import type { ContactField, DateString, FlowView, SignupPhoto, SignupSubmit } from "@/lib/api/types";
 import { getPasskey, PasskeyError } from "@/lib/passkey";
 import { queryKeys } from "@/lib/query/keys";
 import { placeOf, rememberLook, type HostedFlow } from "./model";
@@ -81,6 +81,8 @@ export interface FlowActions {
   detailsVerify: (code: string) => Promise<ActionResult>;
   /** Shares the required details of this page and the ticked optional ones (`share`), then moves on. */
   detailsContinue: (share: ContactField[]) => Promise<ActionResult>;
+  /** Keeps the missing date of birth in the account, then continues as above (or the Carbon is turned away for their age). */
+  detailsGiveDob: (dob: DateString, share: ContactField[]) => Promise<ActionResult>;
   /** The previous details page (from the review: the last one). */
   detailsBack: () => Promise<ActionResult>;
   /** Approves what is shared (completes), or cancels the sign-in (`false`, from any details page or the review). */
@@ -215,6 +217,12 @@ export function useFlowController(id: string): FlowController {
       detailsAddPhone: (phone, country) => run(() => api.flows.detailsAdd(id, country ? { phone, country } : { phone }), SEND_REFUSALS),
       detailsVerify: code => run(() => api.flows.detailsVerify(id, code)),
       detailsContinue: share => run(() => api.flows.detailsContinue(id, share)),
+      detailsGiveDob: (dob, share) => run(async () => {
+        const next = await api.flows.detailsAdd(id, { dob });
+        if (next.step !== "details") return next;
+        show(next);
+        return api.flows.detailsContinue(id, share);
+      }),
       detailsBack: () => run(() => api.flows.detailsBack(id)),
       review: approve => run(() => api.flows.review(id, approve)),
     };

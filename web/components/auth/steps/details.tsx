@@ -1,13 +1,15 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { CodeSent } from "../flow/code-copy";
 import { Button } from "@teamofsilicons/silicon-ui/button";
 import { Checkbox } from "@teamofsilicons/silicon-ui/checkbox";
 import type { ApiError } from "@/lib/api/errors";
 import type { ContactField, FlowChallenge, FlowDetailField, FlowDetails } from "@/lib/api/types";
-import { formatDate } from "@/lib/format";
+import type { BirthDateFieldHandle } from "@/components/foundation/birth-date/birth-date-field";
+import { birthDateInWords, birthDateOf, birthDateProblem, NO_BIRTH_DATE } from "@/lib/birth-date";
 import { isValidTimezone, timezoneLabel } from "@/lib/timezones";
+import { BirthDateCheck, BirthDateQuestion } from "../flow/birth-date";
 import type { ActionResult, FlowController } from "../flow/controller";
 import { useFinePointer } from "../flow/hooks";
 import type { HostedFlow } from "../flow/model";
@@ -46,10 +48,10 @@ function firstField(root: HTMLElement | null): HTMLInputElement | null {
   return inputs.find(input => !input.closest("[inert], [aria-hidden='true']")) ?? null;
 }
 
-/** Values as people read them: "Mar 14, 1998", "Kolkata, Asia (UTC+05:30)"; contact values come masked. */
+/** Values as people read them: "14 March 1998", "Kolkata, Asia (UTC+05:30)"; contact values come masked. */
 export function detailValue(field: string, value: string | null): string | null {
   if (value === null) return null;
-  if (field === "dob" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return formatDate(value);
+  if (field === "dob") return birthDateInWords(value);
   if (field === "timezone" && isValidTimezone(value)) return timezoneLabel(value);
   return value;
 }
@@ -98,6 +100,15 @@ function DetailsPage({ flow, ctl, notice, details }: DetailsProps & { details: F
   const [blocked, setBlocked] = useState<string | null>(null);
   const errors = useStepErrors(flow.error ?? notice);
   const adder = useRef<HTMLDivElement>(null);
+  /** A required date of birth nobody gave is asked for here, looked back at, and saved when the page continues. */
+  const [born, setBorn] = useState(NO_BIRTH_DATE);
+  const [bornError, setBornError] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+  const bornField = useRef<BirthDateFieldHandle>(null);
+  const [returning, setReturning] = useState(false);
+  useEffect(() => {
+    if (returning) bornField.current?.focus();
+  }, [returning]);
   // A detail added on this page (or meanwhile, elsewhere) takes the server's answer: an optional email or phone the
   // Carbon just added starts ticked.
   const presentKey = fields.filter(field => !field.missing).map(field => field.field).join(",");
@@ -118,6 +129,7 @@ function DetailsPage({ flow, ctl, notice, details }: DetailsProps & { details: F
     }
   }
 
+  const asksBorn = fields.some(field => field.field === "dob" && field.mode === "required" && field.missing);
   const missingRequired = fields.filter(field => field.mode === "required" && field.missing && isContact(field.field)).map(field => field.field as ContactKind);
   const challenge: FlowChallenge | null = details.challenge;
   // A detail is still being added when it is still missing: a code that went to a detail which is now there is done.
@@ -193,6 +205,8 @@ function DetailsPage({ flow, ctl, notice, details }: DetailsProps & { details: F
     else setProblem(failure);
   };
 
+  const shared = () => fields.filter(field => field.mode === "optional" && !field.missing && ticked.has(field.field)).map(field => field.field);
+
   const proceed = () => {
     if (missingRequired.length) {
       // Nothing to ask the server yet: say what is missing and take the Carbon to it.
@@ -200,16 +214,43 @@ function DetailsPage({ flow, ctl, notice, details }: DetailsProps & { details: F
       firstField(adder.current)?.focus();
       return;
     }
-    const share = fields.filter(field => field.mode === "optional" && !field.missing && ticked.has(field.field)).map(field => field.field);
-    void act("continue", () => ctl.detailsContinue(share));
+    if (asksBorn) {
+      const wrong = birthDateProblem(born);
+      setBornError(wrong);
+      setReturning(false);
+      if (wrong) bornField.current?.focus();
+      else setChecking(true);
+      return;
+    }
+    void act("continue", () => ctl.detailsContinue(shared()));
   };
+  const back = () => {
+    setChecking(false);
+    setReturning(true);
+  };
+  const giveBorn = async (dob: string) => {
+    setProblem(null);
+    setBlocked(null);
+    errors.begin();
+    setPending("continue");
+    const failure = await ctl.detailsGiveDob(dob, shared());
+    if (!failure) return;
+    setPending(null);
+    back();
+    if (ACCOUNT_GONE.has(failure.code)) errors.fail(failure);
+    else if (failure.fields.dob) setBornError(failure.fields.dob);
+    else setProblem(failure);
+  };
+
+  const bornOn = checking ? birthDateOf(born) : null;
+  if (bornOn) return <BirthDateCheck dob={bornOn} pending={pending === "continue"} onConfirm={() => void giveBorn(bornOn)} onChange={back} />;
 
   const profileValue = account ? `${account.display_name}${account.id ? `, ${account.id}` : ""}` : null;
 
   return (
     <>
       {details.count > 1 ? <PageProgress index={details.index} count={details.count} /> : null}
-      <StepHeading title={title} description={description} noFocus={codeMode && fine} />
+      <StepHeading title={title} description={description} noFocus={returning || (codeMode && fine)} />
       <FlowAlert error={errors.current} app={app} onSwitch={() => ctl.switchAccount()} />
       {(first && account) || options.length ? (
         <div className={styles.shareToolbar}>
@@ -240,7 +281,7 @@ function DetailsPage({ flow, ctl, notice, details }: DetailsProps & { details: F
             ticked={ticked.has(field.field)}
             onToggle={on => toggle(field.field, on)}
             disabled={locked}
-            adding={addKind === field.field}
+            adding={addKind === field.field || (field.field === "dob" && asksBorn)}
             onAdd={isContact(field.field) && field.missing ? () => { setAdding(field.field as ContactKind); setChanging(false); setBlocked(null); } : undefined}
           />
         ))}
@@ -283,6 +324,9 @@ function DetailsPage({ flow, ctl, notice, details }: DetailsProps & { details: F
             }
           </StepMorph>
         </div>
+      ) : null}
+      {asksBorn ? (
+        <BirthDateQuestion ref={bornField} app={app} value={born} error={bornError} disabled={locked} onChange={next => { setBorn(next); setBornError(null); setReturning(false); }} />
       ) : null}
       <FieldNote text={blocked} tone="error" alert />
       <FlowAlert error={problem} app={app} onSwitch={() => ctl.switchAccount()} />

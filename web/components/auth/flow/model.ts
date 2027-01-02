@@ -14,7 +14,7 @@ export type HostedStep = FlowView["step"];
 export type { AccountSummary, FlowChallenge };
 
 /** The order steps usually come in, for the direction of the card morph. */
-export const STEP_ORDER: readonly HostedStep[] = ["choose_method", "verify_code", "signup", "select_account", "details", "review", "complete", "failed"];
+export const STEP_ORDER: readonly HostedStep[] = ["choose_method", "verify_code", "signup", "select_account", "details", "review", "turned_away", "complete", "failed"];
 
 /** Which page the app asked for: the sign-in page (default) or the sign-up page. */
 export const intentOf = (flow: Pick<HostedFlow, "intent">): FlowIntent => (flow.intent === "signup" ? "signup" : "signin");
@@ -322,6 +322,7 @@ export function heroCopyFor({ name: app, copy, intent = "signin", step, firstVis
         : { title: `Welcome to ${app}`, subtitle: `You choose what ${app} sees, and you can change it any time in your account.` };
     case "review":
       return { title: `Almost in to ${app}`, subtitle: `Check what ${app} sees. Nothing is shared until you continue.` };
+    case "turned_away":
     case "complete":
     case "failed":
       return { title: app, subtitle: null };

@@ -188,6 +188,8 @@ interface MeBase {
   display_name: string;
   pfp_url: string;
   dob: DateString;
+  /** False while nobody gave a date: `dob` is made up then, so never show it. Older API versions leave it out. */
+  dob_given?: boolean;
   /** IANA time zone, for example "Asia/Kolkata". */
   timezone: string;
   status: AccountStatus;
@@ -235,6 +237,8 @@ export interface AccountForApp {
   phone_verified?: boolean;
   /** Scope `dob`. */
   dob?: DateString;
+  /** Beside `dob`: whether somebody gave it. Only then does it say how old the account's Carbon is. */
+  dob_given?: boolean;
   /** Scope `timezone`. */
   timezone?: string;
   /** Silicons only, always. */
@@ -396,6 +400,8 @@ export interface Meta {
    */
   developer_url?: string | null;
   organizations_url?: string | null;
+  /** Where people write to us (ACCOUNTS_SUPPORT_EMAIL); left out while there is no such address. */
+  support_email?: string | null;
 }
 
 export interface OidcDiscovery {
@@ -547,6 +553,8 @@ export interface SigninConfig {
   optional_fields: ContactField[];
   /** [] = any domain; else only these may sign in via email/Google/Apple. */
   allowed_email_domains: string[];
+  /** How old a Carbon has to be, 1 to 21 (needs `dob` in `required_fields`); left out while there is none. */
+  min_age?: number | null;
   /** false = only existing (or imported) accounts may sign in. */
   allow_signup: boolean;
   /** Offer "Continue as …" from the browser session. */
@@ -679,6 +687,7 @@ export interface AppUser {
   email?: string | null;
   phone?: string | null;
   dob?: DateString | null;
+  dob_given?: boolean | null;
   timezone?: string | null;
   status: AppUserStatus;
   /** The account's own status (a deleted account stays in the user base as history). */
@@ -899,10 +908,11 @@ export const SILICON_EVENT_TYPES = [
 
 /**
  * The steps of a hosted sign-in. `details` is one page of the app's flow (the what's-shared screen when the app has no
- * flow of its own), `review` the optional page of everything shared. `failed` is used for prompt=none: its redirect_to
+ * flow of its own), `review` the optional page of everything shared. `turned_away`: too young (`FlowView.turned_away`
+ * says for what); `review` with `approve: false` goes back to the app. `failed` is used for prompt=none: its redirect_to
  * carries the error and the page should go there.
  */
-export type FlowStep = "choose_method" | "verify_code" | "signup" | "select_account" | "details" | "review" | "complete" | "failed";
+export type FlowStep = "choose_method" | "verify_code" | "signup" | "select_account" | "details" | "review" | "turned_away" | "complete" | "failed";
 
 export type FlowPrompt = "login" | "consent" | "select_account" | "none";
 
@@ -941,6 +951,8 @@ export interface FlowCreate {
   method?: SigninMethod;
   /** The browser's IANA time zone (Intl), the fallback for the sign-up suggestion. */
   timezone?: string;
+  /** These pages ask for a date of birth: sign-up needs one, and a required one nobody gave is missing. */
+  asks_dob?: boolean;
 }
 
 export interface FlowChallenge {
@@ -956,7 +968,8 @@ export interface FlowSignup {
   display_name: string;
   id: AccountId;
   timezone: string;
-  dob: DateString;
+  /** Never a suggestion to show: null, or from an older API version a date nobody gave. */
+  dob: DateString | null;
   /** The suggested photo (Iris default), or null for the default. */
   pfp_url: string | null;
   email: string | null;
@@ -985,7 +998,10 @@ export interface FlowDetailField {
   label: string;
   /** What would be shared (contact values masked), null when the account has none. */
   value: string | null;
-  /** The account has no such detail yet (email or phone): a required one must be added, with a code, to go on. */
+  /**
+   * The account has no such detail yet: a required email or phone must be added, with a code, to go on, and a required
+   * date of birth given (`details/add {dob}`).
+   */
   missing: boolean;
   /** Shared when the page continues: always for a required detail; the checkbox's state for an optional one. */
   shared: boolean;
@@ -1033,6 +1049,17 @@ export interface FlowReview {
   fields: FlowReviewField[];
 }
 
+/** `FlowView.turned_away`: who has an age the Carbon is under. */
+export interface FlowTurnedAway {
+  /** `app`: the app's or Interface's own; the account stays. `service`: Silicon Accounts' own; no account was made. */
+  by: "app" | "service";
+  min_age: number;
+  /** With `by: "service"`: when they can try again. */
+  retry_at: Timestamp | null;
+  /** With `by: "app"`: where to write about a wrong date, when there is such an address. */
+  support_email: string | null;
+}
+
 /** The state of a hosted sign-in, driven by `step`. */
 export interface FlowView {
   /** Names only, after successful approval. */
@@ -1061,6 +1088,8 @@ export interface FlowView {
   details: FlowDetails | null;
   /** Set on step `review`. */
   review: FlowReview | null;
+  /** Set on step `turned_away`. */
+  turned_away?: FlowTurnedAway | null;
   /** Set on `complete` and `failed`: where to send the browser. */
   redirect_to: string | null;
   error: { code: string; message: string; hint: string | null } | null;
@@ -1085,8 +1114,11 @@ export interface SignupSubmit {
   pfp_url?: string | null;
 }
 
-/** `POST /v1/flows/{id}/details/add`: a missing email, or a missing phone (with its default country). */
-export type DetailsAdd = { email: string } | { phone: string; country?: string };
+/**
+ * `POST /v1/flows/{id}/details/add`: a missing email, a missing phone (with its default country), or the date of birth
+ * (saved at once, without a code).
+ */
+export type DetailsAdd = { email: string } | { phone: string; country?: string } | { dob: DateString };
 
 /* ------------------------------------------------------------------------------------------------------------------ */
 /* Browser session, device approval and CLI sign-in                                                                    */

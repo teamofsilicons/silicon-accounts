@@ -73,6 +73,7 @@ export const carbon: CarbonMe = {
   display_name: "Saket Dev",
   pfp_url: portrait("Saket Dev", 206),
   dob: "1998-03-14",
+  dob_given: true,
   timezone: "Asia/Kolkata",
   status: "active",
   created_at: "2026-09-01T09:00:00.000Z",
@@ -250,7 +251,7 @@ export function flowView(appId: string, step: FlowView["step"] = "choose_method"
     methods: pub.methods,
     signed_in_as: null,
     challenge: step === "verify_code" ? { channel: "email", destination: "s***@gmail.com", expires_at: iso(10), resend_available_at: iso(0.5) } : null,
-    signup: step === "signup" ? { display_name: "Saket", id: "c:saket-2", timezone: "Asia/Kolkata", dob: "2008-10-06", pfp_url: portrait("Saket", 206), email: "saket@example.test", phone: null, provider: null, provider_pfp_url: null, finishing_import: false, expires_at: iso(60 * 48) } : null,
+    signup: step === "signup" ? { display_name: "Saket", id: "c:saket-2", timezone: "Asia/Kolkata", dob: null, pfp_url: portrait("Saket", 206), email: "saket@example.test", phone: null, provider: null, provider_pfp_url: null, finishing_import: false, expires_at: iso(60 * 48) } : null,
     details: step === "details"
       ? {
         index: 0,

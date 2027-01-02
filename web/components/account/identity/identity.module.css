@@ -24,6 +24,8 @@
 .skeleton { display: grid; gap: var(--space-section); }
 .form { display: grid; gap: var(--space-inset); }
 .error { margin: 0; color: var(--danger); font-size: var(--text-sm); }
+.note { margin: 0; color: var(--text-secondary); font: var(--small); letter-spacing: var(--small-tracking); }
+.lookBack { margin: 0; color: var(--foreground); font: var(--body); letter-spacing: var(--body-tracking); }
 .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-related); margin-top: var(--space-group); }
 .photo { display: flex; justify-content: center; padding: var(--space-related) 0; }
 
@@ -32,12 +34,6 @@
 .avatarStage { display: grid; grid-template-columns: auto auto auto; align-items: center; justify-content: center; gap: var(--space-section); padding: var(--space-related) 0; }
 .avatarArrows { display: grid; gap: var(--space-section); }
 .srOnly { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-
-/* The date of birth dialog fits Silicon UI's Calendar (at most 328px wide) inside the body's padding and the dialog's
-   1px border, so the calendar, the Year field and the dialog share their edges instead of leaving a gap at the right
-   (Anil, 2026-11-10: "weird gaps"). --dialog-width is Silicon UI Dialog's width variable (local patch). */
-.calendarDialog { --dialog-width: calc(328px + 2 * var(--space-section) + 2px); }
-
 
 /* "Your Accounts", after the sections, a section's distance below them. */
 .accounts { margin-top: var(--space-section); }

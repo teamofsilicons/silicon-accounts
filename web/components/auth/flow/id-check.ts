@@ -37,15 +37,13 @@ export function handleProblem(handle: string): string | null {
   return null;
 }
 
-/** Ids to offer instead of a taken one: numbered, from the name, and with the birth year. */
-export function candidateHandles(handle: string, displayName: string, dob: string | null): string[] {
+/** Ids to offer instead of a taken one: numbered, and from the name. Never from the date of birth: an id is public. */
+export function candidateHandles(handle: string, displayName: string): string[] {
   const base = handle.replace(/[-_]+$/, "").slice(0, 26) || "carbon";
   const words = displayName.toLowerCase().normalize("NFKD").replace(/[^a-z0-9\s_-]/g, "").split(/[\s_-]+/).filter(Boolean);
-  const year = dob && /^\d{4}/.test(dob) ? dob.slice(2, 4) : null;
   const out = [
     `${base}-2`,
     words.length >= 2 ? `${words[0]}-${words[words.length - 1]}` : null,
-    year ? `${base}${year}` : null,
     `${base}-${Math.floor(Math.random() * 90) + 10}`,
     `${base}-3`,
   ];
@@ -64,7 +62,6 @@ export interface IdCheckOptions {
   own?: string | null;
   /** For suggestions. */
   displayName: string;
-  dob: string | null;
   /** Milliseconds to wait after typing stops. */
   debounce?: number;
 }
@@ -83,13 +80,13 @@ interface Answer {
   message: string | null;
 }
 
-export function useIdCheck({ handle, own = null, displayName, dob, debounce = 320 }: IdCheckOptions): IdCheck {
+export function useIdCheck({ handle, own = null, displayName, debounce = 320 }: IdCheckOptions): IdCheck {
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [offered, setOffered] = useState<{ handle: string; list: string[] } | null>(null);
-  // Suggestions are built from the name and date of birth at the moment of asking, not on every keystroke there.
-  const context = useRef({ displayName, dob });
+  // Suggestions are built from the name at the moment of asking, not on every keystroke there.
+  const context = useRef({ displayName });
   useEffect(() => {
-    context.current = { displayName, dob };
+    context.current = { displayName };
   });
   const verdict = judge(handle, own);
 
@@ -106,7 +103,7 @@ export function useIdCheck({ handle, own = null, displayName, dob, debounce = 32
         }
         setAnswer({ handle, status: result.reason === "invalid" ? "invalid" : "unavailable", message: result.message });
         if (result.reason !== "taken" && result.reason !== "reserved" && result.reason !== "reserved_word") return;
-        const candidates = candidateHandles(handle, context.current.displayName, context.current.dob).slice(0, 4);
+        const candidates = candidateHandles(handle, context.current.displayName).slice(0, 4);
         const free = await Promise.all(candidates.map(candidate => api.ids.available(`c:${candidate}`, controller.signal).then(reply => (reply.available ? candidate : null)).catch(() => null)));
         if (!controller.signal.aborted) setOffered({ handle, list: free.filter((value): value is string => !!value).slice(0, 3) });
       } catch (raw) {

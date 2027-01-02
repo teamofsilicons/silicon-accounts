@@ -11,6 +11,7 @@
  *
  * Interaction checks (mock and live) are in ./checks.ts.
  */
+import type { Page } from "@playwright/test";
 import type { AppPublic } from "../../lib/api/types";
 import { appPublic } from "../../scripts/mock/fixtures";
 import type { MockRoute, ScreenSpec } from "../../scripts/screens-types";
@@ -23,11 +24,11 @@ const BRANDINGS = [
   { key: "orbit", appId: "orbit-games" },
 ] as const;
 
-const SHOT_SCENARIOS: Scenario[] = ["choose_method", "opening_google", "continue_as", "verify_code", "signup", "details", "details_code", "details_step2", "review", "complete"];
+const SHOT_SCENARIOS: Scenario[] = ["choose_method", "opening_google", "continue_as", "verify_code", "signup", "details", "details_code", "details_born", "details_step2", "review", "turned_away", "complete"];
 /** Shown for the default look only: the same parts in other states. */
 const EXTRA_SCENARIOS: Scenario[] = [
   "signup_intent", "provider_cancelled", "opening_apple", "email_direct", "verify_phone", "signup_google", "signup_import", "details_more",
-  "details_missing", "details_added", "details_profile", "details_step1", "declined", "failed",
+  "details_missing", "details_added", "details_given", "turned_away_service", "details_profile", "details_step1", "declined", "failed",
 ];
 
 export const appOf = (appId: string): AppPublic => (appId === "silicon-accounts" ? FIRST_PARTY : appPublic(appId) ?? FIRST_PARTY);
@@ -89,7 +90,7 @@ export const flowRoutes: MockRoute[] = [
   ["POST /v1/flows/:id/switch", ({ params }) => advance(params.id ?? "", "switch")],
   ["POST /v1/flows/:id/signup", ({ params }) => advance(params.id ?? "", "signup")],
   ["POST /v1/flows/:id/signup/photo", () => ({ status: 201, json: { pfp_url: portrait("New Photo", 150), photo: { id: "photo-sample", content_type: "image/png", bytes: 1024, width: 8, height: 8 } } })],
-  ["POST /v1/flows/:id/details/add", ({ params }) => advance(params.id ?? "", "details_add")],
+  ["POST /v1/flows/:id/details/add", ({ params, body }) => advance(params.id ?? "", (body as { dob?: string } | null)?.dob ? "details_born" : "details_add")],
   ["POST /v1/flows/:id/details/verify", ({ params, body }) => {
     const code = String((body as Record<string, unknown> | null)?.code ?? "");
     if (code === "123456") return advance(params.id ?? "", "details_verify");
@@ -145,7 +146,40 @@ const extraScreens: ScreenSpec[] = EXTRA_SCENARIOS.map(scenario => ({
   settle: 1000,
 }));
 
+/** Types a date of birth into the three fields of the page. */
+export async function typeBirthDate(page: Page, day = "4", month = "March", year = "1990"): Promise<void> {
+  await page.getByRole("textbox", { name: "Day you were born" }).fill(day);
+  await page.getByRole("combobox", { name: "Month" }).click();
+  await page.getByRole("option", { name: month, exact: true }).click();
+  await page.getByRole("textbox", { name: "Year you were born" }).fill(year);
+}
+
 const interactionScreens: ScreenSpec[] = [
+  ...(["briefcase", "acme-notes"] as const).map((appId): ScreenSpec => ({
+    name: `auth-${appId === "briefcase" ? "default" : "acme"}-signup-look-back`,
+    path: flowPath(appId, "signup"),
+    as: "signed-out",
+    routes: flowRoutes,
+    waitFor: READY,
+    settle: 800,
+    prepare: async page => {
+      await typeBirthDate(page);
+      await page.getByRole("button", { name: "Create Account" }).click();
+    },
+  })),
+  {
+    name: "auth-default-signup-date-refused",
+    path: flowPath("briefcase", "signup"),
+    as: "signed-out",
+    routes: flowRoutes,
+    waitFor: READY,
+    settle: 800,
+    prepare: async page => {
+      await typeBirthDate(page, "31", "February", "1990");
+      await page.getByRole("button", { name: "Why do you ask?" }).click();
+      await page.getByRole("button", { name: "Create Account" }).click();
+    },
+  },
   {
     name: "auth-default-signup-id-taken",
     path: flowPath("briefcase", "signup"),
