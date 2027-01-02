@@ -324,11 +324,12 @@ async fn accounts_rename_preserves_credentials_sessions_and_token_boundaries() {
         state: test_state(db.pool.clone()),
         db,
     };
-    // The current helpers read and write columns that later migrations add. Supply them, empty, while
+    // The current helpers read and write what later migrations add. Supply it, empty, while
     // making this legacy fixture, then restore the exact old schema.
-    sqlx::query(
-        "alter table accounts add column org_id text, add column dob_given_at timestamptz,
-         add column dob_made_up date, add column dob_corrected_at timestamptz",
+    sqlx::raw_sql(
+        "alter table accounts add column org_id text; \
+         create table account_birth_dates (account_uuid text collate \"C\" primary key, \
+           given_at timestamptz, made_up date, corrected_at timestamptz)",
     )
     .execute(&ctx.db.pool)
     .await
@@ -336,13 +337,10 @@ async fn accounts_rename_preserves_credentials_sessions_and_token_boundaries() {
     let carbon = ctx.carbon().await;
     let session = ctx.browser_session(&carbon).await;
     let old = ctx.tokens_for(&carbon, "accounts", &[Scope::Profile]).await;
-    sqlx::query(
-        "alter table accounts drop column org_id, drop column dob_given_at,
-         drop column dob_made_up, drop column dob_corrected_at",
-    )
-    .execute(&ctx.db.pool)
-    .await
-    .unwrap();
+    sqlx::raw_sql("alter table accounts drop column org_id; drop table account_birth_dates")
+        .execute(&ctx.db.pool)
+        .await
+        .unwrap();
     let before: serde_json::Value =
         sqlx::query_scalar("select to_jsonb(a)-'app_id' from apps a where app_id='accounts'")
             .fetch_one(&ctx.db.pool)
@@ -626,7 +624,7 @@ async fn migration_0019_cuts_stored_custodian_changes_to_uuid_and_id_for_apps() 
 }
 
 /// The accounts of the version before 0050: which dates count as given, and that the version before
-/// goes on working next to the new columns.
+/// goes on working next to the new table.
 #[tokio::test]
 async fn migration_0050_tells_made_up_dates_from_given_ones() {
     use accounts_core::repo::accounts;
@@ -714,7 +712,23 @@ async fn migration_0050_tells_made_up_dates_from_given_ones() {
         .await
         .unwrap();
 
+    // The version before reads whole accounts at sign-in, by statements its connections have prepared.
+    // Postgres refuses those when a column is added ("cached plan must not change result type").
+    let mut before = db.pool.acquire().await.unwrap();
+    let whole = "select a.* from accounts a where a.uuid = $1";
+    sqlx::query(whole)
+        .bind("given")
+        .fetch_one(&mut *before)
+        .await
+        .unwrap();
+
     accounts_core::db::migrate(&db.pool).await.unwrap();
+    sqlx::query(whole)
+        .bind("given")
+        .fetch_one(&mut *before)
+        .await
+        .expect("a statement from before the migration still works");
+    drop(before);
     let mut conn = db.pool.acquire().await.unwrap();
     for (name, _, dob, _, given) in rows {
         let account = accounts::require(&mut conn, name).await.unwrap();

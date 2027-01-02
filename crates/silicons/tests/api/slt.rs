@@ -289,14 +289,7 @@ async fn an_age_is_asked_of_carbons_and_never_of_silicons() {
     }
 
     // A Carbon who never gave a date hears which command gives it, and one who is too young that.
-    let set = async |sql: &'static str| {
-        sqlx::query(sql)
-            .bind(&carbon.uuid)
-            .execute(&ctx.state.db)
-            .await
-            .expect("date");
-    };
-    set("update accounts set dob=((created_at at time zone 'UTC')::date - interval '18 years')::date,dob_given_at=null where uuid=$1").await;
+    ctx.never_gave_dob(&carbon.uuid).await;
     let r = slt(&ctx, &t, &app.app_id).await;
     assert_eq!(r.status, 409, "{}", r.json);
     assert_eq!(r.error_code(), Some("requirements_missing"));
@@ -307,10 +300,12 @@ async fn an_age_is_asked_of_carbons_and_never_of_silicons() {
             .expect("hint")
             .contains("silicon-accounts profile set --dob")
     );
-    set("update accounts set dob=(now() - interval '17 years')::date,dob_given_at=now() where uuid=$1").await;
+    let young = (accounts_core::timefmt::today_utc().year() - 17).to_string() + "-01-01";
+    ctx.set_dob(&carbon.uuid, Some(&young)).await;
     let r = slt(&ctx, &t, &app.app_id).await;
     assert_eq!(r.status, 403, "{}", r.json);
     assert_eq!(r.error_code(), Some("too_young"));
-    set("update accounts set dob=(now() - interval '19 years')::date where uuid=$1").await;
+    let old_enough = (accounts_core::timefmt::today_utc().year() - 19).to_string() + "-01-01";
+    ctx.set_dob(&carbon.uuid, Some(&old_enough)).await;
     assert_eq!(slt(&ctx, &t, &app.app_id).await.status, 201);
 }

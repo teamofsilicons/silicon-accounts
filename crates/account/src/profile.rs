@@ -392,7 +392,6 @@ mod tests {
             dob: date!(2000 - 01 - 01),
             dob_given_at: None,
             dob_made_up: None,
-            dob_corrected_at: None,
             timezone: "UTC".into(),
             custodian_uuid: None,
             stk_hash: None,

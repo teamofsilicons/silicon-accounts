@@ -563,7 +563,6 @@ mod tests {
             dob: date!(2000 - 01 - 01),
             dob_given_at: None,
             dob_made_up: None,
-            dob_corrected_at: None,
             timezone: "Asia/Kolkata".into(),
             custodian_uuid: (kind == AccountKind::Silicon).then(|| "zQo".into()),
             stk_hash: None,

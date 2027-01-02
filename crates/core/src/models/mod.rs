@@ -483,8 +483,6 @@ pub struct Account {
     pub dob_given_at: Option<OffsetDateTime>,
     /// The date the account was set up with because nobody gave one.
     pub dob_made_up: Option<Date>,
-    /// When support corrected `dob` (it can once).
-    pub dob_corrected_at: Option<OffsetDateTime>,
     pub timezone: String,
     pub custodian_uuid: Option<String>,
     pub stk_hash: Option<String>,
@@ -578,11 +576,17 @@ impl std::fmt::Debug for Account {
 
 /// Columns of `silicon-accounts` in [`Account`] field order as a string literal, usable in `concat!`:
 /// `sqlx::query_as::<_, Account>(concat!("select ", accounts_core::account_columns!(), " from accounts where uuid = $1"))`.
+///
+/// What is kept about the date of birth has its own table (migration 0050). `uuid` there is the account's
+/// in any query these columns work in: that table has no column of that name. Name the columns like this
+/// everywhere, never `a.*`: a server that is still running fails on those when a migration adds a column.
 #[macro_export]
 macro_rules! account_columns {
     () => {
-        "uuid, number, kind, handle, status, display_name, pfp_url, dob, dob_given_at, dob_made_up, \
-         dob_corrected_at, timezone, custodian_uuid, stk_hash, stk_failed_attempts, \
+        "uuid, number, kind, handle, status, display_name, pfp_url, dob, \
+         (select given_at from account_birth_dates where account_uuid = uuid) as dob_given_at, \
+         (select made_up from account_birth_dates where account_uuid = uuid) as dob_made_up, \
+         timezone, custodian_uuid, stk_hash, stk_failed_attempts, \
          stk_locked_until, stk_rotated_at, webhook_url, webhook_secret_enc, created_at, \
          updated_at, deleted_at, version"
     };

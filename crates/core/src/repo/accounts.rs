@@ -261,11 +261,9 @@ pub async fn create_carbon(
     let pfp = new.pfp_url.clone().unwrap_or_else(|| {
         crate::pfp::default_pfp_url(&settings.iris_base_url, AccountKind::Carbon, &uuid)
     });
-    let account = sqlx::query_as::<_, Account>(concat!(
-        "insert into accounts (uuid, number, kind, handle, status, display_name, pfp_url, dob, timezone, \
-         dob_given_at, dob_made_up) \
-         values ($1, $2, 'carbon', $3, $4, $5, $6, $7, $8, case when $9 then now() end, case when not $9 then $7 end) \
-         returning ",
+    let mut account = sqlx::query_as::<_, Account>(concat!(
+        "insert into accounts (uuid, number, kind, handle, status, display_name, pfp_url, dob, timezone) \
+         values ($1, $2, 'carbon', $3, $4, $5, $6, $7, $8) returning ",
         crate::account_columns!()
     ))
     .bind(&uuid)
@@ -279,10 +277,11 @@ pub async fn create_carbon(
             .unwrap_or_else(|| birth_date::made_up(crate::timefmt::today_in(&new.timezone))),
     )
     .bind(&new.timezone)
-    .bind(new.dob.is_some())
     .fetch_one(&mut *tx)
     .await
     .map_err(|e| map_handle_conflict(e, &full))?;
+    (account.dob_given_at, account.dob_made_up) =
+        note_birth_date(&mut tx, &uuid, new.dob.is_some()).await?;
 
     for (i, e) in new.emails.iter().enumerate() {
         insert_contact(&mut tx, "email", &uuid, &e.value, i == 0, e.verified_via).await?;
@@ -711,6 +710,46 @@ pub struct ProfileUpdate {
     pub pfp_url: Option<String>,
 }
 
+/// Keeps whether somebody gave the date of birth a Carbon has (`account_birth_dates`), and returns when
+/// they did and the date made up for them. A date given after all stays given.
+pub async fn note_birth_date(
+    conn: &mut PgConnection,
+    account_uuid: &str,
+    given: bool,
+) -> ApiResult<(Option<OffsetDateTime>, Option<Date>)> {
+    Ok(sqlx::query_as(
+        "insert into account_birth_dates (account_uuid, given_at, made_up) \
+         select uuid, case when $2 then now() end, case when not $2 then dob end from accounts where uuid = $1 \
+         on conflict (account_uuid) do update \
+           set given_at = coalesce(excluded.given_at, account_birth_dates.given_at) \
+         returning given_at, made_up",
+    )
+    .bind(account_uuid)
+    .bind(given)
+    .fetch_one(&mut *conn)
+    .await?)
+}
+
+/// [`lock`] for a change of the date of birth, and when support corrected it. What is kept about the date
+/// is read once the row is ours: the statement that waited for it still shows what was there before.
+async fn lock_birth_date(
+    conn: &mut PgConnection,
+    account_uuid: &str,
+) -> ApiResult<Option<(Account, Option<OffsetDateTime>)>> {
+    let Some(mut account) = lock(conn, account_uuid).await? else {
+        return Ok(None);
+    };
+    let kept: Option<(Option<OffsetDateTime>, Option<Date>, Option<OffsetDateTime>)> = sqlx::query_as(
+        "select given_at, made_up, corrected_at from account_birth_dates where account_uuid = $1",
+    )
+    .bind(account_uuid)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let (given_at, made_up, corrected_at) = kept.unwrap_or_default();
+    (account.dob_given_at, account.dob_made_up) = (given_at, made_up);
+    Ok(Some((account, corrected_at)))
+}
+
 /// Applies profile changes; only fields that actually change are written. Bumps `version` when
 /// anything changed and returns the changed fields (feed them to `events::account_updated`).
 /// A Silicon's dob is immutable (422 `dob_immutable`), and a Carbon under 21 can't make themselves
@@ -722,7 +761,13 @@ pub async fn update_profile(
     update: &ProfileUpdate,
 ) -> ApiResult<(Account, Vec<AccountField>)> {
     let mut tx = conn.begin().await?;
-    let account = lock(&mut tx, account_uuid).await?.ok_or_else(|| {
+    let account = match update.dob {
+        Some(_) => lock_birth_date(&mut tx, account_uuid)
+            .await?
+            .map(|(a, _)| a),
+        None => lock(&mut tx, account_uuid).await?,
+    };
+    let account = account.ok_or_else(|| {
         ApiError::not_found(
             "account_not_found",
             format!("No account has the uuid '{account_uuid}'."),
@@ -770,9 +815,12 @@ pub async fn update_profile(
         tx.commit().await?;
         return Ok((account, changed));
     }
+    if changed.contains(&AccountField::Dob) {
+        note_birth_date(&mut tx, account_uuid, true).await?;
+    }
     let updated = sqlx::query_as::<_, Account>(concat!(
         "update accounts set display_name = coalesce($2, display_name), timezone = coalesce($3, timezone), \
-         dob = coalesce($4, dob), dob_given_at = case when $6 then now() else dob_given_at end, \
+         dob = coalesce($4, dob), \
          pfp_url = coalesce($5, pfp_url), version = version + 1, updated_at = now() \
          where uuid = $1 returning ",
         crate::account_columns!()
@@ -782,7 +830,6 @@ pub async fn update_profile(
     .bind(&update.timezone)
     .bind(update.dob)
     .bind(update.pfp_url.as_deref().map(crate::pfp::saved_url))
-    .bind(changed.contains(&AccountField::Dob))
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -801,12 +848,15 @@ pub async fn correct_dob(
     dob: Date,
 ) -> ApiResult<(Account, Account)> {
     let mut tx = conn.begin().await?;
-    let account = lock(&mut tx, account_uuid).await?.ok_or_else(|| {
-        ApiError::not_found(
-            "account_not_found",
-            format!("No account has the uuid '{account_uuid}'."),
-        )
-    })?;
+    let (account, corrected_at) =
+        lock_birth_date(&mut tx, account_uuid)
+            .await?
+            .ok_or_else(|| {
+                ApiError::not_found(
+                    "account_not_found",
+                    format!("No account has the uuid '{account_uuid}'."),
+                )
+            })?;
     if account.is_silicon() {
         return Err(ApiError::unprocessable(
             "dob_immutable",
@@ -819,7 +869,7 @@ pub async fn correct_dob(
             format!("{} is {}.", account.display_id(), account.status),
         ));
     }
-    if let Some(at) = account.dob_corrected_at {
+    if let Some(at) = corrected_at {
         return Err(ApiError::conflict(
             "dob_already_corrected",
             format!(
@@ -839,9 +889,13 @@ pub async fn correct_dob(
             ),
         ));
     }
+    note_birth_date(&mut tx, account_uuid, true).await?;
+    sqlx::query("update account_birth_dates set corrected_at = now() where account_uuid = $1")
+        .bind(account_uuid)
+        .execute(&mut *tx)
+        .await?;
     let updated = sqlx::query_as::<_, Account>(concat!(
-        "update accounts set dob = $2, dob_given_at = now(), dob_corrected_at = now(), version = version + 1, \
-         updated_at = now() where uuid = $1 returning ",
+        "update accounts set dob = $2, version = version + 1, updated_at = now() where uuid = $1 returning ",
         crate::account_columns!()
     ))
     .bind(account_uuid)

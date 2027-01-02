@@ -341,8 +341,9 @@ async fn create(
         let dob_given=dob.is_some()&&profile.get("dob_given").and_then(Value::as_bool).unwrap_or(true);
         let dob=match kind{AccountKind::Carbon=>dob.or_else(||Some(accounts_core::birth_date::made_up(accounts_core::timefmt::today_in(&timezone)))),AccountKind::Silicon=>dob};
         let pfp=accounts_core::pfp::default_pfp_url(&state.settings.iris_base_url,kind,&uuid);
-        sqlx::query("insert into accounts(uuid,number,kind,handle,status,display_name,pfp_url,dob,timezone,stk_hash,stk_rotated_at,org_id,dob_given_at,dob_made_up) values($1,nextval('account_number_seq'),$2,$3,'active',$4,$5,coalesce($6,(now() at time zone 'utc')::date),$7,$8,case when $8::text is null then null else now() end,$9,case when $2='carbon' and $10 then now() end,case when $2='carbon' and not $10 then $6::date end)")
-            .bind(&uuid).bind(kind).bind(&id).bind(display_name).bind(pfp).bind(dob).bind(timezone).bind(hash).bind(&org).bind(dob_given).execute(&mut *tx).await?;
+        sqlx::query("insert into accounts(uuid,number,kind,handle,status,display_name,pfp_url,dob,timezone,stk_hash,stk_rotated_at,org_id) values($1,nextval('account_number_seq'),$2,$3,'active',$4,$5,coalesce($6,(now() at time zone 'utc')::date),$7,$8,case when $8::text is null then null else now() end,$9)")
+            .bind(&uuid).bind(kind).bind(&id).bind(display_name).bind(pfp).bind(dob).bind(timezone).bind(hash).bind(&org).execute(&mut *tx).await?;
+        if kind==AccountKind::Carbon{accounts::note_birth_date(&mut tx,&uuid,dob_given).await?;}
         let initial_policy:orgs::Policy=match body.get("initial_policy"){Some(policy)=>serde_json::from_value(policy.clone()).map_err(|e|ApiError::unprocessable("invalid_policy",e.to_string()))?,None=>orgs::Policy{version:1,mode:"everywhere".into(),apps:vec![],extra_apps:vec![],excluded_apps:vec![]}};
         orgs::update_policy(&mut tx,&uuid,&initial_policy).await?;
         if let Some(email)=email{contacts::add_verified_email(&mut tx,&uuid,&email,accounts_core::models::VerifiedVia::Code).await?;}

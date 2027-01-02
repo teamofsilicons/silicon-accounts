@@ -335,6 +335,40 @@ impl TestContext {
         self.carbon_with(CarbonSpec::default()).await
     }
 
+    /// Leaves the account as the version before birth dates were asked for did (migration 0050): the
+    /// date is made up and nothing says so.
+    pub async fn never_gave_dob(&self, uuid: &str) {
+        self.set_dob(uuid, None).await;
+        self.forget_dob_facts(uuid).await;
+    }
+
+    /// Forgets what is kept about the account's date, as if it were set before migration 0050.
+    pub async fn forget_dob_facts(&self, uuid: &str) {
+        sqlx::query("delete from account_birth_dates where account_uuid = $1")
+            .bind(uuid)
+            .execute(&self.state.db)
+            .await
+            .expect("birth date facts");
+    }
+
+    /// Gives the account this date (`1990-03-04`), past every rule about changing one. `None` = the
+    /// date made up for it.
+    pub async fn set_dob(&self, uuid: &str, dob: Option<&str>) {
+        let mut conn = self.conn().await;
+        sqlx::query(
+            "update accounts set dob = coalesce($2::text::date, \
+             ((created_at at time zone 'UTC')::date - interval '18 years')::date) where uuid = $1",
+        )
+        .bind(uuid)
+        .bind(dob)
+        .execute(&mut *conn)
+        .await
+        .expect("date of birth");
+        crate::repo::accounts::note_birth_date(&mut conn, uuid, dob.is_some())
+            .await
+            .expect("birth date facts");
+    }
+
     /// A Carbon from a spec.
     pub async fn carbon_with(&self, spec: CarbonSpec) -> Account {
         let suffix = rand_suffix();

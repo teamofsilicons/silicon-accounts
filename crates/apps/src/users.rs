@@ -92,7 +92,9 @@ const USER_SELECT: &str = "select m.account_uuid, m.membership_id, m.status, m.s
      (case when a.status = 'deleted' then coalesce(m.external_id, m.imported_profile->>'released_external_id') \
            else m.external_id end) as external_id, \
      m.imported_profile, m.first_signed_in_at, m.last_signed_in_at, m.created_at, \
-     a.kind, a.handle, a.display_name, a.pfp_url, a.dob, a.dob_given_at, a.dob_made_up, a.created_at as account_created_at, a.timezone, \
+     a.kind, a.handle, a.display_name, a.pfp_url, a.dob, a.created_at as account_created_at, a.timezone, \
+     (select b.given_at from account_birth_dates b where b.account_uuid = a.uuid) as dob_given_at, \
+     (select b.made_up from account_birth_dates b where b.account_uuid = a.uuid) as dob_made_up, \
      a.status as account_status, \
      (select e.email from account_emails e where e.account_uuid = a.uuid and e.is_primary) as primary_email, \
      (select p.phone from account_phones p where p.account_uuid = a.uuid and p.is_primary) as primary_phone \

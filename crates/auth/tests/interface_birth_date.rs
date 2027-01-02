@@ -51,18 +51,12 @@ async fn configure(ctx: &TestContext, config: Value) {
 }
 
 async fn born(ctx: &TestContext, account: &Account, dob: &str) {
-    sqlx::query("update accounts set dob=$2::text::date,dob_given_at=now() where uuid=$1")
-        .bind(&account.uuid)
-        .bind(dob)
-        .execute(&ctx.state.db)
-        .await
-        .unwrap();
+    ctx.set_dob(&account.uuid, Some(dob)).await;
 }
 
 /// As the version before this one left an account nobody gave a date for.
 async fn never_gave(ctx: &TestContext, account: &Account) {
-    sqlx::query("update accounts set dob=((created_at at time zone 'UTC')::date - interval '18 years')::date,dob_given_at=null,dob_made_up=null where uuid=$1")
-        .bind(&account.uuid).execute(&ctx.state.db).await.unwrap();
+    ctx.never_gave_dob(&account.uuid).await;
 }
 
 /// A date that makes somebody `years` old.
@@ -560,6 +554,49 @@ async fn an_interfaces_own_pages_can_ask_for_the_date() {
         issued.json
     );
     assert_eq!(issued.json["account"]["dob_given"], true);
+}
+
+#[tokio::test]
+async fn an_interfaces_own_pages_learn_who_is_too_young_and_can_end_the_sign_in() {
+    let ctx = TestContext::new().await;
+    interface(&ctx, "trusted", with_age(18, false)).await;
+    let carbon = ctx.carbon().await;
+    never_gave(&ctx, &carbon).await;
+    let email: String =
+        sqlx::query_scalar("select email from account_emails where account_uuid=$1")
+            .bind(&carbon.uuid)
+            .fetch_one(&ctx.state.db)
+            .await
+            .unwrap();
+    let mut start = binding();
+    start["interface_origin"] = json!("https://potato.example");
+    start["code_challenge_method"] = json!("S256");
+    start["asks_dob"] = json!(true);
+    let created = ctx
+        .call(
+            router(),
+            Req::post("/v1/verified-interface-auth/start")
+                .bearer(SECRET)
+                .json(start),
+        )
+        .await;
+    let capability = created.json["capability"].as_str().unwrap();
+    let act = async |name: &str, payload: Value| {
+        ctx.call(router(), Req::post("/v1/verified-interface-auth/action").bearer(SECRET).json(json!({"interface_id":"potato","interface_origin":"https://potato.example","capability":capability,"action":name,"payload":payload}))).await
+    };
+    act("email", json!({"email": email})).await;
+    let code = last_code(&ctx, &email).await;
+    act("verify", json!({"code": code})).await;
+    let r = act("details_add", json!({"dob": aged(16)})).await;
+    assert_eq!(r.json["flow"]["step"], "turned_away", "{}", r.json);
+    assert_eq!(r.json["flow"]["turned_away"]["min_age"], 18);
+    let r = act("review", json!({})).await;
+    assert!(!r.status.is_success(), "nothing to approve: {}", r.json);
+    let r = act("signin_review", json!({"approve": false})).await;
+    assert_eq!(r.json["flow"]["step"], "complete", "{}", r.json);
+    assert_eq!(r.json["flow"]["outcome"], "denied");
+    let r = act("decision", json!({"approve": true})).await;
+    assert!(!r.status.is_success(), "{}", r.json);
 }
 
 // ------------------------------------------------------------------- registration through an Interface

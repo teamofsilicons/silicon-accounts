@@ -15,14 +15,7 @@ use serde_json::{Value, json};
 
 /// The account as the version before this one left it: the date is made up and nothing says so.
 async fn never_gave(ctx: &TestContext, account: &Account) -> Account {
-    sqlx::query(
-        "update accounts set dob = ((created_at at time zone 'UTC')::date - interval '18 years')::date, \
-         dob_given_at = null, dob_made_up = null where uuid = $1",
-    )
-    .bind(&account.uuid)
-    .execute(&ctx.state.db)
-    .await
-    .expect("made-up date");
+    ctx.never_gave_dob(&account.uuid).await;
     let account = load(ctx, &account.uuid).await;
     assert!(!account.dob_given());
     account
@@ -571,12 +564,7 @@ async fn silent_sign_in_says_what_it_says_for_other_details() {
         silent(&mut b, false).await,
         ("failed".into(), Some("interaction_required".into()))
     );
-    sqlx::query("update accounts set dob = $2::text::date, dob_given_at = now() where uuid = $1")
-        .bind(&carbon.uuid)
-        .bind(aged(16))
-        .execute(&ctx.state.db)
-        .await
-        .unwrap();
+    ctx.set_dob(&carbon.uuid, Some(&aged(16))).await;
     assert_eq!(
         silent(&mut b, true).await,
         ("failed".into(), Some("access_denied".into()))
@@ -631,16 +619,7 @@ async fn approving_a_terminal_sign_in_needs_the_date_and_the_age() {
         "{}",
         r.json
     );
-    let set = async |dob: String| {
-        sqlx::query(
-            "update accounts set dob = $2::text::date, dob_given_at = now() where uuid = $1",
-        )
-        .bind(&carbon.uuid)
-        .bind(dob)
-        .execute(&ctx.state.db)
-        .await
-        .unwrap();
-    };
+    let set = async |dob: String| ctx.set_dob(&carbon.uuid, Some(&dob)).await;
     set(aged(16)).await;
     let r = approve().await;
     assert_eq!(r.status, 403);
@@ -842,12 +821,9 @@ async fn the_sweep_cleans_up_after_both() {
         .bind(&personal.uuid).execute(&ctx.state.db).await.unwrap();
     let personal = load(&ctx, &personal.uuid).await;
     assert!(!personal.dob_given());
-    sqlx::query("update accounts set dob = $2, dob_given_at = null where uuid = $1")
-        .bind(&work.uuid)
-        .bind(personal.dob)
-        .execute(&ctx.state.db)
-        .await
-        .unwrap();
+    ctx.set_dob(&work.uuid, Some(&format_date(personal.dob)))
+        .await;
+    ctx.forget_dob_facts(&work.uuid).await;
     ctx.exec("insert into organization_projections(org_id,name) values('testorg','Test')")
         .await;
     for (account, name) in [(&work, "work"), (&given, "given")] {

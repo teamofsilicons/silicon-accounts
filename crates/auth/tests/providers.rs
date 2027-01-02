@@ -399,7 +399,7 @@ async fn a_new_account_through_google_or_apple_is_asked_for_its_date_of_birth() 
         let me = b.get(&ctx, "/v1/session").await;
         assert_eq!(me.status, 200, "{provider}: {}", me.json);
         let given: (String, bool) = sqlx::query_as(
-            "select dob::text, dob_given_at is not null from accounts where uuid = $1",
+            "select dob::text, given_at is not null from accounts join account_birth_dates on account_uuid = uuid where uuid = $1",
         )
         .bind(r.json["flow"]["signed_in_as"]["uuid"].as_str().expect("uuid"))
         .fetch_one(&ctx.state.db)

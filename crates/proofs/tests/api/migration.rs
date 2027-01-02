@@ -15,11 +15,12 @@ async fn existing_tokens_history_and_encrypted_retries_survive_the_rename() {
     let ctx = TestContext { db, state };
     let (issuer, secret) = ctx.app("issuer").await;
     let (receiver, receiver_secret) = ctx.app("receiver").await;
-    // The current helpers read and write columns that later migrations add. Supply them, empty, while
+    // The current helpers read and write what later migrations add. Supply it, empty, while
     // making this legacy fixture, then restore the exact old schema.
-    sqlx::query(
-        "alter table accounts add column org_id text, add column dob_given_at timestamptz,
-         add column dob_made_up date, add column dob_corrected_at timestamptz",
+    sqlx::raw_sql(
+        "alter table accounts add column org_id text; \
+         create table account_birth_dates (account_uuid text collate \"C\" primary key, \
+           given_at timestamptz, made_up date, corrected_at timestamptz)",
     )
     .execute(&ctx.state.db)
     .await
@@ -27,13 +28,10 @@ async fn existing_tokens_history_and_encrypted_retries_survive_the_rename() {
     let carbon = ctx.carbon().await;
     ctx.membership(&issuer.app_id, &carbon.uuid, &[]).await;
     ctx.tokens_for(&carbon, &issuer.app_id, &[]).await;
-    sqlx::query(
-        "alter table accounts drop column org_id, drop column dob_given_at,
-         drop column dob_made_up, drop column dob_corrected_at",
-    )
-    .execute(&ctx.state.db)
-    .await
-    .unwrap();
+    sqlx::raw_sql("alter table accounts drop column org_id; drop table account_birth_dates")
+        .execute(&ctx.state.db)
+        .await
+        .unwrap();
     let grant: Uuid = sqlx::query_scalar("select id from token_families where app_id=$1")
         .bind(&issuer.app_id)
         .fetch_one(&ctx.state.db)

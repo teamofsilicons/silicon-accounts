@@ -1092,11 +1092,10 @@ async fn write(
             c.uuid = Some(uuid);
         }
         sqlx::query(
-            "insert into accounts (uuid, number, kind, handle, status, display_name, pfp_url, dob, timezone, \
-               dob_given_at, dob_made_up) \
-             select u, n, 'carbon', h, 'unclaimed', d, p, b, t, case when g then now() end, case when not g then b end \
-             from unnest($1::text[], $2::bigint[], $3::text[], $4::text[], $5::text[], $6::date[], $7::text[], $8::bool[]) \
-               as x(u, n, h, d, p, b, t, g)",
+            "insert into accounts (uuid, number, kind, handle, status, display_name, pfp_url, dob, timezone) \
+             select u, n, 'carbon', h, 'unclaimed', d, p, b, t \
+             from unnest($1::text[], $2::bigint[], $3::text[], $4::text[], $5::text[], $6::date[], $7::text[]) \
+               as x(u, n, h, d, p, b, t)",
         )
         .bind(&a_uuid)
         .bind(&a_number)
@@ -1105,6 +1104,15 @@ async fn write(
         .bind(&a_pfp)
         .bind(&a_dob)
         .bind(&a_tz)
+        .execute(&mut *conn)
+        .await?;
+        sqlx::query(
+            "insert into account_birth_dates (account_uuid, given_at, made_up) \
+             select u, case when g then now() end, case when not g then b end \
+             from unnest($1::text[], $2::date[], $3::bool[]) as x(u, b, g)",
+        )
+        .bind(&a_uuid)
+        .bind(&a_dob)
         .bind(&a_dob_given)
         .execute(&mut *conn)
         .await?;

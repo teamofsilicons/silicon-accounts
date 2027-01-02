@@ -131,11 +131,7 @@ async fn a_date_nobody_gave_is_said_to_be_one() {
         let carbon = ctx.carbon().await;
         if !given {
             // As the version before this one left it.
-            sqlx::query("update accounts set dob=((created_at at time zone 'UTC')::date - interval '18 years')::date,dob_given_at=null,dob_made_up=null where uuid=$1")
-                .bind(&carbon.uuid)
-                .execute(&ctx.state.db)
-                .await
-                .expect("made-up date");
+            ctx.never_gave_dob(&carbon.uuid).await;
         }
         let tokens = sign_in(
             &ctx,

@@ -12,8 +12,7 @@ use crate::common::*;
 
 /// As the version before this one left an account nobody gave a date for.
 async fn never_gave(ctx: &TestContext, account: &Account) {
-    sqlx::query("update accounts set dob=((created_at at time zone 'UTC')::date - interval '18 years')::date,dob_given_at=null,dob_made_up=null where uuid=$1")
-        .bind(&account.uuid).execute(&ctx.state.db).await.expect("made-up date");
+    ctx.never_gave_dob(&account.uuid).await;
 }
 
 async fn load(ctx: &TestContext, uuid: &str) -> Account {
@@ -131,14 +130,8 @@ async fn from_21_on_a_date_can_be_corrected_freely() {
 async fn a_date_from_before_counts_by_what_it_is() {
     let ctx = TestContext::new().await;
     let carbon = ctx.carbon().await;
-    sqlx::query(
-        "update accounts set dob=$2::text::date,dob_given_at=null,dob_made_up=null where uuid=$1",
-    )
-    .bind(&carbon.uuid)
-    .bind(aged(16))
-    .execute(&ctx.state.db)
-    .await
-    .expect("old row");
+    ctx.set_dob(&carbon.uuid, Some(&aged(16))).await;
+    ctx.forget_dob_facts(&carbon.uuid).await;
     assert_error(
         &patch(&ctx, &carbon, json!({"dob": aged(30)})).await,
         403,
@@ -306,4 +299,32 @@ async fn an_invitation_keeps_the_services_age() {
     assert_eq!(kept, (None, 0));
     let r = verify(&ctx, &path, email, Some("1990-03-04")).await;
     assert_error(&r, 403, "too_young");
+}
+
+/// Two first answers at the same moment: the second waits for the first and is held to it, also where the
+/// first one is the very date that was made up.
+#[tokio::test]
+async fn a_second_answer_at_the_same_moment_is_held_to_the_first() {
+    let ctx = TestContext::new().await;
+    let carbon = ctx.carbon().await;
+    never_gave(&ctx, &carbon).await;
+    let made_up = format_date(load(&ctx, &carbon.uuid).await.dob);
+
+    let mut first = ctx.state.db.begin().await.unwrap();
+    accounts::update_profile(
+        &mut first,
+        &carbon.uuid,
+        &accounts::ProfileUpdate {
+            dob: Some(accounts_core::timefmt::parse_date(&made_up).unwrap()),
+            ..Default::default()
+        },
+    )
+    .await
+    .expect("first");
+    let (second, ()) = tokio::join!(patch(&ctx, &carbon, json!({"dob": aged(30)})), async {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        first.commit().await.unwrap();
+    });
+    assert_error(&second, 403, "dob_locked");
+    assert_eq!(format_date(load(&ctx, &carbon.uuid).await.dob), made_up);
 }
