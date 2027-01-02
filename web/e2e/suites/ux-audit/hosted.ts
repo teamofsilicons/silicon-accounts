@@ -23,7 +23,7 @@
  */
 import type { Page } from "@playwright/test";
 import type { Ctx, Journey } from "../../context";
-import { appAccount, appUrl, chooseMockIdentity, hostedTitle, live, sleep, startAtApp, tag, type SigninMethod } from "../../lib";
+import { appAccount, appUrl, chooseMockIdentity, createAccount, hostedTitle, live, sleep, startAtApp, tag, type SigninMethod } from "../../lib";
 import { VARIANTS, auditContext, collectConsole, findingsFor, forcedVariants, freshEmail, hostedLink, pageFetch, saveFindings, sendEmailCode, signedInCarbon, stepReady, ownedApp, type Findings, type Theme, type Variant } from "./_audit";
 import { auditStep, freshPhone, typeCode, walkDetails, type DetailsPlan } from "./_hosted";
 
@@ -114,7 +114,7 @@ async function emailWalk(ctx: Ctx, plan: EmailPlan): Promise<void> {
   await create.waitFor({ timeout: 30_000 });
   await stepReady(page);
   await auditStep(ctx, page, findings, `${prefix}-signup`, variants, { forced: plan.forced, fullPage: true, hero: plan.hero?.signup });
-  await create.click();
+  await createAccount(page);
 
   const walk = await walkDetails(ctx, page, findings, { app: plan.app, prefix, variants, forced: plan.forced, hero: plan.hero?.details, ...plan.details });
   findings.pages[`${prefix} details walk`] = walk;
@@ -301,7 +301,7 @@ export const journeys: Journey[] = [
       await create.waitFor({ timeout: 30_000 });
       await stepReady(page);
       await auditStep(ctx, page, findings, "hosted-orbit-signup", variants, { forced: "dark", fullPage: true });
-      await create.click();
+      await createAccount(page);
       await walkDetails(ctx, page, findings, { app: "orbit-games", prefix: "hosted-orbit", variants, forced: "dark" });
       const account = await appAccount(page);
       results.check("hosted-orbit: the app received the new account", typeof account?.uuid === "string", JSON.stringify(account).slice(0, 160));

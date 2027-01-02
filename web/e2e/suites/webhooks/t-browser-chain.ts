@@ -12,7 +12,7 @@
  */
 import type { Page } from "@playwright/test";
 import type { Journey } from "../../context";
-import { backendAddress, appAccount, completeDetails, newContext, shot, signInWithCode, sleep, startAtApp } from "../../lib";
+import { backendAddress, appAccount, completeDetails, createAccount, newContext, shot, signInWithCode, sleep, startAtApp } from "../../lib";
 import { type EventRow, checkEq, inboxEvents, sameJson, short, storedEvents, uid, waitEvent } from "./_helpers";
 
 const APP = "briefcase";
@@ -41,7 +41,7 @@ export const journey: Journey = {
       await signInWithCode(env, page, { email });
       const create = page.getByRole("button", { name: "Create account" });
       await create.waitFor({ timeout: 25_000 });
-      await create.click();
+      await createAccount(page);
       const walk = await completeDetails(env, page, APP, { tick: ["timezone"], shotName: "wh-chain-01" });
       const page1 = walk.pages[0];
       const timezoneRow = page1?.rows.find(row => row.field === "timezone");

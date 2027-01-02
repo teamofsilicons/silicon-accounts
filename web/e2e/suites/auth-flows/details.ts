@@ -15,7 +15,7 @@
  *   is shared, a returning Carbon skips the pages, prompt=consent shows them again), then once in the browser.
  */
 import type { Journey } from "../../context";
-import { appAccount, codeFor, completeDetails, hostedTitle, lastSeq, live, newContext, poweredBy, POWERED_BY_HREF, shot, sleep, sql, startAtApp, tag } from "../../lib";
+import { appAccount, codeFor, completeDetails, createAccount, hostedTitle, lastSeq, live, newContext, poweredBy, POWERED_BY_HREF, shot, sleep, sql, startAtApp, tag } from "../../lib";
 import {
   Browserish,
   addDetail,
@@ -477,7 +477,7 @@ const flowPages: Journey = {
     const code = await codeFor(env, email, after);
     await page.getByRole("group", { name: /Enter 6-digit code/ }).waitFor({ timeout: 15_000 });
     await page.keyboard.type(code, { delay: 25 });
-    await page.getByRole("button", { name: /^Create account$/i }).click({ timeout: 25_000 });
+    await createAccount(page);
     const walk = await completeDetails(env, page, "ledgerly", { add: { phone: randomPhone() }, tick: ["timezone"], stopAtReview: true, shotName: "auth-flows-flow-pages" });
     const [w1, w2] = walk.pages;
     results.check("page 1 \"How can we reach you?\" (Step 1 of 2), page 2 \"About you\" (Step 2 of 2) drawn split, its button \"Review\"", w1?.title === "How can we reach you?" && w1.progress === "Step 1 of 2" && w2?.title === "About you" && w2.progress === "Step 2 of 2" && w2.shownLayout === "split" && w2.continueLabel === "Review", JSON.stringify(walk.pages.map(p => ({ t: p.title, p: p.progress, l: p.shownLayout, c: p.continueLabel }))));

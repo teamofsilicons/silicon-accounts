@@ -11,7 +11,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { Locator } from "@playwright/test";
 import type { Journey } from "../../context";
-import { api, completeDetails, hostedTitle, newContext, POWERED_BY_HREF, shot, signInWithCode, sleep, tag, waitForOpening } from "../../lib";
+import { api, completeDetails, createAccount, hostedTitle, newContext, POWERED_BY_HREF, shot, signInWithCode, sleep, tag, waitForOpening } from "../../lib";
 import { appBasic, appDetail, freshEmail, ownerSignIn, selectOption } from "./_helpers";
 
 const APP = "briefcase";
@@ -116,7 +116,7 @@ export const journey: Journey = {
       await visitorPage.goto(real.href);
       const email = freshEmail("embed");
       await signInWithCode(env, visitorPage, { email });
-      await visitorPage.getByRole("button", { name: "Create account" }).click({ timeout: 25_000 });
+      await createAccount(visitorPage);
       await completeDetails(env, visitorPage, APP, {}).catch(() => undefined);
       await until(() => callback !== null, 15_000);
       const got = callback as URL | null;

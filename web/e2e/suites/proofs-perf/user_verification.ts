@@ -7,7 +7,7 @@
  * app's credentials.
  */
 import type { Journey } from "../../context";
-import { backendAddress, appAccount, completeDetails, json, newContext, shot, signInWithCode, sleep, sql, startAtApp } from "../../lib";
+import { backendAddress, appAccount, completeDetails, createAccount, json, newContext, shot, signInWithCode, sleep, sql, startAtApp } from "../../lib";
 import {
   ISSUED_KEYS,
   appListing,
@@ -60,7 +60,7 @@ export const journeys: Journey[] = [
       const create = page.getByRole("button", { name: "Create account" });
       await create.waitFor({ timeout: 30_000 });
       await sleep(300);
-      await create.click();
+      await createAccount(page);
       // dm's one details page: the phone it requires is missing, so it is added there with a code before continuing.
       const walk = await completeDetails(env, page, "dm", { add: { phone }, shotName: "proofs-perf-user_verification-01-dm" });
       const setup = walk.pages[0];

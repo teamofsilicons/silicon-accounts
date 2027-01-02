@@ -9,7 +9,7 @@
  */
 import type { Page, Route } from "@playwright/test";
 import type { Ctx, Journey } from "../../context";
-import { backendAddress, codeFor, lastSeq, signInOnDeveloper, signInWithCode, sleep, startAtApp, tag, siteAddress } from "../../lib";
+import { backendAddress, codeFor, createAccount, lastSeq, signInOnDeveloper, signInWithCode, sleep, startAtApp, tag, siteAddress } from "../../lib";
 import { DEVELOPER_EXPECTED, TABS, auditContext, collectConsole, drainProblems, findingsFor, freshEmail, hostedLink, kit, openAccountPage, openDeveloperPage, ownedApp, saveFindings, settle, signedInCarbon, stepReady, tabPath, type Findings } from "./_audit";
 
 const WIDTH = 320;
@@ -137,7 +137,7 @@ export const journeys: Journey[] = [
         await page.getByRole("button", { name: /^Create account$/i }).waitFor({ timeout: 30_000 });
         await stepReady(page);
         await reflow(ctx, page, findings, "hosted-briefcase-signup");
-        await page.getByRole("button", { name: /^Create account$/i }).click();
+        await createAccount(page);
         await page.getByRole("button", { name: "Share and continue" }).waitFor({ timeout: 30_000 });
         await stepReady(page);
         await reflow(ctx, page, findings, "hosted-briefcase-details");
@@ -153,7 +153,7 @@ export const journeys: Journey[] = [
         collectConsole(page);
         await startAtApp(env, page, "ledgerly", { intent: "signup" });
         await signInWithCode(env, page, { email: freshEmail("uxa.reflow.flow") });
-        await page.getByRole("button", { name: /^Create account$/i }).click({ timeout: 30_000 });
+        await createAccount(page);
         await page.getByText("Step 1 of 2", { exact: true }).first().waitFor({ timeout: 30_000 });
         await stepReady(page);
         await reflow(ctx, page, findings, "hosted-ledgerly-step1-adding-phone");

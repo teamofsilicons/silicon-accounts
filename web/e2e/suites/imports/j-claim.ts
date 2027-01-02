@@ -14,7 +14,7 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import type { Journey } from "../../context";
-import { afterConsent, appAccount, codeFor, completeDetails, lastSeq, newContext, shot, sleep, startAtApp, tag } from "../../lib";
+import { afterConsent, appAccount, codeFor, completeDetails, createAccount, lastSeq, newContext, shot, sleep, startAtApp, tag } from "../../lib";
 import { accountsByUuid, allRows, appCall, describeRow, fakeApp, flowView, forgetImportBudgets, freshExchange, importRows, lit, messagesAfter, postJson, psql, rowsOf, signInWithEmailCode, waitJob, type FakeApp, type RowResult } from "./_helpers";
 
 type Ctx = Parameters<Journey["run"]>[0];
@@ -73,7 +73,7 @@ export const journeys: Journey[] = [
       );
       const flow = await flowView(page);
       results.check("the flow (API) at briefcase says who imported them: imported_by legacy-crm (Legacy CRM)", flow?.signup?.finishing_import === true && flow.signup.imported_by?.app_id === "legacy-crm" && flow.signup.imported_by.name === "Legacy CRM", JSON.stringify(flow?.signup ?? flow).slice(0, 300));
-      await page.getByRole("button", { name: /^Finish setup$/i }).click();
+      await createAccount(page);
       await afterConsent(env, page, "briefcase", "imports-claim-02");
       const atBriefcase = await appAccount(page);
       results.check("briefcase receives the account legacy-crm imported (same uuid)", atBriefcase?.uuid === uuid && atBriefcase.id === `c:gina_${t}`, JSON.stringify(atBriefcase).slice(0, 300));
@@ -131,7 +131,7 @@ export const journeys: Journey[] = [
       const [session] = await rowsOf<{ id: string; claim: string | null }>(env, `select id, claim_account_uuid as claim from signup_sessions where verified_email = ${lit(email)} and consumed_at is null order by created_at desc limit 1`);
       results.check("the sign-up session names the imported account it finishes", session?.claim === uuid, JSON.stringify(session));
       await psql(env, `update signup_sessions set expires_at = now() - interval '1 second' where id = ${lit(session?.id ?? randomUUID())}`);
-      await page.getByRole("button", { name: /^Finish setup$/i }).click();
+      await createAccount(page);
       const alert = page.getByText("Your sign-up expired");
       const told = await alert.first().waitFor({ timeout: 15_000 }).then(() => true, () => false);
       await sleep(1500);
@@ -152,7 +152,7 @@ export const journeys: Journey[] = [
         await page.locator("#signin-hosted").click();
       }
       await reachFinish();
-      await page.getByRole("button", { name: /^Finish setup$/i }).click();
+      await createAccount(page);
       await afterConsent(env, page, "legacy-crm", "imports-expired-02");
       const account = await appAccount(page);
       const [finished] = [...(await accountsByUuid(env, [uuid])).values()];
@@ -205,7 +205,7 @@ export const journeys: Journey[] = [
         text.includes("Your account was securely migrated to Silicon Accounts. Confirm your details to continue.") && text.includes("This is your public carbon id") && !/Pixel Studio added you/.test(text) && flow?.signup?.imported_by?.app_id === "legacy-crm",
         `${text.match(/[^.]*added you[^.]*\.[^.]*\.|This is the (?:CarbonID|id)[^.]*\./g)?.join(" | ") ?? text.slice(0, 200)}; imported_by ${JSON.stringify(flow?.signup?.imported_by)}`,
       );
-      await page.getByRole("button", { name: /^Finish setup$/i }).click();
+      await createAccount(page);
       await afterConsent(env, page, "pixel-studio", "imports-claim-05");
       const atPixel = await appAccount(page);
       const [finished] = await rowsOf<{ crm: string | null; pixel: string | null; status: string; email_verified: boolean }>(env, `select (select status from memberships where app_id = 'legacy-crm' and account_uuid = a.uuid) as crm,
@@ -247,7 +247,7 @@ export const journeys: Journey[] = [
         text.includes("Legacy CRM added you to Silicon Accounts. Check the details it gave us, then continue to DM.") && (await idField.inputValue()) === `dana_${t}` && (await page.getByRole("textbox", { name: "Your name" }).inputValue()) === "Dana Imported",
         text.slice(0, 300),
       );
-      await page.getByRole("button", { name: /^Finish setup$/i }).click();
+      await createAccount(page);
       const sms = await lastSeq(env);
       const walk = await completeDetails(env, page, "dm", { add: { phone }, shotName: "imports-claim-07-dm" });
       const details = walk.pages[0];
@@ -300,7 +300,7 @@ export const journeys: Journey[] = [
         text.includes("Ledgerly added you to Silicon Accounts. Check the details it gave us, then continue.") && (await idField.inputValue()) === `lena_${t}` && (await page.getByRole("textbox", { name: "Your name" }).inputValue()) === "Lena Ledger",
         text.slice(0, 300),
       );
-      await page.getByRole("button", { name: /^Finish setup$/i }).click();
+      await createAccount(page);
       const walk = await completeDetails(env, page, "ledgerly", { add: { phone }, tick: ["timezone"], shotName: "imports-claim-08-ledgerly" });
       const [first, second] = walk.pages;
       const field = (seen: typeof first, name: string) => seen?.rows.find(row => row.field === name);
@@ -310,7 +310,7 @@ export const journeys: Journey[] = [
         JSON.stringify({ title: first?.title, progress: first?.progress, rows: first?.rows.map(row => `${row.field}:${row.mode}${row.missing ? ":missing" : ""}`), added: first?.added }),
       );
       results.check(
-        "page 2 of 2 \"About you\" in ledgerly's split layout: the date of birth (required, there: the import gave it) and the timezone (optional, unticked until ticked); its button says \"Review\"",
+        "page 2 of 2 \"About you\" in ledgerly's split layout: the date of birth (required, there: given at sign-up) and the timezone (optional, unticked until ticked); its button says \"Review\"",
         second?.title === "About you" && second.progress === "Step 2 of 2" && second.shownLayout === "split" && field(second, "dob")?.mode === "required" && field(second, "dob")?.missing === false && field(second, "timezone")?.mode === "optional" && field(second, "timezone")?.ticked === false && second.continueLabel === "Review",
         JSON.stringify({ title: second?.title, progress: second?.progress, layout: second?.shownLayout, rows: second?.rows.map(row => `${row.field}:${row.mode}:${row.ticked}`), continueLabel: second?.continueLabel }),
       );
@@ -320,7 +320,7 @@ export const journeys: Journey[] = [
         JSON.stringify(walk.review),
       );
       const atLedgerly = await appAccount(page);
-      results.check("ledgerly receives the account it imported, with the phone, the imported date of birth and the timezone, and not the email it didn't ask for", atLedgerly?.uuid === uuid && atLedgerly.phone === phone && atLedgerly.dob === "1979-05-17" && atLedgerly.timezone === "Europe/Oslo" && atLedgerly.email === undefined, JSON.stringify(atLedgerly).slice(0, 300));
+      results.check("ledgerly receives the account it imported, with the phone, the date of birth the Carbon typed and the timezone, and not the email it didn't ask for", atLedgerly?.uuid === uuid && atLedgerly.phone === phone && atLedgerly.dob === "1990-03-04" && atLedgerly.timezone === "Europe/Oslo" && atLedgerly.email === undefined, JSON.stringify(atLedgerly).slice(0, 300));
       const [member] = await rowsOf<{ status: string; granted_scopes: string[]; source: string }>(env, `select status, granted_scopes, source from memberships where app_id = 'ledgerly' and account_uuid = ${lit(uuid)}`);
       results.check("ledgerly's membership is active (source import) with profile, phone, dob and timezone granted", member?.status === "active" && member.source === "import" && JSON.stringify([...(member.granted_scopes ?? [])].sort()) === JSON.stringify(["dob", "phone", "profile", "timezone"]), JSON.stringify(member));
       await context.close();

@@ -14,7 +14,7 @@
  */
 import { randomUUID } from "node:crypto";
 import type { Journey } from "../../context";
-import { appAccount, completeDetails, newContext, signInOnSite, signInWithCode, startAtApp, tag } from "../../lib";
+import { appAccount, completeDetails, createAccount, newContext, signInOnSite, signInWithCode, startAtApp, tag } from "../../lib";
 import { accountsByUuid, allRows, appCall, describeRow, fakeApp, forgetImportBudgets, lastSeq, lit, messagesAfter, postJson, rowsOf, waitJob, type FakeApp, type RowResult } from "./_helpers";
 
 type Ctx = Parameters<Journey["run"]>[0];
@@ -135,7 +135,7 @@ export const journeys: Journey[] = [{
     const setUp = attackerPage.getByRole("button", { name: /^(Create account|Finish setup)$/ });
     await setUp.waitFor({ timeout: 30_000 });
     const label = (await setUp.innerText()).trim();
-    await setUp.click();
+    await createAccount(attackerPage);
     await completeDetails(env, attackerPage, "pixel-studio");
     const attackerAccount = await appAccount(attackerPage);
     await attackerContext.close();
@@ -156,7 +156,7 @@ export const journeys: Journey[] = [{
     const bystanderButton = bystanderPage.getByRole("button", { name: /^(Create account|Finish setup)$/ });
     await bystanderButton.waitFor({ timeout: 30_000 });
     const bystanderLabel = (await bystanderButton.innerText()).trim();
-    await bystanderButton.click();
+    await createAccount(bystanderPage);
     await completeDetails(env, bystanderPage, "briefcase");
     const bystanderAccount = await appAccount(bystanderPage);
     await bystanderContext.close();
@@ -166,7 +166,7 @@ export const journeys: Journey[] = [{
     results.watch(claimerPage, "imports-takeover-claimer");
     await startAtApp(env, claimerPage, "pixel-studio");
     await signInWithCode(env, claimerPage, { email: claimer });
-    await claimerPage.getByRole("button", { name: "Finish setup" }).click({ timeout: 30_000 });
+    await createAccount(claimerPage);
     await completeDetails(env, claimerPage, "pixel-studio");
     const claimed = await appAccount(claimerPage);
     await claimerContext.close();

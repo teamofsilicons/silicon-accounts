@@ -8,7 +8,7 @@
  */
 import type { Locator, Page } from "@playwright/test";
 import type { Journey } from "../../context";
-import { appAccount, completeDetails, developerApi, newContext, shot, signInWithCode, sleep, startAtApp } from "../../lib";
+import { appAccount, completeDetails, createAccount, developerApi, newContext, shot, signInWithCode, sleep, startAtApp } from "../../lib";
 import { appDetail, asApp, clickTab, errorCode, errorFields, freshEmail, ownerSignIn, restoreConfig, saveBarText, saveChanges } from "./_helpers";
 
 const APP = "interface";
@@ -117,7 +117,7 @@ export const journey: Journey = {
       results.watch(hosted, "flows-hosted");
       await startAtApp(env, hosted, APP, { intent: "signup" });
       await signInWithCode(env, hosted, { email: freshEmail("flows") });
-      await hosted.getByRole("button", { name: "Create account" }).click({ timeout: 30_000 });
+      await createAccount(hosted);
       const walk = await completeDetails(env, hosted, APP, { tick: ["timezone"], shotName: "ds-i-02-hosted" });
       const [one, two] = walk.pages;
       results.check("page 1 is \"How can we reach you?\" (Step 1 of 2, its Next button): the profile, email required, phone optional", one?.title === "How can we reach you?" && one.progress === "Step 1 of 2" && one.continueLabel === "Next" && one.rows.map(item => `${item.field}:${item.mode}`).join(",") === "profile:required,email:required,phone:optional", JSON.stringify(one ? { title: one.title, progress: one.progress, label: one.continueLabel, rows: one.rows.map(item => `${item.field}:${item.mode}`) } : null));

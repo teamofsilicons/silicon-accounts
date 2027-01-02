@@ -8,7 +8,7 @@
  * Carbon can start again and is asked again.
  */
 import type { Journey } from "../../context";
-import { newContext, signInWithCode, startAtApp } from "../../lib";
+import { createAccount, newContext, signInWithCode, startAtApp } from "../../lib";
 import { addOnPage, appErrorPage, backAtApp, button, flowApi, flowIdOf, freshEmail, freshPhone, membershipOf, uuidByEmail, waitForDetailsPage, waitForReviewPage } from "./_helpers";
 
 export const journey: Journey = {
@@ -26,7 +26,7 @@ export const journey: Journey = {
       const started = await startAtApp(env, page, "briefcase");
       const state = started.searchParams.get("state");
       await signInWithCode(env, page, { email });
-      await page.getByRole("button", { name: /^Create account$/i }).click({ timeout: 25_000 });
+      await createAccount(page);
       await waitForDetailsPage(page);
       const id = flowIdOf(page)!;
       await button(page, "Cancel").click();
@@ -61,7 +61,7 @@ export const journey: Journey = {
       const email = freshEmail("cancel-page2");
       const started = await startAtApp(env, page, "ledgerly");
       await signInWithCode(env, page, { email });
-      await page.getByRole("button", { name: /^Create account$/i }).click({ timeout: 25_000 });
+      await createAccount(page);
       await waitForDetailsPage(page, { id: "contact" });
       await addOnPage(env, page, "phone", await freshPhone(env));
       await button(page, "Continue").click();
@@ -83,7 +83,7 @@ export const journey: Journey = {
       const email = freshEmail("cancel-review");
       await startAtApp(env, page, "ledgerly");
       await signInWithCode(env, page, { email });
-      await page.getByRole("button", { name: /^Create account$/i }).click({ timeout: 25_000 });
+      await createAccount(page);
       await waitForDetailsPage(page, { id: "contact" });
       await addOnPage(env, page, "phone", await freshPhone(env));
       await button(page, "Continue").click();

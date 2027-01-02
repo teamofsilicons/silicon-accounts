@@ -15,7 +15,7 @@
  *      already has stays unticked unless ticked → dm gets the phone only.
  */
 import type { Journey } from "../../context";
-import { POWERED_BY_HREF, codeFor, hostedTitle, lastSeq, live, newContext, poweredBy, shot, sql, startAtApp } from "../../lib";
+import { createAccount, POWERED_BY_HREF, codeFor, hostedTitle, lastSeq, live, newContext, poweredBy, shot, sql, startAtApp } from "../../lib";
 import { addOnPage, backAtApp, button, codeSentTo, codeSignIn, detailRows, flowApi, flowIdOf, freshEmail, freshPhone, membershipOf, progressText, refusal, sendOnPage, settle, setTicked, typeCode, uuidByEmail, uuidByPhone, waitForDetailsPage } from "./_helpers";
 
 export const journey: Journey = {
@@ -33,7 +33,7 @@ export const journey: Journey = {
       const email = freshEmail("dm-added");
       await startAtApp(env, page, "dm");
       await codeSignIn(env, page, { phone: phoneOfFirst });
-      await page.getByRole("button", { name: /^Create account$/i }).click({ timeout: 25_000 });
+      await createAccount(page);
       const flow = await waitForDetailsPage(page, { id: "dm-setup" });
       const details = flow.details!;
       const field = (name: string) => details.fields.find(entry => entry.field === name);
@@ -79,7 +79,7 @@ export const journey: Journey = {
       const phone = await freshPhone(env);
       await startAtApp(env, page, "dm");
       await codeSignIn(env, page, { email });
-      await page.getByRole("button", { name: /^Create account$/i }).click({ timeout: 25_000 });
+      await createAccount(page);
       const flow = await waitForDetailsPage(page, { id: "dm-setup" });
       const id = flowIdOf(page)!;
       const field = (name: string) => flow.details?.fields.find(entry => entry.field === name);
@@ -140,7 +140,7 @@ export const journey: Journey = {
       const phone = await freshPhone(env);
       await startAtApp(env, page, "dm");
       await codeSignIn(env, page, { phone });
-      await page.getByRole("button", { name: /^Create account$/i }).click({ timeout: 25_000 });
+      await createAccount(page);
       await waitForDetailsPage(page, { id: "dm-setup" });
       await settle(page);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

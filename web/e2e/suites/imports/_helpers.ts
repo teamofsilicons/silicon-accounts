@@ -15,7 +15,7 @@ import { request as httpRequest, type IncomingHttpHeaders } from "node:http";
 import { connect } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
-import { DEVELOPER_SIGNED_OUT, E2E_DIR, api, codeFor, json, lastSeq, newContext, signInOnDeveloper, signInWithCode, sleep, type ApiInit, type CliRun, type Env, type JsonAnswer, type Results } from "../../lib";
+import { createAccount, DEVELOPER_SIGNED_OUT, E2E_DIR, api, codeFor, json, lastSeq, newContext, signInOnDeveloper, signInWithCode, sleep, type ApiInit, type CliRun, type Env, type JsonAnswer, type Results } from "../../lib";
 
 export const ROOT = resolve(E2E_DIR, "../..");
 export const FIXTURES = join(ROOT, "testkit/fixtures/imports");
@@ -335,7 +335,7 @@ export async function ensurePhoneOwned(ctx: { env: Env; browser: Browser; result
   await signInWithCode(env, page, { phone });
   const create = page.getByRole("button", { name: /^Create account$/i });
   const home = page.waitForURL(`${env.site}/`, { timeout: 30_000 }).then(() => "home" as const);
-  if ((await Promise.race([home, create.waitFor({ timeout: 30_000 }).then(() => "signup" as const)])) === "signup") await create.click();
+  if ((await Promise.race([home, create.waitFor({ timeout: 30_000 }).then(() => "signup" as const)])) === "signup") await createAccount(page);
   await page.waitForURL(`${env.site}/`, { timeout: 30_000 });
   await context.close();
   const owner = await ownerOf(env, phone);

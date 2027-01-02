@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { Ctx, Journey } from "../context";
-import { POWERED_BY_HREF, appAccount, completeDetails, finishSignup, hostedTitle, live, newContext, poweredBy, shot, signInWithCode, sleep, startAtApp, tag } from "../lib";
+import { createAccount, POWERED_BY_HREF, appAccount, completeDetails, finishSignup, hostedTitle, live, newContext, poweredBy, shot, signInWithCode, sleep, startAtApp, tag } from "../lib";
 
 /**
  * "Powered by Silicon Accounts" links to https://accounts.teamofsilicons.com and is in view, or (`foot`: a page taller
@@ -83,7 +83,7 @@ export const journey: Journey = {
       await shot(env, page, "h-acme-setup");
       results.check("acme-notes: setting up the account uses its heading font and its gold", /Fraunces/.test(await style(page, "h1", "font-family")) && (await create.evaluate(element => getComputedStyle(element).backgroundColor)) === "rgb(232, 176, 75)");
       await poweredByCheck(ctx, page, "acme-notes set-up page", true);
-      await create.click();
+      await createAccount(page);
       const share = page.getByRole("button", { name: /^Share and continue$/i });
       await share.waitFor({ timeout: 30_000 });
       await sleep(600);

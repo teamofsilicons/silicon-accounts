@@ -9,7 +9,7 @@
  */
 import type { Locator, Page } from "@playwright/test";
 import type { Journey } from "../../context";
-import { appAccount, completeDetails, developerApi, newContext, shot, signInWithCode, sleep, startAtApp } from "../../lib";
+import { appAccount, completeDetails, createAccount, developerApi, newContext, shot, signInWithCode, sleep, startAtApp } from "../../lib";
 import { appDetail, asApp, errorCode, errorFields, freshEmail, openAppTab, ownerSignIn, patchConfig, restoreConfig, saveChanges } from "./_helpers";
 
 const APP = "remind";
@@ -81,7 +81,7 @@ export const journey: Journey = {
       const visitorPhone = `+1415555${String(Math.floor(1000 + Math.random() * 8999))}`;
       await startAtApp(env, hosted, APP);
       await signInWithCode(env, hosted, { email: visitorEmail });
-      await hosted.getByRole("button", { name: "Create account" }).click({ timeout: 30_000 });
+      await createAccount(hosted);
       const walk = await completeDetails(env, hosted, APP, { add: { phone: visitorPhone }, tick: ["dob"], shotName: "ds-h-02-hosted" });
       const shown = walk.pages[0];
       const rowsSeen = Object.fromEntries((shown?.rows ?? []).map(item => [item.field, `${item.mode}${item.missing ? " missing" : ""}${item.ticked === null ? "" : item.ticked ? " ticked" : " unticked"}`]));

@@ -16,7 +16,7 @@
  */
 import type { Page } from "@playwright/test";
 import type { Ctx, Journey } from "../../context";
-import { codeFor, lastSeq, signInWithCode, sleep, sql } from "../../lib";
+import { codeFor, createAccount, lastSeq, signInWithCode, sleep, sql } from "../../lib";
 import { freshPhone } from "./_hosted";
 import { VARIANTS, auditContext, auditVariants, collectConsole, findingsFor, freshEmail, hostedLink, pageFetch, saveFindings, stepReady, waitUntil, type Findings } from "./_audit";
 
@@ -52,7 +52,7 @@ async function takenPhone(ctx: Ctx): Promise<string> {
   const phone = freshPhone();
   await page.goto(`${ctx.env.site}/sign-in`);
   await signInWithCode(ctx.env, page, { phone });
-  await page.getByRole("button", { name: "Create account" }).click({ timeout: 30_000 });
+  await createAccount(page);
   await page.waitForURL(`${ctx.env.site}/`, { timeout: 30_000 });
   await context.close();
   return phone;
@@ -230,7 +230,7 @@ export const journeys: Journey[] = [
       await create.waitFor({ timeout: 30_000 });
       await stepReady(page);
       await sql(env, `update signup_sessions set expires_at = now() - interval '1 second' where verified_email = '${lateEmail}'`);
-      await create.click();
+      await createAccount(page);
       await waitUntil(page, `/expired/i.test((document.querySelector("main") || {}).innerText || "")`, 15_000);
       await stepReady(page);
       const lateWords = await messages(page);
@@ -263,7 +263,7 @@ export const journeys: Journey[] = [
         await openApp(ctx, page, "dm");
         await page.getByRole("button", { name: "Email", exact: true }).click().catch(() => undefined);
         await toCodeStep(ctx, page, dmEmail).then(code => typeCode(page, code));
-        await page.getByRole("button", { name: "Create account" }).click({ timeout: 30_000 });
+        await createAccount(page);
         const adder = page.locator('[data-adding="phone"]:not([data-step-leaving] *)').first();
         await adder.waitFor({ timeout: 30_000 });
         await stepReady(page);

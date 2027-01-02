@@ -19,7 +19,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join, resolve } from "node:path";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import type { Ctx } from "../../context";
-import { backendAddress, BENIGN, DEVELOPER_SIGNED_OUT, E2E_DIR, codeFor, developerApi, lastSeq, newContext, shot, signInOnDeveloper, signInOnSite, sleep, sql, tag, siteAddress, type ContextOptions, type Env } from "../../lib";
+import { backendAddress, BENIGN, createAccount, DEVELOPER_SIGNED_OUT, E2E_DIR, codeFor, developerApi, lastSeq, newContext, shot, signInOnDeveloper, signInOnSite, sleep, sql, tag, siteAddress, type ContextOptions, type Env } from "../../lib";
 import { KIT_SOURCE } from "./_kit";
 
 /** Where every "Powered by Silicon Accounts" links (UNDERSTANDING.md "Making the pages your own"; v2: the plural host). */
@@ -706,7 +706,7 @@ export async function signedInCarbon(ctx: Ctx, who: string, options: ContextOpti
   await page.goto(`${env.site}/sign-in`);
   const code = await sendEmailCode(env, page, email);
   await page.keyboard.type(code, { delay: 25 });
-  await page.getByRole("button", { name: /^Create account$/i }).click({ timeout: 30_000 });
+  await createAccount(page);
   await page.waitForURL(`${env.site}/`, { timeout: 30_000 });
   const me = (await (await page.request.get(`${backendAddress(env)}/v1/me`)).json()) as { id?: string; uuid?: string };
   return { context, page, email, id: me.id ?? "", uuid: me.uuid ?? "" };

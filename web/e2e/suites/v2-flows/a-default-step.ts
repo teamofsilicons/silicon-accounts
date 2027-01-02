@@ -12,7 +12,7 @@
  * for nothing (spacestation, emptied for the journey) still shows the profile once.
  */
 import type { Journey } from "../../context";
-import { POWERED_BY_HREF, hostedTitle, newContext, poweredBy, shot, signInWithCode, startAtApp } from "../../lib";
+import { createAccount, POWERED_BY_HREF, hostedTitle, newContext, poweredBy, shot, signInWithCode, startAtApp } from "../../lib";
 import { backAtApp, button, detailRows, flowIdOf, freshEmail, membershipOf, progressText, setTicked, uuidByEmail, waitForDetailsPage, waitForFlow, withConfig } from "./_helpers";
 
 export const journey: Journey = {
@@ -31,7 +31,7 @@ export const journey: Journey = {
       const email = freshEmail("default");
       await startAtApp(env, page, "briefcase");
       await signInWithCode(env, page, { email });
-      await page.getByRole("button", { name: /^Create account$/i }).click({ timeout: 25_000 });
+      await createAccount(page);
       const flow = await waitForDetailsPage(page);
       const details = flow.details!;
       const field = (name: string) => details.fields.find(entry => entry.field === name);
@@ -79,7 +79,7 @@ export const journey: Journey = {
       returning = email;
       await startAtApp(env, page, "briefcase");
       await signInWithCode(env, page, { email });
-      await page.getByRole("button", { name: /^Create account$/i }).click({ timeout: 25_000 });
+      await createAccount(page);
       await waitForDetailsPage(page);
       await setTicked(page, "timezone", true);
       results.check("ticking the timezone shows it ticked", (await detailRows(page)).find(entry => entry.field === "timezone")?.ticked === true);
@@ -100,7 +100,7 @@ export const journey: Journey = {
       const email = freshEmail("default-scope");
       await startAtApp(env, page, "briefcase", { extra: { scope: "profile email phone" } });
       await signInWithCode(env, page, { email });
-      await page.getByRole("button", { name: /^Create account$/i }).click({ timeout: 25_000 });
+      await createAccount(page);
       const flow = await waitForDetailsPage(page);
       const phone = flow.details?.fields.find(entry => entry.field === "phone");
       results.check("scope=…phone puts the phone on the page as an optional detail (missing for an email-only account)", flow.details?.count === 1 && phone?.mode === "optional" && phone.missing === true && phone.shared === false, JSON.stringify(flow.details?.fields));
@@ -120,7 +120,7 @@ export const journey: Journey = {
       const email = freshEmail("default-nothing");
       await startAtApp(env, page, "spacestation");
       await signInWithCode(env, page, { email });
-      await page.getByRole("button", { name: /^Create account$/i }).click({ timeout: 25_000 });
+      await createAccount(page);
       const flow = await waitForDetailsPage(page);
       const rows = await detailRows(page);
       results.check("an app asking for nothing: one page, no details of its own", flow.details?.count === 1 && (flow.details?.fields ?? []).filter(entry => entry.field !== "profile").length === 0, JSON.stringify(flow.details));
@@ -148,7 +148,7 @@ export const journey: Journey = {
       results.watch(page, "default-switch");
       await startAtApp(env, page, "briefcase");
       await signInWithCode(env, page, { email: freshEmail("default-switch") });
-      await page.getByRole("button", { name: /^Create account$/i }).click({ timeout: 25_000 });
+      await createAccount(page);
       await waitForDetailsPage(page);
       await page.getByRole("button", { name: "Switch account" }).click();
       const methods = await waitForFlow(page, f => f.step === "choose_method", "the methods page after Switch account");

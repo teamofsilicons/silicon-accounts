@@ -15,7 +15,7 @@
  */
 import type { Page } from "@playwright/test";
 import type { Journey } from "../../context";
-import { POWERED_BY_HREF, chooseMockIdentity, hostedTitle, json, live, newContext, shot, startAtApp, waitForOpening, type Env } from "../../lib";
+import { createAccount, POWERED_BY_HREF, chooseMockIdentity, hostedTitle, json, live, newContext, shot, startAtApp, waitForOpening, type Env } from "../../lib";
 import { backAtApp, button, flowApi, flowIdOf, freshEmail, reducedMotionContext, settle, waitForDetailsPage } from "./_helpers";
 
 interface OidcRequest {
@@ -116,7 +116,7 @@ export const journey: Journey = {
       await startAtApp(env, page, "briefcase", { method: "google" });
       await waitForOpening(env, page, "google");
       await chooseMockIdentity(env, page, email, "Opal Google");
-      await page.getByRole("button", { name: /^Create account$/i }).click({ timeout: 30_000 });
+      await createAccount(page);
       await waitForDetailsPage(page);
       await button(page, "Share and continue").click();
       const outcome = await backAtApp(env, page, "briefcase");
@@ -136,7 +136,7 @@ export const journey: Journey = {
       if (seen.movedAfterMs !== null) results.metric("Opening page shown → Apple (waveform)", seen.movedAfterMs);
       const email = freshEmail("opening-apple");
       await chooseMockIdentity(env, page, email, "Ari Apple");
-      await page.getByRole("button", { name: /^Create account$/i }).click({ timeout: 30_000 });
+      await createAccount(page);
       await waitForDetailsPage(page);
       await button(page, "Share and continue").click();
       const outcome = await backAtApp(env, page, "waveform");
