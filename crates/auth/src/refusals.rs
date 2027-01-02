@@ -4,6 +4,7 @@
 pub use accounts_core::repo::refusals::{Proven, forget_codes, remember, too_young, until};
 
 use accounts_core::ApiResult;
+use accounts_core::models::OtpPurpose;
 use accounts_core::repo::photos;
 use sqlx::PgConnection;
 
@@ -51,5 +52,5 @@ pub async fn forget_signup(conn: &mut PgConnection, session: &SignupSession) -> 
     .into_iter()
     .flatten()
     .collect();
-    forget_codes(conn, &addresses).await
+    forget_codes(conn, OtpPurpose::Signin, &addresses).await
 }

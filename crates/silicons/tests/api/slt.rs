@@ -238,3 +238,79 @@ async fn the_account_site_session_cookie_works_too() {
     assert_eq!(r.status, 403);
     assert_eq!(r.error_code(), Some("origin_not_allowed"));
 }
+
+/// Carbons only: a Silicon signs in to an app with an age however young its account is, whether a
+/// Carbon made it, it made itself, or an organization did.
+#[tokio::test]
+async fn an_age_is_asked_of_carbons_and_never_of_silicons() {
+    let ctx = TestContext::new().await;
+    let (app, _) = ctx.app("beetle").await;
+    set_app_config(
+        &ctx,
+        &app.app_id,
+        json!({"required_fields": ["dob"], "min_age": 18}),
+    )
+    .await;
+    let carbon = ctx.carbon().await;
+    let t = token(&ctx, &carbon).await;
+
+    let made = custodian_created(&ctx, &t, json!({})).await;
+    let created = self_created(&ctx, carbon.handle.as_deref().expect("id"), json!({})).await;
+    accept(
+        &ctx,
+        &t,
+        created["request"]["id"].as_str().unwrap_or_default(),
+    )
+    .await;
+    let (by_org, _) = ctx.silicon(&carbon.uuid).await;
+    ctx.exec("insert into organization_projections(org_id,name) values('testorg','Test')")
+        .await;
+    sqlx::query("update accounts set org_id='testorg',handle='si:robot.testorg',custodian_uuid=null where uuid=$1")
+        .bind(&by_org.uuid)
+        .execute(&ctx.state.db)
+        .await
+        .expect("an organization's Silicon");
+    sqlx::query("insert into organization_account_policies(account_uuid,version,mode) values($1,1,'everywhere')")
+        .bind(&by_org.uuid)
+        .execute(&ctx.state.db)
+        .await
+        .expect("its organization's rule for apps");
+    for uuid in [
+        made["silicon"]["uuid"].as_str().expect("uuid"),
+        created["silicon"]["uuid"].as_str().expect("uuid"),
+        &by_org.uuid,
+    ] {
+        let silicon = account(&ctx, uuid).await;
+        assert!(silicon.is_active() && silicon.dob_given(), "{uuid}");
+        let st = token(&ctx, &silicon).await;
+        let r = slt(&ctx, &st, &app.app_id).await;
+        assert_eq!(r.status, 201, "{}", r.json);
+        assert_eq!(r.json["scope"], "profile dob");
+    }
+
+    // A Carbon who never gave a date hears which command gives it, and one who is too young that.
+    let set = async |sql: &'static str| {
+        sqlx::query(sql)
+            .bind(&carbon.uuid)
+            .execute(&ctx.state.db)
+            .await
+            .expect("date");
+    };
+    set("update accounts set dob=((created_at at time zone 'UTC')::date - interval '18 years')::date,dob_given_at=null where uuid=$1").await;
+    let r = slt(&ctx, &t, &app.app_id).await;
+    assert_eq!(r.status, 409, "{}", r.json);
+    assert_eq!(r.error_code(), Some("requirements_missing"));
+    assert_eq!(r.json["error"]["details"]["missing"], json!(["dob"]));
+    assert!(
+        r.json["error"]["hint"]
+            .as_str()
+            .expect("hint")
+            .contains("silicon-accounts profile set --dob")
+    );
+    set("update accounts set dob=(now() - interval '17 years')::date,dob_given_at=now() where uuid=$1").await;
+    let r = slt(&ctx, &t, &app.app_id).await;
+    assert_eq!(r.status, 403, "{}", r.json);
+    assert_eq!(r.error_code(), Some("too_young"));
+    set("update accounts set dob=(now() - interval '19 years')::date where uuid=$1").await;
+    assert_eq!(slt(&ctx, &t, &app.app_id).await.status, 201);
+}

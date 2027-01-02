@@ -4,6 +4,7 @@
 mod common;
 
 mod apps;
+mod birth_date;
 mod contacts;
 mod deletion;
 mod history;

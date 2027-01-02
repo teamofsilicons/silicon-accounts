@@ -361,6 +361,54 @@ async fn apple_form_post_uses_the_es256_secret_and_the_first_login_name() {
     assert_eq!(via, "apple");
 }
 
+/// Google and Apple hand over a name and an address, never a date of birth: the pages ask for it
+/// here too, and the account isn't made without it.
+#[tokio::test]
+async fn a_new_account_through_google_or_apple_is_asked_for_its_date_of_birth() {
+    let (ctx, mock) = setup().await;
+    let (app, _) = app_with(
+        &ctx,
+        "commit",
+        json!({"methods": {"google": true, "apple": true}}),
+    )
+    .await;
+    for provider in ["google", "apple"] {
+        let mut b = Browser::new(&ctx);
+        let id = id_of(&new_flow(&ctx, &mut b, &app.app_id, json!({"asks_dob": true})).await);
+        let url = oauth_start(&ctx, &mut b, &id, provider).await.json["authorize_url"]
+            .as_str()
+            .expect("url")
+            .to_string();
+        let (code, state) = mock.authorize(&url, identity(provider));
+        let r = if provider == "google" {
+            google_callback(&ctx, &mut b, &code, &state).await
+        } else {
+            apple_callback(&ctx, &mut b, &mock, &[("code", &code), ("state", &state)]).await
+        };
+        assert_redirect_to_flow(&ctx, &r, &id);
+
+        let flow = b.get(&ctx, &format!("/v1/flows/{id}")).await.json["flow"].clone();
+        assert_eq!(flow["step"], "signup", "{provider}: {flow}");
+        assert_eq!(flow["signup"]["dob"], Value::Null, "{provider}: no guess");
+        let path = format!("/v1/flows/{id}/signup");
+        let r = b.post(&ctx, &path, json!({})).await;
+        assert_eq!(r.status, 422, "{provider}: {}", r.json);
+        assert!(r.json["error"]["details"]["fields"]["dob"].is_string());
+        let r = b.post(&ctx, &path, json!({"dob": "1990-03-04"})).await;
+        assert_eq!(r.status, 200, "{provider}: {}", r.json);
+        let me = b.get(&ctx, "/v1/session").await;
+        assert_eq!(me.status, 200, "{provider}: {}", me.json);
+        let given: (String, bool) = sqlx::query_as(
+            "select dob::text, dob_given_at is not null from accounts where uuid = $1",
+        )
+        .bind(r.json["flow"]["signed_in_as"]["uuid"].as_str().expect("uuid"))
+        .fetch_one(&ctx.state.db)
+        .await
+        .expect("account");
+        assert_eq!(given, ("1990-03-04".into(), true), "{provider}");
+    }
+}
+
 #[tokio::test]
 async fn bring_your_own_credentials_are_used_for_their_app() {
     let (ctx, mock) = setup().await;

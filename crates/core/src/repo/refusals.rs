@@ -8,7 +8,7 @@
 use sqlx::PgConnection;
 use time::OffsetDateTime;
 
-use crate::models::Provider;
+use crate::models::{OtpPurpose, Provider};
 use crate::timefmt::format_rfc3339_ms;
 use crate::{ApiError, ApiResult, AppState};
 
@@ -79,22 +79,22 @@ pub async fn remember(
     )
 }
 
-/// Deletes the sign-up codes sent to these addresses and the messages they were in.
-pub async fn forget_codes(conn: &mut PgConnection, addresses: &[&str]) -> ApiResult<()> {
-    sqlx::query(
-        "delete from otp_challenges where destination = any($1) \
-         and purpose in ('signin', 'interface_registration')",
-    )
-    .bind(addresses)
-    .execute(&mut *conn)
-    .await?;
-    sqlx::query(
-        "delete from outbound_messages where to_address = any($1) \
-         and purpose in ('otp_signin', 'otp_interface_registration')",
-    )
-    .bind(addresses)
-    .execute(&mut *conn)
-    .await?;
+/// Deletes the codes of this kind sent to these addresses and the messages they were in.
+pub async fn forget_codes(
+    conn: &mut PgConnection,
+    purpose: OtpPurpose,
+    addresses: &[&str],
+) -> ApiResult<()> {
+    sqlx::query("delete from otp_challenges where destination = any($1) and purpose = $2")
+        .bind(addresses)
+        .bind(purpose)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query("delete from outbound_messages where to_address = any($1) and purpose = $2")
+        .bind(addresses)
+        .bind(format!("otp_{purpose}"))
+        .execute(&mut *conn)
+        .await?;
     Ok(())
 }
 

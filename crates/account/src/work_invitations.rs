@@ -299,6 +299,9 @@ async fn verify(
             None if birth_date::is_at_least(dob, min_age, today) => None,
             None => Some(refusals::remember(&mut tx, &state, proven).await?),
         };
+        if retry_at.is_some() {
+            refusals::forget_codes(&mut tx, OtpPurpose::Requirement, &[&email]).await?;
+        }
         tx.commit().await?;
         if let Some(retry_at) = retry_at {
             return Err(refusals::too_young(min_age, retry_at));

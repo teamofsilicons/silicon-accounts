@@ -192,6 +192,36 @@ async fn validation_errors_name_the_field() {
             "either required or optional",
         ),
         (
+            json!({"min_age": 18}),
+            "min_age",
+            "needs \"dob\" in required_fields",
+        ),
+        (
+            json!({"optional_fields": ["dob"], "min_age": 18}),
+            "min_age",
+            "needs \"dob\" in required_fields",
+        ),
+        (
+            json!({"required_fields": ["dob"], "min_age": 0}),
+            "min_age",
+            "from 1 to 21",
+        ),
+        (
+            json!({"required_fields": ["dob"], "min_age": 22}),
+            "min_age",
+            "from 1 to 21",
+        ),
+        (
+            json!({"required_fields": ["dob"], "min_age": "18"}),
+            "min_age",
+            "from 1 to 21",
+        ),
+        (
+            json!({"required_fields": ["dob"], "min_age": 17.5}),
+            "min_age",
+            "from 1 to 21",
+        ),
+        (
             json!({"expected_version": "two"}),
             "expected_version",
             "config_version",
@@ -269,6 +299,43 @@ async fn validation_errors_name_the_field() {
     )
     .await;
     assert_eq!(r.json["config_version"], 1);
+}
+
+#[tokio::test]
+async fn an_age_is_set_and_taken_back_and_settings_without_one_dont_mention_it() {
+    let ctx = TestContext::new().await;
+    let a = owned_app(&ctx, "age").await;
+    let change = async |body: Value| {
+        let r = call(&ctx, patch(&a.app_id, &a.secret, body.clone())).await;
+        assert_eq!(r.status, 200, "{body}: {}", r.json);
+        let stored: Value =
+            sqlx::query_scalar("select config from app_signin_configs where app_id = $1")
+                .bind(&a.app_id)
+                .fetch_one(&ctx.state.db)
+                .await
+                .expect("stored");
+        assert_eq!(
+            stored.get("min_age"),
+            r.json["signin_config"].get("min_age")
+        );
+        r.json["signin_config"].clone()
+    };
+    let config = change(json!({"required_fields": ["dob"]})).await;
+    assert!(config.get("min_age").is_none(), "{config}");
+    let config = change(json!({"min_age": 18})).await;
+    assert_eq!(config["min_age"], 18);
+    // Another change leaves it alone.
+    let config = change(json!({"allow_signup": false})).await;
+    assert_eq!(config["min_age"], 18);
+    // The date can't go while the age needs it.
+    let r = call(
+        &ctx,
+        patch(&a.app_id, &a.secret, json!({"required_fields": []})),
+    )
+    .await;
+    assert_eq!(r.status, 422, "{}", r.json);
+    let config = change(json!({"min_age": null, "required_fields": []})).await;
+    assert!(config.get("min_age").is_none(), "{config}");
 }
 
 #[tokio::test]

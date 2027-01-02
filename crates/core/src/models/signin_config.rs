@@ -13,7 +13,7 @@
 //! ## Details and flows
 //!
 //! `min_age` is how old a Carbon has to be to sign in, counted from the date of birth they gave
-//! (`crate::birth_date`), so it needs `dob` in `required_fields`. `null` (the default) is any age.
+//! (`crate::birth_date`), so it needs `dob` in `required_fields`. Without it, any age may sign in.
 //!
 //! An app asks for details (`required_fields`, `optional_fields`: disjoint subsets of email,
 //! phone, dob, timezone). Its optional `flow` decides on which pages they are asked: an ordered
@@ -556,8 +556,9 @@ pub struct SigninConfig {
     pub allowed_origins: Vec<String>,
     pub required_fields: Vec<ContactField>,
     pub optional_fields: Vec<ContactField>,
-    /// How old a Carbon has to be to sign in, in years; `null` = any age. Needs `dob` in
+    /// How old a Carbon has to be to sign in, in years; left out = any age. Needs `dob` in
     /// `required_fields`. Silicons are never held to it.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub min_age: Option<u8>,
     /// `[]` = any domain; else only these may sign in via email/Google/Apple.
     pub allowed_email_domains: Vec<String>,
@@ -1306,6 +1307,8 @@ fn config_template() -> Value {
             "flow".into(),
             serde_json::json!({"steps": [step], "review": false}),
         );
+        // Left out of a document without one.
+        map.insert("min_age".into(), Value::Null);
     }
     template
 }

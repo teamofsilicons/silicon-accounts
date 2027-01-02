@@ -142,6 +142,20 @@ async fn health_ready_and_meta() {
         json!({"google": false, "apple": false})
     );
     assert_eq!(r.json["delivery"], "local");
+    assert!(
+        r.json.get("support_email").is_none(),
+        "no address is set: pages say nothing about writing to one"
+    );
+}
+
+#[tokio::test]
+async fn meta_names_the_support_address_once_there_is_one() {
+    let mut settings = accounts_core::Settings::for_tests();
+    settings.support_email = Some("support@example.test".into());
+    let ctx = TestContext::with_settings(settings).await;
+    let r = send(&ctx, Req::get("/v1/meta")).await;
+    assert_eq!(r.status, 200);
+    assert_eq!(r.json["support_email"], "support@example.test");
 }
 
 #[tokio::test]

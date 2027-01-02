@@ -80,6 +80,9 @@ pub struct Meta {
     /// The developer platform, where apps' sign-in is set up (SILICON_DEVELOPERS_URL).
     pub developer_url: String,
     pub organizations_url: String,
+    /// Where people write to us (ACCOUNTS_SUPPORT_EMAIL). Left out while there is no such address.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub support_email: Option<String>,
     pub providers: Providers,
     pub delivery: &'static str,
 }
@@ -104,6 +107,7 @@ pub async fn meta(State(state): State<AppState>) -> Json<Meta> {
         docs_url: s.docs_url.clone(),
         developer_url: s.developer_url.clone(),
         organizations_url: s.organizations_url.clone(),
+        support_email: s.support_email.clone(),
         providers: Providers {
             google: s.google.managed_configured(),
             apple: s.apple.managed_configured(),

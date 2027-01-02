@@ -296,7 +296,12 @@ async fn complete(
         };
         if let Some(retry_at) = retry_at {
             // The registration goes with its code.
-            refusals::forget_codes(&mut tx, &[&stored.destination]).await?;
+            refusals::forget_codes(
+                &mut tx,
+                OtpPurpose::InterfaceRegistration,
+                &[&stored.destination],
+            )
+            .await?;
             tx.commit().await?;
             return Err(refusals::too_young(min_age, retry_at));
         }

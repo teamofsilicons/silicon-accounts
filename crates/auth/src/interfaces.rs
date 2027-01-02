@@ -319,7 +319,7 @@ async fn descriptors(
                 _ => access::has_detail(conn, account, *field).await?,
             };
             if !present {
-                return Err(ApiError::forbidden(
+                let missing = ApiError::forbidden(
                     "required_detail_missing",
                     format!(
                         "{} requires {}. Add it to your account before signing in.",
@@ -328,11 +328,18 @@ async fn descriptors(
                     ),
                 )
                 .detail("field", field.as_str())
-                .detail("app_id", id.as_str()));
+                .detail("app_id", id.as_str());
+                // The page asks for a date itself, and says who wants to know it.
+                return Err(match field {
+                    ContactField::Dob => missing.detail("app_name", app.name.as_str()),
+                    _ => missing,
+                });
             }
         }
-        check_age(state, &app.name, config.min_age, account)
-            .map_err(|e| e.detail("app_id", id.as_str()))?;
+        check_age(state, &app.name, config.min_age, account).map_err(|e| {
+            e.detail("app_id", id.as_str())
+                .detail("app_name", app.name.as_str())
+        })?;
         let scopes: Vec<&str> = std::iter::once("profile")
             .chain(config.required_fields.iter().map(|f| f.scope().as_str()))
             .collect();
@@ -373,7 +380,24 @@ async fn start(
     } else {
         Reading::SigningIn
     };
-    begin_interface(state, who, input, None, reading).await
+    // Who is too young, or doesn't want to give a date, goes back to the Interface like somebody who
+    // declined. The redirect URI was checked before both.
+    let back = super::util::with_query(
+        &input.redirect_uri,
+        &[
+            ("error", Some("access_denied")),
+            ("state", Some(&input.state)),
+        ],
+    );
+    begin_interface(state, who, input, None, reading)
+        .await
+        .map_err(|e| {
+            if e.code == "too_young" || e.details.contains_key("app_name") {
+                e.detail("redirect_to", back)
+            } else {
+                e
+            }
+        })
 }
 
 /// Internal verified flows supply their already authenticated scope grant.
