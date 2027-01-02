@@ -1,5 +1,5 @@
 import type { Journey } from "../context";
-import { backendAddress, appAccount, completeDetails, methodButton, newContext, shot, signInWithCode, sleep, startAtApp, tag } from "../lib";
+import { backendAddress, appAccount, completeDetails, createAccount, methodButton, newContext, shot, signInWithCode, sleep, startAtApp, tag } from "../lib";
 
 const rowsOf = (rows: Array<{ field: string; mode: string; missing: boolean; ticked: boolean | null }>) =>
   rows.map(row => `${row.field}:${row.mode}${row.missing ? ":missing" : ""}${row.ticked === null ? "" : row.ticked ? ":ticked" : ":unticked"}`).join(" ");
@@ -29,7 +29,7 @@ export const journey: Journey = {
     await create.waitFor({ timeout: 25_000 });
     await sleep(400);
     await shot(env, page, "b-02-briefcase-signup");
-    await create.click();
+    await createAccount(page);
     const first = await completeDetails(env, page, "briefcase", { shotName: "b-03-briefcase" });
     const what = first.pages[0];
     results.check("a first sign-in to briefcase shows one what's-shared page", first.pages.length === 1 && what?.count === 1 && !what.progress, `${first.pages.length} pages, ${what?.progress ?? "no progress"}`);

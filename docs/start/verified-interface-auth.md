@@ -26,9 +26,12 @@ Send `POST /v1/verified-interface-auth/start` as JSON:
   "redirect_uri": "https://potato.example/callback",
   "state": "a-fresh-random-state",
   "code_challenge": "the-base64url-s256-challenge",
-  "code_challenge_method": "S256"
+  "code_challenge_method": "S256",
+  "asks_dob": true
 }
 ```
+
+`asks_dob` says that your pages can ask for a date of birth (below). Leave it out if they can't yet.
 
 `interface_origin` must match a registered allowed origin, and `redirect_uri` must exactly match a registered callback. The response contains `capability` and `flow`. Keep the capability only on the backend and bind it to the visitor's session. `flow.step` and the other flow fields describe what your own UI should show. Accounts holds the flow and browser-session cookies encrypted; it does not return them to you. A flow expires after ten minutes. Completing or denying it revokes the temporary Accounts browser session and erases its encrypted cookies. An identical decision may be retried safely while the flow is live.
 
@@ -55,13 +58,13 @@ The action response contains the updated `flow`. Render its current step and han
 | `phone` | `{"phone":"…","country":"in"}` | Send a phone code; `country` is optional for an international number. |
 | `resend` | `{}` | Replace and resend the current code. |
 | `verify` | `{"code":"…"}` | Verify the code. |
-| `signup` | `{"display_name":"…","id":"…","timezone":"…","dob":"YYYY-MM-DD"}` | Complete a new account when the flow asks for sign-up. Fields are optional when the provided defaults are acceptable. |
+| `signup` | `{"display_name":"…","id":"…","timezone":"…","dob":"YYYY-MM-DD"}` | Complete a new account when the flow asks for sign-up. Fields are optional when the provided defaults are acceptable, except `dob` when you sent `asks_dob`: there is no default, so show an empty field and send what the Carbon typed. Without `asks_dob` an account made without it has `dob_given: false`. |
 | `select_account` | `{"account_uuid":"…"}` | Select an offered linked account when the flow asks. |
-| `details_add` | `{"email":"…"}` or `{"phone":"…","country":"in"}` | Add a missing contact on a configured Interface details page. |
+| `details_add` | `{"email":"…"}`, `{"phone":"…","country":"in"}` or `{"dob":"YYYY-MM-DD"}` | Add a missing detail on a configured Interface details page. A date of birth needs no code: it counts at once, so show it back in words before you send it. |
 | `details_verify` | `{"code":"…"}` | Verify the contact added on that page. |
 | `details_continue` | `{"share":["timezone"]}` | Continue a configured page, selecting the optional details to share with the Interface. |
 | `details_back` | `{}` | Return to the preceding configured page. |
-| `signin_review` | `{"approve":true}` | Continue or deny the Interface's own configured details review. |
+| `signin_review` | `{"approve":true}` | Continue or deny the Interface's own configured details review. At `turned_away`, `{"approve":false}` ends the sign-in. |
 | `review` | `{}` | Once the account is verified, retrieve the Interface's app review. |
 | `decision` | `{"approve":true,"optional_scopes":{"app-id":["email"]}}` | Continue or deny the reviewed app access. Optional scopes default to unselected. |
 
@@ -71,7 +74,9 @@ The Interface's own details grant is separate from each app's details grant. App
 
 A decision returns `redirect_to`. Redirect the visitor there; denial returns `error=access_denied` with the original state. On approval, check the state at the registered callback and exchange its code at `POST /v1/interface-auth/token` using the original verifier and a durable `Idempotency-Key`. Save the returned Interface refresh token and per-app access tokens securely, then remove the code and state from the browser address bar. A refresh uses the same token endpoint with `grant_type: "refresh_token"`; save a new operation key before each refresh and reuse that key after an uncertain response.
 
-If an app needs an email or phone the account has not verified, Accounts returns `required_detail_missing`. The hosted Interface flow links the Carbon to account contact setup and then back to sign-in. A custom UI should offer the same path and restart review after the detail is added. If the Interface or an app's requirements change during review, start again.
+**Somebody too young.** When your Interface has a [`min_age`](interface-accounts.md#ask-for-a-date-of-birth-or-an-age) and the Carbon is younger by the date they gave, `flow.step` is `turned_away` and `flow.turned_away` is `{by, min_age, retry_at, support_email}`. Say how old somebody has to be and that their account stays, and show `support_email` when there is one: support can correct a date once. Nothing was shared, and there is nothing to approve. An app behind your Interface with its own `min_age` answers `review` with HTTP 403 `too_young` (`details.app_id`, `details.min_age`).
+
+If an app needs an email or phone the account has not verified, or a date of birth nobody gave, Accounts returns `required_detail_missing`. The hosted Interface flow links the Carbon to account contact setup and then back to sign-in. A custom UI should offer the same path and restart review after the detail is added. If the Interface or an app's requirements change during review, start again.
 
 ## Google and Apple
 

@@ -25,6 +25,11 @@ pub struct InterfaceAccount {
     pub phone: Option<String>,
     /// Date of birth when separately approved for the Interface.
     pub dob: Option<String>,
+    /// Whether somebody gave `dob`; `Some(false)`: it is made up. `None` with `dob`, or both missing:
+    /// not known. A session from before the Interface asked for the date never gets it: ask for it
+    /// at the next sign-in, or ask yourself.
+    #[serde(default)]
+    pub dob_given: Option<bool>,
     /// Timezone when separately approved for the Interface.
     pub timezone: Option<String>,
 }

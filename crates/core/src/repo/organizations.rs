@@ -226,7 +226,7 @@ pub async fn linked_accounts(
     app: Option<&str>,
 ) -> ApiResult<Value> {
     let main = main_uuid(conn, uuid).await?;
-    let rows:Vec<Account>=sqlx::query_as("select a.* from accounts a where a.status='active' and (a.uuid=$1 or a.uuid in (select account_uuid from account_links where main_uuid=$1)) order by (a.org_id is not null),a.created_at,a.uuid").bind(&main).fetch_all(&mut *conn).await?;
+    let rows:Vec<Account>=sqlx::query_as(concat!("select ",crate::account_columns!()," from accounts a where a.status='active' and (a.uuid=$1 or a.uuid in (select account_uuid from account_links where main_uuid=$1)) order by (a.org_id is not null),a.created_at,a.uuid")).bind(&main).fetch_all(&mut *conn).await?;
     let mut out = vec![];
     for a in rows {
         let org = organization(conn, &a.uuid).await?;

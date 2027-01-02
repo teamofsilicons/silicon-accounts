@@ -924,6 +924,29 @@ fn recovered_access_expiry_is_absolute_even_when_access_has_expired() {
     );
 }
 
+/// Every answer with a date of birth says whether somebody gave it; a server older than that says
+/// nothing, which is "not known", never "not given".
+#[test]
+fn whether_a_date_of_birth_was_given_is_read_and_may_be_missing() {
+    use silicon_accounts_client::{Me, SigninConfig};
+    let me = |given: serde_json::Value| -> Me {
+        let mut body = json!({"uuid": "a8K", "kind": "carbon", "id": "c:saket", "dob": "2000-01-01"});
+        if !given.is_null() {
+            body["dob_given"] = given;
+        }
+        serde_json::from_value(body).expect("me")
+    };
+    assert_eq!(me(json!(true)).dob_given, Some(true));
+    assert_eq!(me(json!(false)).dob_given, Some(false));
+    assert_eq!(me(json!(null)).dob_given, None);
+
+    let config = |min_age: serde_json::Value| -> SigninConfig {
+        serde_json::from_value(json!({"app_id": "beetle", "min_age": min_age})).expect("config")
+    };
+    assert_eq!(config(json!(18)).min_age, Some(18));
+    assert_eq!(config(json!(null)).min_age, None);
+}
+
 #[test]
 fn request_debug_hides_secrets() {
     let stk = Some("stk-0123456789abcdef".to_owned());

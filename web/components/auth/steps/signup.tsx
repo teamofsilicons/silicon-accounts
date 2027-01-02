@@ -1,15 +1,18 @@
 "use client";
 
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Mail, Shuffle, Smartphone } from "lucide-react";
 import { ReadyImage } from "@/components/foundation/ready-image";
 import { Button } from "@teamofsilicons/silicon-ui/button";
 import { Input } from "@teamofsilicons/silicon-ui/input";
 import { PixelAvatar } from "@/components/foundation/avatar/pixel-avatar";
 import { avatarPng, choiceFromSeed } from "@/lib/pixel-avatar";
+import type { BirthDateFieldHandle } from "@/components/foundation/birth-date/birth-date-field";
+import { birthDateOf, birthDateProblem, NO_BIRTH_DATE } from "@/lib/birth-date";
 import { ApiError } from "@/lib/api/errors";
 import type { FlowSignup, SignupSubmit } from "@/lib/api/types";
 import { isValidTimezone, modernTimezone } from "@/lib/timezones";
+import { BirthDateCheck, BirthDateQuestion } from "../flow/birth-date";
 import type { FlowController } from "../flow/controller";
 import { cleanHandle, handleProblem, useIdCheck } from "../flow/id-check";
 import { IdField } from "../flow/id-field";
@@ -49,9 +52,19 @@ function SignupForm({ flow, ctl, notice, prefill }: SignupProps & { prefill: Flo
   const [pending, setPending] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [attempted, setAttempted] = useState(false);
+  // Always asked, also of an account an app imported, and never filled in: only the Carbon knows it.
+  const [born, setBorn] = useState(NO_BIRTH_DATE);
+  /** The date in words, before the account is made; `confirmed` so a date isn't looked back at twice. */
+  const [checking, setChecking] = useState(false);
+  const [confirmed, setConfirmed] = useState<string | null>(null);
+  const bornField = useRef<BirthDateFieldHandle>(null);
+  const [returning, setReturning] = useState(false);
+  useEffect(() => {
+    if (returning) bornField.current?.focus();
+  }, [returning]);
 
   const ownHandle = prefill.finishing_import ? cleanHandle(prefill.id) : null;
-  const ids = useIdCheck({ handle, own: ownHandle, displayName: name, dob: prefill.dob });
+  const ids = useIdCheck({ handle, own: ownHandle, displayName: name });
 
   const fieldError = (key: string) => fieldErrors[key] ?? null;
   const clearField = (key: string) => {
@@ -87,7 +100,7 @@ function SignupForm({ flow, ctl, notice, prefill }: SignupProps & { prefill: Flo
     }
   })();
 
-  const submit = async (event: FormEvent) => {
+  const submit = (event: FormEvent) => {
     event.preventDefault();
     if (pending || leaving) return;
     setAttempted(true);
@@ -98,10 +111,22 @@ function SignupForm({ flow, ctl, notice, prefill }: SignupProps & { prefill: Flo
     const handleIssue = handleProblem(handle);
     if (handleIssue) local.id = handleIssue;
     else if (ids.status === "unavailable" && ids.message) local.id = ids.message;
+    const wrongDate = birthDateProblem(born);
+    if (wrongDate) local.dob = wrongDate;
     setFieldErrors(local);
-    if (Object.keys(local).length) return;
+    if (Object.keys(local).length) {
+      if (wrongDate && Object.keys(local).length === 1) bornField.current?.focus();
+      return;
+    }
+    const dob = birthDateOf(born);
+    if (!dob) return;
+    setReturning(false);
+    if (confirmed === dob) void create(dob);
+    else setChecking(true);
+  };
 
-    const body: SignupSubmit = { display_name: name.trim(), id: `c:${handle}` };
+  const create = async (dob: string) => {
+    const body: SignupSubmit = { display_name: name.trim(), id: `c:${handle}`, dob };
     if (timezone && isValidTimezone(timezone)) body.timezone = timezone;
 
     setPending(true);
@@ -116,6 +141,7 @@ function SignupForm({ flow, ctl, notice, prefill }: SignupProps & { prefill: Flo
         if (variation > 0) {
           setProblem(ApiError.from(reason));
           setPending(false);
+          setChecking(false);
           return;
         }
       }
@@ -123,6 +149,7 @@ function SignupForm({ flow, ctl, notice, prefill }: SignupProps & { prefill: Flo
     const failure = await ctl.signup(body);
     setPending(false);
     if (!failure) return;
+    setChecking(false);
     if (failure.code === "id_taken" || failure.code === "id_reserved" || failure.code === "invalid_id") {
       setFieldErrors({ id: failure.message });
       if (failure.suggestions.length) ids.setSuggestions(failure.suggestions.map(cleanHandle).filter(value => !handleProblem(value)));
@@ -131,6 +158,7 @@ function SignupForm({ flow, ctl, notice, prefill }: SignupProps & { prefill: Flo
     const fields = failure.fields;
     if (Object.keys(fields).length) {
       setFieldErrors(fields);
+      if (fields.dob) setReturning(true);
       return;
     }
     setProblem(failure);
@@ -150,6 +178,24 @@ function SignupForm({ flow, ctl, notice, prefill }: SignupProps & { prefill: Flo
     if (failure) errors.fail(failure);
   };
 
+  const bornOn = checking ? birthDateOf(born) : null;
+  if (bornOn) {
+    return (
+      <BirthDateCheck
+        dob={bornOn}
+        pending={pending}
+        onConfirm={() => {
+          setConfirmed(bornOn);
+          void create(bornOn);
+        }}
+        onChange={() => {
+          setChecking(false);
+          setReturning(true);
+        }}
+      />
+    );
+  }
+
   const provenIcon = prefill.provider === "google" ? <GoogleMark /> : prefill.provider === "apple" ? <AppleMark /> : prefill.email ? <Mail size={16} strokeWidth={2} /> : <Smartphone size={16} strokeWidth={2} />;
   const proven = prefill.email ?? prefill.phone ?? (prefill.provider === "apple" ? "your Apple account" : "your Google account");
   const providerName = prefill.provider === "apple" ? "Apple" : "Google";
@@ -168,6 +214,7 @@ function SignupForm({ flow, ctl, notice, prefill }: SignupProps & { prefill: Flo
       <StepHeading
         title={prefill.finishing_import ? IMPORT_COPY.title : `Welcome to ${destination}`}
         description={prefill.finishing_import ? IMPORT_COPY.subtitle : undefined}
+        noFocus={returning}
       />
       <FlowAlert error={errors.current} app={app.name} onSwitch={() => ctl.switchAccount()} />
       <DestinationRow
@@ -204,6 +251,17 @@ function SignupForm({ flow, ctl, notice, prefill }: SignupProps & { prefill: Flo
           onPick={value => {
             setHandle(value);
             clearField("id");
+          }}
+        />
+
+        <BirthDateQuestion
+          ref={bornField}
+          value={born}
+          error={fieldError("dob")}
+          onChange={next => {
+            setBorn(next);
+            setReturning(false);
+            clearField("dob");
           }}
         />
 

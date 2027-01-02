@@ -264,6 +264,7 @@ development() { # name: its published value, which production must refuse
   export ACCOUNTS_DOCS_URL=https://docs.example ACCOUNTS_IRIS_BASE_URL=https://iris.example
   export ACCOUNTS_IP_TIMEZONE_HEADERS=x-visitor-time-zone ACCOUNTS_EXTRA_ALLOWED_ORIGINS=https://www.accounts.example
   export ACCOUNTS_POSTMARK_FROM=accounts@mail.example ACCOUNTS_REPORT_RECIPIENTS=reports@mail.example
+  export ACCOUNTS_SUPPORT_EMAIL=support@mail.example ACCOUNTS_MIN_AGE=13
   export ACCOUNTS_PROFILE_DIRECTORY_APP_IDS=directory-app ACCOUNTS_LOG_FILTER=info
   export ACCOUNTS_DATABASE_MAX_CONNECTIONS=5 ACCOUNTS_SERVER_THREADS=2
   export ACCOUNTS_JWT_KEY_ID=made-up ACCOUNTS_ENCRYPTION_CURRENT_VERSION=1

@@ -169,6 +169,9 @@
 .note[data-tone="error"] { color: var(--danger); }
 .note[data-tone="status"] { color: var(--text-secondary); }
 
+/* The date of birth: the three fields, then "Why do you ask?" close under them. */
+.birthDate { display: grid; min-width: 0; gap: var(--space-related); }
+
 /* An alert's one-click fix ("Sign in again"). */
 .alertAction { display: flex; margin-top: var(--space-3); }
 

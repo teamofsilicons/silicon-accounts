@@ -25,6 +25,7 @@
 //!   use the node's clock.
 
 pub mod access;
+pub mod birth_date;
 pub mod config;
 pub mod crypto;
 pub mod db;

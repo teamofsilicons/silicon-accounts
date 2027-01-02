@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Journey } from "../context";
-import { DEVELOPER_SIGNED_OUT, REPO_ROOT, appAccount, cli, cliHome, completeDetails, developerApi, fakeApp, newContext, shot, signInOnDeveloper, signInWithCode, sleep, startAtApp } from "../lib";
+import { createAccount, DEVELOPER_SIGNED_OUT, REPO_ROOT, appAccount, cli, cliHome, completeDetails, developerApi, fakeApp, newContext, shot, signInOnDeveloper, signInWithCode, sleep, startAtApp } from "../lib";
 
 const DIRTY = join(REPO_ROOT, "testkit/fixtures/imports/dirty.csv");
 
@@ -37,7 +37,7 @@ export const journey: Journey = {
       await signInWithCode(env, page, { phone: "+12025550142" });
       const create = page.getByRole("button", { name: /^Create account$/i });
       const home = page.waitForURL(`${env.site}/`, { timeout: 30_000 }).then(() => "home" as const);
-      if ((await Promise.race([home, create.waitFor({ timeout: 30_000 }).then(() => "signup" as const)])) === "signup") await create.click();
+      if ((await Promise.race([home, create.waitFor({ timeout: 30_000 }).then(() => "signup" as const)])) === "signup") await createAccount(page);
       await page.waitForURL(`${env.site}/`, { timeout: 30_000 });
       await context.close();
     }
@@ -132,7 +132,7 @@ export const journey: Journey = {
       results.check("the imported details are the prefill (c:ada_byron, Ada Byron)", prefill.id === "ada_byron" && prefill.name === "Ada Byron", JSON.stringify(prefill));
       const finish = p.getByRole("button", { name: /^Finish setup$/i });
       results.check("finishing an imported account says so (\"Finish setup\")", await finish.isVisible());
-      await finish.click();
+      await createAccount(p);
       const walk = await completeDetails(env, p, "legacy-crm", { shotName: "f-04-legacy-crm" });
       const optional = walk.pages[0]?.rows.filter(row => row.mode === "optional") ?? [];
       results.check("legacy-crm's page: email required, phone/dob/timezone optional and unticked", walk.pages.length === 1 && walk.pages[0]!.rows.some(row => row.field === "email" && row.mode === "required") && optional.length > 0 && optional.every(row => row.ticked === false), JSON.stringify(walk.pages[0]?.rows.map(row => `${row.field}:${row.mode}:${row.ticked}`)));

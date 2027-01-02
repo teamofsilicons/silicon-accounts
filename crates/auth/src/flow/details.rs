@@ -45,12 +45,14 @@ use accounts_core::models::{
     Account, AccountField, ActorKind, ContactField, FieldMode, Layout, Membership,
     MembershipStatus, OtpChannel, OtpPurpose, Scope, SigninConfig, VerifiedVia, normalize_scopes,
 };
-use accounts_core::normalize::{mask_email, mask_phone, normalize_email, normalize_phone};
+use accounts_core::normalize::{
+    mask_email, mask_phone, normalize_email, normalize_phone, validate_dob,
+};
 use accounts_core::repo::audit::{self, AuditEntry};
 use accounts_core::repo::contacts::{self, ContactKind};
 use accounts_core::repo::rate_limit::{self, Limit};
 use accounts_core::repo::{accounts, memberships, otp};
-use accounts_core::timefmt::format_date;
+use accounts_core::timefmt::{format_date, parse_date, today_utc};
 use accounts_core::views::PrimaryContact;
 use accounts_core::{ApiError, ApiResult, AppState, FieldErrors, events};
 use axum::extract::State;
@@ -265,14 +267,20 @@ pub struct Standing {
     /// The details the app offered the Carbon on its pages by their last answer (empty unless
     /// `answered`).
     pub offered: Vec<ContactField>,
+    /// The app requires a date of birth and nobody ever gave this account's. Only where the pages
+    /// can ask for it (`asks_dob`), or an age has to be checked; elsewhere the sign-in goes on as
+    /// it did before dates were asked for, and the app is told the date isn't a given one.
+    pub dob_missing: bool,
 }
 
 impl Standing {
     pub async fn load(
         conn: &mut PgConnection,
-        app_id: &str,
+        flow: &Flow,
+        fa: &FlowApp,
         account: &Account,
     ) -> ApiResult<Standing> {
+        let app_id = fa.app.app_id.as_str();
         let email = contacts::primary(conn, ContactKind::Email, &account.uuid).await?;
         let phone = contacts::primary(conn, ContactKind::Phone, &account.uuid).await?;
         let membership: Option<Membership> = memberships::get(conn, app_id, &account.uuid).await?;
@@ -296,6 +304,9 @@ impl Standing {
             active_member,
             answered: answer.is_some(),
             offered: answer.unwrap_or_default(),
+            dob_missing: fa.config.requires(ContactField::Dob)
+                && !account.dob_given()
+                && (flow.extras.asks_dob || fa.config.min_age.is_some()),
         })
     }
 
@@ -313,13 +324,14 @@ impl Standing {
             && (mode == FieldMode::Required || !self.offered(field))
     }
 
-    /// True when the account has the detail: a verified primary email or phone (every account
-    /// has a date of birth and a timezone).
+    /// True when the account has the detail: a verified primary email or phone, a date of birth
+    /// somebody gave (every account has a timezone).
     pub fn has(&self, field: ContactField) -> bool {
         match field {
             ContactField::Email => self.email.as_ref().is_some_and(|c| c.verified),
             ContactField::Phone => self.phone.as_ref().is_some_and(|c| c.verified),
-            ContactField::Dob | ContactField::Timezone => true,
+            ContactField::Dob => !self.dob_missing,
+            ContactField::Timezone => true,
         }
     }
 
@@ -336,7 +348,7 @@ impl Standing {
                 .as_ref()
                 .filter(|c| c.verified)
                 .map(|c| mask_phone(&c.value)),
-            ContactField::Dob => Some(format_date(self.account.dob)),
+            ContactField::Dob => (!self.dob_missing).then(|| format_date(self.account.dob)),
             ContactField::Timezone => Some(self.account.timezone.clone()),
         }
     }
@@ -384,7 +396,7 @@ pub fn shown(plan: &Plan, standing: &Standing, flow: &Flow) -> Vec<usize> {
         .collect()
 }
 
-/// Required email/phone the account doesn't have, by step (first step first).
+/// Required details the account doesn't have, by step (first step first).
 pub fn missing_required(plan: &Plan, standing: &Standing) -> Vec<(String, ContactField)> {
     plan.steps
         .iter()
@@ -475,7 +487,7 @@ pub async fn start(
         return next::complete(conn, state, meta, flow, fa, account, Grant::Auto).await;
     }
     let plan = Plan::of(flow, &fa.config);
-    let standing = Standing::load(conn, &fa.app.app_id, account).await?;
+    let standing = Standing::load(conn, flow, fa, account).await?;
     go_next(conn, state, meta, flow, fa, &plan, &standing).await
 }
 
@@ -487,22 +499,48 @@ fn requirements_missing(
     missing: &[ContactField],
 ) -> ApiError {
     let names: Vec<&str> = missing.iter().map(ContactField::as_str).collect();
-    let first = names.first().copied().unwrap_or("email");
+    let how = match missing.first() {
+        Some(ContactField::Dob) => format!(
+            "Give it on this page: POST /v1/flows/{}/details/add with {{\"dob\": \"YYYY-MM-DD\"}}.",
+            flow.id
+        ),
+        other => format!(
+            "Add it on this page: POST /v1/flows/{}/details/add with {{\"{}\": …}}, then POST /v1/flows/{}/details/verify with the 6-digit code.",
+            flow.id,
+            other.map_or("email", |f| f.as_str()),
+            flow.id
+        ),
+    };
     ApiError::conflict(
         "requirements_missing",
         format!(
-            "{} requires {} before continuing, and {} doesn't have {} (verified) yet.",
+            "{} requires {} before continuing, and {} doesn't have {} yet.",
             fa.app.name,
             names.join(" and "),
             standing.account.display_id(),
             if names.len() == 1 { "it" } else { "them" }
         ),
     )
-    .hint(format!(
-        "Add it on this page: POST /v1/flows/{}/details/add with {{\"{first}\": …}}, then POST /v1/flows/{}/details/verify with the 6-digit code.",
-        flow.id, flow.id
-    ))
+    .hint(how)
     .detail("missing", names)
+}
+
+/// Turns the Carbon away when the app or Interface has a `min_age` they don't reach by the date
+/// they gave. Checked before every page and once more before completing, so nothing is shared.
+async fn too_young(
+    conn: &mut PgConnection,
+    meta: &ClientMeta,
+    flow: &mut Flow,
+    fa: &FlowApp,
+    account: &Account,
+) -> ApiResult<bool> {
+    match fa.config.min_age {
+        Some(min_age) if account.is_younger_than(min_age) => {
+            next::turn_away(conn, meta, flow, fa, account, min_age).await?;
+            Ok(true)
+        }
+        _ => Ok(false),
+    }
 }
 
 /// Moves the flow to its next page, or completes it. When a required detail went missing
@@ -518,6 +556,9 @@ async fn go_next(
     standing: &Standing,
 ) -> ApiResult<()> {
     flow.challenge_id = None;
+    if too_young(conn, meta, flow, fa, &standing.account).await? {
+        return Ok(());
+    }
     match next_page(plan, standing, flow) {
         Next::Step(id) => {
             flow.step = Step::Details;
@@ -549,6 +590,9 @@ async fn finish(
     plan: &Plan,
     standing: &Standing,
 ) -> ApiResult<()> {
+    if too_young(conn, meta, flow, fa, &standing.account).await? {
+        return Ok(());
+    }
     let missing = missing_required(plan, standing);
     if let Some((step_id, _)) = missing.first() {
         let on_step: Vec<ContactField> = missing
@@ -614,7 +658,7 @@ pub async fn repair(
     if current_step(&plan, flow).is_some() {
         return Ok(false);
     }
-    let standing = Standing::load(conn, &fa.app.app_id, &account).await?;
+    let standing = Standing::load(conn, flow, fa, &account).await?;
     match go_next(conn, state, meta, flow, fa, &plan, &standing).await {
         Ok(()) => Ok(true),
         // The flow is back on the page of the missing detail: a GET shows it.
@@ -639,8 +683,8 @@ pub struct DetailField {
     pub label: &'static str,
     /// What the app gets (email/phone masked like code destinations); null when missing.
     pub value: Option<String>,
-    /// A required (or optional) email or phone the account doesn't have yet: add it on this
-    /// page (`…/details/add`).
+    /// A required (or optional) email or phone, or a required date of birth, the account doesn't
+    /// have yet: add it on this page (`…/details/add`).
     pub missing: bool,
     /// The checkbox: always true for required details; for optional ones the Carbon's answer,
     /// else false. The previous grant is reported separately.
@@ -724,7 +768,7 @@ pub async fn details_view(
     account: &Account,
 ) -> ApiResult<Option<DetailsView>> {
     let plan = Plan::of(flow, &fa.config);
-    let standing = Standing::load(conn, &fa.app.app_id, account).await?;
+    let standing = Standing::load(conn, flow, fa, account).await?;
     // A page that no longer exists (the app changed its flow meanwhile) shows its next page;
     // the next action, or GET by the Carbon's browser, moves the flow there.
     let index = match flow
@@ -779,7 +823,7 @@ pub async fn review_view(
     account: &Account,
 ) -> ApiResult<ReviewView> {
     let plan = Plan::of(flow, &fa.config);
-    let standing = Standing::load(conn, &fa.app.app_id, account).await?;
+    let standing = Standing::load(conn, flow, fa, account).await?;
     let granted = chosen_scopes(&plan, &standing, flow);
     let mut fields = vec![ReviewField {
         field: Scope::Profile.as_str(),
@@ -806,7 +850,8 @@ pub async fn review_view(
 
 // ----------------------------------------------------------------------------- endpoints
 
-/// `POST /v1/flows/{id}/details/add`: `{"email": "…"}` or `{"phone": "…", "country"?: "US"}`.
+/// `POST /v1/flows/{id}/details/add`: `{"email": "…"}`, `{"phone": "…", "country"?: "US"}` or
+/// `{"dob": "1990-03-04"}`.
 #[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
 pub struct AddBody {
@@ -814,6 +859,8 @@ pub struct AddBody {
     pub phone: Option<String>,
     /// ISO 3166 code for a local phone number.
     pub country: Option<String>,
+    /// The Carbon's date of birth, `YYYY-MM-DD`. Needs no code: it counts at once.
+    pub dob: Option<String>,
 }
 
 /// `POST /v1/flows/{id}/details/continue`: `{"share": ["timezone"]}`.
@@ -918,6 +965,8 @@ fn tick_if_optional(flow: &mut Flow, step: Option<&PlanStep>, field: ContactFiel
 /// `POST /v1/flows/{id}/details/add` (flow + session): sends a 6-digit code to add a missing
 /// email or phone of the page on screen (required or optional). When the account already has
 /// it (added in another tab or on the account site), nothing is sent and the page shows it.
+/// A missing `dob` is saved on the account at once, and the page shows it; who is younger than
+/// the app's `min_age` by it is turned away instead (step `turned_away`).
 ///
 /// Errors: 422 `validation_failed` (neither or both of email/phone, or an invalid value), 409
 /// `detail_not_on_page`, 403 `email_domain_not_allowed`, 409 `email_in_use` / `phone_in_use`,
@@ -932,14 +981,15 @@ pub async fn add_detail(
     Path(id): Path<String>,
     Json(body): Json<AddBody>,
 ) -> ApiResult<FlowResponse> {
-    let (kind, raw) = match (&body.email, &body.phone) {
-        (Some(e), None) => (ContactKind::Email, e.as_str()),
-        (None, Some(p)) => (ContactKind::Phone, p.as_str()),
+    let (kind, raw) = match (&body.email, &body.phone, &body.dob) {
+        (Some(e), None, None) => (ContactKind::Email, e.as_str()),
+        (None, Some(p), None) => (ContactKind::Phone, p.as_str()),
+        (None, None, Some(dob)) => return give_dob(&state, &meta, &headers, &id, dob).await,
         _ => {
             let mut f = FieldErrors::new();
             f.add(
                 "email",
-                "send exactly one of {\"email\": \"…\"} or {\"phone\": \"…\", \"country\"?: \"US\"}",
+                "send exactly one of {\"email\": \"…\"}, {\"phone\": \"…\", \"country\"?: \"US\"} or {\"dob\": \"YYYY-MM-DD\"}",
             );
             return Err(ApiError::validation(f));
         }
@@ -955,29 +1005,13 @@ pub async fn add_detail(
     )
     .await?;
     let plan = Plan::of(&flow, &fa.config);
-    let standing = Standing::load(&mut tx, &fa.app.app_id, &account).await?;
+    let standing = Standing::load(&mut tx, &flow, &fa, &account).await?;
     let Some(step) = current_step(&plan, &flow).cloned() else {
         return Err(page_moved(&flow));
     };
     let field = field_of(kind);
     if !step.has(field) {
-        let asks: Vec<&str> = step.fields.iter().map(|(f, _)| f.as_str()).collect();
-        return Err(ApiError::conflict(
-            "detail_not_on_page",
-            format!(
-                "The page '{}' of {} doesn't ask for {}; it asks for {}.",
-                step.id,
-                fa.app.name,
-                kind.a_noun(),
-                if asks.is_empty() {
-                    "no details".to_string()
-                } else {
-                    asks.join(", ")
-                }
-            ),
-        )
-        .hint("Add only a detail of FlowView.details.fields whose missing is true.")
-        .detail("fields", asks));
+        return Err(not_on_page(&step, &fa, kind.a_noun()));
     }
     if standing.has(field) {
         // Added meanwhile (another tab, the account site): nothing to send.
@@ -1062,6 +1096,96 @@ pub async fn add_detail(
     let response = respond(&mut tx, &state, &meta, &flow, &fa).await?;
     tx.commit().await?;
     delivery::deliver_otp(&state, created.challenge.channel, message_id).await;
+    Ok(response)
+}
+
+/// 409 `detail_not_on_page`.
+fn not_on_page(step: &PlanStep, fa: &FlowApp, a_noun: &str) -> ApiError {
+    let asks: Vec<&str> = step.fields.iter().map(|(f, _)| f.as_str()).collect();
+    ApiError::conflict(
+        "detail_not_on_page",
+        format!(
+            "The page '{}' of {} doesn't ask for {a_noun}; it asks for {}.",
+            step.id,
+            fa.app.name,
+            if asks.is_empty() {
+                "no details".to_string()
+            } else {
+                asks.join(", ")
+            }
+        ),
+    )
+    .hint("Add only a detail of FlowView.details.fields whose missing is true.")
+    .detail("fields", asks)
+}
+
+/// `…/details/add {"dob": …}`: the Carbon gives their date of birth on the page that asks for it.
+async fn give_dob(
+    state: &AppState,
+    meta: &ClientMeta,
+    headers: &HeaderMap,
+    id: &str,
+    raw: &str,
+) -> ApiResult<FlowResponse> {
+    let dob = parse_date(raw)
+        .and_then(|d| validate_dob(d, today_utc()))
+        .map_err(|message| {
+            let mut f = FieldErrors::new();
+            f.add("dob", message);
+            ApiError::validation(f)
+        })?;
+    let mut tx = state.db.begin().await?;
+    let (mut flow, fa, account) = begin(
+        &mut tx,
+        state,
+        headers,
+        id,
+        &[Step::Details],
+        "add a detail",
+    )
+    .await?;
+    let plan = Plan::of(&flow, &fa.config);
+    let standing = Standing::load(&mut tx, &flow, &fa, &account).await?;
+    let Some(step) = current_step(&plan, &flow).cloned() else {
+        return Err(page_moved(&flow));
+    };
+    if !step.has(ContactField::Dob) {
+        return Err(not_on_page(&step, &fa, "a date of birth"));
+    }
+    if standing.dob_missing {
+        let (account, changed) = accounts::update_profile(
+            &mut tx,
+            &account.uuid,
+            &accounts::ProfileUpdate {
+                dob: Some(dob),
+                ..Default::default()
+            },
+        )
+        .await?;
+        if !changed.is_empty() {
+            events::notify_profile_updated(&mut tx, &account, &changed).await?;
+            audit::record(
+                &mut tx,
+                &AuditEntry {
+                    account_uuid: Some(&account.uuid),
+                    app_id: Some(&fa.app.app_id),
+                    details: json!({"changed": changed}),
+                    ip: meta.ip.as_deref(),
+                    ..AuditEntry::new(
+                        ActorKind::Account,
+                        Some(&account.uuid),
+                        "account.profile.updated",
+                    )
+                },
+            )
+            .await?;
+        }
+        flow.extras.error = None;
+        too_young(&mut tx, meta, &mut flow, &fa, &account).await?;
+        model::save(&mut tx, &flow).await?;
+    }
+    let response = respond(&mut tx, state, meta, &flow, &fa).await?;
+    tx.commit().await?;
     Ok(response)
 }
 
@@ -1197,7 +1321,7 @@ pub async fn continue_details(
     )
     .await?;
     let plan = Plan::of(&flow, &fa.config);
-    let standing = Standing::load(&mut tx, &fa.app.app_id, &account).await?;
+    let standing = Standing::load(&mut tx, &flow, &fa, &account).await?;
     let Some(step) = current_step(&plan, &flow).cloned() else {
         return Err(page_moved(&flow));
     };
@@ -1302,7 +1426,7 @@ pub async fn back(
     )
     .await?;
     let plan = Plan::of(&flow, &fa.config);
-    let standing = Standing::load(&mut tx, &fa.app.app_id, &account).await?;
+    let standing = Standing::load(&mut tx, &flow, &fa, &account).await?;
     let shown = shown(&plan, &standing, &flow);
     let position = match flow.step {
         Step::Review => Some(shown.len()),
@@ -1341,6 +1465,8 @@ pub async fn back(
 /// `POST /v1/flows/{id}/review` (flow + session): `{"approve": true}` on the review page
 /// completes the sign-in (the authorization code, as before); `{"approve": false}` on the
 /// review page or any details page cancels it: `redirect_to = redirect_uri?error=access_denied`.
+/// On the page that turns a Carbon away for their age it is the way back to the app, which hears
+/// the same.
 ///
 /// Errors: 409 `invalid_step` (approving before the review page), 409 `requirements_missing`
 /// (a required detail went missing meanwhile: the flow goes back to its page).
@@ -1362,12 +1488,25 @@ pub async fn review(
     } else {
         "cancel the sign-in"
     };
+    if !body.approve {
+        // Somebody too young for an account at all has none to check.
+        let mut flow = load_bound(&mut tx, &state, &headers, &Method::POST, &id, true).await?;
+        if flow.step == Step::TurnedAway {
+            model::ensure_live(&flow)?;
+            let fa = FlowApp::load_for_flow(&mut tx, &state.settings, &flow).await?;
+            next::leave(&state, &mut flow)?;
+            model::save(&mut tx, &flow).await?;
+            let response = respond(&mut tx, &state, &meta, &flow, &fa).await?;
+            tx.commit().await?;
+            return Ok(response);
+        }
+    }
     let (mut flow, fa, account) = begin(&mut tx, &state, &headers, &id, allowed, action).await?;
     if !body.approve {
         next::decline(&mut tx, &state, &meta, &mut flow, &fa, &account).await?;
     } else {
         let plan = Plan::of(&flow, &fa.config);
-        let standing = Standing::load(&mut tx, &fa.app.app_id, &account).await?;
+        let standing = Standing::load(&mut tx, &flow, &fa, &account).await?;
         let outcome = finish(&mut tx, &state, &meta, &mut flow, &fa, &plan, &standing).await;
         if let Err(e) = outcome {
             model::save(&mut tx, &flow).await?;

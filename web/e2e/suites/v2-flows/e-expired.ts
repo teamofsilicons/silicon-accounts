@@ -5,7 +5,7 @@
  * Continue as and the app's pages again, and the app gets its sign-in with its original state.
  */
 import type { Journey } from "../../context";
-import { hostedTitle, live, newContext, shot, signInWithCode, sql, startAtApp } from "../../lib";
+import { createAccount, hostedTitle, live, newContext, shot, signInWithCode, sql, startAtApp } from "../../lib";
 import { addOnPage, backAtApp, button, flowIdOf, freshEmail, freshPhone, refusal, settle, waitForDetailsPage, waitForReviewPage } from "./_helpers";
 
 export const journey: Journey = {
@@ -21,7 +21,7 @@ export const journey: Journey = {
 
     const started = await startAtApp(env, page, "ledgerly");
     await signInWithCode(env, page, { email });
-    await page.getByRole("button", { name: /^Create account$/i }).click({ timeout: 25_000 });
+    await createAccount(page);
     await waitForDetailsPage(page, { id: "contact" });
     await addOnPage(env, page, "phone", phone);
     await button(page, "Continue").click();

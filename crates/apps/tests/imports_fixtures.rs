@@ -269,13 +269,13 @@ async fn dirty_csv() {
         );
     }
     assert_eq!(account(&ctx, &uuid_of(&rows, 29)).await.1, "1993-07-07");
-    let default_dob = accounts_core::timefmt::format_date(accounts_core::normalize::default_dob(
+    let made_up_dob = accounts_core::timefmt::format_date(accounts_core::birth_date::made_up(
         accounts_core::timefmt::today_utc(),
     ));
     for n in [20, 21, 22, 23, 24] {
         assert_eq!(
             account(&ctx, &uuid_of(&rows, n)).await.1,
-            default_dob,
+            made_up_dob,
             "row {n}"
         );
     }

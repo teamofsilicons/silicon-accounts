@@ -112,6 +112,7 @@ impl FlowApp {
             "allow_signup",
             "remember_browser",
             "allowed_email_domains",
+            "min_age",
         ] {
             if let Some(value) = config.get(key) {
                 patch.insert(key.into(), value.clone());

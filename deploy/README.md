@@ -1,6 +1,6 @@
 # Silicon Accounts production
 
-Last updated: 2026-12-29
+Last updated: 2027-01-02
 
 ## What this is
 
@@ -42,6 +42,8 @@ last ten minutes.
 - A merge to `main` releases the server and the account site together, when `SILICON_DEPLOYS` is `on` (see "Front ends on
   Vercel"). The developer site is another repository: release this one first when a page there needs a new API route.
 - The old version keeps answering while `migrate` runs and the new copies start, so a migration may only add things.
+  Even a new column is too much where the old version reads whole rows (`select a.*`): Postgres refuses its prepared
+  statements then, and those requests fail until the old copies are gone. Name the columns in every query.
 - A new version of the command line or the client crate is published by the same release. Raise the version and write its notes; a push to `staging` then builds and starts every package, and after a merge to `main`, once the backend was watched for 15 minutes, exactly these files are published. [`deploy/packages.toml`](../deploy/packages.toml) says what that is, and [DEPLOYS.md](https://github.com/teamofsilicons/silicon-infrastructure/blob/main/DEPLOYS.md#packages) how it works and what to do when it stops.
 - `production.json`, `install.py`, `package.py`, `stack.json` and both `Caddyfile`s belong to the old host.
 - The dated sections below say what was true on that day.

@@ -55,8 +55,8 @@ opening PhoneField. "Not You?" stays on the sign-up: the verified address is som
 - Phone numbers go through the foundation's `components/foundation/phone-field` (PhoneField + phone-data, moved there
   from this area so the account site's "Add a phone number" takes any country too): Arc's picker knows 49 countries; a
   number it would rewrite moves to a field for the number with its country code and is sent exactly as typed.
-- `flow/id-field.tsx`, `id-check.ts`: the c:id with live availability and free ids. `flow/dob-field.tsx`: Arc's date
-  picker look with a year grid behind the month title.
+- `flow/id-field.tsx`, `id-check.ts`: the c:id with live availability and free ids. `flow/birth-date.tsx`: the
+  question, the look back and the page for who is too young (the fields are in `components/foundation/birth-date`).
 - The sign-up timezone is Arc's Combobox as is: the list opens on typing, ArrowDown or a click rather than on focus,
   closes when focus moves on, and is no Tab stop.
 - `flow/legible.ts`: error text stays at 4.5:1 in every app's colours: a `danger` below that on the card or page moves

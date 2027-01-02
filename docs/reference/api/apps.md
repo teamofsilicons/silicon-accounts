@@ -194,8 +194,9 @@ entry.
 | `apple.services_id`, `apple.team_id`, `apple.key_id` | null | required with `byo` (with a `private_key`); team and key ids are 10 letters or digits |
 | `redirect_uris` | `[]` | at most 50; https, or http on `localhost` / `127.0.0.1` / `[::1]`, or a reverse-domain native scheme |
 | `allowed_origins` | `[]` | at most 50 origins that may frame the iframe (`/embed/v1/buttons`, the SDK's `mountFrame`); the SDK's buttons need none |
-| `required_fields` | `[]` | any of `email`, `phone`, `dob`, `timezone`: always shared; a missing email or phone is added on the details page before the app gets the account |
+| `required_fields` | `[]` | any of `email`, `phone`, `dob`, `timezone`: always shared; a missing email or phone, or a date of birth nobody gave, is added on the details page before the app gets the account |
 | `optional_fields` | `[]` | the same values, a checkbox on the details page (unticked until the Carbon ticks it); never also required |
+| `min_age` | `null` | 1 to 21: how old a Carbon has to be to sign in, by the date of birth they gave. Needs `dob` in `required_fields`. Counts from the next sign-in on, never for Silicons. Left out of the answer while it isn't set. See [Minimum age](../../start/sign-in-config.md#minimum-age) |
 | `flow` | `null` | the app's pages: `{steps: [{id, fields, title, subtitle, continue_label, layout}], review}`; 1 to 8 steps, every requested detail on exactly one step; `null` is one page with every detail. See [Flows](../../start/sign-in-config.md#flows). Without `flow` in a patch, a detail no longer asked leaves its step (an emptied step is dropped) and a new one joins the last step |
 | `allowed_email_domains` | `[]` | at most 100 domains; empty = any |
 | `allow_signup` | `true` | `false` = only existing (and imported) accounts may sign in |
@@ -292,7 +293,7 @@ Every account that signed into the app or was imported. You can filter with:
 ```
 
 The contact fields follow what your app may see. For an `active` member you get the primary
-email and phone (Carbons only), and dob and timezone within the granted scopes. For an
+email and phone (Carbons only), and dob (with `dob_given`) and timezone within the granted scopes. For an
 `imported` member you get the values from your import. For `access_removed` you get nothing. A
 deleted account stays in the list as history, with `status: "deleted"`,
 `display_name: "Deleted account"`, the default photo, `id: null` and no contact details. A

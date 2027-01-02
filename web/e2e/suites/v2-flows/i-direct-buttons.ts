@@ -10,7 +10,7 @@
  */
 import type { Page } from "@playwright/test";
 import type { Journey } from "../../context";
-import { hostedTitle, live, newContext, shot, startAtApp } from "../../lib";
+import { createAccount, hostedTitle, live, newContext, shot, startAtApp } from "../../lib";
 import { backAtApp, button, codeSignIn, freshEmail, settle, waitForDetailsPage, waitForFlow } from "./_helpers";
 
 /** What the methods page offers right now: provider buttons, the email/phone choice, the fields and their values. */
@@ -73,7 +73,7 @@ export const journey: Journey = {
     const email = freshEmail("direct");
     await startAtApp(env, page, "briefcase", { method: "email" });
     await codeSignIn(env, page, { email });
-    await page.getByRole("button", { name: /^Create account$/i }).click({ timeout: 25_000 });
+    await createAccount(page);
     await waitForDetailsPage(page);
     await button(page, "Share and continue").click();
     const outcome = await backAtApp(env, page, "briefcase");

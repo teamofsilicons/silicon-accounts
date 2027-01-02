@@ -1116,7 +1116,7 @@ async fn a_racing_signup_is_resolved_row_by_row() {
             id: AccountId::parse("c:racer-id").expect("id"),
             display_name: "Real Racer".into(),
             pfp_url: None,
-            dob: time::macros::date!(1990 - 01 - 01),
+            dob: Some(time::macros::date!(1990 - 01 - 01)),
             timezone: "UTC".into(),
             status: AccountStatus::Active,
             emails: vec![NewContact {

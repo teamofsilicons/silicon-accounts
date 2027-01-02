@@ -25,10 +25,14 @@ export type Scenario =
   | "details_missing"
   | "details_code"
   | "details_added"
+  | "details_born"
+  | "details_given"
   | "details_profile"
   | "details_step1"
   | "details_step2"
   | "review"
+  | "turned_away"
+  | "turned_away_service"
   | "complete"
   | "declined"
   | "failed";
@@ -36,7 +40,7 @@ export type Scenario =
 export const SCENARIOS: readonly Scenario[] = [
   "choose_method", "signup_intent", "continue_as", "provider_cancelled", "opening_google", "opening_apple", "email_direct", "verify_code",
   "verify_phone", "signup", "signup_google", "signup_import", "details", "details_more", "details_missing", "details_code", "details_added",
-  "details_profile", "details_step1", "details_step2", "review", "complete", "declined", "failed",
+  "details_born", "details_given", "details_profile", "details_step1", "details_step2", "review", "turned_away", "turned_away_service", "complete", "declined", "failed",
 ];
 
 /** A soft squircle-friendly portrait with initials, as an SVG data URI (no network in screenshot runs). */
@@ -104,7 +108,7 @@ export function sampleFlow(app: AppPublic, scenario: Scenario, extra: Partial<Fl
     display_name: "Saket Dev",
     id: "c:saket-2",
     timezone: "Asia/Kolkata",
-    dob: "2008-10-06",
+    dob: null,
     pfp_url: null,
     provider_pfp_url: null,
     email: "saket.dev@example.test",
@@ -150,7 +154,7 @@ export function sampleFlow(app: AppPublic, scenario: Scenario, extra: Partial<Fl
       return step({ step: "signup", signup: { ...signup, provider: "google", provider_pfp_url: portrait("S D", 38), email: "saketdev12@gmail.com", id: "c:saketdev12" } });
     case "signup_import":
       // Legacy CRM imported the Carbon; they may finish the account while signing into any app.
-      return step({ step: "signup", signup: { ...signup, display_name: "Saket D.", id: "c:saket-crm", timezone: "America/New_York", dob: "1994-07-21", finishing_import: true, imported_by: { app_id: "legacy-crm", name: "Legacy CRM" } } });
+      return step({ step: "signup", signup: { ...signup, display_name: "Saket D.", id: "c:saket-crm", timezone: "America/New_York", finishing_import: true, imported_by: { app_id: "legacy-crm", name: "Legacy CRM" } } });
     case "details":
       // No flow of the app's own: one page with every detail (the what's-shared screen).
       return step({ step: "details", signed_in_as: SAMPLE_ACCOUNT, details: page(whatsShared) });
@@ -168,6 +172,15 @@ export function sampleFlow(app: AppPublic, scenario: Scenario, extra: Partial<Fl
       });
     case "details_missing":
       return step({ step: "details", signed_in_as: SAMPLE_ACCOUNT, details: page([field("email", "required", "sh***@gmail.com"), field("phone", "required", null)]) });
+    case "details_born":
+      // The app requires a date of birth and nobody ever gave one: the page asks.
+      return step({ step: "details", signed_in_as: SAMPLE_ACCOUNT, details: page([field("email", "required", "sh***@gmail.com"), field("dob", "required", null, { missing: true }), field("timezone", "optional", "Asia/Kolkata")]) });
+    case "details_given":
+      return step({ step: "details", signed_in_as: SAMPLE_ACCOUNT, details: page([field("email", "required", "sh***@gmail.com"), field("dob", "required", "1990-03-04"), field("timezone", "optional", "Asia/Kolkata")]) });
+    case "turned_away":
+      return step({ step: "turned_away", signed_in_as: SAMPLE_ACCOUNT, turned_away: { by: "app", min_age: 18, retry_at: null, support_email: "support@example.test" } });
+    case "turned_away_service":
+      return step({ step: "turned_away", turned_away: { by: "service", min_age: 13, retry_at: minutes(60 * 24), support_email: null } });
     case "details_code":
       return step({ step: "details", signed_in_as: SAMPLE_ACCOUNT, details: page([field("email", "required", "sh***@gmail.com"), field("phone", "required", null)], { challenge: phoneChallenge }) });
     case "details_added":
@@ -220,7 +233,7 @@ export function sampleFlow(app: AppPublic, scenario: Scenario, extra: Partial<Fl
 }
 
 /** Actions of the hosted pages, for interactive samples. */
-export type SampleAction = "email" | "phone" | "verify" | "signup" | "continue" | "switch" | "details_add" | "details_verify" | "details_continue" | "details_back" | "approve" | "decline";
+export type SampleAction = "email" | "phone" | "verify" | "signup" | "continue" | "switch" | "details_add" | "details_born" | "details_verify" | "details_continue" | "details_back" | "approve" | "decline";
 
 /** The scenario after an action succeeds on `from`, for interactive samples (a multi-page flow walks its pages). */
 export function scenarioAfter(from: Scenario, action: SampleAction): Scenario {
@@ -240,6 +253,8 @@ export function scenarioAfter(from: Scenario, action: SampleAction): Scenario {
       return "details_code";
     case "details_verify":
       return "details_added";
+    case "details_born":
+      return "details_given";
     case "details_continue":
       return from === "details_step1" ? "details_step2" : from === "details_step2" ? "review" : "complete";
     case "details_back":

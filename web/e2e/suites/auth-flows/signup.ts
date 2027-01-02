@@ -1,11 +1,12 @@
 /**
  * Sign-up: everything prefilled (display name and id from the email, timezone from the IP headers, else the browser,
- * else UTC; date of birth exactly 18 years ago in that timezone; the Iris photo), the id checked live with free ids
- * offered, every field validated with a reason, and the 48-hour sign-up session: it resumes in a new flow of the same
- * browser, only where the app would accept it, and ends after 48 hours (time travel) or "Not you?".
+ * else UTC; the Iris photo), the date of birth asked by pages that can (the others get one exactly 18 years ago, marked
+ * as not given), the id checked live with free ids offered, every field validated with a reason, and the 48-hour
+ * sign-up session: it resumes in a new flow of the same browser, only where the app would accept it, and ends after 48
+ * hours (time travel) or "Not you?".
  */
 import type { Journey } from "../../context";
-import { codeFor, completeDetails, lastSeq, newContext, shot, sleep, sql, startAtApp, tag } from "../../lib";
+import { codeFor, completeDetails, createAccount, lastSeq, newContext, shot, sleep, sql, startAtApp, tag } from "../../lib";
 import { Browserish, brief, eighteenYearsAgo, errorCode, errorDetails, sendCode, signUpVia, startSignIn, type FlowView, type Reply } from "./_helpers";
 
 const titleCase = (word: string) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
@@ -20,12 +21,12 @@ async function atSignup(b: Browserish, appId: string, email: string, options: { 
 
 const prefill: Journey = {
   name: "auth-flows-signup-prefill",
-  title: "sign-up prefill (name and id from the email, timezone from IP headers → browser → UTC, dob 18 years ago, Iris photo), ids taken/reserved/invalid with suggestions, every field validated, a custom sign-up kept exactly",
+  title: "sign-up prefill (name and id from the email, timezone from IP headers → browser → UTC, dob 18 years ago where the page does not ask, Iris photo), ids taken/reserved/invalid with suggestions, every field validated, a custom sign-up kept exactly",
   async run(ctx) {
     const { env, results } = ctx;
     const t = tag();
 
-    // Timezone: the IP header wins, then the browser's, then UTC; dob is 18 years ago in that timezone.
+    // Timezone: the IP header wins, then the browser's, then UTC; a page that does not ask gets a dob 18 years ago in that timezone.
     const paris = await atSignup(new Browserish(env, ctx.ip), "briefcase", `tz.paris.${t}@example.test`, { timezone: "America/Sao_Paulo", headers: { "x-vercel-ip-timezone": "Europe/Paris" } });
     results.check("an IP timezone header (x-vercel-ip-timezone: Europe/Paris) through the site → Europe/Paris", paris.flow?.signup?.timezone === "Europe/Paris", `${paris.flow?.signup?.timezone} ${brief(paris.reply).slice(0, 80)}`);
     results.check("…and the dob is exactly 18 years before today in Paris", paris.flow?.signup?.dob === eighteenYearsAgo("Europe/Paris"), `${paris.flow?.signup?.dob} vs ${eighteenYearsAgo("Europe/Paris")}`);
@@ -142,7 +143,7 @@ const prefillBrowser: Journey = {
     await first.click();
     await sleep(600);
     results.check("picking a free id fills the field and it is available", (await idField.inputValue()) === picked && /is available/.test(await page.locator("main").innerText()), `${picked} → ${await idField.inputValue()}`);
-    await page.getByRole("button", { name: /^Create account$/i }).click();
+    await createAccount(page);
     const walk = await completeDetails(env, page, "spacestation");
     results.check("then spacestation's one page (what's shared: the profile, the optional timezone) and back at the app", walk.pages.length === 1 && walk.pages[0]?.rows.some(r => r.field === "timezone" && r.mode === "optional") === true && /\/spacestation\/callback/.test(page.url()), JSON.stringify(walk.pages.map(p => p.rows)));
     const rows = await sql(env, `select a.handle from accounts a join account_emails e on e.account_uuid = a.uuid where e.email = '${address}'`);

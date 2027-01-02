@@ -27,15 +27,6 @@
       "color": 8,
       "radius": 1
     },
-    "components/auth/flow/dob-calendar.module.css": {
-      "spacing": 10
-    },
-    "components/auth/flow/dob-date-picker.module.css": {
-      "spacing": 10
-    },
-    "components/auth/flow/dob-field.module.css": {
-      "spacing": 8
-    },
     "components/auth/flow/flow.module.css": {
       "spacing": 13,
       "color": 2

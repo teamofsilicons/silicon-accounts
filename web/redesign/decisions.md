@@ -10,6 +10,10 @@ Format: `- <decision>. Why: <reason>. (YYYY-MM-DD)`
   for tools and other sites, dock for account destinations only. Why: Anil asked for these three. (2026-10-17)
 
 ## Design
+- **A date of birth is asked, never guessed (2027-01-02).** Three parts, day and year typed and the month by name, all
+  empty; the reason is said first, and nothing before the answer names an age or which answer passes. Then the date is
+  shown in words to check, because whoever is under 21 can't move it back alone. Who is too young hears it kindly, on one
+  page with one way on. Why: most accounts had a made-up date, and an app's minimum age needs a true one.
 - **The hosted sign-in page in sections (Anil, 2026-11-19, from /__signin D).** The app first (its icon in the account
   site's app mark: one size, one corner, a hairline; its name; its own tagline in the muted grey), then "Sign in with
   your Team of Silicons account" ("Sign up with…" for intent=signup) over the ways in: Google and Apple as Silicon UI's
@@ -566,7 +570,7 @@ undone.
 ## 2026-11-12: Data & privacy's Delete account is a quiet row (/__delete-entry A)
 
 Anil kept A after trying B: one row in the page's own list look, only the bin (on a light red tile) and the title red,
-"Remove your account and everything in it", opening /privacy/delete. It says nothing about Silicons; that is the delete
+"End your account and sign out everywhere" (until 2027-01-02 "Remove your account and everything in it", which was not true: the name, date of birth and timezone stay in our records), opening /privacy/delete. It says nothing about Silicons; that is the delete
 page's job ("this is about deleting the account"). Not kept: the red-outlined danger box, a heading with a button (B), a
 footer link (C), a row with a Delete… button (D), and opening in place (ExpandableCard).
 

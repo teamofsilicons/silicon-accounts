@@ -10,7 +10,7 @@
  */
 import { readFileSync } from "node:fs";
 import type { Journey } from "../../context";
-import { completeDetails, developerApi, newContext, shot, signInOnSite, signInWithCode, sleep, sql, startAtApp, tag, appAccount } from "../../lib";
+import { completeDetails, createAccount, developerApi, newContext, shot, signInOnSite, signInWithCode, sleep, sql, startAtApp, tag, appAccount } from "../../lib";
 import { freshEmail, ownerSignIn, pressSegment } from "./_helpers";
 import { siteCall, until, type ImportJobView } from "./_kit";
 
@@ -210,7 +210,7 @@ export const journey: Journey = {
       const setupText = (await carbonPage.locator("main").first().innerText()).replace(/\s+/g, " ");
       await shot(env, carbonPage, "ds-m-03-finish-setup");
       results.check("their first sign-in finishes the account the import made (\"Finish setup\", the imported name and username filled in)", /New Person/.test(setupText) || (await carbonPage.getByRole("textbox").evaluateAll(inputs => inputs.map(input => (input as HTMLInputElement).value).join(" "))).includes(`New Person ${t}`), setupText.slice(0, 200));
-      await finish.click();
+      await createAccount(carbonPage);
       await completeDetails(env, carbonPage, APP, {});
       const account = await appAccount(carbonPage);
       results.check("…and Legacy CRM receives them as c:dsnew<tag>, the username it asked for", account?.id === `c:dsnew${t}` && account.email === newEmail, JSON.stringify(account).slice(0, 200));

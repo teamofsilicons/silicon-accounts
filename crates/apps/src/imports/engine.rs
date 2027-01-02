@@ -47,7 +47,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use accounts_core::ids::{AccountId, handle_base, new_account_uuid, validate_handle, with_suffix};
 use accounts_core::models::AccountKind;
 use accounts_core::repo::is_unique_violation;
-use accounts_core::{ApiError, ApiResult, normalize};
+use accounts_core::{ApiError, ApiResult};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::{Connection, PgConnection};
@@ -1040,13 +1040,14 @@ async fn write(
         if numbers.len() != creates.len() {
             return Err(ApiError::internal("nextval returned the wrong number of rows").into());
         }
-        let default_dob = normalize::default_dob(ctx.today);
+        let made_up_dob = accounts_core::birth_date::made_up(ctx.today);
         let mut a_uuid = Vec::with_capacity(creates.len());
         let mut a_number = Vec::with_capacity(creates.len());
         let mut a_handle = Vec::with_capacity(creates.len());
         let mut a_name = Vec::with_capacity(creates.len());
         let mut a_pfp = Vec::with_capacity(creates.len());
         let mut a_dob: Vec<Date> = Vec::with_capacity(creates.len());
+        let mut a_dob_given: Vec<bool> = Vec::with_capacity(creates.len());
         let mut a_tz = Vec::with_capacity(creates.len());
         let mut e_value = Vec::new();
         let mut e_owner = Vec::new();
@@ -1072,7 +1073,8 @@ async fn write(
             a_number.push(n);
             a_handle.push(handle);
             a_name.push(p.account_display_name());
-            a_dob.push(p.dob.unwrap_or(default_dob));
+            a_dob.push(p.dob.unwrap_or(made_up_dob));
+            a_dob_given.push(p.dob.is_some());
             a_tz.push(p.timezone.clone().unwrap_or_else(|| "UTC".to_string()));
             // Only the primary email or phone goes on the account (see the module docs).
             if let Some(e) = p.emails.first() {
@@ -1102,6 +1104,16 @@ async fn write(
         .bind(&a_pfp)
         .bind(&a_dob)
         .bind(&a_tz)
+        .execute(&mut *conn)
+        .await?;
+        sqlx::query(
+            "insert into account_birth_dates (account_uuid, given_at, made_up) \
+             select u, case when g then now() end, case when not g then b end \
+             from unnest($1::text[], $2::date[], $3::bool[]) as x(u, b, g)",
+        )
+        .bind(&a_uuid)
+        .bind(&a_dob)
+        .bind(&a_dob_given)
         .execute(&mut *conn)
         .await?;
         if !e_value.is_empty() {

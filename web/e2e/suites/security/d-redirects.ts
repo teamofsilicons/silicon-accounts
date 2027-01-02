@@ -8,7 +8,7 @@
  */
 import type { Page, Route } from "@playwright/test";
 import type { Journey } from "../../context";
-import { backendAddress, codeFor, lastSeq, newContext, shot, sleep, tag, siteAddress } from "../../lib";
+import { backendAddress, codeFor, createAccount, lastSeq, newContext, shot, sleep, tag, siteAddress } from "../../lib";
 import { appCredentials, brief, call, callbackOf, developerCallback, errorOf, raw, remember, signInWithEmail, viaSite, Jar } from "./_helpers";
 
 /** Requests to the attacker's host (by host: the site's own URLs carry "evil.example" in their query strings). */
@@ -302,7 +302,7 @@ export const journey: Journey = {
     remember(ctx, "code", code);
     await round.getByRole("group", { name: /Enter 6-digit code/ }).waitFor({ timeout: 15_000 });
     await round.keyboard.type(code, { delay: 25 });
-    await round.getByRole("button", { name: /^Create account$/i }).click({ timeout: 30_000 });
+    await createAccount(round);
     await round.waitForURL(url => url.origin !== env.site || (!url.pathname.startsWith("/sign-in") && !url.pathname.startsWith("/authorize")), { timeout: 30_000 }).catch(() => undefined);
     await settle(round, 800);
     results.check("after a whole first-party sign-in that started with return_to=//evil.example/x the browser lands on the site's home, not the foreign host", round.url() === `${env.site}/` && hits.length === 0, `at ${round.url()}; evil hits ${hits.join(", ") || 0}`);

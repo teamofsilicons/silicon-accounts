@@ -12,7 +12,7 @@
  */
 import type { Page } from "@playwright/test";
 import type { Journey } from "../../context";
-import { hostedTitle, live, newContext, shot, signInWithCode, startAtApp, sql } from "../../lib";
+import { createAccount, hostedTitle, live, newContext, shot, signInWithCode, startAtApp, sql } from "../../lib";
 import { backAtApp, button, freshEmail, settle, waitForDetailsPage, waitForFlow } from "./_helpers";
 
 /** What the methods page shows: its heading, the paragraph under it, the email/phone group's name, the split label. */
@@ -115,7 +115,7 @@ export const journey: Journey = {
     await signInWithCode(env, page, { email });
     const signup = await page.getByRole("button", { name: /^Create account$/i }).waitFor({ timeout: 25_000 }).then(() => true, () => false);
     results.check("a new address through the Sign in button gets the sign-up step (Create account)", signup);
-    await page.getByRole("button", { name: /^Create account$/i }).click();
+    await createAccount(page);
     await waitForDetailsPage(page);
     await button(page, "Share and continue").click();
     const first = await backAtApp(env, page, "briefcase");

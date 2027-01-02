@@ -22,7 +22,7 @@
  */
 import type { Page } from "@playwright/test";
 import type { Ctx, Journey } from "../../context";
-import { appAccount, codeFor, lastSeq, live, sleep, startAtApp } from "../../lib";
+import { appAccount, codeFor, createAccount, lastSeq, live, sleep, startAtApp } from "../../lib";
 import { DEVELOPER_EXPECTED, TABS, activeFocus, auditContext, openAccountPage, pageFetch, signedInCarbon, tabPath, collectConsole, findingsFor, focusFromTop, focusVerdict, freshEmail, hostedLink, openDeveloperPage, saveFindings, sendEmailCode, settle, signInAsSeededOwnerOnDeveloper, stepReady, tabKey, tabTo, tabWalk, type Findings, type FocusStop } from "./_audit";
 import { freshPhone } from "./_hosted";
 
@@ -101,6 +101,23 @@ async function tabAndPress(ctx: Ctx, page: Page, what: string, match: (stop: Foc
   return true;
 }
 
+/** "When were you born?" by keys alone: the day, the month from its list, the year, Create Account, and the look back. */
+async function typeBirthDateByKeys(ctx: Ctx, page: Page): Promise<void> {
+  await tabAndPress(ctx, page, "the day of birth", stop => /Day you were born/.test(stop.name ?? ""), "4");
+  if (await tabAndPress(ctx, page, "the month of birth", stop => stop.role === "combobox" && /Month/.test(stop.name ?? ""))) {
+    await page.getByRole("option", { name: "March" }).waitFor({ timeout: 5_000 });
+    await sleep(200);
+    await page.keyboard.type("Mar", { delay: 30 });
+    await page.keyboard.press("Enter");
+    const month = await page.getByRole("combobox", { name: "Month" }).innerText();
+    ctx.results.check("keyboard: typing and Enter choose a month", /March/.test(month), month);
+  }
+  if (await tabAndPress(ctx, page, "the year of birth", stop => /Year you were born/.test(stop.name ?? ""), "1")) await page.keyboard.type("990");
+  await tabAndPress(ctx, page, "Create Account", stop => /^Create account$/i.test(stop.name ?? ""));
+  await page.getByRole("heading", { name: "Born on 4 March 1990?" }).waitFor({ timeout: 10_000 });
+  await tabAndPress(ctx, page, "the look back's yes", stop => /^Yes, That/.test(stop.name ?? ""));
+}
+
 /** Where focus is after a step changed: never lost to the page itself. */
 async function focusAfterStep(ctx: Ctx, page: Page, step: string): Promise<FocusStop> {
   await stepReady(page);
@@ -153,35 +170,11 @@ export const journeys: Journey[] = [
       await tabAndPress(ctx, page, "the first code cell", stop => /digit 1 of 6/.test(stop.name ?? ""), "Home");
       await page.keyboard.type(code, { delay: 40 });
 
-      // Setting up by keys: the timezone combobox and the date of birth, then Create account.
+      // Setting up by keys: the date of birth in its three fields, Create Account, then the look back.
       await page.getByRole("button", { name: /^Create account$/i }).waitFor({ timeout: 30_000 });
       await focusAfterStep(ctx, page, "setting up");
-      await walkStep(ctx, page, findings, "keyboard-hosted signup", [/Not you/, /Display name/, /Your CarbonID/, /Timezone/, /Date of birth/, /Create account/, /Silicon Accounts/]);
-      if (await tabAndPress(ctx, page, "the timezone combobox", stop => stop.role === "combobox" && /Timezone/i.test(stop.name ?? ""), "ArrowDown")) {
-        await sleep(300);
-        const combo = page.getByRole("combobox", { name: "Timezone" });
-        results.check("keyboard: ArrowDown opens the timezone list", (await combo.getAttribute("aria-expanded")) === "true");
-        await page.keyboard.press("ControlOrMeta+a");
-        await page.keyboard.type("Lisbon", { delay: 30 });
-        await sleep(400);
-        await page.keyboard.press("ArrowDown");
-        await page.keyboard.press("Enter");
-        await sleep(400);
-        const chosen = await combo.inputValue().catch(() => "");
-        results.check("keyboard: typing, ArrowDown and Enter choose a timezone", /Lisbon/.test(chosen) && (await combo.getAttribute("aria-expanded")) === "false", chosen);
-      }
-      if (await tabAndPress(ctx, page, "the date of birth", stop => /Date of birth/i.test(stop.name ?? ""), "Enter")) {
-        await sleep(500);
-        const dialog = page.getByRole("dialog").last();
-        const open = await dialog.isVisible().catch(() => false);
-        const inside = await page.evaluate("!!document.activeElement && !!document.activeElement.closest('[role=dialog]')");
-        results.check("keyboard: Enter opens the date picker and moves focus into it", open && inside === true, `open ${open}, focus inside ${inside}`);
-        await page.keyboard.press("Escape");
-        await sleep(400);
-        const back = await activeFocus(page);
-        results.check("keyboard: Escape closes the date picker and puts focus back on its trigger", !(await dialog.isVisible().catch(() => false)) && /Date of birth/i.test(back.name ?? ""), label(back));
-      }
-      await tabAndPress(ctx, page, "Create account", stop => /^Create account$/.test(stop.name ?? ""));
+      await walkStep(ctx, page, findings, "keyboard-hosted signup", [/Not you/, /Your name/, /Your CarbonID/, /Day you were born/, /Month/, /Year you were born/, /Why do you ask/, /Create Account/, /Silicon Accounts/]);
+      await typeBirthDateByKeys(ctx, page);
 
       // What is shared (the details page), by keys: the optional timezone ticked with Space.
       await page.getByRole("button", { name: "Share and continue" }).waitFor({ timeout: 30_000 });
@@ -239,8 +232,8 @@ export const journeys: Journey[] = [
       await page.keyboard.type(code, { delay: 40 });
       await page.getByRole("button", { name: /^Create account$/i }).waitFor({ timeout: 30_000 });
       await focusAfterStep(ctx, page, "setting up (390)");
-      await walkStep(ctx, page, findings, "keyboard-first-party signup", [/Display name/, /Your CarbonID/, /Timezone/, /Date of birth/, /Create account/]);
-      await tabAndPress(ctx, page, "Create account", stop => /^Create account$/.test(stop.name ?? ""));
+      await walkStep(ctx, page, findings, "keyboard-first-party signup", [/Your name/, /Your CarbonID/, /Day you were born/, /Month/, /Year you were born/, /Create Account/]);
+      await typeBirthDateByKeys(ctx, page);
       await page.waitForURL(`${env.site}/`, { timeout: 30_000 });
       await page.locator("main").first().waitFor({ timeout: 30_000 });
       await settle(page, 800);
@@ -339,7 +332,7 @@ export const journeys: Journey[] = [
       await tabAndPress(ctx, page, "the first code cell", stop => /digit 1 of 6/.test(stop.name ?? ""), "Home");
       await page.keyboard.type(code, { delay: 40 });
       await page.getByRole("button", { name: /^Create account$/i }).waitFor({ timeout: 30_000 });
-      await tabAndPress(ctx, page, "Create account", stop => /^Create account$/.test(stop.name ?? ""));
+      await typeBirthDateByKeys(ctx, page);
 
       // Step 1 of 2: the phone ledgerly requires, added on the page.
       await page.getByText("Step 1 of 2", { exact: true }).first().waitFor({ timeout: 30_000 });
@@ -397,7 +390,7 @@ export const journeys: Journey[] = [
         const code = await sendEmailCode(env, page, freshEmail("uxa.keysdev"));
         await page.getByRole("textbox", { name: /digit 1 of 6/ }).first().click();
         await page.keyboard.type(code, { delay: 25 });
-        await page.getByRole("button", { name: /^Create account$/i }).click({ timeout: 30_000 });
+        await createAccount(page);
         await page.getByRole("button", { name: "Share and continue" }).click({ timeout: 30_000 });
         await page.waitForURL(new RegExp(`${env.apps.replace(/[.:/]/g, "\\$&")}/briefcase/`), { timeout: 30_000 });
         await context.close();

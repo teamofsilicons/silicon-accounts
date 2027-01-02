@@ -1,12 +1,5 @@
 import type { Journey } from "../context";
-import { backendAddress, codeFor, lastSeq, newContext, shot, sleep, tag } from "../lib";
-
-/** The date exactly 18 years before today in `timeZone`, as the date picker writes it ("October 7, 2008"). */
-/** "2008-11-12": the day exactly 18 years before today in a timezone, as the API stores a date of birth. */
-function eighteenYearsAgoDate(timeZone: string): string {
-  const [year, month, day] = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()).split("-");
-  return `${Number(year) - 18}-${month}-${day}`;
-}
+import { backendAddress, codeFor, createAccount, lastSeq, newContext, shot, sleep, tag } from "../lib";
 
 export const journey: Journey = {
   name: "a-signup",
@@ -20,7 +13,7 @@ export const journey: Journey = {
 
     await page.goto(`${env.site}/`);
     await shot(env, page, "a-01-landing");
-    const signIn = page.getByRole("link", { name: /sign in/i }).first();
+    const signIn = page.getByRole("link", { name: /^(sign|log) in$/i }).first();
     results.check("the landing page offers sign-in", (await signIn.count()) > 0);
     await signIn.click();
     const field = page.getByRole("textbox", { name: /^(Email or phone|Email)$/ });
@@ -42,10 +35,12 @@ export const journey: Journey = {
     const photos = await page.locator("img").evaluateAll(images => images.map(image => (image as HTMLImageElement).src).filter(src => /iris|pfp/.test(src)));
     results.check("sign-up: the id is prefilled from the email", id.startsWith("ada-walk-"), id);
     results.check("sign-up: the display name is prefilled", name.startsWith("Ada Walk"), name);
-    // Sign-up asks only for the name and CarbonID (2026-11-12): the timezone and date of birth are checked on the account.
+    // Sign-up asks for the name, the CarbonID and the date of birth; the timezone is checked on the account.
+    const born = page.getByRole("group", { name: "When were you born?" });
+    results.check("sign-up: the date of birth is asked and starts empty", (await born.getByRole("textbox", { name: "Day you were born" }).inputValue()) === "" && (await born.getByRole("textbox", { name: "Year you were born" }).inputValue()) === "");
     results.check("sign-up: the default photo comes from Iris", photos.length > 0, photos[0] ?? "none");
 
-    await page.getByRole("button", { name: /^Create account$/i }).click();
+    await createAccount(page);
     await page.waitForURL(url => !url.pathname.startsWith("/authorize") && !url.pathname.startsWith("/sign-in"), { timeout: 30_000 });
     await page.waitForLoadState("networkidle");
     await sleep(800);
@@ -53,11 +48,10 @@ export const journey: Journey = {
     results.check("the identity home shows the new c:id", (await page.locator("main").innerText()).includes(id), id);
     const session = await page.request.get(`${backendAddress(env)}/v1/session`);
     results.check("the session cookie works through the site's proxy", session.status() === 200, String(session.status()));
-    const me = (await (await page.request.get(`${backendAddress(env)}/v1/me`)).json()) as { id?: string; uuid?: string; dob?: string; timezone?: string };
+    const me = (await (await page.request.get(`${backendAddress(env)}/v1/me`)).json()) as { id?: string; uuid?: string; dob?: string; dob_given?: boolean; timezone?: string };
     results.check("GET /v1/me answers for the new Carbon", me.id === `c:${id}`, JSON.stringify(me).slice(0, 200));
     results.check("the account's timezone is the browser's", /Kolkata/.test(me.timezone ?? ""), String(me.timezone));
-    const expectedDob = eighteenYearsAgoDate("Asia/Kolkata");
-    results.check("the account's date of birth is exactly 18 years before the Carbon's own today", me.dob === expectedDob, `${me.dob} (want ${expectedDob})`);
+    results.check("the account's date of birth is the one typed, and known as given", me.dob === "1990-03-04" && me.dob_given === true, `${me.dob}, given ${me.dob_given}`);
     // Building apps lives on the developer site now: the account site says where it is and links there.
     const meta = (await (await page.request.get(`${backendAddress(env)}/v1/meta`)).json()) as { developer_url?: string };
     results.check("GET /v1/meta names the developer site (developer_url)", meta.developer_url === env.developer, String(meta.developer_url));

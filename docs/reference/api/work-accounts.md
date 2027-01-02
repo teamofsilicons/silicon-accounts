@@ -53,7 +53,8 @@ initiator's browser cookie. Completion requires that original session to remain 
 The public endpoints are `GET /v1/work-invitations/{ticket}`,
 `POST .../email-code`, and `POST .../verify`. The code always goes to the invite's
 fixed email. Verification accepts `{challenge_id,code,display_name,dob,timezone}`
-and returns a short-lived invitation proof. It creates no account yet. Existing
+and returns a short-lived invitation proof. `dob` is required and becomes the work account's own date; the
+organization never gets it. A work account linked to a personal one takes its date over, with whether it was given. It creates no account yet. Existing
 verified email ownership or a named Carbon requires that account's authenticated
 acceptance. New emails create only a work account; linking to an independently
 proved Carbon is optional. Pending invitations can be cancelled or declined;

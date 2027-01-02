@@ -18,7 +18,7 @@
  * and the palette has no "Change your CarbonID" (from main's work accounts, 2026-11-03). "Your Accounts" leads to
  * /linked-accounts, the personal and work accounts this one can switch between.
  */
-import { useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AtSign, ChevronRight, UsersRound } from "lucide-react";
@@ -26,19 +26,20 @@ import { Alert } from "@teamofsilicons/silicon-ui/alert";
 import { Avatar } from "@teamofsilicons/silicon-ui/avatar";
 import { Badge } from "@teamofsilicons/silicon-ui/badge";
 import { Button } from "@teamofsilicons/silicon-ui/button";
-import { Calendar } from "@teamofsilicons/silicon-ui/calendar";
 import { Dialog, DialogContent } from "@teamofsilicons/silicon-ui/dialog";
 import { Input } from "@teamofsilicons/silicon-ui/input";
-import { Select } from "@teamofsilicons/silicon-ui/select";
+import { BirthDateField, type BirthDateFieldHandle } from "@/components/foundation/birth-date/birth-date-field";
 import { SkeletonBlock } from "@/components/foundation/feedback/skeleton-block";
 import { Page } from "@/components/foundation/layout/layout";
+import { ApiError } from "@/lib/api/errors";
 import type { CarbonMe, Me } from "@/lib/api/types";
+import { birthDateInWords, birthDateIsHeld, birthDateOf, birthDateParts, birthDateProblem, NO_BIRTH_DATE } from "@/lib/birth-date";
 import { useCarbonPicture } from "@/lib/carbon-avatar";
 import { useRegisterCommands } from "@/lib/commands";
 import { paths } from "@/lib/navigation";
 import { formatDate, formatPhone } from "@/lib/format";
 import { useRemovePhoto, useUpdateProfile, useUploadPhoto } from "@/lib/query/account";
-import { useMe } from "@/lib/query/session";
+import { useMe, useMeta } from "@/lib/query/session";
 import { asCarbon, describeError } from "../parts/common";
 import { TimezoneForm } from "../parts/detail-editors";
 import { IdChangeForm } from "../parts/id-change-form";
@@ -103,7 +104,10 @@ export function Identity() {
               >
                 <span className="mono">{account.id ?? account.uuid}</span>
               </Row>
-              <Row label="Date of birth" edit={carbon ? "dob" : undefined}>{account.dob ? formatDate(account.dob) : <span className={styles.muted}>Not added</span>}</Row>
+              {/* A Silicon's is the day its account was made: known, and nobody's to change. */}
+              <Row label="Date of birth" edit={carbon ? "dob" : undefined} detail={carbon && account.dob_given !== false ? "Only apps you’ve said yes to can see it." : undefined}>
+                {account.dob_given === false ? <span className={styles.muted}>Add your date of birth</span> : birthDateInWords(account.dob)}
+              </Row>
               <Row label="Timezone" edit="timezone">{account.timezone || <span className={styles.muted}>Add a timezone</span>}</Row>
             </Box>
             {carbon ? <ContactBox carbon={carbon} /> : null}
@@ -255,8 +259,8 @@ function Editors({ me, editing, onClose, onReserved }: EditorsProps) {
       </Dialog>
 
       <Dialog {...dialog("dob")}>
-        <DialogContent title="Date of birth" className={styles.calendarDialog} onCloseAutoFocus={backToRow("dob")} description="Only apps you allow can see it. Some apps need it to check your age.">
-          {editing === "dob" ? <DobCalendarForm value={me.dob} onSave={dob => update.mutateAsync({ dob })} onDone={onClose} /> : null}
+        <DialogContent title="Date of birth" onCloseAutoFocus={backToRow("dob")} description="Only apps you’ve said yes to can see it.">
+          {editing === "dob" ? <BirthDateForm me={me} onSave={dob => update.mutateAsync({ dob })} onDone={onClose} /> : null}
         </DialogContent>
       </Dialog>
 
@@ -325,72 +329,69 @@ function NameForm({ value, onSave, onDone }: { value: string; onSave: (name: str
   );
 }
 
-/** "YYYY-MM-DD" for a local date. */
-const dayKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-const fromDayKey = (value: string) => {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  return match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : undefined;
-};
-/** The API takes dates after 1900-01-01. */
-const MIN_DOB = new Date(1900, 0, 2);
-
 /**
- * The date of birth editor: a year list, then Silicon UI's Calendar laid out in the dialog, Cancel and Save. The
- * prototype draws one date field; Silicon UI's DatePicker is that field, but inside a dialog its calendar is clipped
- * (a Silicon UI bug, being fixed: prototype-differences.md). Once it ships, this becomes a DatePicker.
+ * The date of birth: the same three fields as at sign-up, then a look back at the date in words, because it can't
+ * always be changed afterwards. A date nobody gave starts empty: the one the API has then is made up.
  */
-function DobCalendarForm({ value, onSave, onDone }: { value: string; onSave: (dob: string) => Promise<unknown>; onDone: () => void }) {
-  const [max] = useState(() => {
-    const yesterday = new Date();
-    yesterday.setHours(0, 0, 0, 0);
-    yesterday.setDate(yesterday.getDate() - 1);
-    return yesterday;
-  });
-  const [draft, setDraft] = useState<Date | undefined>(() => fromDayKey(value));
-  const [month, setMonth] = useState<Date>(() => draft ?? max);
+function BirthDateForm({ me, onSave, onDone }: { me: Me; onSave: (dob: string) => Promise<unknown>; onDone: () => void }) {
+  const given = me.dob_given !== false;
+  const support = useMeta().data?.support_email;
+  const [draft, setDraft] = useState(() => given ? birthDateParts(me.dob) : NO_BIRTH_DATE);
+  const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const years = useMemo(() => Array.from({ length: max.getFullYear() - 1899 }, (_, index) => {
-    const year = String(max.getFullYear() - index);
-    return { value: year, label: year };
-  }), [max]);
-  const changed = !!draft && dayKey(draft) !== value;
-
-  const pickYear = (raw: string) => {
-    const year = Number(raw);
-    if (!Number.isFinite(year)) return;
-    const base = draft ?? month;
-    const last = new Date(year, base.getMonth() + 1, 0).getDate();
-    let next = new Date(year, base.getMonth(), Math.min(base.getDate(), last));
-    if (next > max) next = max;
-    if (next < MIN_DOB) next = MIN_DOB;
-    if (draft) setDraft(next);
-    setMonth(next);
-    setError(null);
+  const field = useRef<BirthDateFieldHandle>(null);
+  const dob = birthDateOf(draft);
+  const held = given && birthDateIsHeld(me.dob);
+  const back = () => {
+    setChecking(false);
+    requestAnimationFrame(() => field.current?.focus());
+  };
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const problem = birthDateProblem(draft);
+    setError(problem);
+    if (problem) field.current?.focus();
+    else if (given && dob === me.dob) onDone();
+    else setChecking(true);
   };
   const save = async () => {
-    if (!draft) return setError("Pick a date.");
-    if (!changed) return onDone();
+    if (!dob) return;
     setPending(true);
     try {
-      await onSave(dayKey(draft));
+      await onSave(dob);
       onDone();
     } catch (raw) {
-      setError(describeError(raw));
+      const failure = ApiError.from(raw);
+      setError(failure.code === "dob_locked" ? "That’s earlier than the date you gave." : failure.fields.dob ?? describeError(failure));
+      back();
     } finally {
       setPending(false);
     }
   };
-  return (
+  if (checking && dob) return (
     <div className={styles.form}>
-      <Select label="Year" options={years} value={String(month.getFullYear())} onValueChange={pickYear} />
-      <Calendar value={draft} onChange={date => { setDraft(date); setError(null); }} month={month} onMonthChange={setMonth} minDate={MIN_DOB} maxDate={max} />
-      {error ? <p className={styles.error} role="alert">{error}</p> : null}
+      <p className={styles.lookBack} role="status"><strong>Born on {birthDateInWords(dob)}?</strong> Please check it. You can’t always change it afterwards.</p>
       <div className={styles.actions}>
-        <Button type="button" variant="ghost" onClick={onDone} disabled={pending}>Cancel</Button>
-        <Button type="button" loading={pending} disabled={!changed} onClick={() => void save()}>Save</Button>
+        <Button type="button" variant="ghost" onClick={back} disabled={pending}>Change It</Button>
+        <Button type="button" loading={pending} autoFocus onClick={() => void save()}>Yes, That’s Right</Button>
       </div>
     </div>
+  );
+  return (
+    <form className={styles.form} onSubmit={submit} noValidate>
+      <BirthDateField ref={field} legend="When were you born?" quietLegend value={draft} error={error} onChange={next => { setDraft(next); setError(null); }} />
+      {held ? (
+        <p className={styles.note}>
+          You can’t change this to an earlier date yourself.
+          {support ? <> If it’s wrong, write to <a href={`mailto:${support}`}>{support}</a> with your id, <span className="mono">{me.id ?? me.uuid}</span>. We can correct it once.</> : null}
+        </p>
+      ) : null}
+      <div className={styles.actions}>
+        <Button type="button" variant="ghost" onClick={onDone} disabled={pending}>Cancel</Button>
+        <Button type="submit">Save</Button>
+      </div>
+    </form>
   );
 }
 

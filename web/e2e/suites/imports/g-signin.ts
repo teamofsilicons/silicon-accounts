@@ -15,7 +15,7 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import type { Journey } from "../../context";
-import { appAccount, completeDetails, hostedTitle, newContext, readFlow, shot, signInWithCode, sleep, startAtApp, tag } from "../../lib";
+import { appAccount, completeDetails, createAccount, hostedTitle, newContext, readFlow, shot, signInWithCode, sleep, startAtApp, tag } from "../../lib";
 import {
   accountsByUuid,
   allRows,
@@ -118,9 +118,9 @@ export const journeys: Journey[] = [
       results.check("the sign-up step says \"Finish setting up your account\" and that Legacy CRM added them", seen.heading === 1 && seen.text.includes("Legacy CRM added you to Silicon Accounts. Check the details it gave us, then continue.") && seen.text.includes(email), seen.text.slice(0, 300));
       results.check("it is prefilled with what legacy-crm imported: id and name (its timezone and date of birth go with it, checked on the account)", seen.id === `fin_${t}` && seen.name === "Fin Ward", JSON.stringify({ ...seen, text: undefined }));
       const flow = await flowView(page);
-      results.check("the flow (API) is at signup with finishing_import true and the imported details", flow?.step === "signup" && flow.signup?.finishing_import === true && flow.signup.id === `c:fin_${t}` && flow.signup.display_name === "Fin Ward" && flow.signup.timezone === "Europe/Paris" && flow.signup.dob === "1991-03-14", JSON.stringify(flow?.signup ?? flow).slice(0, 400));
+      results.check("the flow (API) is at signup with finishing_import true and the imported details, except the date of birth, which the page asks for", flow?.step === "signup" && flow.signup?.finishing_import === true && flow.signup.id === `c:fin_${t}` && flow.signup.display_name === "Fin Ward" && flow.signup.timezone === "Europe/Paris" && flow.signup.dob === null, JSON.stringify(flow?.signup ?? flow).slice(0, 400));
       results.check("…and names the app that imported them (imported_by legacy-crm), which the page repeats for the id (\"This is the CarbonID Legacy CRM set up for you.\")", flow?.signup?.imported_by?.app_id === "legacy-crm" && flow.signup.imported_by.name === "Legacy CRM" && seen.text.includes("This is the CarbonID Legacy CRM set up for you."), `${JSON.stringify(flow?.signup?.imported_by)}; ${/This is the (?:CarbonID|id)[^.]*\./.exec(seen.text)?.[0] ?? seen.text.slice(0, 200)}`);
-      await page.getByRole("button", { name: /^Finish setup$/i }).click();
+      await createAccount(page);
       const walk = await completeDetails(env, page, "legacy-crm", { shotName: "imports-signin-02" });
       const details = walk.pages[0];
       const rowOf = (field: string) => details?.rows.find(item => item.field === field);
@@ -134,7 +134,7 @@ export const journeys: Journey[] = [
       results.check("legacy-crm receives the account the import created (same uuid and id), with the email and none of the unticked details", account?.uuid === uuid && account.id === `c:fin_${t}` && account.email === email && account.dob === undefined && account.timezone === undefined && account.phone === undefined, JSON.stringify(account).slice(0, 300));
 
       const [finished] = [...(await accountsByUuid(env, [uuid])).values()];
-      results.check("the account is active, its email verified, the import's details kept", finished?.status === "active" && finished.emails.length === 1 && finished.emails[0]!.email === email && finished.emails[0]!.verified && finished.display_name === "Fin Ward" && finished.dob === "1991-03-14" && finished.timezone === "Europe/Paris" && finished.handle === `c:fin_${t}`, JSON.stringify(finished).slice(0, 400));
+      results.check("the account is active, its email verified, the import's details kept, the date of birth the one the Carbon typed", finished?.status === "active" && finished.emails.length === 1 && finished.emails[0]!.email === email && finished.emails[0]!.verified && finished.display_name === "Fin Ward" && finished.dob === "1990-03-04" && finished.timezone === "Europe/Paris" && finished.handle === `c:fin_${t}`, JSON.stringify(finished).slice(0, 400));
       results.check("the phone the import listed is not on the account (nobody proved it)", finished?.phones.length === 0, JSON.stringify(finished?.phones));
       results.check("the membership is active now (source stays import, external id kept)", finished?.membership?.status === "active" && finished.membership.source === "import" && finished.membership.external_id === `fin-${t}`, JSON.stringify(finished?.membership).slice(0, 300));
       const userAfter = await appCall<AppUser>(ctx, crm, `/v1/apps/legacy-crm/users/${uuid}`);
@@ -212,7 +212,7 @@ export const journeys: Journey[] = [
       await signInWithCode(env, page, { phone });
       const seen = await prefill(page);
       results.check("the SMS code leads to \"Finish setting up\" prefilled from the import", seen.heading === 1 && seen.id === `pia_${t}` && seen.name === "Pia Phone" && seen.text.includes("Legacy CRM added you to Silicon Accounts."), JSON.stringify({ ...seen, text: seen.text.slice(0, 160) }));
-      await page.getByRole("button", { name: /^Finish setup$/i }).click();
+      await createAccount(page);
       const after = await lastSeq(env);
       const walk = await completeDetails(env, page, "legacy-crm", { add: { email }, tick: ["phone"], shotName: "imports-signin-04-requires-email" });
       const details = walk.pages[0];
@@ -262,7 +262,7 @@ export const journeys: Journey[] = [
       await page.getByRole("textbox", { name: "Your CarbonID" }).fill(`sana_own_${t}`);
       await page.getByRole("textbox", { name: "Your name" }).fill("Sana Her Own Name");
       await sleep(900);
-      await page.getByRole("button", { name: /^Finish setup$/i }).click();
+      await createAccount(page);
       await completeDetails(env, page, "legacy-crm");
       const account = await appAccount(page);
       const [member] = await rowsOf<{ status: string; accounts: number }>(env, `select m.status, (select count(*)::int from account_emails where email = ${lit(email)}) as accounts from memberships m where m.app_id = 'legacy-crm' and m.account_uuid = ${lit(uuid)}`);

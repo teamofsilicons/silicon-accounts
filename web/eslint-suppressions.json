@@ -9,11 +9,6 @@
       "count": 1
     }
   },
-  "components/auth/flow/dob-field.tsx": {
-    "no-restricted-syntax": {
-      "count": 5
-    }
-  },
   "components/auth/flow/id-field.tsx": {
     "no-restricted-syntax": {
       "count": 2

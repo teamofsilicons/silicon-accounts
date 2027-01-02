@@ -14,7 +14,7 @@
  */
 import type { Page } from "@playwright/test";
 import type { Journey } from "../../context";
-import { backendAddress, hostedTitle, newContext, signInWithCode, startAtApp, type Env } from "../../lib";
+import { backendAddress, createAccount, hostedTitle, newContext, signInWithCode, startAtApp, type Env } from "../../lib";
 import { addOnPage, appErrorPage, backAtApp, button, detailRows, freshEmail, freshPhone, membershipOf, progressText, reviewFields, setTicked, uuidByEmail, waitForDetailsPage, waitForReviewPage, withConfig, type AppOutcome } from "./_helpers";
 
 /** From the app's own sign-in link (with `extra` query parameters): "Continue as …", then what the server answered. */
@@ -39,7 +39,7 @@ const returning: Journey = {
     // First sign-in: the Carbon shares the timezone too.
     await startAtApp(env, page, "briefcase");
     await signInWithCode(env, page, { email });
-    await page.getByRole("button", { name: /^Create account$/i }).click({ timeout: 25_000 });
+    await createAccount(page);
     await waitForDetailsPage(page);
     await setTicked(page, "timezone", true);
     await button(page, "Share and continue").click();
@@ -133,7 +133,7 @@ const returningSteps: Journey = {
 
     await startAtApp(env, page, "ledgerly");
     await signInWithCode(env, page, { email });
-    await page.getByRole("button", { name: /^Create account$/i }).click({ timeout: 25_000 });
+    await createAccount(page);
     await waitForDetailsPage(page, { id: "contact" });
     await addOnPage(env, page, "phone", phone);
     await button(page, "Continue").click();

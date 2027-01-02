@@ -10,7 +10,7 @@ use accounts_core::repo::accounts::{self, ProfileUpdate};
 use accounts_core::repo::{idempotency, photos};
 use accounts_core::timefmt;
 use accounts_core::views::{self, MeView};
-use accounts_core::{ApiError, ApiResult, AppState, FieldErrors, Settings};
+use accounts_core::{ApiError, ApiResult, AppState, FieldErrors, Settings, birth_date};
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::Response;
@@ -255,11 +255,18 @@ pub(super) async fn apply_patch(
         &ProfileUpdate {
             display_name: patch.display_name.clone(),
             timezone: patch.timezone.clone(),
-            dob: patch.dob,
+            // A whole profile sent back as it was says nothing about a date nobody gave. Sent on
+            // its own, the same date is the Carbon's answer.
+            dob: patch.dob.filter(|d| {
+                *d != current.dob
+                    || current.dob_given()
+                    || body.as_object().is_some_and(|fields| fields.len() == 1)
+            }),
             pfp_url,
         },
     )
-    .await?;
+    .await
+    .map_err(|e| birth_date::with_support(e, &state.settings))?;
     if !changed.is_empty() {
         events::notify_profile_updated(conn, &account, &changed).await?;
         if changed.contains(&AccountField::PfpUrl) {
@@ -383,6 +390,8 @@ mod tests {
             display_name: "Saket".into(),
             pfp_url: "https://iris.teamofsilicons.com/pfp/carbon?id=a8K".into(),
             dob: date!(2000 - 01 - 01),
+            dob_given_at: None,
+            dob_made_up: None,
             timezone: "UTC".into(),
             custodian_uuid: None,
             stk_hash: None,

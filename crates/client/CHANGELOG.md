@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.12.0
+
+Nothing you use today changes.
+
+- New: `dob_given` beside `dob`, in `AccountForApp`, `Me`, `AppUser` and `InterfaceAccount`. Until now
+  nobody was asked for a date of birth, and many dates are made up: 18 years before the account was made. Count an age
+  only from a `dob` with `dob_given: Some(true)`.
+- New: `SigninConfig::min_age`, how old a Carbon has to be to sign in to your app (1 to 21). It needs `dob` in
+  `required_fields`. Who signed in before you set it stays signed in, so check those yourself.
+
+Coming from an older version? See [UPGRADING.md](UPGRADING.md).
+
 ## 0.11.0
 
 Nothing you use today changes.

@@ -477,7 +477,12 @@ pub struct Account {
     /// The link to show; see `pfp` for the form it is saved in.
     #[sqlx(try_from = "crate::pfp::SavedPhotoUrl")]
     pub pfp_url: String,
+    /// Every account has a date; [`Account::dob_given`] tells whether somebody gave it.
     pub dob: Date,
+    /// When somebody gave `dob` (`None` also for a date given before we kept this).
+    pub dob_given_at: Option<OffsetDateTime>,
+    /// The date the account was set up with because nobody gave one.
+    pub dob_made_up: Option<Date>,
     pub timezone: String,
     pub custodian_uuid: Option<String>,
     pub stk_hash: Option<String>,
@@ -518,6 +523,30 @@ impl Account {
         self.status == AccountStatus::Active
     }
 
+    /// True when somebody gave this account's date (see [`crate::birth_date`]). Always true for a
+    /// Silicon: its date is the day its account was made, which we know.
+    pub fn dob_given(&self) -> bool {
+        crate::birth_date::given(
+            self.kind,
+            self.dob,
+            self.dob_given_at,
+            self.dob_made_up,
+            self.created_at,
+        )
+    }
+
+    /// True for a Carbon whose given date says they are younger than `years` today, where they
+    /// are. Never for a Silicon, and never for a date nobody gave (it says nothing).
+    pub fn is_younger_than(&self, years: u8) -> bool {
+        self.is_carbon()
+            && self.dob_given()
+            && !crate::birth_date::is_at_least(
+                self.dob,
+                years,
+                crate::timefmt::today_in(&self.timezone),
+            )
+    }
+
     pub fn is_deleted(&self) -> bool {
         self.status == AccountStatus::Deleted
     }
@@ -547,11 +576,18 @@ impl std::fmt::Debug for Account {
 
 /// Columns of `silicon-accounts` in [`Account`] field order as a string literal, usable in `concat!`:
 /// `sqlx::query_as::<_, Account>(concat!("select ", accounts_core::account_columns!(), " from accounts where uuid = $1"))`.
+///
+/// What is kept about the date of birth has its own table (migration 0050). `uuid` there is the account's
+/// in any query these columns work in: that table has no column of that name. Name the columns like this
+/// everywhere, never `a.*`: a server that is still running fails on those when a migration adds a column.
 #[macro_export]
 macro_rules! account_columns {
     () => {
-        "uuid, number, kind, handle, status, display_name, pfp_url, dob, timezone, custodian_uuid, stk_hash, \
-         stk_failed_attempts, stk_locked_until, stk_rotated_at, webhook_url, webhook_secret_enc, created_at, \
+        "uuid, number, kind, handle, status, display_name, pfp_url, dob, \
+         (select given_at from account_birth_dates where account_uuid = uuid) as dob_given_at, \
+         (select made_up from account_birth_dates where account_uuid = uuid) as dob_made_up, \
+         timezone, custodian_uuid, stk_hash, stk_failed_attempts, \
+         stk_locked_until, stk_rotated_at, webhook_url, webhook_secret_enc, created_at, \
          updated_at, deleted_at, version"
     };
 }

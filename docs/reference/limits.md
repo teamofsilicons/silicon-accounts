@@ -195,6 +195,7 @@ Every 10 minutes a sweep deletes, in batches:
 - verification codes, 1 day after they expired;
 - expired idempotency results;
 - id reservations, 1 day after they ended;
+- refusals of somebody too young for an account, once their 24 hours ended (only with a minimum age for accounts, which is off);
 - sign-up sessions, 7 days after they expired or were used;
 - used `jti`s of Silicon key assertions and of outside tokens, once they expired;
 - rate-limit windows older than a day;

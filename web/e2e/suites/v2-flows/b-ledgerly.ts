@@ -12,7 +12,7 @@
  * choices, and that the app gets exactly profile + required + ticked optional details.
  */
 import type { Journey } from "../../context";
-import { POWERED_BY_HREF, hostedTitle, live, newContext, poweredBy, shot, signInWithCode, startAtApp } from "../../lib";
+import { createAccount, POWERED_BY_HREF, hostedTitle, live, newContext, poweredBy, shot, signInWithCode, startAtApp } from "../../lib";
 import { addOnPage, backAtApp, button, detailRows, drawnLayout, flowApi, flowIdOf, freshEmail, freshPhone, membershipOf, progressText, reviewFields, setTicked, uuidByEmail, waitForDetailsPage, waitForReviewPage } from "./_helpers";
 
 export const journey: Journey = {
@@ -28,7 +28,7 @@ export const journey: Journey = {
 
     await startAtApp(env, page, "ledgerly", { intent: "signup" });
     await signInWithCode(env, page, { email });
-    await page.getByRole("button", { name: /^Create account$/i }).click({ timeout: 25_000 });
+    await createAccount(page);
 
     // Page 1 of 2: contact.
     const one = await waitForDetailsPage(page, { id: "contact" });

@@ -15,16 +15,20 @@ async fn existing_tokens_history_and_encrypted_retries_survive_the_rename() {
     let ctx = TestContext { db, state };
     let (issuer, secret) = ctx.app("issuer").await;
     let (receiver, receiver_secret) = ctx.app("receiver").await;
+    // The current helpers read and write what later migrations add. Supply it, empty, while
+    // making this legacy fixture, then restore the exact old schema.
+    sqlx::raw_sql(
+        "alter table accounts add column org_id text; \
+         create table account_birth_dates (account_uuid text collate \"C\" primary key, \
+           given_at timestamptz, made_up date, corrected_at timestamptz)",
+    )
+    .execute(&ctx.state.db)
+    .await
+    .unwrap();
     let carbon = ctx.carbon().await;
     ctx.membership(&issuer.app_id, &carbon.uuid, &[]).await;
-    // The current token helper reads work metadata; keep this pre-work-account
-    // migration fixture personal-only, then restore its exact historical schema.
-    sqlx::query("alter table accounts add column org_id text")
-        .execute(&ctx.state.db)
-        .await
-        .unwrap();
     ctx.tokens_for(&carbon, &issuer.app_id, &[]).await;
-    sqlx::query("alter table accounts drop column org_id")
+    sqlx::raw_sql("alter table accounts drop column org_id; drop table account_birth_dates")
         .execute(&ctx.state.db)
         .await
         .unwrap();

@@ -5,7 +5,7 @@
  * input, other browsers and other origins.
  */
 import type { Journey } from "../../context";
-import { appAccount, codeFor, completeDetails, hostedTitle, lastSeq, newContext, shot, sleep, sql, startAtApp, tag } from "../../lib";
+import { appAccount, codeFor, completeDetails, createAccount, hostedTitle, lastSeq, newContext, shot, sleep, sql, startAtApp, tag } from "../../lib";
 import { Browserish, appPage, brief, drive, errorCode, errorDetails, providerLeg, randomPhone, sendCode, shownScope, startSignIn, timed } from "./_helpers";
 
 const titleCase = (word: string) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
@@ -48,7 +48,7 @@ const email: Journey = {
     const name = await page.getByRole("textbox", { name: "Your name" }).inputValue();
     results.check("sign-up: the id comes from the email's local part", id === `ada-lovelace-${t}`, id);
     results.check("sign-up: the display name comes from the email's local part, title-cased", name === `Ada Lovelace ${titleCase(t)}`, name);
-    await page.getByRole("button", { name: /^Create account$/i }).click();
+    await createAccount(page);
 
     const walk = await completeDetails(env, page, "briefcase", { shotName: "auth-flows-email-02" });
     const rows = walk.pages[0]?.rows ?? [];
@@ -214,7 +214,7 @@ const phone: Journey = {
     results.check("sign-up by phone: display name \"Carbon <last 4 digits>\"", name === `Carbon ${digits}`, name);
     results.check("sign-up by phone: id from the display name (carbon-<digits>, numbered if taken)", id === `carbon-${digits}` || id.startsWith(`carbon-${digits}-`), id);
     await shot(env, page, "auth-flows-phone-01-signup");
-    await page.getByRole("button", { name: /^Create account$/i }).click();
+    await createAccount(page);
     const walk = await completeDetails(env, page, "dm");
     const rows = walk.pages[0]?.rows ?? [];
     results.check("dm's page shows the required phone present and masked (the sign-up proved it), the email optional and missing", rows.some(r => r.field === "phone" && r.mode === "required" && !r.missing && r.text.includes(`+14*****${digits}`) && !r.text.includes(number)) && rows.some(r => r.field === "email" && r.missing), JSON.stringify(rows));

@@ -124,7 +124,7 @@ nothing else, so there's nowhere to keep any other column.
 | `phones` | more phone numbers | A JSON array, or text separated by `;`. With `phone`, at most 10 per row. |
 | `display_name` (or `name`) | the Carbon's name | Runs of spaces, tabs and newlines become one space; cut to 100 characters with a warning. Without it, the name comes from the email (`kofi@example.com` → "Kofi") or the phone ("Carbon 0161"). |
 | `username` | the id they should get | `kofi` or `c:kofi`. When it is taken, reserved or invalid, a free id close to it is assigned and the row says what and why. |
-| `dob` | date of birth | `YYYY-MM-DD`, also `YYYY/MM/DD`, and `DD/MM/YYYY` or `MM/DD/YYYY` when only one reading is possible. On or after 1900-01-01 and before today. Anything else is left out, and a new account gets the default: exactly 18 years ago. |
+| `dob` | date of birth | `YYYY-MM-DD`, also `YYYY/MM/DD`, and `DD/MM/YYYY` or `MM/DD/YYYY` when only one reading is possible. On or after 1900-01-01 and before today. Anything else is left out, and a new account gets a made-up date, 18 years ago, marked as never given (`dob_given: false`). |
 | `timezone` | an IANA timezone | `Asia/Kolkata`, `America/New_York`, `UTC` (any letter case). Offsets like `GMT+5:30` and Windows names are left out, and a new account gets `UTC`. |
 | `pfp_url` | a profile photo | An `https` URL. Plain `http`, and photos uploaded to Silicon Accounts by an account, are left out; a new account gets the default Carbon photo. |
 | `email_verified` | `true`/`false` | Kept in your imported data only. Imported addresses are never trusted as verified: the Carbon proves the address when they sign in. |
@@ -388,10 +388,10 @@ them to your normal sign-in (the hosted pages, the iframe or the snippet; see
    or Apple when that is their Google or Apple account's email (if your app offers them).
    Proving the address is what lets them claim the account.
 2. Instead of a new sign-up they see **Finish setting up your account**: "Your account was
-   securely migrated to Silicon Accounts. Confirm your details to continue." Every field is filled in
-   from your row: display name, `c:id`, timezone, date of birth and photo (your values win over
-   the name Google or Apple suggests). They can change any of them, then press
-   **Finish setup**. If they first sign in to another app with that address, they finish the
+   securely migrated to Silicon Accounts. Confirm your details to continue." The fields are filled in
+   from your row: display name, `c:id`, timezone and photo (your values win over the name Google or
+   Apple suggests). They can change any of them. The date of birth is empty, also when your row had
+   one: they type it themselves, check it once more and press **Finish setup**. If they first sign in to another app with that address, they finish the
    same account there. The page doesn't name your app; the flow's `signup.imported_by` does.
 3. They continue, and the account is theirs: status `active`, the proven address verified, and
    the **same uuid** your import reported. Your app receives that uuid in the token response,
@@ -402,7 +402,7 @@ Here is what the flow returned for row 1 of the walkthrough above (`signup` in t
 ```json
 {
   "display_name": "Kofi Mensah",
-  "dob": "1990-12-10",
+  "dob": null,
   "email": "kofi@example.com",
   "expires_at": "2026-10-09T02:45:33.952Z",
   "finishing_import": true,
@@ -496,7 +496,7 @@ while the row went on, and info explains a decision.
 | `invalid_email` | warning | any | An email is not valid ("it has no '@'", "'x' is not allowed in the domain", …). It was left out. At most 5 such messages per row, then one "…and N more". | Fix the address. |
 | `invalid_phone` | warning | any | A phone number is not valid, or has no country code and no `default_country` (the message says which country it was read with). It was left out. | Write it as `+<country code>…`, or set `default_country`. |
 | `too_many_emails`, `too_many_phones` | warning | any | More than 10 emails (or phones) in the row; the last ones were left out. An account holds at most 10 of each. | Keep the 10 that matter. |
-| `invalid_dob` | warning | any | Not a date, not a real calendar date, ambiguous (`04/05/1990`), before 1900-01-01, or not in the past. Left out; a new account gets the date 18 years ago. | Use `YYYY-MM-DD`. |
+| `invalid_dob` | warning | any | Not a date, not a real calendar date, ambiguous (`04/05/1990`), before 1900-01-01, or not in the past. Left out; a new account gets a made-up date, 18 years ago, with `dob_given: false`. | Use `YYYY-MM-DD`. |
 | `invalid_timezone` | warning | any | Not an IANA timezone. Left out; a new account gets `UTC`. | Use a name like `Europe/Berlin`. |
 | `invalid_pfp_url` | warning | any | Not an `https` URL, or a photo an account uploaded to Silicon Accounts. Left out; a new account gets the default photo. | Use an `https` URL of your own. |
 | `display_name_truncated` | warning | any | Longer than 100 characters; cut to the first 100. | Shorten it. |

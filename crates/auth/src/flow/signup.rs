@@ -20,6 +20,7 @@
 //! that pointed at it becomes an ordinary sign-up (it never sees or reaches the finished
 //! account).
 
+use accounts_core::birth_date;
 use accounts_core::http::cookies::{SIGNUP_COOKIE, clear_cookie, read_cookie, signup_cookie};
 use accounts_core::http::{ClientMeta, Json, Path};
 use accounts_core::ids::AccountId;
@@ -34,7 +35,7 @@ use accounts_core::repo::accounts::{self, NewCarbon, NewContact, ProfileUpdate};
 use accounts_core::repo::audit::{self, AuditEntry};
 use accounts_core::repo::contacts::{self, ContactKind};
 use accounts_core::repo::{identities, photos};
-use accounts_core::timefmt::{date, format_rfc3339_ms, parse_date, rfc3339_ms, today_utc};
+use accounts_core::timefmt::{date_option, format_rfc3339_ms, parse_date, rfc3339_ms, today_utc};
 use accounts_core::{ApiError, ApiResult, AppState, FieldErrors, events};
 use axum::body::Body;
 use axum::extract::State;
@@ -48,9 +49,10 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::browser;
-use super::model::{self, Flow, Step};
+use super::model::{self, AgeLimit, Flow, Step, TurnedAway};
 use super::view::{self, ViewContext};
 use super::{FlowApp, FlowResponse, load_bound, next};
+use crate::refusals;
 use crate::suggest;
 
 /// Sign-up sessions last 48 hours (UNDERSTANDING.md "Sign up").
@@ -214,6 +216,37 @@ pub async fn create_session(
     Ok((session, signup_cookie(&state.settings, &token)))
 }
 
+/// Puts the flow on the sign-up page with a new sign-up session, and returns its cookie. Who was
+/// too young for an account a few hours ago gets the page that says so instead, and no session.
+pub async fn open(
+    conn: &mut PgConnection,
+    state: &AppState,
+    headers: &HeaderMap,
+    flow: &mut Flow,
+    new: &NewSignupSession,
+    method: &str,
+) -> ApiResult<Option<Cookie<'static>>> {
+    let refused_until = refusals::until(conn, state, refusals::proven_by_new(new)).await?;
+    flow.reset_to_choose_method();
+    if let (Some(retry_at), Some(min_age)) = (refused_until, state.settings.min_age) {
+        next::stop_for_age(
+            flow,
+            TurnedAway {
+                by: AgeLimit::Service,
+                min_age,
+                retry_at: Some(retry_at),
+                support_email: None,
+            },
+        );
+        return Ok(None);
+    }
+    let (session, cookie) = create_session(conn, state, headers, new).await?;
+    flow.step = Step::Signup;
+    flow.signup_session_id = Some(session.id);
+    flow.extras.auth_method = Some(method.to_string());
+    Ok(Some(cookie))
+}
+
 /// Drops the claim of a sign-up session on an imported account (it becomes an ordinary
 /// sign-up of its proven email, phone or provider identity).
 async fn void_claim(conn: &mut PgConnection, id: Uuid) -> ApiResult<()> {
@@ -325,8 +358,10 @@ pub struct SignupView {
     pub display_name: String,
     pub id: String,
     pub timezone: String,
-    #[serde(with = "date")]
-    pub dob: Date,
+    /// Never filled in for pages that ask for it (`asks_dob`): only the Carbon knows it. Others
+    /// get the date the account would have without one.
+    #[serde(with = "date_option")]
+    pub dob: Option<Date>,
     /// Our default Carbon photo from Iris (UNDERSTANDING.md), or the imported account's photo
     /// when finishing an import; the photo uploaded on this sign-up page
     /// (`POST /v1/flows/{id}/signup/photo`) once there is one.
@@ -398,7 +433,7 @@ pub async fn prefill(
             display_name: a.display_name.clone(),
             id: a.id().to_string(),
             timezone: a.timezone.clone(),
-            dob: a.dob,
+            dob: (!flow.extras.asks_dob).then_some(a.dob),
             pfp_url: Some(uploaded.unwrap_or_else(|| a.pfp_url.clone())),
             provider_pfp_url: session.suggested_pfp_url.clone(),
             email: session.email().map(str::to_string),
@@ -420,9 +455,8 @@ pub async fn prefill(
         meta.ip_timezone.as_deref(),
         flow.extras.browser_timezone.as_deref(),
     );
-    // "Exactly 18 years ago" is counted from the Carbon's own today: just after midnight in
-    // Kolkata it is still yesterday in UTC.
-    let dob = suggest::dob(accounts_core::timefmt::today_in(&timezone));
+    let dob = (!flow.extras.asks_dob)
+        .then(|| birth_date::made_up(accounts_core::timefmt::today_in(&timezone)));
     Ok(SignupView {
         id: id.to_string(),
         timezone,
@@ -444,7 +478,9 @@ pub async fn prefill(
 
 // ----------------------------------------------------------------------------- submit
 
-/// `POST /v1/flows/{id}/signup`. Every field is optional: what is left out keeps the prefill.
+/// `POST /v1/flows/{id}/signup`. What is left out keeps the prefill, except `dob`: pages that
+/// ask for it (`asks_dob`) have to send it, and an account made without one is marked as such
+/// (`dob_given: false`).
 #[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
 pub struct SignupBody {
@@ -469,7 +505,8 @@ struct SignupDetails {
     display_name: String,
     id: AccountId,
     timezone: String,
-    dob: Date,
+    /// `None` = nobody gave one.
+    dob: Option<Date>,
     /// `None` = our default photo.
     pfp_url: Option<String>,
 }
@@ -478,6 +515,7 @@ fn validate_details(
     state: &AppState,
     body: &SignupBody,
     prefill: &SignupView,
+    asks_dob: bool,
 ) -> ApiResult<SignupDetails> {
     let mut fields = FieldErrors::new();
     let display_name = match validate_display_name(
@@ -509,7 +547,15 @@ fn validate_details(
         }
     };
     let dob = match &body.dob {
-        None => Some(prefill.dob),
+        None => {
+            if asks_dob || state.settings.min_age.is_some() {
+                fields.add(
+                    "dob",
+                    "is required: the day the Carbon was born, YYYY-MM-DD",
+                );
+            }
+            None
+        }
         Some(raw) => match parse_date(raw).and_then(|d| validate_dob(d, today_utc())) {
             Ok(d) => Some(d),
             Err(m) => {
@@ -537,16 +583,16 @@ fn validate_details(
         },
     };
     fields.into_result()?;
-    match (id, dob) {
-        (Some(id), Some(dob)) => Ok(SignupDetails {
+    match id {
+        Some(id) => Ok(SignupDetails {
             display_name,
             id,
             timezone,
             dob,
             pfp_url,
         }),
-        _ => Err(ApiError::internal(
-            "sign-up validation passed without an id or dob",
+        None => Err(ApiError::internal(
+            "sign-up validation passed without an id",
         )),
     }
 }
@@ -611,7 +657,45 @@ pub async fn submit_signup(
     // The photo upload of this sign-up can't change while it is checked and attached.
     lock_session(&mut tx, session.id).await?;
     let prefill = prefill(&mut tx, &state, &meta, &flow, &session).await?;
-    let details = validate_details(&state, &body, &prefill)?;
+    let details = validate_details(&state, &body, &prefill, flow.extras.asks_dob)?;
+    if let (Some(min_age), Some(dob)) = (state.settings.min_age, details.dob)
+        && !birth_date::is_at_least(
+            dob,
+            min_age,
+            accounts_core::timefmt::today_in(&details.timezone),
+        )
+    {
+        // Too young for an account at all: none is made, and what they proved is forgotten.
+        let retry_at = refusals::remember(&mut tx, &state, refusals::proven_by(&session)).await?;
+        refusals::forget_signup(&mut tx, &session).await?;
+        flow.reset_to_choose_method();
+        next::stop_for_age(
+            &mut flow,
+            TurnedAway {
+                by: AgeLimit::Service,
+                min_age,
+                retry_at: Some(retry_at),
+                support_email: None,
+            },
+        );
+        model::save(&mut tx, &flow).await?;
+        let view = view::build(
+            &mut tx,
+            &ViewContext {
+                state: &state,
+                meta: &meta,
+                browser: None,
+            },
+            &flow,
+            &fa,
+        )
+        .await?;
+        tx.commit().await?;
+        return Ok(FlowResponse::ok(
+            view,
+            vec![clear_cookie(&state.settings, SIGNUP_COOKIE)],
+        ));
+    }
     // A new (or imported) account has no uploads yet: the only photo of this service it may show
     // is the one uploaded on this sign-up page. Keeping the imported account's current photo
     // changes nothing.
@@ -834,7 +918,7 @@ async fn finish_import(
         &ProfileUpdate {
             display_name: Some(details.display_name),
             timezone: Some(details.timezone),
-            dob: Some(details.dob),
+            dob: details.dob,
             pfp_url: Some(pfp_url),
         },
     )

@@ -101,6 +101,7 @@ pub const VARIABLES: &[&str] = &[
     "ACCOUNTS_JWT_PRIVATE_KEY",
     "ACCOUNTS_JWT_PUBLIC_KEYS",
     "ACCOUNTS_LOG_FILTER",
+    "ACCOUNTS_MIN_AGE",
     "ACCOUNTS_OTP_LOCK_SECONDS",
     "ACCOUNTS_OTP_TTL_SECONDS",
     "ACCOUNTS_POSTMARK_API_URL",
@@ -110,6 +111,7 @@ pub const VARIABLES: &[&str] = &[
     "ACCOUNTS_REPORT_RECIPIENTS",
     "ACCOUNTS_SERVER_THREADS",
     "ACCOUNTS_SITE_KEY",
+    "ACCOUNTS_SUPPORT_EMAIL",
     "ACCOUNTS_TOKEN_PEPPER",
     "ACCOUNTS_TRUST_FORWARDED_FOR",
     "ACCOUNTS_TWILIO_ACCOUNT_SID",
@@ -435,6 +437,12 @@ pub struct Settings {
     pub log_filter: String,
     /// ACCOUNTS_OTP_TTL_SECONDS (contract: 600).
     pub otp_ttl_seconds: i64,
+    /// ACCOUNTS_MIN_AGE: how old somebody has to be to make an account, in years (1 to 21). `None` =
+    /// any age.
+    pub min_age: Option<u8>,
+    /// ACCOUNTS_SUPPORT_EMAIL: where somebody writes who typed a wrong date of birth. `None` = the
+    /// pages and errors don't name an address.
+    pub support_email: Option<String>,
     /// ACCOUNTS_OTP_LOCK_SECONDS — cooldown after 10 wrong codes (contract: 60; tests may shorten
     /// it outside production).
     pub otp_lock_seconds: i64,
@@ -737,6 +745,8 @@ impl Settings {
             federation_allow_loopback: false,
             // Debug lines name accounts and the apps that looked them up: never in production.
             log_filter: if prod { "info" } else { "info,accounts=debug" }.into(),
+            min_age: None,
+            support_email: None,
             otp_ttl_seconds: CONTRACT_OTP_TTL_SECONDS,
             otp_lock_seconds: CONTRACT_OTP_LOCK_SECONDS,
             access_token_ttl_seconds: CONTRACT_ACCESS_TOKEN_TTL_SECONDS,
@@ -1151,6 +1161,15 @@ impl Settings {
                 );
             }
         }
+        s.support_email = r.raw("ACCOUNTS_SUPPORT_EMAIL");
+        if let Some(address) = &s.support_email
+            && crate::normalize::normalize_email(address).is_err()
+        {
+            r.problem(
+                "ACCOUNTS_SUPPORT_EMAIL",
+                format!("'{address}' is not a valid email address"),
+            );
+        }
         s.ting_url = r.http_url("SILICON_TING_BACKEND_URL", endpoints::TING_BACKEND);
         if let Ok(url) = Url::parse(&s.ting_url) {
             if !url.username().is_empty()
@@ -1167,6 +1186,13 @@ impl Settings {
         s.webhook_allow_private = r.bool("ACCOUNTS_WEBHOOK_ALLOW_PRIVATE", !prod);
         s.federation_allow_loopback = r.bool("ACCOUNTS_FEDERATION_ALLOW_LOOPBACK", false);
         s.log_filter = r.string("ACCOUNTS_LOG_FILTER", &s.log_filter);
+        if r.raw("ACCOUNTS_MIN_AGE").is_some() {
+            let (youngest, oldest) = (
+                i64::from(crate::birth_date::YOUNGEST_LIMIT),
+                i64::from(crate::birth_date::OLDEST_LIMIT),
+            );
+            s.min_age = u8::try_from(r.int("ACCOUNTS_MIN_AGE", 0, youngest, oldest)).ok();
+        }
         s.otp_ttl_seconds = r.int(
             "ACCOUNTS_OTP_TTL_SECONDS",
             CONTRACT_OTP_TTL_SECONDS,

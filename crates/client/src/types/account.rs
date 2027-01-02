@@ -149,6 +149,10 @@ pub struct Me {
     /// Date of birth (a Silicon's is the day its account was created).
     #[serde(default, with = "ymd::option", skip_serializing_if = "Option::is_none")]
     pub dob: Option<Date>,
+    /// Whether somebody gave `dob`. `Some(false)`: nobody did and the date is made up. `None`: the
+    /// server is older than this field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dob_given: Option<bool>,
     /// IANA timezone, e.g. `Asia/Kolkata`.
     #[serde(default, deserialize_with = "lenient_string")]
     pub timezone: String,

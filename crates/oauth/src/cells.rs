@@ -124,7 +124,7 @@ async fn app_info(
         organization_permission(&state, &app, &actor, &input.access_token, &audience).await?;
     let mut tx = state.db.begin().await?;
     let target = require_app_author(&mut tx, &app, &actor, organization).await?;
-    let authors:Vec<accounts_core::models::Account>=sqlx::query_as("select a.* from accounts a join app_authors au on au.account_uuid=a.uuid where au.app_id=$1 and a.status='active' order by au.joined_at,a.uuid").bind(&app).fetch_all(&mut *tx).await?;
+    let authors:Vec<accounts_core::models::Account>=sqlx::query_as(concat!("select ",accounts_core::account_columns!()," from accounts a join app_authors au on au.account_uuid=a.uuid where au.app_id=$1 and a.status='active' order by au.joined_at,a.uuid")).bind(&app).fetch_all(&mut *tx).await?;
     let mut authors = authors
         .iter()
         .map(accounts_core::views::AccountSummary::from_account)

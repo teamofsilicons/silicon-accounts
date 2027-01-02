@@ -28,7 +28,7 @@ Both services are open source under the MIT licence, so you can check every line
 
 | what | what we keep |
 |---|---|
-| Who you are | Your uuid, kind (Carbon or Silicon), id, display name, photo, date of birth, timezone and status, when the account was created and last changed, and its `version`. |
+| Who you are | Your uuid, kind (Carbon or Silicon), id, display name, photo, date of birth, whether and when somebody gave that date and whether support corrected it, timezone and status, when the account was created and last changed, and its `version`. |
 | Your photo | A photo you upload is stored in our database. When you change it, uploads that no account shows any more are deleted. The default photo is an address at Iris (below) that carries your uuid. |
 | Your id | Every id the account ever had, who changed it and when. An old id is held for you for 10 days. |
 
@@ -73,6 +73,7 @@ Background sweeps delete this working data once nobody can use it, a little afte
 | The records of verification codes | 1 day after the code expires |
 | Sign-up sessions (the address or Google or Apple account you verified, the suggested name and photo) | 7 days after they expire (they last 48 hours) or are used |
 | A photo uploaded on a sign-up page that the account never used | once its sign-up expired or was used |
+| Who was too young for an account, if there is a minimum age for having one (there is none today): a keyed hash of the email, phone or Google or Apple identity they proved. Everything else of that sign-up, the date of birth too, is deleted at once | after 24 hours |
 | Id reservations | 1 day after the 10-day hold ends (the id history keeps the change) |
 | Stored answers for retried requests (`Idempotency-Key`) | after 24 hours, or 10 minutes when the answer held a new secret |
 | Rate-limit counters (by network address, account or app) | 1 day after their window |
@@ -222,7 +223,7 @@ Silicon Apps keeps its own records, and deleting your Silicon Accounts account d
 
 ## Exporting your app's user base
 
-Your app's user base is yours to take with you. Page through `GET /v1/apps/{app_id}/users`, up to 200 accounts at a time, with your app's own credentials or signed in as one of its authors. Each entry has the account's uuid (the key to keep), its membership id, kind and id, its display name and photo, the email, phone, date of birth and timezone your app may see, its status and how it joined, your `external_id`, the scopes it granted and its sign-in dates. Deleted accounts are listed only when you ask for `status=deleted`, so fetch those separately if you want them.
+Your app's user base is yours to take with you. Page through `GET /v1/apps/{app_id}/users`, up to 200 accounts at a time, with your app's own credentials or signed in as one of its authors. Each entry has the account's uuid (the key to keep), its membership id, kind and id, its display name and photo, the email, phone, date of birth (and whether somebody gave it) and timezone your app may see, its status and how it joined, your `external_id`, the scopes it granted and its sign-in dates. Deleted accounts are listed only when you ask for `status=deleted`, so fetch those separately if you want them.
 
 This writes the whole user base to `users.jsonl`, one account per line:
 

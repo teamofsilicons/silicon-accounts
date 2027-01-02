@@ -51,7 +51,7 @@ async fn new_carbons_sign_up_with_everything_prefilled() {
     );
     // Exactly 18 years before the Carbon's own today (in the prefilled timezone, not UTC).
     let dob_in = |timezone: &str| {
-        accounts_core::timefmt::format_date(accounts_core::normalize::default_dob(
+        accounts_core::timefmt::format_date(accounts_core::birth_date::made_up(
             accounts_core::timefmt::today_in(timezone),
         ))
     };

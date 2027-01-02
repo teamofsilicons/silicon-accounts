@@ -83,6 +83,7 @@ async fn userinfo_is_the_scoped_account_with_oidc_claim_names() {
     assert_eq!(j["phone_number_verified"], true);
     assert_eq!(j["dob"], "2000-01-01");
     assert_eq!(j["birthdate"], "2000-01-01");
+    assert_eq!(j["dob_given"], true);
     assert_eq!(j["timezone"], "Asia/Kolkata");
     assert_eq!(j["zoneinfo"], "Asia/Kolkata");
     assert!(j["updated_at"].is_string() && j["version"].is_i64());
@@ -107,6 +108,7 @@ async fn only_granted_scopes_are_visible() {
         "phone",
         "phone_number",
         "dob",
+        "dob_given",
         "birthdate",
         "timezone",
         "zoneinfo",
@@ -115,6 +117,41 @@ async fn only_granted_scopes_are_visible() {
         assert!(r.json.get(hidden).is_none(), "{hidden} leaked: {}", r.json);
     }
     assert_eq!(r.json["sub"], carbon.uuid.as_str());
+}
+
+/// Every answer that has the date says whether somebody gave it: userinfo, the identity token, and
+/// the token answer at the sign-in and after a refresh.
+#[tokio::test]
+async fn a_date_nobody_gave_is_said_to_be_one() {
+    let ctx = TestContext::new().await;
+    let (app, secret) = ctx.app("calendar").await;
+    let jwks = ctx.call(router(), Req::get("/.well-known/jwks.json")).await;
+    let issuer = ctx.state.settings.issuer();
+    for given in [true, false] {
+        let carbon = ctx.carbon().await;
+        if !given {
+            // As the version before this one left it.
+            ctx.never_gave_dob(&carbon.uuid).await;
+        }
+        let tokens = sign_in(
+            &ctx,
+            &app.app_id,
+            &secret,
+            &carbon,
+            &[Scope::Openid, Scope::Profile, Scope::Dob],
+        )
+        .await;
+        let refreshed = refresh(&ctx, &app.app_id, &secret, s(&tokens, "refresh_token")).await;
+        for answer in [&tokens, &refreshed.json] {
+            assert_eq!(answer["account"]["dob_given"], given, "{answer}");
+            assert!(answer["account"]["dob"].is_string());
+        }
+        let id = verify_with_jwks(&jwks.json, &issuer, &app.app_id, s(&tokens, "id_token"));
+        assert_eq!(id["dob_given"], given, "{id}");
+        assert!(id["birthdate"].is_string());
+        let r = userinfo(&ctx, s(&refreshed.json, "access_token")).await;
+        assert_eq!(r.json["dob_given"], given, "{}", r.json);
+    }
 }
 
 #[tokio::test]

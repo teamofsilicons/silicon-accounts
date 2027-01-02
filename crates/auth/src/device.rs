@@ -19,7 +19,7 @@ use accounts_core::repo::audit::{self, AuditEntry};
 use accounts_core::repo::rate_limit::{self, Limit};
 use accounts_core::repo::tokens::{self, DeviceAuthorization};
 use accounts_core::timefmt::format_rfc3339_ms;
-use accounts_core::{ApiError, ApiResult, AppState};
+use accounts_core::{ApiError, ApiResult, AppState, birth_date};
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -154,7 +154,9 @@ async fn admit(
         );
         return Err(error);
     }
-    accounts_core::access::carbon_may_sign_in(conn, &config, &me.account, &app.name).await
+    accounts_core::access::carbon_may_sign_in(conn, &config, &me.account, &app.name)
+        .await
+        .map_err(|e| birth_date::with_support(e, &state.settings))
 }
 
 async fn decide(

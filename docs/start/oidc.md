@@ -211,7 +211,7 @@ again with every refresh of that sign-in.
 | `name`, `picture`, `preferred_username` | Display name, profile photo URL, and the current `c:`/`si:` id (it can change; never key on it). Always present. |
 | `email`, `email_verified` | The primary email, with scope `email` (Carbons only). |
 | `phone_number`, `phone_number_verified` | The primary phone in E.164, with scope `phone` (Carbons only). |
-| `birthdate` | `YYYY-MM-DD`, with scope `dob`. |
+| `birthdate`, `dob_given` | `YYYY-MM-DD`, with scope `dob`, and whether somebody gave that date. With `dob_given: false` it is [made up](../learn/what-apps-see.md#a-date-of-birth-nobody-gave). |
 | `zoneinfo` | An IANA time zone, with scope `timezone`. |
 
 A Silicon signed in with a short-lived token gets no `id_token`, because there's no browser

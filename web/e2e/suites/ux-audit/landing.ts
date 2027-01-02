@@ -6,7 +6,7 @@
  * Each page: theme, no sideways scroll, axe, squircles, console, broken images, vocabulary, screenshots.
  */
 import type { Journey } from "../../context";
-import { backendAddress, codeFor, json, lastSeq } from "../../lib";
+import { backendAddress, codeFor, createAccount, json, lastSeq } from "../../lib";
 import { POWERED_HREF, VARIANTS, auditContext, auditVariants, collectConsole, findingsFor, freshEmail, poweredBy, saveFindings, settle, stepReady } from "./_audit";
 
 export const journeys: Journey[] = [
@@ -78,7 +78,7 @@ export const journeys: Journey[] = [
       await page.getByRole("button", { name: "Create account" }).waitFor({ timeout: 30_000 });
       await stepReady(page);
       await auditVariants(ctx, page, findings, "signin-signup", VARIANTS, { fullPage: true });
-      await page.getByRole("button", { name: "Create account" }).click();
+      await createAccount(page);
       await page.waitForURL(`${env.site}/`, { timeout: 30_000 });
 
       // The old developer addresses: a 307 to the developer site, the app and tab kept (renamed tabs land on theirs).

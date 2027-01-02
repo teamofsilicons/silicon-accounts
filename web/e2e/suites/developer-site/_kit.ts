@@ -7,7 +7,7 @@
 import { randomUUID } from "node:crypto";
 import type { BrowserContext, Page } from "@playwright/test";
 import type { Ctx } from "../../context";
-import { api, appAccount, completeDetails, json, newContext, signInWithCode, sleep, startAtApp, siteAddress, type ContextOptions, type DetailsAnswers, type Env, type HostedWalk, type JsonAnswer } from "../../lib";
+import { api, appAccount, completeDetails, createAccount, json, newContext, signInWithCode, sleep, startAtApp, siteAddress, type ContextOptions, type DetailsAnswers, type Env, type HostedWalk, type JsonAnswer } from "../../lib";
 import { appBasic, freshEmail } from "./_helpers";
 
 /** Polls `probe` until it gives a value (not null, undefined or false), or gives null after `timeoutMs`. */
@@ -63,7 +63,7 @@ export async function joinApp(ctx: Ctx, app: string, label: string, answers: Det
   const create = page.getByRole("button", { name: /^(Create account|Finish setup)$/ });
   await create.waitFor({ timeout: 25_000 });
   await sleep(300);
-  await create.click();
+  await createAccount(page);
   const walk = await completeDetails(ctx.env, page, app, answers);
   const account = (await appAccount(page)) ?? {};
   return { context, page, email, account, uuid: String(account.uuid ?? ""), walk };

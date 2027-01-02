@@ -79,6 +79,9 @@ struct UserRow {
     #[sqlx(try_from = "accounts_core::pfp::SavedPhotoUrl")]
     pfp_url: String,
     dob: Date,
+    dob_given_at: Option<OffsetDateTime>,
+    dob_made_up: Option<Date>,
+    account_created_at: OffsetDateTime,
     timezone: String,
     account_status: AccountStatus,
     primary_email: Option<String>,
@@ -89,7 +92,10 @@ const USER_SELECT: &str = "select m.account_uuid, m.membership_id, m.status, m.s
      (case when a.status = 'deleted' then coalesce(m.external_id, m.imported_profile->>'released_external_id') \
            else m.external_id end) as external_id, \
      m.imported_profile, m.first_signed_in_at, m.last_signed_in_at, m.created_at, \
-     a.kind, a.handle, a.display_name, a.pfp_url, a.dob, a.timezone, a.status as account_status, \
+     a.kind, a.handle, a.display_name, a.pfp_url, a.dob, a.created_at as account_created_at, a.timezone, \
+     (select b.given_at from account_birth_dates b where b.account_uuid = a.uuid) as dob_given_at, \
+     (select b.made_up from account_birth_dates b where b.account_uuid = a.uuid) as dob_made_up, \
+     a.status as account_status, \
      (select e.email from account_emails e where e.account_uuid = a.uuid and e.is_primary) as primary_email, \
      (select p.phone from account_phones p where p.account_uuid = a.uuid and p.is_primary) as primary_phone \
      from memberships m join accounts a on a.uuid = m.account_uuid ";
@@ -147,6 +153,10 @@ pub struct AppUserView {
     pub phone: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dob: Option<String>,
+    /// Always beside `dob`: whether somebody gave it; false = it is made up
+    /// (`accounts_core::birth_date`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dob_given: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub timezone: Option<String>,
     pub status: UserStatus,
@@ -201,6 +211,7 @@ impl UserRow {
                 email: None,
                 phone: None,
                 dob: None,
+                dob_given: None,
                 timezone: None,
                 status,
                 source: self.source,
@@ -213,6 +224,13 @@ impl UserRow {
             };
         }
         let carbon = self.kind == AccountKind::Carbon;
+        let dob_given = accounts_core::birth_date::given(
+            self.kind,
+            self.dob,
+            self.dob_given_at,
+            self.dob_made_up,
+            self.account_created_at,
+        );
         let (email, phone, dob, timezone) = match self.status {
             MembershipStatus::Active => (
                 self.primary_email
@@ -221,7 +239,7 @@ impl UserRow {
                     .filter(|_| carbon && scopes.contains(&Scope::Phone)),
                 scopes
                     .contains(&Scope::Dob)
-                    .then(|| accounts_core::timefmt::format_date(self.dob)),
+                    .then(|| (accounts_core::timefmt::format_date(self.dob), dob_given)),
                 scopes
                     .contains(&Scope::Timezone)
                     .then(|| self.timezone.clone()),
@@ -231,7 +249,8 @@ impl UserRow {
                 (
                     first_string(p.and_then(|p| p.get("emails"))),
                     first_string(p.and_then(|p| p.get("phones"))),
-                    first_string(p.and_then(|p| p.get("dob"))),
+                    // The app sent this date itself.
+                    first_string(p.and_then(|p| p.get("dob"))).map(|dob| (dob, true)),
                     first_string(p.and_then(|p| p.get("timezone"))),
                 )
             }
@@ -246,7 +265,8 @@ impl UserRow {
             pfp_url: self.pfp_url,
             email,
             phone,
-            dob,
+            dob_given: dob.as_ref().map(|(_, given)| *given),
+            dob: dob.map(|(dob, _)| dob),
             timezone,
             status: match self.status {
                 MembershipStatus::Active => UserStatus::Active,

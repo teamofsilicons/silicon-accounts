@@ -1,5 +1,20 @@
 # Moving to a newer silicon-accounts-client
 
+## To 0.12.0
+
+Nothing you use today changes. Set `silicon-accounts-client = "0.12"`, then run
+`cargo update -p silicon-accounts-client`.
+
+If your app reads `dob`, look at the new `dob_given` too. `Some(false)` means nobody gave the date and it is made up, so
+no age can be counted from it:
+
+```rust
+let birthday = account.dob.filter(|_| account.dob_given == Some(true));
+```
+
+`None` beside a `dob` means the Silicon Accounts you ask is older than this field. To have the date asked for, put `dob`
+in `required_fields`; to let in only who is old enough, set `min_age` as well.
+
 ## To 0.11.0
 
 Nothing you use today changes. Set `silicon-accounts-client = "0.11"`, then run

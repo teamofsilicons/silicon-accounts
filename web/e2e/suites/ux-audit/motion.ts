@@ -9,7 +9,7 @@
  */
 import type { BrowserContext, Page } from "@playwright/test";
 import type { Ctx, Journey } from "../../context";
-import { codeFor, lastSeq, live, signInWithCode, sleep, startAtApp, tag, siteAddress, type Env } from "../../lib";
+import { codeFor, createAccount, lastSeq, live, signInWithCode, sleep, startAtApp, tag, siteAddress, type Env } from "../../lib";
 import { DEVELOPER_EXPECTED, auditContext, collectConsole, describeMotion, developerCarbon, findingsFor, freshEmail, hostedLink, kit, openDeveloperPage, ownedApp, probeMotion, saveFindings, settle, signedInCarbon, stepReady, type Findings, type MotionSummary } from "./_audit";
 import { freshPhone } from "./_hosted";
 
@@ -182,7 +182,7 @@ export const journeys: Journey[] = [
         await compare(ctx, findings, flows, "a flow's details page moving to the next (ledgerly Step 1 → Step 2)", async page => {
           await startAtApp(env, page, "ledgerly", { intent: "signup" });
           await signInWithCode(env, page, { email: freshEmail("uxa.motion.flow") });
-          await page.getByRole("button", { name: /^Create account$/i }).click({ timeout: 30_000 });
+          await createAccount(page);
           await page.getByText("Step 1 of 2", { exact: true }).first().waitFor({ timeout: 30_000 });
           await completeStepOne(env, page);
           await settle(page, 600);

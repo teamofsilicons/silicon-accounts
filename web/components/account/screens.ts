@@ -200,23 +200,13 @@ const shown: ScreenSpec[] = [
   { name: "account-identity-photo", path: "/personal?edit=photo", waitFor: "[role='dialog']:visible", fullPage: false, prepare: async page => { await wait(page); } },
   { name: "account-identity-timezone", path: "/personal?edit=timezone", waitFor: "[role='dialog']:visible", fullPage: false, prepare: async page => { await wait(page); } },
   { name: "account-identity-dob", path: "/personal?edit=dob", waitFor: "[role='dialog']:visible", fullPage: false, prepare: async page => { await wait(page); } },
-  { name: "account-identity-year-select", path: "/personal?edit=dob", waitFor: "[role='dialog']:visible", fullPage: false, prepare: async page => {
-    await page.getByRole("combobox", { name: "Year" }).click();
-    await page.getByRole("option", { name: "1998", exact: true }).press("End");
-    const alignment = (year: string) => page.evaluate(expected => {
-      const viewport = document.querySelector<HTMLElement>("[data-radix-select-viewport]");
-      const item = viewport?.querySelector<HTMLElement>("[role='option'][data-highlighted]");
-      const highlight = viewport?.querySelector<HTMLElement>("span[aria-hidden='true']");
-      if (!viewport || !item || !highlight || item.textContent !== expected || viewport.scrollTop === 0) return Infinity;
-      const a = item.getBoundingClientRect(), b = highlight.getBoundingClientRect();
-      return Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.width - b.width), Math.abs(a.height - b.height));
-    }, year);
-    await expect.poll(() => alignment("1900")).toBeLessThan(1);
-    const next = await page.getByRole("option", { name: "1901", exact: true }).boundingBox();
-    if (!next) throw new Error("Year 1901 is not visible after scrolling");
-    await page.mouse.move(next.x + next.width / 2, next.y + next.height / 2);
-    await expect.poll(() => alignment("1901")).toBeLessThan(1);
-  } },
+  { name: "account-identity-dob-months", path: "/personal?edit=dob", waitFor: "[role='dialog']:visible", fullPage: false, prepare: async page => { await page.getByRole("combobox", { name: "Month" }).click(); await wait(page); } },
+  // Before it is saved the date is read back in words.
+  { name: "account-identity-dob-look-back", path: "/personal?edit=dob", waitFor: "[role='dialog']:visible", fullPage: false, prepare: async page => { await page.getByRole("textbox", { name: "Year you were born" }).fill("1990"); await click(page, "Save"); await expect(page.getByText("Born on 14 March 1990?")).toBeVisible(); await wait(page); } },
+  // Nobody ever gave a date: the row asks for one, and the editor starts empty.
+  { name: "account-identity-dob-none", path: "/personal", waitFor: card, routes: [["GET /v1/me", () => ({ json: { ...data.carbon, dob_given: false } })]] },
+  // Given, and young enough by it that only support can move it back.
+  { name: "account-identity-dob-held", path: "/personal?edit=dob", waitFor: "[role='dialog']:visible", fullPage: false, routes: [["GET /v1/me", () => ({ json: { ...data.carbon, dob: `${new Date().getFullYear() - 15}-03-14` } })], ["GET /v1/meta", () => ({ json: { ...data.meta, support_email: "support@example.test" } })]], prepare: async page => { await wait(page); } },
   { name: "account-identity-change-id", path: "/personal?edit=id", waitFor: "[role='dialog']:visible", fullPage: false, prepare: async page => { await wait(page); await page.keyboard.type("shubham"); await wait(page, 1200); } },
 
   // Sign-in methods: the lists, adding an email up to the code, and the remove question.

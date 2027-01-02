@@ -128,6 +128,11 @@ pub struct AccountForApp {
     /// Date of birth (scope `dob`).
     #[serde(default, with = "ymd::option", skip_serializing_if = "Option::is_none")]
     pub dob: Option<Date>,
+    /// Whether somebody gave `dob`. `Some(false)`: nobody did and the date is made up (18 years
+    /// before the account was made), so don't count an age from it. `None` without `dob`, or from a
+    /// Silicon Accounts older than this field: not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dob_given: Option<bool>,
     /// IANA timezone (scope `timezone`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timezone: Option<String>,

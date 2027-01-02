@@ -115,7 +115,7 @@ export const flows = {
   /** Create the account (or finish an imported one). 409 id_taken with details.suggestions. */
   signup: (id: string, body: SignupSubmit) => flowCall(`/v1/flows/${seg(id)}/signup`, body),
   /**
-   * `POST /v1/flows/{id}/details/add` (step details): sends a code to a missing email or phone of the current page
+   * `POST /v1/flows/{id}/details/add` (step details): keeps a date of birth, or sends a code to a missing email or phone of the current page
    * (`{email}` or `{phone, country?}`). 409 email_in_use / phone_in_use; send limits as for sign-in codes.
    */
   detailsAdd: (id: string, body: DetailsAdd) => flowCall(`/v1/flows/${seg(id)}/details/add`, body),

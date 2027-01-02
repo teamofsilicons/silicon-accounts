@@ -15,7 +15,7 @@
  * Also the state a Carbon reaches through Create a Silicon (/silicons/new): the generated STK, shown once on its page.
  */
 import type { Journey } from "../../context";
-import { sleep } from "../../lib";
+import { createAccount, sleep } from "../../lib";
 import { DEVELOPER_EXPECTED, VARIANTS, applyVariant, auditContext, auditPage, collectConsole, findingsFor, freshEmail, hostedLink, openAccountPage, openDeveloperPage, pageFetch, saveFindings, sendEmailCode, signInAsSeededOwnerOnDeveloper, signedInCarbon, stepReady, type Variant } from "./_audit";
 import { auditOverlay } from "./_overlay";
 
@@ -119,7 +119,7 @@ export const journeys: Journey[] = [
         const code = await sendEmailCode(env, user, freshEmail("uxa.overlays.user"));
         await user.getByRole("textbox", { name: /digit 1 of 6/ }).first().click();
         await user.keyboard.type(code, { delay: 25 });
-        await user.getByRole("button", { name: /^Create account$/i }).click({ timeout: 30_000 });
+        await createAccount(user);
         await user.getByRole("button", { name: "Share and continue" }).click({ timeout: 30_000 });
         await user.waitForURL(url => url.href.startsWith(`${env.apps}/briefcase/`), { timeout: 30_000 });
         await context.close();

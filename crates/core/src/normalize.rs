@@ -3,7 +3,7 @@
 //! - emails: [`normalize_email`] (trim + lowercase + RFC-ish syntax), [`mask_email`]
 //! - phones: [`normalize_phone`] (E.164 via `phonenumber`, optional default country), [`mask_phone`]
 //! - timezones: [`normalize_timezone`] (IANA, canonical case)
-//! - names and dates: [`validate_display_name`], [`validate_dob`], [`default_dob`],
+//! - names and dates: [`validate_display_name`], [`validate_dob`],
 //!   [`parse_date_flexible`] (imports)
 //! - URLs: [`validate_https_url`], [`validate_pfp_url`], [`validate_webhook_url`]
 //! - the webhook SSRF guard: [`is_public_ip`], [`resolve_checked`] ([`BlockedAddress`])
@@ -325,14 +325,6 @@ pub fn validate_dob(dob: Date, today: Date) -> Result<Date, String> {
         ));
     }
     Ok(dob)
-}
-
-/// The default dob: `today` minus 18 years, same month/day (Feb 29 → Feb 28).
-pub fn default_dob(today: Date) -> Date {
-    let year = today.year() - 18;
-    Date::from_calendar_date(year, today.month(), today.day())
-        .or_else(|_| Date::from_calendar_date(year, today.month(), 28))
-        .unwrap_or(today)
 }
 
 /// Parses dates for imports: `YYYY-MM-DD`, `YYYY/MM/DD`, `DD/MM/YYYY` or `MM/DD/YYYY` (only
@@ -783,8 +775,6 @@ mod tests {
         assert!(validate_display_name(&"x".repeat(101)).is_err());
         assert!(validate_display_name("a\nb").is_err());
         let today = date!(2026 - 10 - 06);
-        assert_eq!(default_dob(today), date!(2008 - 10 - 06));
-        assert_eq!(default_dob(date!(2028 - 02 - 29)), date!(2010 - 02 - 28));
         assert!(validate_dob(date!(1899 - 12 - 31), today).is_err());
         assert!(validate_dob(date!(1900 - 01 - 01), today).is_ok());
         assert!(validate_dob(today, today).is_err());

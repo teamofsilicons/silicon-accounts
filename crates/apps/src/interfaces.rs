@@ -329,6 +329,7 @@ fn validate(input: &Sync) -> ApiResult<()> {
             "allow_signup",
             "remember_browser",
             "allowed_email_domains",
+            "min_age",
         ]
         .contains(&key.as_str())
         {

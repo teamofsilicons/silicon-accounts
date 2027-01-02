@@ -20,6 +20,8 @@
 //! end and trust (core's `federation::session_bound`): the app sign-in made from it ends no
 //! later than the CI sign-in, and removing the trust ends it.
 
+use accounts_core::access;
+use accounts_core::birth_date;
 use accounts_core::error::{ApiError, ApiResult, FieldErrors};
 use accounts_core::http::{AccountAuth, ClientMeta, Json};
 use accounts_core::ids::validate_app_id;
@@ -117,9 +119,9 @@ pub async fn create(
     let config = apps::effective_config(&mut tx, &state.settings, &app_id).await?;
     let scopes = match account.kind {
         AccountKind::Silicon => silicon_scopes(&config),
-        AccountKind::Carbon => {
-            carbon_scopes(&mut tx, &config, &account, &app.app_id, &app.name).await?
-        }
+        AccountKind::Carbon => carbon_scopes(&mut tx, &config, &account, &app.app_id, &app.name)
+            .await
+            .map_err(|e| birth_date::with_support(e, &state.settings))?,
     };
     // A sign-in from a trusted outside token (a CI job) ends early and belongs to its trust:
     // the token carries both, so the app sign-in made from it can't outlive either.
@@ -210,17 +212,7 @@ async fn carbon_scopes(
     let mut missing: Vec<&'static str> = Vec::new();
     let mut scopes = vec![Scope::Profile];
     for f in &config.required_fields {
-        let present = match f {
-            ContactField::Email => contacts::primary_email(conn, &carbon.uuid)
-                .await?
-                .is_some_and(|c| c.verified),
-            ContactField::Phone => contacts::primary_phone(conn, &carbon.uuid)
-                .await?
-                .is_some_and(|c| c.verified),
-            // Every Carbon has a date of birth and a timezone.
-            ContactField::Dob | ContactField::Timezone => true,
-        };
-        if present {
+        if access::has_detail(conn, carbon, *f).await? {
             scopes.push(f.scope());
         } else {
             missing.push(f.as_str());
@@ -243,12 +235,14 @@ async fn carbon_scopes(
             "Add it first ({}), then ask for the token again. Or sign into {app_id} through its sign-in page, which asks for it on the way.",
             missing
                 .iter()
-                .map(|m| format!("`silicon-accounts {m} add …`"))
+                .filter_map(|m| ContactField::parse(m))
+                .map(|f| format!("`{}`", access::command_to_add(f)))
                 .collect::<Vec<_>>()
                 .join(", ")
         ))
         .detail("missing", missing));
     }
+    access::check_age(app_name, config.min_age, carbon)?;
     // Optional fields the Carbon already chose to share with this app on its consent screen.
     if let Some(m) = memberships::get(conn, app_id, &carbon.uuid).await?
         && m.status == MembershipStatus::Active

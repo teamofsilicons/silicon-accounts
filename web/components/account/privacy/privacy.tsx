@@ -106,7 +106,7 @@ function DeleteAccount() {
         href={paths.privacyDelete}
         lead={<span data-sq="surface" className={styles.deleteTile} aria-hidden="true"><Trash2 size={16} strokeWidth={2} /></span>}
         title={<span className={styles.deleteTitle}>Delete account</span>}
-        detail="Remove your account and everything in it"
+        detail="End your account and sign out everywhere"
       />
     </Section>
   );

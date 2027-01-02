@@ -324,17 +324,20 @@ async fn accounts_rename_preserves_credentials_sessions_and_token_boundaries() {
         state: test_state(db.pool.clone()),
         db,
     };
+    // The current helpers read and write what later migrations add. Supply it, empty, while
+    // making this legacy fixture, then restore the exact old schema.
+    sqlx::raw_sql(
+        "alter table accounts add column org_id text; \
+         create table account_birth_dates (account_uuid text collate \"C\" primary key, \
+           given_at timestamptz, made_up date, corrected_at timestamptz)",
+    )
+    .execute(&ctx.db.pool)
+    .await
+    .unwrap();
     let carbon = ctx.carbon().await;
     let session = ctx.browser_session(&carbon).await;
-    // The current issuance helper reads work identity metadata, which did not
-    // exist in migration 0011. Supply an empty personal-only projection solely
-    // while minting this legacy credential, then restore the exact old schema.
-    sqlx::query("alter table accounts add column org_id text")
-        .execute(&ctx.db.pool)
-        .await
-        .unwrap();
     let old = ctx.tokens_for(&carbon, "accounts", &[Scope::Profile]).await;
-    sqlx::query("alter table accounts drop column org_id")
+    sqlx::raw_sql("alter table accounts drop column org_id; drop table account_birth_dates")
         .execute(&ctx.db.pool)
         .await
         .unwrap();
@@ -618,4 +621,149 @@ async fn migration_0019_cuts_stored_custodian_changes_to_uuid_and_id_for_apps() 
         stored(late_app_event).await["data"]["to"],
         serde_json::json!({"uuid": "8HV", "id": "c:ada"})
     );
+}
+
+/// The accounts of the version before 0050: which dates count as given, and that the version before
+/// goes on working next to the new table.
+#[tokio::test]
+async fn migration_0050_tells_made_up_dates_from_given_ones() {
+    use accounts_core::repo::accounts;
+    use accounts_core::test_support::TestDb;
+    let db = TestDb::empty().await;
+    accounts_core::db::MIGRATOR
+        .run_to(49, &db.pool)
+        .await
+        .unwrap();
+    // What the version before writes, before and after the migration.
+    let insert = "insert into accounts(uuid,number,kind,handle,status,display_name,pfp_url,dob,timezone,created_at,custodian_uuid) \
+                  values($1,nextval('account_number_seq'),$2,$3,'active','Somebody','https://example.test/me.png',$4::text::date,'UTC',$5::text::timestamptz, \
+                  case when $2='silicon' then 'given' end)";
+    let rows = [
+        (
+            "made-up",
+            "carbon",
+            "2008-10-06",
+            "2026-10-06 12:00Z",
+            false,
+        ),
+        (
+            "made-up-kolkata",
+            "carbon",
+            "2008-10-07",
+            "2026-10-06 23:00Z",
+            false,
+        ),
+        (
+            "made-up-honolulu",
+            "carbon",
+            "2008-10-05",
+            "2026-10-06 03:00Z",
+            false,
+        ),
+        (
+            "leap-day",
+            "carbon",
+            "2010-02-28",
+            "2028-02-29 12:00Z",
+            false,
+        ),
+        ("given", "carbon", "1990-03-04", "2026-10-06 12:00Z", true),
+        (
+            "given-nearly",
+            "carbon",
+            "2008-10-04",
+            "2026-10-06 12:00Z",
+            true,
+        ),
+        (
+            "silicon",
+            "silicon",
+            "2026-10-06",
+            "2026-10-06 12:00Z",
+            true,
+        ),
+    ];
+    for (name, kind, dob, created, _) in rows {
+        sqlx::query(insert)
+            .bind(name)
+            .bind(kind)
+            .bind(format!(
+                "{}:{name}",
+                if kind == "carbon" { "c" } else { "si" }
+            ))
+            .bind(dob)
+            .bind(created)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+    }
+    // A work account took the made-up date of a personal account over, later.
+    sqlx::query(insert)
+        .bind("copied")
+        .bind("carbon")
+        .bind("c:copied")
+        .bind("2008-10-06")
+        .bind("2026-12-20 12:00Z")
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    sqlx::query("insert into account_links(main_uuid,account_uuid) values('made-up','made-up'),('made-up','copied')")
+        .execute(&db.pool)
+        .await
+        .unwrap();
+
+    // The version before reads whole accounts at sign-in, by statements its connections have prepared.
+    // Postgres refuses those when a column is added ("cached plan must not change result type").
+    let mut before = db.pool.acquire().await.unwrap();
+    let whole = "select a.* from accounts a where a.uuid = $1";
+    sqlx::query(whole)
+        .bind("given")
+        .fetch_one(&mut *before)
+        .await
+        .unwrap();
+
+    accounts_core::db::migrate(&db.pool).await.unwrap();
+    sqlx::query(whole)
+        .bind("given")
+        .fetch_one(&mut *before)
+        .await
+        .expect("a statement from before the migration still works");
+    drop(before);
+    let mut conn = db.pool.acquire().await.unwrap();
+    for (name, _, dob, _, given) in rows {
+        let account = accounts::require(&mut conn, name).await.unwrap();
+        assert_eq!(account.dob_given(), given, "{name}");
+        assert_eq!(account.dob.to_string(), dob, "no date changes");
+    }
+    let copied = accounts::require(&mut conn, "copied").await.unwrap();
+    assert!(!copied.dob_given());
+
+    // The version before still makes and changes accounts.
+    sqlx::query(insert)
+        .bind("meanwhile")
+        .bind("carbon")
+        .bind("c:meanwhile")
+        .bind("2009-01-02")
+        .bind("2027-01-02 12:00Z")
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    assert!(
+        !accounts::require(&mut conn, "meanwhile")
+            .await
+            .unwrap()
+            .dob_given()
+    );
+    for name in ["meanwhile", "copied"] {
+        sqlx::query("update accounts set dob='1990-03-04',version=version+1 where uuid=$1")
+            .bind(name)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        let account = accounts::require(&mut conn, name).await.unwrap();
+        assert!(
+            account.dob_given(),
+            "{name} was given one by the old version"
+        );
+    }
 }

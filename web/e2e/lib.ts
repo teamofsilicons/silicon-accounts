@@ -808,6 +808,33 @@ export async function signInWithCode(env: Env, page: Page, to: { email: string }
 /** The sign-up page's button: "Create Account", or "Finish Setup" for an account an app imported. */
 const signupButton = (page: Page) => page.getByRole("button", { name: /^(Create account|Finish setup)$/i });
 
+/** A date of birth for the three fields of "When were you born?". */
+export interface Born {
+  day: string;
+  month: string;
+  year: string;
+}
+
+/** Answers "When were you born?" where the page asks it. False when it doesn't (an import gave the date). */
+export async function giveBirthDate(page: Page, born: Born = { day: "4", month: "March", year: "1990" }): Promise<boolean> {
+  const day = live(page, "[data-birth-date]").getByRole("textbox", { name: "Day you were born" });
+  if (!(await day.isVisible().catch(() => false))) return false;
+  await day.fill(born.day);
+  await live(page, "[data-birth-date]").getByRole("combobox", { name: "Month" }).click();
+  await page.getByRole("option", { name: born.month, exact: true }).click();
+  await live(page, "[data-birth-date]").getByRole("textbox", { name: "Year you were born" }).fill(born.year);
+  return true;
+}
+
+/** The sign-up page's own way on: the date of birth where it is asked, Create Account (or Finish Setup), the look back. */
+export async function createAccount(page: Page, timeout = 30_000, born?: Born): Promise<void> {
+  const create = signupButton(page);
+  await create.waitFor({ timeout });
+  const asked = await giveBirthDate(page, born);
+  await create.click({ timeout });
+  if (asked) await page.getByRole("button", { name: "Yes, That’s Right" }).click();
+}
+
 /**
  * Finishes a hosted sign-in from the sign-up step: Create account (or Finish setup), then the app's details pages with
  * their defaults (required details shared, optional ones left unticked, the review approved), then back at the app.
@@ -819,7 +846,7 @@ export async function finishSignup(env: Env, page: Page, app: string, shotName?:
   await sleep(400);
   if (shotName) await shot(env, page, `${shotName}-signup`);
   const text = (await live(page, "main").first().innerText()).replace(/\s+/g, " ");
-  await create.click();
+  await createAccount(page);
   await afterConsent(env, page, app, shotName);
   return text;
 }
@@ -1120,7 +1147,7 @@ export async function signInOnSite(env: Env, page: Page, email: string): Promise
   await signInWithCode(env, page, { email });
   const create = signupButton(page);
   const home = page.waitForURL(`${env.site}/`, { timeout: 30_000 }).then(() => "home" as const);
-  if ((await Promise.race([home, create.waitFor({ timeout: 30_000 }).then(() => "signup" as const)])) === "signup") await create.click();
+  if ((await Promise.race([home, create.waitFor({ timeout: 30_000 }).then(() => "signup" as const)])) === "signup") await createAccount(page);
   await page.waitForURL(`${env.site}/`, { timeout: 30_000 });
 }
 
@@ -1160,7 +1187,7 @@ export async function signInOnDeveloper(env: Env, page: Page, email: string | nu
     await signInWithCode(env, page, { email });
     const create = signupButton(page);
     const back = page.waitForURL(url => url.href.startsWith(env.developer), { timeout: 30_000 }).then(() => "back" as const);
-    if ((await Promise.race([back, create.waitFor({ timeout: 30_000 }).then(() => "signup" as const)])) === "signup") await create.click();
+    if ((await Promise.race([back, create.waitFor({ timeout: 30_000 }).then(() => "signup" as const)])) === "signup") await createAccount(page);
   }
   const target = `${env.developer}${returnTo}`;
   await page.waitForURL(url => url.href.startsWith(env.developer) && !url.pathname.startsWith("/auth/") && !url.pathname.startsWith("/sign-in"), { timeout: 30_000 });

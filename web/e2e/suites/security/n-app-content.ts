@@ -9,7 +9,7 @@
  */
 import type { Page } from "@playwright/test";
 import type { Journey } from "../../context";
-import { backendAddress, appUrl, completeDetails, hostedTitle, newContext, shot, signInWithCode, sleep, startAtApp, tag } from "../../lib";
+import { backendAddress, appUrl, completeDetails, createAccount, hostedTitle, newContext, shot, signInWithCode, sleep, startAtApp, tag } from "../../lib";
 import { appCredentials, brief, call, callbackOf, errorOf, randomEmail, remember } from "./_helpers";
 
 const APP = "quill-docs";
@@ -101,7 +101,7 @@ export const journey: Journey = {
       const create = page.getByRole("button", { name: /^(Create account|Finish setup)$/ });
       await create.waitFor({ timeout: 30_000 });
       await look(page, "sign-up details page", null);
-      await create.click();
+      await createAccount(page);
       const walk = await completeDetails(env, page, APP, { stopAtReview: true, shotName: "security-app-content-02" });
       const flowPage = walk.pages[0];
       seen.push({ page: "the app's flow page", pwned: null, injected: 0, violations: [], shows: !!flowPage && flowPage.title.includes("<marquee") && flowPage.continueLabel === "<b>go</b>" });

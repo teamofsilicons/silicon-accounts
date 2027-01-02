@@ -8,7 +8,7 @@
  */
 import type { Page } from "@playwright/test";
 import type { Journey } from "../../context";
-import { newContext, shot, signInWithCode, sleep, tag, type Env } from "../../lib";
+import { createAccount, newContext, shot, signInWithCode, sleep, tag, type Env } from "../../lib";
 import { call, getMe, newCarbon, probePage, randomPhone, rowsSeen, signIntoAppSeen, timezoneLabel, until, userBaseRow } from "./_helpers";
 
 /** The digits of a phone number, however it is formatted. */
@@ -21,7 +21,7 @@ async function signUpByPhone(env: Env, page: Page, phone: string): Promise<void>
   const create = page.getByRole("button", { name: /^Create account$/i });
   await create.waitFor({ timeout: 30_000 });
   await sleep(300);
-  await create.click();
+  await createAccount(page);
   await page.waitForURL(`${env.site}/`, { timeout: 30_000 });
 }
 

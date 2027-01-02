@@ -13,7 +13,7 @@ Open your interface in Silicon Developer, add `silicon-account-management` on it
 
 Send the Interface secret from your backend in `Authorization: Bearer <interface-secret>`. Keep the secret off the browser. Enable sign-up in your Interface configuration. Send a fresh random `Idempotency-Key` for each operation and reuse it only to retry the same request.
 
-1. Call `POST /v1/interface-accounts/{interface_id}/registrations` with one email or one phone number. You can include a CarbonID, display name, timezone and date of birth. Supply an international phone number or a national number and a two-letter `country`. Interfaces with an email-domain restriction must use an allowed email.
+1. Call `POST /v1/interface-accounts/{interface_id}/registrations` with one email or one phone number. You can include a CarbonID, display name, timezone and date of birth (`dob`, `YYYY-MM-DD`). Ask for the date yourself and send what the Carbon typed, never a guess: without `dob` the account is marked as never having given one (`dob_given: false`). Supply an international phone number or a national number and a two-letter `country`. Interfaces with an email-domain restriction must use an allowed email.
 2. Ask the user for the six-digit code Accounts sent to that destination. It expires after ten minutes. A successful start returns HTTP 201 and a masked destination.
 3. Call `POST /v1/interface-accounts/{interface_id}/registrations/{registration_id}/complete` with its own idempotency key and `{"code":"123456"}`. The first completion returns HTTP 201 with the account summary. Repeating the same key and code returns the same account with HTTP 200 while the registration receipt is retained. Expired challenges are cleaned up after one day.
 
@@ -43,9 +43,36 @@ An existing primary email or a reserved account cannot be claimed through regist
 | `POST /v1/interface-accounts/me/id` | Change a personal CarbonID under the usual handle availability and rate limits | `account_profile.write` |
 | `POST /v1/interface-accounts/me/photo` | Upload a profile image as the raw request body | `account_profile.write` |
 
+`dob` always comes with `dob_given`: `false` means nobody gave the date and it is made up, so count no age from it. A `dob` you send alone in a PATCH counts as the user's own answer. Under 21 it can't be moved to an earlier date (HTTP 403 `dob_locked`); [Accounts](../learn/accounts.md#date-of-birth) has the rule.
+
 Read the primary email or phone only when the user grants `email` or `phone`. Fields outside the grant are omitted. Use the returned immutable `uuid` to identify the account after a handle change. All writes require an `Idempotency-Key`.
 
 For example, send `{"display_name":"Ada Lovelace","timezone":"Europe/London"}` to the PATCH endpoint. A successful update returns HTTP 204. Read the profile again to obtain the persisted values. To rename the CarbonID send `{"id":"c:ada-lovelace"}`. Organization-managed handles follow their organization's policy. Photo uploads use PNG, JPEG, WebP or GIF with a 2 MiB limit and return HTTP 201 with `pfp_url`.
+
+## Ask for a date of birth, or an age
+
+Your Interface's sign-in configuration takes the same settings as an app's. To get the date of birth of everybody who signs in, and to let in only who is old enough:
+
+```json
+{"required_fields": ["email", "dob"], "min_age": 18}
+```
+
+`min_age` is 1 to 21, or `null` for any age, and needs `dob` in `required_fields`. Our pages do the asking, so your Interface changes nothing but this. To give the question a page of its own, add a `flow` with a step for `dob` ([Flows](sign-in-config.md#flows)). `GET /v1/interface-auth/{interface_id}/info` doesn't show these settings.
+
+**At a sign-in:**
+
+- Somebody who never gave a date is asked for it. Whoever approved your Interface before sees only this new question.
+- Somebody younger than `min_age` is turned away on our page. Your callback gets `error=access_denied` with your `state`, as when somebody declines. You don't learn that it was their age, and no session exists.
+- Everybody else comes back as before, with `dob` and `dob_given: true` in `account` of the token response. Every refresh has them too, and so has `GET /v1/interface-accounts/me`. For that no extra permission is needed; changing the date still takes the `dob` grant.
+
+**For sessions that exist when you switch it on:**
+
+- They go on. Requiring `dob`, or setting or raising `min_age`, counts from the next sign-in.
+- They don't get the date: `dob` and `dob_given` are missing from their `account`, because these users never agreed to share it. Read a missing field as "not known", and ask in your own pages if you have to know now.
+- One exception: when the user did give a date to Silicon Accounts and is younger than `min_age` by it, the session ends at its next refresh (`invalid_grant`). So does a session whose user corrects their date to one below the age.
+- Any other change of the sign-in configuration ends a session at its next refresh, as always.
+
+An app in your `app_ids` can have a `min_age` and require `dob` too. Then our consent page asks for the date, or turns the user away for that app.
 
 ## Check or end an Interface session
 

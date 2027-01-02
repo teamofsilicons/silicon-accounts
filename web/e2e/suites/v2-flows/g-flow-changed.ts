@@ -12,7 +12,7 @@
  */
 import type { Page } from "@playwright/test";
 import type { Journey } from "../../context";
-import { hostedTitle, live, newContext, shot, signInWithCode, startAtApp, type Env } from "../../lib";
+import { createAccount, hostedTitle, live, newContext, shot, signInWithCode, startAtApp, type Env } from "../../lib";
 import { addOnPage, backAtApp, button, detailRows, drawnLayout, flowApi, flowIdOf, freshEmail, freshPhone, patchConfig, appDetails, restoreConfig, refusal, reviewFields, settle, waitForDetailsPage, waitForReviewPage } from "./_helpers";
 
 const FLOW_STEPS = [
@@ -24,7 +24,7 @@ const FLOW_STEPS = [
 async function toPageTwo(env: Env, page: Page, email: string, phone: string): Promise<string> {
   await startAtApp(env, page, "ledgerly");
   await signInWithCode(env, page, { email });
-  await page.getByRole("button", { name: /^Create account$/i }).click({ timeout: 25_000 });
+  await createAccount(page);
   await waitForDetailsPage(page, { id: "contact" });
   await addOnPage(env, page, "phone", phone);
   await button(page, "Continue").click();
@@ -107,7 +107,7 @@ export const journey: Journey = {
         // A Carbon who signed up with the phone (no email on the account).
         await startAtApp(env, page, "ledgerly");
         await signInWithCode(env, page, { phone });
-        await page.getByRole("button", { name: /^Create account$/i }).click({ timeout: 25_000 });
+        await createAccount(page);
         await waitForDetailsPage(page, { id: "contact" });
         await button(page, "Continue").click();
         await waitForDetailsPage(page, { id: "about-you" });

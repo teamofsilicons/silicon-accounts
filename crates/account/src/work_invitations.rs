@@ -2,8 +2,8 @@
 use super::organizations::{durable_replay, durable_save, service, string};
 use accounts_core::http::{AppAuth, ClientMeta, IdempotencyKey, Json};
 use accounts_core::models::{Account, AccountKind, MessageChannel, OtpChannel, OtpPurpose};
-use accounts_core::repo::{accounts, contacts, idempotency, organizations as orgs, otp};
-use accounts_core::{ApiError, ApiResult, AppState};
+use accounts_core::repo::{accounts, contacts, idempotency, organizations as orgs, otp, refusals};
+use accounts_core::{ApiError, ApiResult, AppState, birth_date};
 use axum::{
     Router,
     extract::{Path, State},
@@ -266,6 +266,7 @@ async fn verify(
         .map_err(|_| ApiError::unprocessable("invalid_dob", "dob must be YYYY-MM-DD."))?;
     accounts_core::normalize::validate_dob(dob, OffsetDateTime::now_utc().date())
         .map_err(|e| ApiError::unprocessable("invalid_dob", e))?;
+    let today = accounts_core::timefmt::today_in(&timezone);
     let verified = otp::verify_with_verifier(
         &state.db,
         &state.keys.pepper,
@@ -287,9 +288,28 @@ async fn verify(
             "This code did not verify the invited email.",
         ));
     }
+    if let Some(min_age) = state.settings.min_age {
+        let mut tx = state.db.begin().await?;
+        let proven = refusals::Proven {
+            emails: [Some(&email), None],
+            ..Default::default()
+        };
+        let retry_at = match refusals::until(&mut tx, &state, proven).await? {
+            Some(until) => Some(until),
+            None if birth_date::is_at_least(dob, min_age, today) => None,
+            None => Some(refusals::remember(&mut tx, &state, proven).await?),
+        };
+        if retry_at.is_some() {
+            refusals::forget_codes(&mut tx, OtpPurpose::Requirement, &[&email]).await?;
+        }
+        tx.commit().await?;
+        if let Some(retry_at) = retry_at {
+            return Err(refusals::too_young(min_age, retry_at));
+        }
+    }
     let proof = accounts_core::crypto::random_token("sawp_");
     let n=sqlx::query("update organization_invitations set proof_hash=$2,proof_expires_at=now()+interval '15 minutes',profile=$3 where invite_id=$1 and status='pending' and expires_at>now()")
-        .bind(&invite.invite_id).bind(state.keys.pepper.hash(&proof)).bind(json!({"display_name":name,"timezone":timezone,"dob":string(&body,"dob")?})).execute(&state.db).await?.rows_affected();
+        .bind(&invite.invite_id).bind(state.keys.pepper.hash(&proof)).bind(json!({"display_name":name,"timezone":timezone,"dob":string(&body,"dob")?,"dob_given":true})).execute(&state.db).await?.rows_affected();
     if n == 0 {
         return Err(ApiError::gone(
             "invitation_unavailable",
@@ -340,7 +360,7 @@ pub(super) async fn accept_proof(
             return Ok(Accepted {
                 email: None,
                 linked_to: Some(actor.uuid.clone()),
-                profile: json!({"display_name":actor.display_name,"timezone":actor.timezone,"dob":accounts_core::timefmt::format_date(actor.dob)}),
+                profile: json!({"display_name":actor.display_name,"timezone":actor.timezone,"dob":accounts_core::timefmt::format_date(actor.dob),"dob_given":actor.dob_given()}),
             });
         }
         // A new, unowned invited email may be proved independently and optionally

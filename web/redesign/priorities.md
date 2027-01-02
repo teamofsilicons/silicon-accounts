@@ -5,7 +5,7 @@ move done items to Done (with the commit), add what came up, keep Now to one ite
 Decisions are in [decisions.md](decisions.md); every change is in [log.md](log.md). The product contract is
 `../../understanding/UNDERSTANDING.md` (never edited); the design brief is `../../Silicon Accounts Redesign Design Review.md`.
 
-Last updated: 2026-12-26
+Last updated: 2027-01-02
 
 ## Now
 1. developer-site e2e suites still use the old hosted sign-in words ("Email", "Create account": j-pages, b-bff-session,
@@ -23,6 +23,13 @@ Last updated: 2026-12-26
 3. Identity screens: `pnpm screens --only account-identity` fails while a real API runs on 8589; run with it stopped.
 4. Run the whole e2e walk against the new addresses (2026-12-26: the suites call /api/v1 and the CLI gets the backend's address,
    but no stack was started), then have Anil read the two changed links: "API reference" on the landing and API in the footer.
+
+5. The e2e walks of the hosted pages still look for wording from before the redesign (v2-flows most of all); only the ones about
+   signing up were brought up to date with the date of birth (2027-01-02).
+6. Silicon UI's Select takes no error of its own: the month of a date of birth can't be marked as wrong yet
+   (components/foundation/birth-date/birth-date-field.tsx).
+
+Done 2027-01-02: the date of birth is asked and looked back at, and who is too young for an app is told so (log.md).
 
 Done 2026-11-28: the shell on Silicon UI 0.7's AppShell, the account row on AccountMenu (Switcher), tokens.css without what 0.7.0 ships.
 

@@ -98,7 +98,7 @@ redirect, so nobody can use the page to send codes to someone else's URL.
 | `profile` | always: `uuid`, `membership_id`, `kind`, `id`, `display_name`, `pfp_url`, `updated_at`, `version`; Silicons also `custodian` `{uuid, id}` |
 | `email` | `email`, `email_verified` (the primary email; Carbons only) |
 | `phone` | `phone`, `phone_verified` (the primary phone; Carbons only) |
-| `dob` | `dob` (`YYYY-MM-DD`) |
+| `dob` | `dob` (`YYYY-MM-DD`), `dob_given` (false: nobody gave it and it is [made up](../../learn/what-apps-see.md#a-date-of-birth-nobody-gave)) |
 | `timezone` | `timezone` (IANA, like `Asia/Kolkata`) |
 | `openid` | an `id_token` in the token response |
 
@@ -575,8 +575,8 @@ The `id_token`'s claims (header `{"alg":"EdDSA","kid":"…"}`):
 ```
 
 `auth_time` is when the Carbon last proved who they are (a code, Google, Apple or a finished
-sign-up), not when the token was made. `phone_number`, `phone_number_verified` and `birthdate`
-appear with the `phone` and `dob` scopes. A refresh returns a fresh `id_token` too.
+sign-up), not when the token was made. `phone_number` and `phone_number_verified` appear with the
+`phone` scope, `birthdate` and `dob_given` with `dob`. A refresh returns a fresh `id_token` too.
 
 ### Token endpoint errors
 
@@ -725,8 +725,8 @@ curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/userinfo" -H "Authorization: Bearer $A
 }
 ```
 
-With the `phone` and `dob` scopes it adds `phone_number`, `phone_number_verified` and
-`birthdate`. A Silicon's answer carries `custodian`.
+With the `phone` and `dob` scopes it adds `phone_number`, `phone_number_verified`,
+`birthdate` and `dob_given`. A Silicon's answer carries `custodian`.
 
 Errors use the API error shape, plus
 `WWW-Authenticate: Bearer realm="Silicon Accounts", error="invalid_token", …` so OIDC libraries

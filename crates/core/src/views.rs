@@ -166,6 +166,9 @@ pub struct MeView {
     pub pfp_url: String,
     #[serde(with = "crate::timefmt::date")]
     pub dob: Date,
+    /// Whether somebody gave `dob`; false = it is made up (see [`crate::birth_date`]).
+    #[serde(default)]
+    pub dob_given: bool,
     pub timezone: String,
     pub status: AccountStatus,
     #[serde(with = "crate::timefmt::rfc3339_ms")]
@@ -231,6 +234,7 @@ impl MeView {
             display_name: a.display_name.clone(),
             pfp_url: a.pfp_url.clone(),
             dob: a.dob,
+            dob_given: a.dob_given(),
             timezone: a.timezone.clone(),
             status: a.status,
             created_at: a.created_at,
@@ -332,6 +336,10 @@ pub struct AccountForApp {
         with = "crate::timefmt::date_option"
     )]
     pub dob: Option<Date>,
+    /// Always beside `dob`: whether somebody gave it. False = it is made up, so no age can be
+    /// counted from it (see [`crate::birth_date`]).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub dob_given: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub timezone: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
@@ -381,6 +389,7 @@ impl AccountForApp {
             phone,
             phone_verified,
             dob: scopes.contains(&Scope::Dob).then_some(account.dob),
+            dob_given: scopes.contains(&Scope::Dob).then(|| account.dob_given()),
             timezone: scopes
                 .contains(&Scope::Timezone)
                 .then(|| account.timezone.clone()),
@@ -552,6 +561,8 @@ mod tests {
             display_name: "Saket".into(),
             pfp_url: "https://iris.teamofsilicons.com/pfp/carbon?id=a8K".into(),
             dob: date!(2000 - 01 - 01),
+            dob_given_at: None,
+            dob_made_up: None,
             timezone: "Asia/Kolkata".into(),
             custodian_uuid: (kind == AccountKind::Silicon).then(|| "zQo".into()),
             stk_hash: None,

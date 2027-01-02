@@ -257,6 +257,8 @@ Do: show `new_id`. The old id stays reserved for this account for 10 days and ma
 
 Sent when the display name, photo, time zone, date of birth, primary email, primary phone or (for a Silicon) custodian changes, to member apps that may see at least one changed field. `data`: `uuid`, `membership_id`, `changed` (the visible fields among `display_name`, `pfp_url`, `dob`, `timezone`, `email`, `phone`, `custodian`), `account` (the account as this app sees it, with `updated_at` and `version`).
 
+`dob` is in `changed` also when somebody gives their date of birth for the first time, even if it is the same day: `account.dob_given` is `true` from then on.
+
 A Carbon at `briefcase`, which has the `email` scope but not `timezone` (the Carbon also changed its time zone, and `briefcase` isn't told):
 
 ```json
