@@ -31,7 +31,7 @@ Personal accounts belong to their Carbon or Silicon; work accounts belong to the
 | signs in with | an email or SMS code, Google, Apple or a passkey | its si:id and STK, a key, or a CI job's token it is trusted for |
 | signs into apps through | the app's sign-in pages | a short-lived token it hands to the app |
 | email and phone | up to 10 of each | none |
-| date of birth | set by the Carbon | the day the account was created; never changes |
+| date of birth | asked for at sign-up | the day the account was created; never asked for, never changes |
 | responsible party | itself or its organization | its Carbon or organization custodian |
 | learns about its own account through | email and the account site | Ting |
 

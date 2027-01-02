@@ -30,6 +30,7 @@ choose_method ──email/phone──▶ verify_code ──┐
                                              ▼        ▼
                        details[0] ──▶ details[1] … ──▶ review ──▶ complete: redirect_uri?code=…&state=…
                        (Back between pages; Cancel anywhere)       (or error=access_denied)
+too young for the app (min_age) ──────────────────────────────▶ turned_away ──OK──▶ error=access_denied
 prompt=none that can't sign in silently ──────────────────────▶ failed:   redirect_uri?error=…&state=…
 ```
 
@@ -37,8 +38,9 @@ prompt=none that can't sign in silently ─────────────�
 - **verify_code**: a 6-digit code went to the email or phone.
 - **select_account**: the Carbon picks one of several accounts: linked personal and work accounts, or the accounts signed in in this browser.
 - **signup**: the email, phone or Google/Apple identity belongs to nobody yet, so this is the Carbon signing up.
-- **details**: the pages of your app's flow, each with the details it asks for. Required ones come first (a missing email or phone is added right on the page, with a code), then optional checkboxes, which stay unticked until the Carbon ticks them. There's one page when your app has no flow of its own.
+- **details**: the pages of your app's flow, each with the details it asks for. Required ones come first (a missing email or phone is added right on the page with a code, a missing date of birth without one), then optional checkboxes, which stay unticked until the Carbon ticks them. There's one page when your app has no flow of its own.
 - **review**: everything that will be shared, when your flow turns the review page on.
+- **turned_away**: your app has a [`min_age`](../start/sign-in-config.md#minimum-age) and the Carbon is younger by the date of birth they gave. The page says so, and what to do when the date was typed wrong. Nothing was shared; OK goes back to your app with `error=access_denied`, as after Cancel.
 - **complete** or **failed**: the flow is over, and the browser goes to your redirect URI.
 
 A step is skipped when it has nothing to ask. An existing Carbon who already granted everything you need goes from "Continue as" straight to `complete`, in one click.
@@ -76,13 +78,14 @@ Counting per address, not per flow, is what stops someone guessing in parallel a
 
 ## The first time: sign-up
 
-When a code proves an email or phone that belongs to nobody, or Google or Apple vouch for an identity nobody has, the Carbon signs up right there. We fill in everything on the sign-up page already, so one click finishes it:
+When a code proves an email or phone that belongs to nobody, or Google or Apple vouch for an identity nobody has, the Carbon signs up right there. We fill in everything on the sign-up page already, except one thing:
 
 - the display name, from Google or Apple, else from the email, else "Carbon 1234" from the phone;
 - a free `c:` id made from the email;
 - the timezone from the network, else the browser's;
-- a date of birth exactly 18 years ago;
 - the default profile photo.
+
+The **date of birth** is empty, and the Carbon has to fill it in: day, month (by name) and year. Before the account is made, the page shows the date in words and asks whether it is right. Which dates were really given, and who can change one later, is in [Accounts](accounts.md#date-of-birth).
 
 We hold the verified email or phone in a sign-up session for 48 hours. A Carbon who closes the tab picks it up again in the same browser, through any app that allows sign-up, offers the same method and accepts the email's domain.
 
@@ -90,7 +93,7 @@ A few rules decide who becomes what:
 
 - **An existing account is never duplicated.** If Google or Apple vouch for an email that already belongs to an account, the Carbon signs in to that account (and the provider is linked to it). Only verified emails and phones identify an account.
 - **`allow_signup: false`** refuses new accounts *after* the code proves the address (`signup_not_allowed`). Refusing earlier would tell anyone who types an address whether it has an account. Existing accounts still sign in, so the setting limits new Silicon Accounts accounts being created through your app, not which accounts join it.
-- **Imported Carbons finish their account.** A Carbon your app [imported](imports.md) proves their email or phone and lands on the sign-up page, prefilled from your import (`finishing_import`). Finishing keeps the account's uuid, so your records already point at it.
+- **Imported Carbons finish their account.** A Carbon your app [imported](imports.md) proves their email or phone and lands on the sign-up page, prefilled from your import (`finishing_import`). Finishing keeps the account's uuid, so your records already point at it. The date of birth is asked here too, also when your import had one: only the Carbon knows it for sure.
 - **`allowed_email_domains`** is checked before an email code is sent, on Google and Apple emails, for "Continue as", after a phone code, and on an email added on a details page. Only an account with a verified email at one of the domains gets in, whichever way it signs in. A new Carbon who signs up by phone is asked for an email at the domains on the details page when your app requires an email, and refused at once when it doesn't. We check once more right before the sign-in completes.
 
 ## Continue as …

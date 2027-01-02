@@ -56,6 +56,7 @@ choose_method ──email/phone code──▶ verify_code ──┐
                                                     ▼       ▼
                          details[0] ──▶ details[1] … ──▶ review (flow.review) ──▶ complete  (redirect_to = code)
                          (Back between pages; Cancel on any page) ─────────────▶ complete  (error=access_denied)
+too young for the app's min_age ───────────────────────────────▶ turned_away ──▶ complete  (error=access_denied)
 prompt=none that can't finish silently ───────────────────────────────────────▶ failed    (redirect_to = error redirect)
 ```
 
@@ -138,15 +139,16 @@ Every flow endpoint answers with this view of the flow. Here it is on a details 
 
 | Field | |
 |---|---|
-| `step` | `choose_method`, `select_account`, `verify_code`, `signup`, `details`, `review`, `complete` or `failed` |
+| `step` | `choose_method`, `select_account`, `verify_code`, `signup`, `details`, `review`, `turned_away`, `complete` or `failed` |
 | `accounts` | at `select_account`: the accounts to choose from, each an account summary with `org`, `is_main`, `allowed` and `reason`; else empty |
 | `app` | what the page needs to look like the app: name, logos, `branding`, `copy`; `first_party` is true for the account site itself |
 | `methods` | the enabled methods, in the app's order (managed Google/Apple are hidden when this deployment has no credentials for them) |
 | `signed_in_as` | the browser's signed-in Carbon (offered as "Continue as"), or null |
 | `challenge` | at `verify_code`: `{channel, destination (masked), expires_at, resend_available_at}` |
-| `signup` | at `signup`: the prefilled details `{display_name, id, timezone, dob, pfp_url, email, phone, provider, provider_pfp_url, finishing_import, imported_by, expires_at}`; `imported_by` is `{app_id, name}` of the app whose import created the account when `finishing_import` is true (it can be another app than the one being signed into), else null |
-| `details` | at `details`: the page on screen. `index` and `count` are its position among the pages this sign-in shows (not every page of the flow); `id`, `title`, `subtitle`, `continue_label` and `layout` come from the app's flow step (null keeps the page's own words, and the branding's layout). `fields[]`: `{field, mode (required\|optional), label, value (contact values masked), missing (an email or phone the account doesn't have yet), shared (the checkbox: always true for required; for optional, the Carbon's answer in this sign-in, else false), previously_granted, new (asked for since the Carbon last answered this app's pages)}`. `challenge` is the code sent to add a missing email or phone. `review_next` is true when continuing opens the review page |
+| `signup` | at `signup`: the prefilled details `{display_name, id, timezone, dob, pfp_url, email, phone, provider, provider_pfp_url, finishing_import, imported_by, expires_at}`; `imported_by` is `{app_id, name}` of the app whose import created the account when `finishing_import` is true (it can be another app than the one being signed into), else null. `dob` is null when the page asks for it (`asks_dob`) |
+| `details` | at `details`: the page on screen. `index` and `count` are its position among the pages this sign-in shows (not every page of the flow); `id`, `title`, `subtitle`, `continue_label` and `layout` come from the app's flow step (null keeps the page's own words, and the branding's layout). `fields[]`: `{field, mode (required\|optional), label, value (contact values masked), missing (an email or phone the account doesn't have yet, or a required date of birth nobody gave), shared (the checkbox: always true for required; for optional, the Carbon's answer in this sign-in, else false), previously_granted, new (asked for since the Carbon last answered this app's pages)}`. `challenge` is the code sent to add a missing email or phone. `review_next` is true when continuing opens the review page |
 | `review` | at `review`: `{fields: [{field, mode, label, value, shared}]}`, everything the app will see: `profile` (name, id and photo) first, then each shared detail in flow order |
+| `turned_away` | only at `turned_away`: `{by, min_age, retry_at, support_email}`. `by` is `app` (the app's or Interface's `min_age`; the account stays) or `service` (Silicon Accounts' own age, off by default; no account was made, and `retry_at` is when the same address can try again). `support_email` is where to write about a wrong date, or null |
 | `redirect_to` | at `complete`/`failed`: where to send the browser (your `redirect_uri` with `code` and `state`, or an error) |
 | `error` | the last failure `{code, message, hint}` (a cancelled provider, an expired sign-up…) until the next action |
 | `prompt`, `intent`, `method_hint` | from the authorize request so the page can honour them: `intent` is `signin` or `signup` (which version of the pages), `method_hint` the app's direct button (`google`/`apple` open the Opening page, `email`/`phone` their empty field). An app's `login_hint` is never stored or echoed |
@@ -155,7 +157,9 @@ Every flow endpoint answers with this view of the flow. Here it is on a details 
 
 Public, with the account site's `Origin`. The body is the `/authorize` query as JSON (see
 [the parameters](oauth.md#get-authorize)), plus an optional `timezone`: the browser's IANA
-timezone, which we use to prefill sign-up.
+timezone, which we use to prefill sign-up. `asks_dob: true` says that the page can ask for a date of
+birth. Then sign-up needs one, and a required `dob` nobody gave is `missing`. Without it (a page from
+before there was the question) both go on without asking, unless there is an age to check.
 
 - Unknown fields are ignored, and empty strings count as absent.
 - `state` and `nonce` are kept byte for byte.
@@ -263,7 +267,7 @@ toward the send limits. 409 `no_code_sent` when nothing was sent yet. `resend_av
   the import.
 - An unknown address: starts a sign-up (`Set-Cookie: sa_signup=sau_…; Max-Age=172800`) and goes
   to `signup` with the prefill: display name from the address, a free c:id from it, timezone from
-  the IP or the browser, `dob` exactly 18 years ago, the default photo.
+  the IP or the browser, the default photo. `dob` is null: only the Carbon can fill it in.
 
 ```json
 {
@@ -272,7 +276,7 @@ toward the send limits. 409 `no_code_sent` when nothing was sent yet. `resend_av
     "display_name": "Ada",
     "id": "c:ada",
     "timezone": "Asia/Kolkata",
-    "dob": "2008-10-07",
+    "dob": null,
     "pfp_url": "https://iris.teamofsilicons.com/pfp/carbon?id=new",
     "email": "ada@example.test",
     "phone": null,
@@ -337,8 +341,8 @@ Errors (each but the 400 leaves the flow at `choose_method` with `error` set):
 
 ### `POST /v1/flows/{id}/signup`
 
-Needs the flow cookie and the `sa_signup` cookie from the same browser. Every field is optional,
-and a field you leave out keeps its prefill:
+Needs the flow cookie and the `sa_signup` cookie from the same browser. `dob` is required when the
+flow was made with `asks_dob`. Every other field is optional, and one you leave out keeps its prefill:
 
 | Field | Rule |
 |---|---|
@@ -353,6 +357,9 @@ Creates the Carbon (or finishes the imported one, keeping its uuid), signs the b
 first `details` page. Errors: 409 `id_taken` (`details.suggestions`), 409 `id_reserved`, 422
 `validation_failed`, 403 `signup_not_bound`, 410 `signup_expired`, 409
 `signup_already_completed`, 403 `signup_not_allowed`.
+
+With a minimum age for having an account (off by default), somebody younger gets no account: the flow
+goes to `turned_away` with `by: "service"`, and what the sign-up brought is deleted.
 
 ### `POST /v1/flows/{id}/signup/photo`
 
@@ -372,7 +379,11 @@ someone else). Each one answers
 **`POST /v1/flows/{id}/details/add`** `{"email": "…"}` or `{"phone": "…", "country"?: "IN"}`:
 sends a 6-digit code to add an email or phone that is `missing` on the page on screen (required,
 or optional). `details.challenge` then holds the masked destination. If the account already has
-it (added in another tab), nothing is sent and the page shows it. Errors: 422
+it (added in another tab), nothing is sent and the page shows it.
+
+`{"dob": "1990-03-04"}` gives a date of birth nobody gave before. It needs no code: it is on the
+account at once, and the page shows it. By a date below the app's `min_age` the flow goes to
+`turned_away` instead. Errors of both: 422
 `validation_failed` (neither or both), 422 `invalid_email` / `invalid_phone`, 409 `detail_not_on_page`, 403
 `email_domain_not_allowed`, 409 `email_in_use` / `phone_in_use`, 422 `email_limit_reached` /
 `phone_limit_reached`, 429 `rate_limited` (20 adds per account and 30 per IP per 10 minutes, and
@@ -386,7 +397,7 @@ optional detail added this way starts ticked. Errors: 409 `no_code_sent`, the co
 **`POST /v1/flows/{id}/details/continue`** `{"share": ["timezone"]}`: `share` lists the optional
 details of this page the Carbon ticked (required ones are always shared and may be listed). We
 keep the answers per detail, so going back keeps them. Moves to the next page, to `review`, or
-completes. Errors: 409 `requirements_missing` (`details.missing`: a required email or phone of
+completes. Errors: 409 `requirements_missing` (`details.missing`: a required detail of
 this page isn't on the account yet), 422 `validation_failed` (`details.fields["share[0]"]`: not
 an optional detail of this page, or a missing one), 409 `flow_changed` (the app changed its flow
 and this page is gone; `GET /v1/flows/{id}` shows where it is now).
@@ -402,7 +413,7 @@ required detail and the ticked optional ones (`openid` too when the `scope` para
 it), and `redirect_to` carries `code` and `state`.
 
 `{"approve": false}`, on the review page or on any details page, is Cancel: the flow completes
-with `?error=access_denied`.
+with `?error=access_denied`. At `turned_away` it is the OK button, and the app hears the same.
 
 Errors: 409 `invalid_step` (approving before the review page), 409 `requirements_missing` (a
 required detail went missing meanwhile, so the flow goes back to its page). Without a review
@@ -589,7 +600,7 @@ Denying makes its poll return `access_denied`. Errors: 404 `device_code_not_foun
 Approving an app's tool applies the app's rules first: 403 `app_disabled`, 403
 `device_flow_off` (the app has turned device sign-ins off since), 403 `email_domain_not_allowed`
 (no verified email at its `allowed_email_domains`), 409 `requirements_missing` (a required
-email or phone you haven't added, `details.missing`). The tool's next poll then gets the app's
+detail you haven't added, `details.missing`), 403 `too_young` (its `min_age`). The tool's next poll then gets the app's
 tokens, and you become a member of the app.
 
 ## CLI code sign-in

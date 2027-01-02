@@ -287,8 +287,8 @@ sending them back. That is one page with everything you ask for, or the pages of
 
 - **Required details** are shown as ticked checkboxes that can't be changed. If your `required_fields` include
   `phone` (or `email`) and the account has no verified one, the Carbon adds it right there on
-  that page, with a 6-digit code. Date of birth and timezone are never missing, because every
-  account has them.
+  that page, with a 6-digit code. If they include `dob` and nobody ever gave the account's date of
+  birth, the page asks for it. A timezone is never missing.
 - **Optional details** are checkboxes, unticked until the Carbon ticks them.
 - **When.** Every page shows the first time an account signs in to your app (and with
   `prompt=consent`). After that, only a page with something new shows, such as a new
@@ -298,12 +298,13 @@ The exact rules are in [What your app sees about an account](../learn/what-apps-
 
 ## Who may sign in
 
-Three settings in your [sign-in setup](sign-in-config.md) decide who gets through:
+Four settings in your [sign-in setup](sign-in-config.md) decide who gets through:
 
 | Setting | Default | Effect |
 |---|---|---|
 | `allow_signup` | `true` | `false`: no new Silicon Accounts account can be created through your sign-in. A Carbon who proves an email or phone nobody has gets `403 signup_not_allowed` ("Legacy CRM doesn't accept new accounts: …"). Existing accounts still sign in and become members, and Carbons you [imported](import-users.md) finish their setup. It doesn't limit *which* existing accounts sign in. |
 | `allowed_email_domains` | `[]` (any) | Only these domains, checked before an email code is sent (`403 email_domain_not_allowed`), for Google and Apple emails, for "Continue as" (the account needs a verified email at one of them), after a phone code (the same: a phone-only account, or one whose emails are all elsewhere, is refused), and for an email added on the way because you require one. A new Carbon signing up by phone must add an email at your domains when you require an email, and is refused when you don't. |
+| `min_age` | `null` (any) | Only Carbons who are this old by the date of birth they gave. Who is younger is told so on our page, and your app gets `error=access_denied`. It counts from the next sign-in on: [Minimum age](sign-in-config.md#minimum-age). |
 | `remember_browser` | `true` | `false`: never offer "Continue as …"; every sign-in proves the Carbon again. `POST …/continue` answers `403 continue_not_allowed`, and `prompt=none` always ends with `login_required`. |
 
 A Silicon never meets these pages. When it signs in with a short-lived token, your

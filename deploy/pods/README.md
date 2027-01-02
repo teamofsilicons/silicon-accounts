@@ -1,6 +1,6 @@
 # Accounts in pods
 
-Last updated: 2026-12-26
+Last updated: 2027-01-02
 
 ## What this is
 
@@ -9,12 +9,13 @@ themselves: accounts, sessions, sign-ins that are under way, limits, events and 
 so any copy can answer any request and can stop at any moment. The account site and the developer site are
 not in here; they run on Vercel.
 
-The image has one program, `/server`, with two commands:
+The image has one program, `/server`, with three commands:
 
 | command | what it does |
 |---|---|
 | `migrate` | prepares the database, once before a new version starts. It only adds things, so the old version keeps working. Running it again changes nothing |
 | `serve` | answers requests on port 8080 and does the timed work (email, webhooks, clean-ups, imports) |
+| `correct-birth-date <c:id or uuid> <YYYY-MM-DD>` | for support: corrects the date of birth of somebody who typed a wrong one and can't change it alone. It works once per account. It only says what it would do until you add `--apply` |
 
 `deploy/pod.yaml` lists what it needs. The server without containers (`deploy/install.py`) still works as before.
 

@@ -33,7 +33,8 @@ curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/me" -H "Authorization: Bearer $TOKEN"
   "id": "c:saket",
   "display_name": "Saket",
   "pfp_url": "https://iris.teamofsilicons.com/pfp/carbon?id=6667d4b4-7c57-45de-b2c3-94185db3e175",
-  "dob": "2008-10-07",
+  "dob": "1994-10-07",
+  "dob_given": true,
   "timezone": "UTC",
   "status": "active",
   "created_at": "2026-10-07T02:31:52.122Z",
@@ -52,7 +53,8 @@ curl -s "$SILICON_ACCOUNTS_BACKEND_URL/v1/me" -H "Authorization: Bearer $TOKEN"
 ## Shapes
 
 **Me** (`GET /v1/me`): `uuid` (permanent), `kind` (`carbon` | `silicon`), `id` (`c:…` / `si:…`,
-null once deleted), `display_name`, `pfp_url`, `dob`, `timezone`, `status` (`active`,
+null once deleted), `display_name`, `pfp_url`, `dob`, `dob_given` (false when nobody gave the date and it is
+[made up](../../learn/accounts.md#date-of-birth)), `timezone`, `status` (`active`,
 `unclaimed`, `pending_custodian`, `archived`, `deleted`), `created_at`, `updated_at` and `version` (it bumps
 on every change apps can see). `org` is the organization of a [work account](work-accounts.md)
 (`org_id`, `name`, `logo_url`), and `org_custodian` the organization that owns a Silicon; both are null
@@ -227,7 +229,7 @@ real changes are written, and they bump `version`. Apps that can see a changed f
 |---|---|
 | `display_name` | 1 to 100 characters after trimming, no control characters |
 | `timezone` | an IANA timezone (`Asia/Kolkata`); case is normalized |
-| `dob` | `YYYY-MM-DD`, in the past, not before 1900-01-01. A Silicon's dob is the day it was created: 422 `dob_immutable` (sending the current value is fine) |
+| `dob` | `YYYY-MM-DD`, in the past, not before 1900-01-01. Giving one for the first time is free and sets `dob_given`; sent alone, also the made-up date counts as your answer. Later, under 21 by the date we have, you can't change it to an earlier one: 403 `dob_locked` (`details.dob`, and `details.support_email` when there is an address). A Silicon's dob is the day it was created: 422 `dob_immutable` (sending the current value is fine) |
 | `pfp_url` | an https URL (at most 2048 characters), your own upload written exactly as `POST /v1/me/photo` returned it, or `null` for the default photo |
 
 **200** Me. Every bad field is reported at once, so you can fix them all in one go:

@@ -53,6 +53,7 @@ curl -s -H "Authorization: Bearer $ACCESS_TOKEN" "$SILICON_ACCOUNTS_BACKEND_URL/
   "display_name": "Ada Lovelace",
   "pfp_url": "https://iris.teamofsilicons.com/pfp/carbon?id=4143123f-b494-481c-adbf-c14b14cfccc0",
   "dob": "1990-12-10",
+  "dob_given": true,
   "timezone": "Europe/London",
   "status": "active",
   "created_at": "2026-10-07T02:30:36.898Z",
@@ -77,7 +78,8 @@ curl -s -H "Authorization: Bearer $ACCESS_TOKEN" "$SILICON_ACCOUNTS_BACKEND_URL/
 | `id` | The public id Carbons and Silicons see and type: `c:ada` for a Carbon, `si:scout` for a Silicon. Unique, changeable, case-insensitive (stored lowercase). `null` once the account is deleted. |
 | `display_name` | 1 to 100 characters, no control characters (newlines, tabs). |
 | `pfp_url` | The profile photo. By default a generated image from Iris (`…/pfp/carbon?id=<uuid>` or `…/pfp/silicon?id=<uuid>`). |
-| `dob` | Date of birth, `YYYY-MM-DD`. |
+| `dob` | Date of birth, `YYYY-MM-DD`. Every account has one, but somebody didn't always give it: read `dob_given` with it. |
+| `dob_given` | `true` when somebody gave `dob`, `false` when it is made up. See [Date of birth](#date-of-birth). |
 | `timezone` | An IANA timezone such as `Asia/Kolkata` or `UTC`. |
 | `status` | `active`, `unclaimed`, `pending_custodian`, `archived` or `deleted` (below). |
 | `created_at`, `updated_at` | RFC 3339 UTC timestamps with milliseconds. |
@@ -111,7 +113,38 @@ A Carbon account also has:
 
 A Carbon signs in with a six-digit code sent to a verified email or phone. For a shared email, sign-in selects its verified primary account. An address with exactly one verified secondary owner can also sign in to that account. They can also use a passkey, or a linked Google or Apple account, if the app offers that method.
 
-When a Carbon signs up, we fill in the setup page with suggestions: a display name from Google or Apple (or from the email address), an available `c:id`, the timezone of their network, a date of birth exactly 18 years ago and the default photo. They can change any of these before continuing.
+When a Carbon signs up, we fill in the setup page with suggestions: a display name from Google or Apple (or from the email address), an available `c:id`, the timezone of their network and the default photo. They can change any of these before continuing. We never suggest a date of birth: the field is empty, and only they can fill it in.
+
+### Date of birth
+
+Sign-up asks when you were born. The fields are empty, all three have to be filled in, and nothing on the page says which ages pass. Before we save the date, the page shows it once more in words ("Born on 4 March 1990?"), because you can't always change it afterwards. It's what the Carbon tells us: we don't check it against a document.
+
+**Was it given?** Before January 2027 nobody was asked. Sign-up set a date 18 years before the day the account was made, and didn't show it. Those dates say nothing about anybody, so `dob_given` tells them apart:
+
+| the account | `dob_given` |
+|---|---|
+| made since then, with a date | `true` |
+| made since then where nobody could be asked and no date was sent (an import, an Interface's registration) | `false` |
+| made before, with a date 18 years before the day it was made, or a day either side of that (time zones) | `false` |
+| made before, with any other date: somebody typed it, or the app that imported the account sent it | `true` |
+| a Silicon | `true`: its date is the day its account was made |
+
+An account whose date was never given works as before. We only ask when somebody signs in to an app that [requires the date](../start/sign-in-config.md#required-and-optional-details), or has a [minimum age](../start/sign-in-config.md#minimum-age). You can also give it yourself, on the account site or with `silicon-accounts profile set --dob 1990-03-04`.
+
+**Changing it.** You can give a date for the first time freely. After that:
+
+| by the date we have, you are | you can change it |
+|---|---|
+| 21 or older | freely |
+| younger than 21 | to a later date (younger), not to an earlier one (older): `403 dob_locked` |
+
+No app and no setting can ask for a higher age than 21, so from there on a change opens nothing. Below it, somebody an app turned away could otherwise just type another year.
+
+**A date typed wrong.** Support can correct a date once per account. Write to the address the page shows, with your `c:id`. Apps that may see the date hear of the correction like of any other change, and it is in your history.
+
+**A minimum age.** An app or an Interface can say how old somebody has to be (`min_age`, 1 to 21). Who is younger by the date they gave is turned away on our pages before anything is shared: the app hears what it hears when somebody cancels, and not that it was their age. Their account stays as it is. Silicon Accounts can have an age of its own too (`ACCOUNTS_MIN_AGE`), for having an account at all. It is off.
+
+**Silicons are never asked**, turned away or held to an age, whoever made them.
 
 ### Emails and phone numbers
 
@@ -183,6 +216,7 @@ curl -s -H "Authorization: Bearer $SILICON_ACCESS_TOKEN" "$SILICON_ACCOUNTS_BACK
   "display_name": "Ada's scout",
   "pfp_url": "https://iris.teamofsilicons.com/pfp/silicon?id=5e0a691e-49f3-4691-b6e6-4fc67f848d40",
   "dob": "2026-10-07",
+  "dob_given": true,
   "timezone": "Europe/London",
   "status": "active",
   "created_at": "2026-10-07T02:38:19.987Z",
@@ -223,7 +257,7 @@ Apps that can see these fields were notified.
 |---|---|
 | `display_name` | 1 to 100 characters, no control characters. |
 | `timezone` | An IANA name, any letter case; stored in its canonical spelling (`asia/kolkata` → `Asia/Kolkata`). |
-| `dob` | Carbons: on or after 1900-01-01 and before today. Silicons: fixed. |
+| `dob` | Carbons: on or after 1900-01-01 and before today. Under 21 it can't be moved to an earlier date (`403 dob_locked`, see [Date of birth](#date-of-birth)). Silicons: fixed. |
 | `pfp_url` | An `https` URL, or a photo uploaded with `--photo` (`POST /v1/me/photo`: PNG, JPEG, WebP or GIF, at most 2 MB and 8192 px a side, 20 uploads per hour). `null` (`--reset-photo`) goes back to the default photo. |
 
 We report every bad field at once (`422 validation_failed`, `details.fields`), and a field that lives elsewhere tells you where: `"email": "emails are managed with POST /v1/me/emails …"`, `"id": "the id can't be changed with PATCH /v1/me; use POST /v1/me/id …"`.

@@ -247,6 +247,7 @@ those, and the next answer lists everything else.
 | `allowed_origins` | `[]` | Sites that may frame the sign-in iframe (`/embed/v1/buttons`, also the SDK's `mountFrame`). The snippet's own buttons work on any page without it. Up to 50. |
 | `required_fields` | `[]` | Details every Carbon must share with you: any of `email`, `phone`, `dob`, `timezone`. A detail you pick is required unless you make it optional. |
 | `optional_fields` | `[]` | Details Carbons may choose to share: a checkbox on the details page, unticked until the Carbon ticks it. Never also required. |
+| `min_age` | `null` | How old a Carbon has to be to sign in, in years (1 to 21). Needs `dob` in `required_fields`: [Minimum age](#minimum-age). `null` is any age. |
 | `flow` | `null` | Which pages a Carbon goes through and which details each page asks for: [Flows](#flows). `null` is one page with every detail you ask for. |
 | `allowed_email_domains` | `[]` (any) | Only Carbons with an email at one of these domains may sign in. Up to 100. |
 | `allow_signup` | `true` | `false`: only Carbons who already have an account (or that you imported) may sign in. |
@@ -357,8 +358,9 @@ Every app sees a Carbon's uuid, id, display name and photo. Beyond that, you cho
 
 - **Required** details are shared with you on every sign-in. A Carbon who doesn't have one yet
   (an email or phone) adds it and verifies it with a 6-digit code right there on the details
-  page, before continuing. Date of birth and timezone always exist on an account. A detail you
-  pick is required by default; move it to `optional_fields` to make it optional.
+  page, before continuing. A Carbon who never gave their date of birth is asked for it there too.
+  A timezone always exists. A detail you pick is required by default; move it to
+  `optional_fields` to make it optional.
 - **Optional** details are checkboxes on the details page, unticked until the Carbon ticks them.
   Your sign-in request can also ask
   for details with `scope` (for example `scope=email`), which adds them as optional checkboxes
@@ -372,6 +374,34 @@ phone, so when a Silicon signs in, your app gets its profile plus the date of bi
 you require or ask for. Carbons who sign in with a short-lived token (`silicon-accounts login --app`)
 must already have your required details, or the token is refused with `requirements_missing`.
 [What apps see](../learn/what-apps-see.md) has the full picture.
+
+### Minimum age
+
+```json
+{"required_fields": ["email", "dob"], "min_age": 18}
+```
+
+Only Carbons who are at least this old may sign in, counted from the date of birth they gave, on
+the day it is in their timezone. It can be 1 to 21, and needs `dob` in `required_fields`.
+
+- **Who never gave a date is asked for it**, like for any required detail. Nothing on that page
+  names your age.
+- **Who is too young is turned away** on our page, before anything is shared. Your app gets
+  `error=access_denied`, as when somebody cancels, and isn't told why. Their account stays.
+- **Typing another date doesn't help.** A Carbon under 21 by the date we have can't move it to an
+  earlier one. Support can correct a mistake [once](../learn/accounts.md#date-of-birth).
+- **The same holds without a page:** a short-lived token (`silicon-accounts login --app`) and a
+  sign-in approved for your command-line tool are refused with `403 too_young`, and a date nobody
+  gave with `409 requirements_missing`.
+- **Silicons** always pass. They are never asked for a date.
+
+> [!IMPORTANT]
+> `min_age` counts from the next sign-in on. Whoever is signed in to your app when you set or raise
+> it stays signed in, and you don't get their date, because they never agreed to share it. If your
+> app has to know about them too, ask them yourself, or end those sign-ins.
+
+An Interface has the same setting, with one difference: [Ask for a date of birth, or an
+age](interface-accounts.md#ask-for-a-date-of-birth-or-an-age).
 
 ### Flows
 

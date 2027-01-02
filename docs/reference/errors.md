@@ -173,6 +173,7 @@ logs, and `silicon-accounts report` and `POST /v1/reports` take it in the messag
 | Code | Status | Cause and fix |
 |---|---|---|
 | `dob_immutable` | 422 | a Silicon's date of birth is its creation day |
+| `dob_locked` | 403 | under 21, you can't change your date of birth to an earlier one yourself; if it was typed wrong, support can correct it once (`details.support_email`, when there is one) |
 | `confirmation_required` | 422 | `DELETE` needs `{"confirm": "<current id>"}` |
 | `confirmation_mismatch` | 422 | `confirm` isn't the account's current id; nothing was deleted |
 | `custodian_of_silicons` | 409 | a Carbon who is custodian of Silicons can't be deleted (`details.silicons`); transfer or delete them first |
@@ -252,7 +253,8 @@ See [Work accounts](api/work-accounts.md).
 | `first_party_app` | 400 / 422 | the account site (`silicon-accounts`) can't lose access (400) or get a short-lived token (422) |
 | `session_not_found` | 404 | not a session of yours (an app's sign-in is removed with `DELETE /v1/me/apps/{app_id}`) |
 | `invalid_history_kind` | 400 | `kind` isn't `signin`, `id_change`, `custodian`, `proof`, `app_access` or `security` |
-| `requirements_missing` | 409 | the app requires a detail the account lacks (`details.missing`); add it, then retry |
+| `requirements_missing` | 409 | the app requires a detail the account lacks (`details.missing`, `dob` when nobody gave the date of birth); add it, then retry |
+| `too_young` | 403 | the app has a `min_age`, and you are younger by the date of birth you gave (`details.min_age`) |
 
 ## Hosted sign-in
 
@@ -281,12 +283,12 @@ See [Work accounts](api/work-accounts.md).
 | `signup_already_completed` | 409 | this sign-up already created an account; sign in instead |
 | `detail_not_on_page` | 409 | `details/add` for a detail that isn't on the page on screen |
 | `no_previous_page` | 409 | `details/back` on the first page |
-| `requirements_missing` | 409 | a required email or phone of the page isn't on the account yet (`details.missing`): add it with `details/add` + `details/verify` |
+| `requirements_missing` | 409 | a required detail of the page isn't on the account yet (`details.missing`): add an email or phone with `details/add` + `details/verify`, a date of birth with `details/add` |
 | `invalid_state` | 400 | a provider callback with a malformed `state` |
 
 Some codes come in `flow.error` (and in `?error=` on your redirect URI) rather than as HTTP
 errors: `login_required`, `consent_required`, `interaction_required` (`prompt=none`), `access_denied`
-(cancelled on a details or review page), `provider_cancelled`, `provider_error`, `provider_token_invalid`,
+(cancelled on a details or review page, or turned away by your `min_age`), `provider_cancelled`, `provider_error`, `provider_token_invalid`,
 `provider_unavailable`, `provider_config_changed`, `provider_answer_elsewhere`,
 `provider_email_invalid`, `email_not_verified`, `hosted_domain_mismatch` (a Google account
 outside the app's `google.hosted_domain`), `signup_expired`, `session_changed` (linking),
@@ -407,6 +409,7 @@ There, `invalid_client` and `invalid_grant` are 401 in the ordinary error shape.
 | `flow_decided` | 409 | the sign-in already has another decision |
 | `interface_changed` / `app_requirements_changed` | 409 | the Interface or an app changed; sign in again |
 | `required_detail_missing` | 403 | an app needs a detail the account lacks (`details.field`, `details.app_id`): add it, then review again |
+| `too_young` | 403 | the Interface or one of its apps (`details.app_id`) has a `min_age` the account doesn't reach; at a registration, Silicon Accounts itself (`details.retry_at`) |
 | `app_access_removed` | 403 | the account removed the app's access; sign in again |
 | `first_party_delegation_forbidden` | 403 | an Interface can't get tokens for our own first-party apps |
 | `token_result_unavailable` / `token_result_superseded` | 409 | the saved answer is gone (sign in again), or the session refreshed since (use the newest tokens) |

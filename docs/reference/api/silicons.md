@@ -557,7 +557,8 @@ only at that app.
   or offers (email and phone don't apply to Silicons).
 - For a Carbon, they are `profile` plus the app's required details, plus the optional details
   the Carbon already granted this app on its what's-shared screen (an active membership's
-  grant). If a required one is missing: 409 `requirements_missing` (`details.missing`).
+  grant). If a required one is missing, also a date of birth nobody gave: 409
+  `requirements_missing` (`details.missing`). Younger than the app's `min_age`: 403 `too_young`.
 - Minted by a Silicon's sign-in from CI (a [trust relationship](#trust-relationships)), the token
   records that sign-in's end and its trust: the app sign-in it starts ends no later than the CI
   sign-in, the exchange refuses it once the trust was removed or the end the CI sign-in was given

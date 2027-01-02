@@ -48,7 +48,7 @@ The full story of ids is in [Ids and uuids](ids-and-uuids.md).
 | `profile` (always) | `uuid`, `membership_id`, `kind`, `id`, `display_name`, `pfp_url`, `updated_at`, `version` | Granted with every sign-in; it can't be declined. |
 | `email` | `email`, `email_verified` | The account's primary email. Carbons only. |
 | `phone` | `phone`, `phone_verified` | The primary phone, in E.164 (`+12025550147`). Carbons only. |
-| `dob` | `dob` | `YYYY-MM-DD`. A Silicon's is the day its account was created. |
+| `dob` | `dob`, `dob_given` | `YYYY-MM-DD`, and whether somebody gave it. `dob_given: false` means the date is made up: [count no age from it](#a-date-of-birth-nobody-gave). A Silicon's is the day its account was created, and always `true`. |
 | `timezone` | `timezone` | An IANA name such as `Asia/Kolkata`. |
 | (Silicons) | `custodian: {uuid, id}` | The Carbon responsible for it, in the token response's `account`, `/v1/userinfo`, `GET /v1/accounts/{uuid}` and `account.updated`. It is `null` only while a self-created Silicon waits for its custodian to accept. Such a Silicon can't sign in yet, so you only meet that in a lookup (`GET /v1/accounts/{uuid}`). Not in the access token or `id_token` claims, and not in your user base (`/v1/apps/{app_id}/users`). |
 
@@ -109,7 +109,7 @@ Grants add up: a later sign-in that asks for less still returns everything grant
 
 ## Required details
 
-A required `email` or `phone` must be a verified primary on the account. If it's missing, the details page that asks for it lets the Carbon add it right there: they type it, prove it with a 6-digit code, and it's theirs (and their primary, if they had none). Continue stays blocked until it's added. An address that already belongs to another account is refused (`email_in_use` / `phone_in_use`). Date of birth and timezone are never missing, because every account has both from the moment it exists. An optional email or phone the account doesn't have can be added the same way, and then starts ticked.
+A required `email` or `phone` must be a verified primary on the account. If it's missing, the details page that asks for it lets the Carbon add it right there: they type it, prove it with a 6-digit code, and it's theirs (and their primary, if they had none). Continue stays blocked until it's added. An address that already belongs to another account is refused (`email_in_use` / `phone_in_use`). A required `dob` counts as missing when nobody ever gave the account's date: the page asks for it, shows it back in words, and then it's on the account (no code needed). A timezone is never missing. An optional email or phone the account doesn't have can be added the same way, and then starts ticked.
 
 Required details are why a Carbon who signs in by phone can still be asked to add an email. With `allowed_email_domains`, every way in only lets through an account with a verified email at one of your domains:
 
@@ -117,6 +117,16 @@ Required details are why a Carbon who signs in by phone can still be asked to ad
 - a new Carbon signing up by phone is asked for an email at your domains before the sign-in completes, when your app requires an email; without that, a phone sign-up is refused at once.
 
 A Carbon using the CLI to get a short-lived token can't add a detail there, so a missing detail answers `409 requirements_missing` and names it.
+
+## A date of birth nobody gave
+
+Every account has a `dob`, but before January 2027 nobody was asked for theirs, and sign-up set a made-up one: 18 years before the account was made. So `dob_given` goes out beside `dob` everywhere your app gets it: in the token response's `account`, `/v1/userinfo`, the `id_token` (beside `birthdate`), `GET /v1/accounts/{uuid}`, `account.updated` and your user base.
+
+- **Count an age only from a `dob` with `dob_given: true`.** To have the date asked for, put `dob` in `required_fields`. Everybody who never gave theirs is asked once, at their next sign-in to your app.
+- **When somebody gives it later**, apps that may see it get `account.updated` with `dob` in `changed`, also when they really are born on the made-up date.
+- **To let in only people who are old enough**, set a [`min_age`](../start/sign-in-config.md#minimum-age). Who is younger never reaches your app.
+
+An app that reads only `dob` keeps working as it is.
 
 ## Your user base
 
@@ -161,7 +171,7 @@ One entry of `GET /v1/apps/{app_id}/users/{uuid}`:
 
 | `status` | Meaning | Contact details shown |
 |---|---|---|
-| `active` | Signed in and sharing. | The current primary email/phone, dob and timezone, within `granted_scopes`. |
+| `active` | Signed in and sharing. | The current primary email/phone, dob (with `dob_given`) and timezone, within `granted_scopes`. |
 | `imported` | You imported it and it hasn't signed in to your app yet. | The values you imported. |
 | `access_removed` | The account removed your app's access on the account site. | None; `display_name` is "Access removed", with the default photo. `granted_scopes` still lists what was granted before. |
 | `deleted` | The account was deleted. Listed only with `status=deleted`. | None; `display_name` is "Deleted account" and `id` is `null`. Your `external_id` stays. |

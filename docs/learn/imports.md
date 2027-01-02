@@ -84,7 +84,7 @@ For the same reason, a matched account never receives the row's addresses: Priya
 
 An account belongs to its Carbon, not to any app. What your app knows about a Carbon is stored on their membership with your app (`{app_id}:{uuid}`) as your "imported profile": the cleaned row, with every email and phone you sent. For members who haven't signed in to your app yet, your user base shows the email, phone, date of birth and timezone from your imported profile. The name, id and photo are always the account's own.
 
-- For a **new** account, the row's values are also its starting values (display name, id, date of birth, timezone, photo). The Carbon checks them when they finish the account and can change any of them.
+- For a **new** account, the row's values are also its starting values (display name, id, date of birth, timezone, photo). The Carbon checks them when they finish the account and can change any of them. The date of birth isn't shown to them there: they are asked for it, and what they answer counts.
 - For a **matched** account, nothing on the account changes: not its name, id, photo, date of birth, timezone or addresses. Priya stays Priya Raman even though your CRM calls her "Priya from the CRM".
 - A second import of the same Carbon keeps what you stored the first time. Only `update_existing` replaces your imported profile and `external_id` (outcome `updated`), and even that never touches the account.
 
