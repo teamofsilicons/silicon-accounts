@@ -844,9 +844,11 @@ documented in the library: https://github.com/teamofsilicons/silicon-ui/tree/mai
   buttons still key off `data-variant`, which Button and ActionButton expose.
 - **Links that look like buttons** are the library's `ButtonLink`. `components/foundation/button-link.tsx` wraps it with
   `next/link` (and `external`); `components/site/action.tsx` is the same component for the server-rendered public pages.
-- **One exception:** the date of birth field (`components/auth/flow/dob-field.tsx`) keeps a marked local copy of the
-  date picker's and calendar's styles (`dob-*.module.css`) until Silicon UI's DatePicker has a year view. Do not copy
-  library CSS anywhere else.
+- **The date of birth field** (`components/foundation/birth-date/birth-date-field.tsx`) is three of the library's own
+  fields: day and year typed, the month from a Select. `components/auth/flow/birth-date.tsx` has its words.
+- **One patched package:** `patches/@radix-ui__react-select@2.3.8.patch`, applied by `pnpm install`. Without it the
+  production build forgets the letters typed in a Select's open list, and "Mar" picks April. Check that by typing a month
+  in a production build before dropping it (`ux-audit-keyboard-hosted` in e2e does).
 - **Guardrails.** `pnpm lint` runs ESLint with `@teamofsilicons/silicon-ui/eslint` (no raw `<button>`, `<input>`,
   `<select>`, `<textarea>`, `<dialog>`, no borrowed component CSS) and `silicon-ui-check` (no raw spacing, radius,
   colour or font size in CSS modules). Older code is tolerated by `eslint-suppressions.json` and
