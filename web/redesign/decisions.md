@@ -10,6 +10,10 @@ Format: `- <decision>. Why: <reason>. (YYYY-MM-DD)`
   for tools and other sites, dock for account destinations only. Why: Anil asked for these three. (2026-10-17)
 
 ## Design
+- **A date of birth is asked, never guessed (2027-01-02).** Three parts, day and year typed and the month by name, all
+  empty; the reason is said first, and nothing before the answer names an age or which answer passes. Then the date is
+  shown in words to check, because whoever is under 21 can't move it back alone. Who is too young hears it kindly, on one
+  page with one way on. Why: most accounts had a made-up date, and an app's minimum age needs a true one.
 - **The hosted sign-in page in sections (Anil, 2026-11-19, from /__signin D).** The app first (its icon in the account
   site's app mark: one size, one corner, a hairline; its name; its own tagline in the muted grey), then "Sign in with
   your Team of Silicons account" ("Sign up with…" for intent=signup) over the ways in: Google and Apple as Silicon UI's

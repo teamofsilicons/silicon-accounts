@@ -1,0 +1,26 @@
+diff --git a/dist/index.js b/dist/index.js
+index eeb641a912d232bc0a6bae32b46ed09cd55db34a..b7bc334fdae133d27954b5e69bb07e8255c078f9 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -1235,7 +1235,7 @@ function useTypeaheadSearch(onSearchChange) {
+     (key) => {
+       const search = searchRef.current + key;
+       handleSearchChange(search);
+-      (/* @__PURE__ */ __name((function updateSearch(value) {
++      (__name((function updateSearch(value) {
+         searchRef.current = value;
+         window.clearTimeout(timerRef.current);
+         if (value !== "") timerRef.current = window.setTimeout(() => updateSearch(""), 1e3);
+diff --git a/dist/index.mjs b/dist/index.mjs
+index c646929cab85075584766e8ca76d3307abf8d3b2..e9d15490ddac3f4daa7341a941a96da79c8afefc 100644
+--- a/dist/index.mjs
++++ b/dist/index.mjs
+@@ -1165,7 +1165,7 @@ function useTypeaheadSearch(onSearchChange) {
+     (key) => {
+       const search = searchRef.current + key;
+       handleSearchChange(search);
+-      (/* @__PURE__ */ __name((function updateSearch(value) {
++      (__name((function updateSearch(value) {
+         searchRef.current = value;
+         window.clearTimeout(timerRef.current);
+         if (value !== "") timerRef.current = window.setTimeout(() => updateSearch(""), 1e3);

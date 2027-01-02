@@ -3,6 +3,10 @@ ignoredBuiltDependencies:
   - unrs-resolver
 onlyBuiltDependencies:
   - esbuild
+# Lists of options: Radix marks the call that remembers the typed letters as free of effects, so the production build
+# drops it, and typing "Mar" for a month picked April. Drop the patch when a release has lost that mark.
+patchedDependencies:
+  '@radix-ui/react-select@2.3.8': patches/@radix-ui__react-select@2.3.8.patch
 # Production standalone bundles run on Linux ARM64, including native image dependencies.
 supportedArchitectures:
   cpu: [ current, arm64 ]
